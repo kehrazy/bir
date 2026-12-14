@@ -33,6 +33,7 @@ cc_test(
     size = "small",
     srcs = [
         "Interfaces/ControlFlowInterfacesTest.cpp",
+        "Interfaces/FlagInterfacesTest.cpp",
         "Interfaces/SideEffectInterfacesTest.cpp",
         "Interfaces/TestOps.cpp",
         "Interfaces/TestOps.h",
@@ -42,6 +43,7 @@ cc_test(
     deps = [
         ":TestOpsIncGen",
         "//bir:ControlFlowInterfaces",
+        "//bir:FlagInterfaces",
         "//bir:IR",
         "//bir:SideEffectInterfaces",
         "//llvm:Support",

@@ -21,7 +21,10 @@ public:
   MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(Target)
   explicit Target(BIRContext *ctx)
       : Architecture("native", ctx, TypeID::get<Target>()),
-        memory(addValue("memory", IntegerType::get(ctx, 64))) {}
+        memory(addValue("memory", IntegerType::get(ctx, 64))),
+        flags{StringAttr::get(ctx, "negative"),
+              StringAttr::get(ctx, "overflow"), StringAttr::get(ctx, "zero")},
+        signedLess(StringAttr::get(ctx, "signed_less")) {}
 
   void
   getEffects(CPUID,
@@ -32,7 +35,13 @@ public:
     effects.emplace_back(MemoryEffects::Write::get(), memory, resource);
   }
 
+  FailureOr<Value> materializeCondition(OpBuilder &builder,
+                                        Instruction *producer,
+                                        Attribute condition) const;
+
   Value memory;
+  SmallVector<Attribute, 3> flags;
+  StringAttr signedLess;
   SideEffects::Resource *resource = SideEffects::DefaultResource::get();
 };
 } // namespace bir::test::native

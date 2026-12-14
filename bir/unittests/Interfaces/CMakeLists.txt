@@ -5,18 +5,21 @@ add_private_tablegen_target(BIRTestOpsIncGen)
 
 add_bir_unittest(BIRInterfaceTests
   ControlFlowInterfacesTest.cpp
+  FlagInterfacesTest.cpp
   SideEffectInterfacesTest.cpp
   TestOps.cpp
   TestOpsTest.cpp
 
   DEPENDS
   BIRControlFlowInterfacesIncGen
+  BIRFlagInterfacesIncGen
   BIRSideEffectInterfacesIncGen
   BIRTestOpsIncGen
   )
 
 target_link_libraries(BIRInterfaceTests PRIVATE
   BIRControlFlowInterfaces
+  BIRFlagInterfaces
   BIRIR
   BIRSideEffectInterfaces
   )

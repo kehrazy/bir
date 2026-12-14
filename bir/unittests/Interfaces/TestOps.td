@@ -31,6 +31,10 @@ class Test_MemoryOp<string mnemonic> : BIR_Op<mnemonic, [
 }
 
 let cppNamespace = "::bir::test::native" in {
+  def Native_LessThan : BIR_Op<"native.less_than", [SameTypeOperands]> {
+    let arguments = (ins AnyBits:$lhs, AnyBits:$rhs);
+    let results = (outs Bits<1>:$result);
+  }
   def Native_CPUID : Test_MemoryOp<"native.cpuid">;
   def Native_Write : Test_MemoryOp<"native.write">;
 }
