@@ -45,6 +45,7 @@ cc_test(
         "//bir:ControlFlowInterfaces",
         "//bir:FlagInterfaces",
         "//bir:IR",
+        "//bir:Rewrite",
         "//bir:SideEffectInterfaces",
         "//llvm:Support",
         "//third-party/unittest:gtest",

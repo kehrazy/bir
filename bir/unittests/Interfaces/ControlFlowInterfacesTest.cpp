@@ -8,6 +8,7 @@
 
 #include "bir/Interfaces/ControlFlowInterfaces.h"
 #include "TestOps.h"
+#include "bir/Rewrite/PatternApplicator.h"
 #include "gtest/gtest.h"
 
 using namespace bir;
@@ -49,5 +50,59 @@ TEST(ControlFlowInterfaceTest, NativeTrait) {
   ASSERT_TRUE(isa<ControlFlowInterface>(inst));
   EXPECT_EQ(cast<ControlFlowInterface>(inst).getControlFlow().getKind(),
             ControlFlow::Kind::Trap);
+}
+
+struct AnnotateJump : OpInterfaceRewritePattern<ControlFlowInterface> {
+  using Base::Base;
+
+  LogicalResult matchAndRewrite(ControlFlowInterface op,
+                                PatternRewriter &rewriter) const override {
+    auto target = op.getControlFlow().getTarget();
+    if (!target)
+      return rewriter.notifyMatchFailure(op, "expected a direct jump");
+    rewriter.modifyOpInPlace(op, [&] {
+      op->setAttr("test.target", rewriter.getI64IntegerAttr(*target));
+    });
+    return success();
+  }
+};
+
+TEST(ControlFlowInterfaceTest, MatchAfterFreezingPatterns) {
+  BIRContext context;
+  RewritePatternSet patterns(&context);
+  patterns.add<AnnotateJump>(&context);
+  FrozenRewritePatternSet frozen(std::move(patterns));
+  PatternApplicator applicator(frozen);
+  applicator.applyDefaultCostModel();
+
+  struct Listener : RewriterBase::Listener {
+    void
+    notifyMatchFailure(Location loc,
+                       llvm::function_ref<void(Diagnostic &)> reason) override {
+      Diagnostic diag(loc, DiagnosticSeverity::Remark);
+      reason(diag);
+      message = diag.str();
+    }
+    void notifyPatternEnd(const Pattern &, LogicalResult result) override {
+      applied.push_back(succeeded(result));
+    }
+    std::string message;
+    SmallVector<bool> applied;
+  } listener;
+  PatternRewriter rewriter(&context);
+  rewriter.setListener(&listener);
+
+  auto repeat = Repeat::create(rewriter);
+  EXPECT_TRUE(failed(applicator.matchAndRewrite(repeat, rewriter)));
+  EXPECT_TRUE(listener.applied.empty());
+
+  auto halt = Halt::create(rewriter);
+  EXPECT_TRUE(failed(applicator.matchAndRewrite(halt, rewriter)));
+  EXPECT_EQ(listener.message, "expected a direct jump");
+
+  context.attachInterface<RepeatModel>(0x1000);
+  ASSERT_TRUE(succeeded(applicator.matchAndRewrite(repeat, rewriter)));
+  EXPECT_EQ(repeat->getAttrOfType<IntegerAttr>("test.target").getInt(), 0x1000);
+  EXPECT_EQ(listener.applied, (SmallVector<bool>{false, true}));
 }
 } // namespace
