@@ -1,0 +1,42 @@
+//===- ParserState.h - BIR assembly parser state ----------------*- C++ -*-===//
+//
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+
+#ifndef BIR_LIB_ASMPARSER_PARSERSTATE_H
+#define BIR_LIB_ASMPARSER_PARSERSTATE_H
+
+#include "Lexer.h"
+#include "bir/Parser/Parser.h"
+
+namespace bir::detail {
+/// This class refers to all of the state maintained globally by the parser,
+/// such as the current lexer position etc.
+struct ParserState {
+  ParserState(const llvm::SourceMgr &sourceMgr, const ParserConfig &config)
+      : config(config), lex(sourceMgr, config.getContext()),
+        curToken(lex.lexToken()), lastToken(Token::error, "") {}
+
+  ParserState(const ParserState &) = delete;
+  void operator=(const ParserState &) = delete;
+
+  /// The configuration used to setup the parser.
+  const ParserConfig &config;
+
+  /// The lexer for the source file we're parsing.
+  Lexer lex;
+
+  /// This is the next token that hasn't been consumed yet.
+  Token curToken;
+
+  /// This is the last token that has been consumed.
+  Token lastToken;
+
+  SmallVector<StringRef> defaultDialectStack{""};
+};
+} // namespace bir::detail
+
+#endif // BIR_LIB_ASMPARSER_PARSERSTATE_H
