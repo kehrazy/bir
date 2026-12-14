@@ -22,6 +22,20 @@ class X86_Op<string mnemonic, list<Trait> traits = []>
     : Op<X86, mnemonic, traits>;
 
 //===----------------------------------------------------------------------===//
+// Memory access hints
+//===----------------------------------------------------------------------===//
+
+def X86_NonTemporal : AttrDef<X86, "NonTemporal"> {
+  let mnemonic = "nontemporal";
+  let summary = "Access data with a non-temporal locality hint";
+}
+
+def X86_ReadShared : AttrDef<X86, "ReadShared"> {
+  let mnemonic = "read_shared";
+  let summary = "Request a shared cache line on a read";
+}
+
+//===----------------------------------------------------------------------===//
 // Status flags and conditions
 //===----------------------------------------------------------------------===//
 

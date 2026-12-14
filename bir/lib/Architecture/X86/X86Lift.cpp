@@ -53,7 +53,7 @@ private:
   Instruction *writeMask(Value predicate);
   Instruction *liftPackedCompare(bool isSigned, bool xop = false);
   Instruction *liftTernaryLogic();
-  Instruction *liftMove();
+  Instruction *liftMove(Attribute hint = {});
   Instruction *liftMaskMove(unsigned maskIndex);
   Instruction *liftInsert(unsigned width, unsigned count = 1);
   Instruction *liftExtract(unsigned width, unsigned count = 1);
@@ -888,15 +888,24 @@ Instruction *X86::Lifter::liftMaskMove(unsigned maskIndex) {
   return writeOperand(0, b.create<vector::MaskedLoad>(ref, active, zero));
 }
 
-Instruction *X86::Lifter::liftMove() {
+Instruction *X86::Lifter::liftMove(Attribute hint) {
   if (operands.memory.masked && isa<Value>(operands.outputs[0])) {
     Value dest = cast<Value>(operands.outputs[0]);
     Value ref = getStorage(&operands.memory);
     Value value =
         b.create<vector::MaskedLoad>(ref, getMask(), getPassThru(dest));
+    if (hint)
+      value.getOwner()->setAttr("x86.cache", hint);
     return b.store(dest, b.bitcast(dest.getType(), value));
   }
-  return writeOperand(0, readOperand(0));
+  Value value = readOperand(0);
+  Instruction *root = writeOperand(0, value);
+  if (hint) {
+    auto *access =
+        isa<Value>(operands.outputs.front()) ? value.getOwner() : root;
+    access->setAttr("x86.cache", hint);
+  }
+  return root;
 }
 
 FailureOr<Instruction *> X86::Lifter::lift() {
@@ -1863,6 +1872,29 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VMOVSS:
   case XED_ICLASS_VMOVSD:
     return writeOperand(0, readOperand(operands.inputs.size() - 1));
+  case XED_ICLASS_VMOVRSB:
+  case XED_ICLASS_VMOVRSW:
+  case XED_ICLASS_VMOVRSD:
+  case XED_ICLASS_VMOVRSQ:
+    return liftMove(b.getAttr<x86::ReadSharedAttr>());
+  case XED_ICLASS_MOVNTSD:
+  case XED_ICLASS_MOVNTSS: {
+    Instruction *store =
+        liftLowMove(inst.getIClass() == XED_ICLASS_MOVNTSD ? 64 : 32);
+    store->setAttr("x86.cache", b.getAttr<x86::NonTemporalAttr>());
+    return store;
+  }
+  case XED_ICLASS_MOVNTDQA:
+  case XED_ICLASS_MOVNTDQ:
+  case XED_ICLASS_MOVNTI:
+  case XED_ICLASS_MOVNTPD:
+  case XED_ICLASS_MOVNTPS:
+  case XED_ICLASS_MOVNTQ:
+  case XED_ICLASS_VMOVNTDQA:
+  case XED_ICLASS_VMOVNTDQ:
+  case XED_ICLASS_VMOVNTPD:
+  case XED_ICLASS_VMOVNTPS:
+    return liftMove(b.getAttr<x86::NonTemporalAttr>());
   case XED_ICLASS_KMOVB:
   case XED_ICLASS_KMOVW:
   case XED_ICLASS_KMOVD:
@@ -1870,10 +1902,6 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_MOV:
   case XED_ICLASS_LDDQU:
   case XED_ICLASS_VLDDQU:
-  case XED_ICLASS_VMOVRSB:
-  case XED_ICLASS_VMOVRSW:
-  case XED_ICLASS_VMOVRSD:
-  case XED_ICLASS_VMOVRSQ:
   case XED_ICLASS_MOVAPD:
   case XED_ICLASS_MOVAPS:
   case XED_ICLASS_MOVDQA:

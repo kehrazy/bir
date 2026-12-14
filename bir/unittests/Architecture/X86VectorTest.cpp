@@ -429,6 +429,24 @@ TEST_F(X86VectorTest, SignMaskedTransfer) {
             b.getVectorType({16}, b.getI8Type()));
 }
 
+TEST_F(X86VectorTest, CacheHints) {
+  auto read = lift({0x66, 0x0f, 0x38, 0x2a, 0x00});
+  ASSERT_TRUE(succeeded(read));
+  auto bits = cast<Store>(*read).getSource().getOwner<Bitcast>();
+  auto load = bits.getInput().getOwner<Load>();
+  EXPECT_TRUE(load->hasAttrOfType<x86::NonTemporalAttr>("x86.cache"));
+  EXPECT_FALSE((*read)->hasAttr("x86.cache"));
+  auto write = lift({0xf3, 0x0f, 0x2b, 0x00});
+  ASSERT_TRUE(succeeded(write));
+  EXPECT_TRUE((*write)->hasAttrOfType<x86::NonTemporalAttr>("x86.cache"));
+  EXPECT_EQ(cast<Store>(*write).getSource().getType(), b.getI32Type());
+  auto shared = lift({0x62, 0xe5, 0xff, 0xcf, 0x6f, 0x71, 0x7f});
+  ASSERT_TRUE(succeeded(shared));
+  bits = cast<Store>(*shared).getSource().getOwner<Bitcast>();
+  auto masked = bits.getInput().getOwner<vector::MaskedLoad>();
+  EXPECT_TRUE(masked->hasAttrOfType<x86::ReadSharedAttr>("x86.cache"));
+}
+
 TEST_F(X86VectorTest, ScalarMove) {
   auto reg = lift({0xf3, 0x0f, 0x10, 0xc1});
   ASSERT_TRUE(succeeded(reg));
