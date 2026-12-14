@@ -19,7 +19,7 @@ namespace {
 TEST(ArchitectureTest, SharedArithmetic) {
   BIRContext ctx;
   OpBuilder b(&ctx);
-  auto *x86 = ctx.getOrLoadArchitecture<X86>();
+  auto *x86 = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
   auto *rv = ctx.getOrLoadArchitecture<RISCV>();
   Value esp = x86->esp, sp = rv->getX(2);
   auto x86Update = b.store(esp, b.add(esp, 4, x86->allFlags));
@@ -48,7 +48,7 @@ TEST(ArchitectureTest, SharedArithmetic) {
 TEST(ArchitectureTest, MixedViews) {
   BIRContext ctx;
   OpBuilder b(&ctx);
-  auto *native = ctx.getOrLoadArchitecture<X86>();
+  auto *native = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
   auto *bytecode = ctx.getOrLoadArchitecture<Python>();
   auto *rv = ctx.getOrLoadArchitecture<RISCV>();
   auto image = ByteRangeLoc::get(&ctx, 0, 1, b.getStringAttr("image"));
@@ -81,7 +81,7 @@ TEST(ArchitectureTest, MixedViews) {
                            ControlFlow::Kind::Jump}));
   ASSERT_EQ(effects.size(), 1u);
   EXPECT_EQ(effects.front().getValue(), local);
-  EXPECT_EQ(ctx.getLoadedArchitecture<X86>(), native);
+  EXPECT_EQ(ctx.getLoadedArchitecture<X86>(x86::Mode::Long64), native);
   EXPECT_EQ(ctx.getLoadedArchitecture<RISCV>(), rv);
   EXPECT_EQ(ctx.getLoadedArchitecture<Python>(), bytecode);
 }

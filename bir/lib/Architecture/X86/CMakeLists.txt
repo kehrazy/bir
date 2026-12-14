@@ -12,4 +12,5 @@ llvm_add_library(BIRX86
 
   LINK_LIBS PUBLIC
   BIRIR
+  BIRXED
   )

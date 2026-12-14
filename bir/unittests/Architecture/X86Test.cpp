@@ -14,10 +14,54 @@
 using namespace bir;
 
 namespace {
+TEST(X86Test, Decode) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  uint8_t bytes[] = {0x48, 0x83, 0xc0, 0x01, 0x90};
+  auto image = b.getStringAttr("image");
+  auto add = target->decode(bytes, 0x1000, image);
+  ASSERT_TRUE(succeeded(add));
+  EXPECT_EQ(add->loc, ByteRangeLoc::get(&ctx, 0x1000, 4, image));
+  EXPECT_EQ(add->getMnemonic(), "ADD");
+  EXPECT_EQ(target, ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64));
+  EXPECT_EQ(ctx.getLoadedArchitecture<X86>(x86::Mode::Legacy32), nullptr);
+  auto *legacy = ctx.getOrLoadArchitecture<X86>(x86::Mode::Legacy32);
+  EXPECT_NE(target, legacy);
+  EXPECT_NE(target->eax, legacy->eax);
+  EXPECT_EQ(legacy, ctx.getLoadedArchitecture<X86>(x86::Mode::Legacy32));
+  auto dec = legacy->decode(bytes, 0x1000, image);
+  ASSERT_TRUE(succeeded(dec));
+  EXPECT_EQ(dec->getMnemonic(), "DEC");
+  EXPECT_EQ(dec->loc.getLength(), 1u);
+  bytes[0] = 0;
+  EXPECT_EQ(add->bytes.getValue().size(), 4u);
+  EXPECT_EQ(add->bytes.getValue()[0], 0x48);
+  EXPECT_NE(add->getText().find("rax"), std::string::npos);
+  auto branch = target->decode({0x75, 0xfc}, 0x1004);
+  ASSERT_TRUE(succeeded(branch));
+  EXPECT_EQ(branch->getControlFlow().getKind(),
+            ControlFlow::Kind::ConditionalJump);
+  EXPECT_EQ(branch->getControlFlow().getTarget(), 0x1002u);
+}
+
+TEST(X86Test, DecodeFailure) {
+  BIRContext ctx;
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  SmallVector<Diagnostic> messages;
+  ScopedDiagnosticHandler handler(
+      &ctx, [&](Diagnostic &diag) { messages.push_back(std::move(diag)); });
+  EXPECT_TRUE(failed(target->decode({0x0f}, 42)));
+  EXPECT_TRUE(failed(target->decode({}, 43)));
+  ASSERT_EQ(messages.size(), 2u);
+  EXPECT_EQ(messages.front().getLocation(), ByteRangeLoc::get(&ctx, 42, 1));
+  EXPECT_NE(messages.front().str().find("BUFFER_TOO_SHORT"), std::string::npos);
+}
+
 TEST(X86Test, StackPointerAdjustment) {
   BIRContext ctx;
   OpBuilder b(&ctx);
-  auto *x86 = ctx.getOrLoadArchitecture<X86>();
+  auto *x86 = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
   Value esp = x86->esp;
   auto update = b.store(esp, esp + 4);
   EXPECT_TRUE(succeeded(verify(update)));
@@ -41,8 +85,8 @@ TEST(X86Test, CPUID) {
   auto effects = dyn_cast<MemoryEffectOpInterface>(cpuid.getInstruction());
   ASSERT_TRUE(effects);
   EXPECT_TRUE(effects.hasNoEffect());
-  EXPECT_EQ(ctx.getLoadedArchitecture<X86>(), nullptr);
-  auto *x86 = ctx.getOrLoadArchitecture<X86>();
+  EXPECT_EQ(ctx.getLoadedArchitecture<X86>(x86::Mode::Long64), nullptr);
+  auto *x86 = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
   auto write = b.store(x86->ecx, cpuid.getEcx());
   EXPECT_TRUE(succeeded(verify(write)));
   EXPECT_EQ(write.getSource().getOwner(), cpuid.getInstruction());
@@ -58,7 +102,7 @@ TEST(X86Test, CPUID) {
 TEST(X86Test, WriteFlagsOnArithmeticOnly) {
   BIRContext ctx;
   OpBuilder b(&ctx);
-  auto *x86 = ctx.getOrLoadArchitecture<X86>();
+  auto *x86 = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
   auto sum = b.add(x86->esp, 4, x86->allFlags);
   auto write = b.store(x86->esp, sum);
   ASSERT_TRUE(succeeded(verify(write)));
@@ -77,7 +121,7 @@ TEST(X86Test, WriteFlagsOnArithmeticOnly) {
 TEST(X86Test, DeferCompareUntilUse) {
   BIRContext ctx;
   OpBuilder b(&ctx);
-  auto *target = ctx.getOrLoadArchitecture<X86>();
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
   Value lhs = b.load(target->eax);
   Value rhs = b.constant(b.getI32Type(), 4);
   Location site = ByteRangeLoc::get(&ctx, 0x40, 3);
@@ -120,7 +164,7 @@ TEST(X86Test, AdditionFlags) {
   OpBuilder b(&ctx);
   Value lhs = b.constant(b.getI8Type(), 255);
   Value rhs = b.constant(b.getI8Type(), 1);
-  auto *target = ctx.getOrLoadArchitecture<X86>();
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
   auto add = b.add(lhs, rhs, target->allFlags);
   ASSERT_TRUE(succeeded(verify(add)));
   auto flags = add.getFlagsAttr();
@@ -176,7 +220,7 @@ TEST(X86Test, RejectUnrelatedFlags) {
 TEST(X86Test, NamedInputs) {
   BIRContext ctx;
   OpBuilder b(&ctx);
-  auto *target = ctx.getOrLoadArchitecture<X86>();
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
   EXPECT_FALSE(target->esp.getOwner());
   EXPECT_EQ(target->ah.getType(), b.getI8Type());
   EXPECT_EQ(target->r15w.getType(), b.getI16Type());

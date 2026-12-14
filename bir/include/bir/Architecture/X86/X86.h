@@ -11,16 +11,56 @@
 
 #include "bir/Architecture/X86/IL/X86.h"
 #include "bir/IR/Architecture.h"
+#include "bir/Interfaces/ControlFlowInterfaces.h"
+
+extern "C" {
+#include "xed/xed-interface.h"
+}
 
 namespace bir {
+namespace x86 {
+enum class Mode {
+  Real16,
+  Real32,
+  Legacy16,
+  Legacy32,
+  Compat16,
+  Compat32,
+  Long64
+};
+} // namespace x86
+
 class X86 final : public Architecture {
 public:
-  explicit X86(BIRContext *context);
+  X86(BIRContext *context, x86::Mode mode);
+
+  static void profile(llvm::FoldingSetNodeID &id, x86::Mode mode) {
+    id.AddInteger(static_cast<unsigned>(mode));
+  }
+  x86::Mode getMode() const { return mode; }
+
+  struct DecodedInstruction {
+    ByteRangeLoc loc;
+    StringAttr bytes;
+    xed_decoded_inst_t xed;
+
+    StringRef getMnemonic() const;
+    std::string getText() const;
+    ControlFlow getControlFlow() const;
+  };
+
+  /// Decode the first instruction and retain only the bytes it consumed.
+  FailureOr<DecodedInstruction>
+  decode(ArrayRef<uint8_t> bytes, uint64_t address, Attribute view = {}) const;
 
 #define X86_VALUE(name, width) Value name;
 #include "bir/Architecture/X86/X86Values.def"
 
   x86::AllFlagsAttr allFlags;
+
+private:
+  x86::Mode mode;
+  xed_state_t state;
 };
 } // namespace bir
 

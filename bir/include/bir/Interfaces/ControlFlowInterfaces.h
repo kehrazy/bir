@@ -18,11 +18,17 @@ namespace bir {
 /// byte view as the instruction.
 class ControlFlow {
 public:
-  enum class Kind { FallThrough, Jump, Return, Trap };
+  enum class Kind { FallThrough, Jump, ConditionalJump, Call, Return, Trap };
 
   static ControlFlow getFallThrough() { return ControlFlow(Kind::FallThrough); }
   static ControlFlow getJump(std::optional<uint64_t> target = std::nullopt) {
     return ControlFlow(Kind::Jump, target);
+  }
+  static ControlFlow getConditionalJump(std::optional<uint64_t> target) {
+    return ControlFlow(Kind::ConditionalJump, target);
+  }
+  static ControlFlow getCall(std::optional<uint64_t> target) {
+    return ControlFlow(Kind::Call, target);
   }
   static ControlFlow getReturn() { return ControlFlow(Kind::Return); }
   static ControlFlow getTrap() { return ControlFlow(Kind::Trap); }

@@ -277,6 +277,7 @@ cc_library(
     deps = [
         ":IR",
         ":X86IncGen",
+        "//bir/third-party:XED",
         "//llvm:Support",
     ],
 )
