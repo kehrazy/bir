@@ -54,6 +54,9 @@ private:
   Instruction *liftPackedCompare(bool isSigned, bool xop = false);
   Instruction *liftTernaryLogic();
   Instruction *liftMove();
+  Instruction *liftInsert(unsigned width, unsigned count = 1);
+  Instruction *liftExtract(unsigned width, unsigned count = 1);
+  Instruction *liftInsertPS();
   Instruction *liftHalfMove(bool high);
   Instruction *liftDuplicate(unsigned index);
   Instruction *liftLowMove(unsigned width);
@@ -782,6 +785,66 @@ Instruction *X86::Lifter::liftDuplicate(unsigned index) {
   for (unsigned i = 0; i < count; ++i)
     indices.push_back(i - i % 2 + index);
   return writeOperand(0, b.create<vector::Shuffle>(source, source, indices));
+}
+
+Instruction *X86::Lifter::liftExtract(unsigned width, unsigned count) {
+  Value source =
+      cast<Value>(std::get<Operands::Storage>(operands.inputs.front()));
+  unsigned lanes = cast<IntegerType>(source.getType()).getWidth() / width;
+  auto element = b.getIntegerType(width);
+  auto full = b.getVectorType({lanes}, element);
+  Value input = readVector(source, full);
+  unsigned start = (*operands.getControlByte() % (lanes / count)) * count;
+  SmallVector<int64_t, 8> indices;
+  for (unsigned i = 0; i < count; ++i)
+    indices.push_back(start + i);
+  Value value = b.create<vector::Shuffle>(input, input, indices);
+  if (count > 1) {
+    operands.vectorType = cast<VectorType>(value.getType());
+    if (operands.memory.elementType)
+      operands.memory.elementType = operands.vectorType;
+    return writeOperand(0, value);
+  }
+  Value dest = getStorage(operands.outputs.front());
+  value = b.bitcast(element, value);
+  Type result = getElementTypeOrSelf(dest.getType());
+  if (result != element)
+    value = b.zext(result, value);
+  return b.store(dest, value);
+}
+
+Instruction *X86::Lifter::liftInsert(unsigned width, unsigned count) {
+  Value dest = cast<Value>(operands.outputs.front());
+  unsigned lanes = cast<IntegerType>(dest.getType()).getWidth() / width;
+  auto element = b.getIntegerType(width);
+  auto full = b.getVectorType({lanes}, element);
+  auto part = b.getVectorType({count}, element);
+  Value lhs = readOperand(0, full);
+  Value rhs = readOperand(1, part);
+  unsigned start = (*operands.getControlByte() % (lanes / count)) * count;
+  SmallVector<int64_t, 16> indices;
+  for (unsigned i = 0; i < lanes; ++i)
+    indices.push_back(i >= start && i < start + count ? lanes + i - start : i);
+  operands.vectorType = full;
+  return writeOperand(0, b.create<vector::Shuffle>(lhs, rhs, indices));
+}
+
+Instruction *X86::Lifter::liftInsertPS() {
+  unsigned imm = *operands.getControlByte();
+  auto type = b.getVectorType({4}, b.getI32Type());
+  bool memory = bool(operands.memory.elementType);
+  Value lhs = readOperand(0, type);
+  Value rhs =
+      readOperand(1, memory ? b.getVectorType({1}, b.getI32Type()) : type);
+  int64_t indices[] = {0, 1, 2, 3};
+  indices[(imm >> 4) & 3] = 4 + (memory ? 0 : imm >> 6);
+  Value result = b.create<vector::Shuffle>(lhs, rhs, indices);
+  if (imm & 15) {
+    for (unsigned i = 0; i < 4; ++i)
+      indices[i] = imm & (1 << i) ? 4 : i;
+    result = b.create<vector::Shuffle>(result, b.constant(type, 0), indices);
+  }
+  return writeOperand(0, result);
 }
 
 Instruction *X86::Lifter::liftHalfMove(bool high) {
@@ -1690,6 +1753,65 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_STMXCSR:
   case XED_ICLASS_VSTMXCSR:
     return writeOperand(0, b.load(inst.target->mxcsr));
+  case XED_ICLASS_PEXTRB:
+  case XED_ICLASS_VPEXTRB:
+    return liftExtract(8);
+  case XED_ICLASS_PEXTRW:
+  case XED_ICLASS_VPEXTRW:
+  case XED_ICLASS_PEXTRW_SSE4:
+  case XED_ICLASS_VPEXTRW_C5:
+    return liftExtract(16);
+  case XED_ICLASS_PEXTRD:
+  case XED_ICLASS_VPEXTRD:
+  case XED_ICLASS_EXTRACTPS:
+  case XED_ICLASS_VEXTRACTPS:
+    return liftExtract(32);
+  case XED_ICLASS_PEXTRQ:
+  case XED_ICLASS_VPEXTRQ:
+    return liftExtract(64);
+  case XED_ICLASS_VEXTRACTF128:
+  case XED_ICLASS_VEXTRACTI128:
+  case XED_ICLASS_VEXTRACTF32X4:
+  case XED_ICLASS_VEXTRACTI32X4:
+    return liftExtract(32, 4);
+  case XED_ICLASS_VEXTRACTF32X8:
+  case XED_ICLASS_VEXTRACTI32X8:
+    return liftExtract(32, 8);
+  case XED_ICLASS_VEXTRACTF64X2:
+  case XED_ICLASS_VEXTRACTI64X2:
+    return liftExtract(64, 2);
+  case XED_ICLASS_VEXTRACTF64X4:
+  case XED_ICLASS_VEXTRACTI64X4:
+    return liftExtract(64, 4);
+  case XED_ICLASS_PINSRB:
+  case XED_ICLASS_VPINSRB:
+    return liftInsert(8);
+  case XED_ICLASS_PINSRW:
+  case XED_ICLASS_VPINSRW:
+    return liftInsert(16);
+  case XED_ICLASS_PINSRD:
+  case XED_ICLASS_VPINSRD:
+    return liftInsert(32);
+  case XED_ICLASS_PINSRQ:
+  case XED_ICLASS_VPINSRQ:
+    return liftInsert(64);
+  case XED_ICLASS_VINSERTF128:
+  case XED_ICLASS_VINSERTI128:
+  case XED_ICLASS_VINSERTF32X4:
+  case XED_ICLASS_VINSERTI32X4:
+    return liftInsert(32, 4);
+  case XED_ICLASS_VINSERTF32X8:
+  case XED_ICLASS_VINSERTI32X8:
+    return liftInsert(32, 8);
+  case XED_ICLASS_VINSERTF64X2:
+  case XED_ICLASS_VINSERTI64X2:
+    return liftInsert(64, 2);
+  case XED_ICLASS_VINSERTF64X4:
+  case XED_ICLASS_VINSERTI64X4:
+    return liftInsert(64, 4);
+  case XED_ICLASS_INSERTPS:
+  case XED_ICLASS_VINSERTPS:
+    return liftInsertPS();
   case XED_ICLASS_MOVDDUP:
   case XED_ICLASS_VMOVDDUP:
   case XED_ICLASS_MOVSLDUP:

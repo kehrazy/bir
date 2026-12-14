@@ -354,6 +354,55 @@ TEST_F(X86VectorTest, MoveHalves) {
   EXPECT_EQ(splat.getSource().getType(), b.getI64Type());
 }
 
+TEST_F(X86VectorTest, ExtractElement) {
+  auto byte = lift({0x66, 0x0f, 0x3a, 0x14, 0xc3, 0xfe});
+  ASSERT_TRUE(succeeded(byte));
+  auto ext = cast<Store>(*byte).getSource().getOwner<ZExt>();
+  auto bits = ext.getInput().getOwner<Bitcast>();
+  EXPECT_EQ(bits.getType(), b.getI8Type());
+  EXPECT_EQ(bits.getInput().getOwner<vector::Shuffle>().getMask().front(), 14);
+  auto word = lift({0x62, 0x63, 0x7d, 0x08, 0x15, 0x21, 0x7b});
+  ASSERT_TRUE(succeeded(word));
+  auto store = cast<Store>(*word);
+  EXPECT_EQ(store.getSource().getType(), b.getI16Type());
+  EXPECT_TRUE(store.getDestination().getOwner<Deref>());
+}
+
+TEST_F(X86VectorTest, InsertElement) {
+  auto byte = lift({0x62, 0x43, 0x35, 0x00, 0x20, 0xcd, 0x7b});
+  ASSERT_TRUE(succeeded(byte));
+  auto bits = cast<Store>(*byte).getSource().getOwner<Bitcast>();
+  auto insert = bits.getInput().getOwner<vector::Shuffle>();
+  EXPECT_EQ(insert.getMask()[11], 16);
+  EXPECT_EQ(insert.getV2().getType(), b.getVectorType({1}, b.getI8Type()));
+  auto memory = lift({0x66, 0x0f, 0x3a, 0x21, 0x00, 0xe9});
+  ASSERT_TRUE(succeeded(memory));
+  bits = cast<Store>(*memory).getSource().getOwner<Bitcast>();
+  auto clear = bits.getInput().getOwner<vector::Shuffle>();
+  EXPECT_EQ(clear.getMask(), ArrayRef<int64_t>({4, 1, 2, 4}));
+  EXPECT_EQ(clear.getV1().getOwner<vector::Shuffle>().getMask(),
+            ArrayRef<int64_t>({0, 1, 4, 3}));
+}
+
+TEST_F(X86VectorTest, TransferSubvector) {
+  auto extract = lift({0x62, 0x13, 0x7d, 0x49, 0x39, 0xe5, 0x7b});
+  ASSERT_TRUE(succeeded(extract));
+  auto bits = cast<Store>(*extract).getSource().getOwner<Bitcast>();
+  auto select = bits.getInput().getOwner<Select>();
+  auto group = select.getTrueValue().getOwner<vector::Shuffle>();
+  EXPECT_EQ(group.getMask(), ArrayRef<int64_t>({12, 13, 14, 15}));
+  EXPECT_EQ(select.getCondition().getType(),
+            b.getVectorType({4}, b.getI1Type()));
+  auto insert = lift({0x62, 0xa3, 0xd5, 0x49, 0x3a, 0xd7, 0x7b});
+  ASSERT_TRUE(succeeded(insert));
+  bits = cast<Store>(*insert).getSource().getOwner<Bitcast>();
+  select = bits.getInput().getOwner<Select>();
+  group = select.getTrueValue().getOwner<vector::Shuffle>();
+  EXPECT_EQ(group.getMask(), ArrayRef<int64_t>({0, 1, 2, 3, 8, 9, 10, 11}));
+  EXPECT_EQ(select.getCondition().getType(),
+            b.getVectorType({8}, b.getI1Type()));
+}
+
 TEST_F(X86VectorTest, ScalarMove) {
   auto reg = lift({0xf3, 0x0f, 0x10, 0xc1});
   ASSERT_TRUE(succeeded(reg));
