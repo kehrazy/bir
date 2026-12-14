@@ -296,6 +296,10 @@ static unsigned getElementWidth(const xed_decoded_inst_t *inst, unsigned i) {
   case XED_ICLASS_PUNPCKLWD:
   case XED_ICLASS_PMULLW:
     return 16;
+  case XED_ICLASS_MOVSLDUP:
+  case XED_ICLASS_VMOVSLDUP:
+  case XED_ICLASS_MOVSHDUP:
+  case XED_ICLASS_VMOVSHDUP:
   case XED_ICLASS_HADDPS:
   case XED_ICLASS_HSUBPS:
   case XED_ICLASS_ADDSUBPS:
@@ -322,6 +326,8 @@ static unsigned getElementWidth(const xed_decoded_inst_t *inst, unsigned i) {
   case XED_ICLASS_PUNPCKHDQ:
   case XED_ICLASS_PUNPCKLDQ:
     return 32;
+  case XED_ICLASS_MOVDDUP:
+  case XED_ICLASS_VMOVDDUP:
   case XED_ICLASS_HADDPD:
   case XED_ICLASS_HSUBPD:
   case XED_ICLASS_ADDSUBPD:

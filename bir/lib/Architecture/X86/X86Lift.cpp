@@ -54,6 +54,8 @@ private:
   Instruction *liftPackedCompare(bool isSigned, bool xop = false);
   Instruction *liftTernaryLogic();
   Instruction *liftMove();
+  Instruction *liftHalfMove(bool high);
+  Instruction *liftDuplicate(unsigned index);
   Instruction *liftLowMove(unsigned width);
   Instruction *liftBranch(Value condition);
   FailureOr<Instruction *>
@@ -765,6 +767,37 @@ X86::Lifter::liftConditional(FlagConditionAttrInterface predicate) {
   Value previous =
       operands.inputs.size() == 1 ? Value(b.load(dest)) : readOperand(0);
   return b.store(dest, b.select(condition, source, previous)).getInstruction();
+}
+
+Instruction *X86::Lifter::liftDuplicate(unsigned index) {
+  VectorType type = operands.vectorType;
+  if (operands.memory.elementType == b.getI64Type()) {
+    // The 128-bit MOVDDUP memory form reads a single doubleword pair.
+    Value source = b.load(getStorage(&operands.memory));
+    return writeOperand(0, b.create<vector::Broadcast>(type, source));
+  }
+  Value source = readOperand(0);
+  SmallVector<int64_t, 16> indices;
+  unsigned count = type.getShape().front();
+  for (unsigned i = 0; i < count; ++i)
+    indices.push_back(i - i % 2 + index);
+  return writeOperand(0, b.create<vector::Shuffle>(source, source, indices));
+}
+
+Instruction *X86::Lifter::liftHalfMove(bool high) {
+  auto pair = b.getVectorType({2}, b.getI64Type());
+  auto half = b.getVectorType({1}, b.getI64Type());
+  Value lhs = readOperand(0, pair);
+  if (!isa<Value>(operands.outputs.front())) {
+    int64_t index = high ? 1 : 0;
+    Value value = b.create<vector::Shuffle>(lhs, lhs, ArrayRef<int64_t>(index));
+    return b.store(getStorage(&operands.memory),
+                   b.bitcast(b.getI64Type(), value));
+  }
+  bool memory = bool(operands.memory.elementType);
+  Value rhs = readOperand(1, memory ? half : pair);
+  int64_t indices[] = {high ? 0 : (memory ? 2 : 3), high ? 2 : 1};
+  return writeOperand(0, b.create<vector::Shuffle>(lhs, rhs, indices));
 }
 
 Instruction *X86::Lifter::liftLowMove(unsigned width) {
@@ -1657,6 +1690,28 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_STMXCSR:
   case XED_ICLASS_VSTMXCSR:
     return writeOperand(0, b.load(inst.target->mxcsr));
+  case XED_ICLASS_MOVDDUP:
+  case XED_ICLASS_VMOVDDUP:
+  case XED_ICLASS_MOVSLDUP:
+  case XED_ICLASS_VMOVSLDUP:
+    return liftDuplicate(0);
+  case XED_ICLASS_MOVSHDUP:
+  case XED_ICLASS_VMOVSHDUP:
+    return liftDuplicate(1);
+  case XED_ICLASS_MOVHLPS:
+  case XED_ICLASS_VMOVHLPS:
+  case XED_ICLASS_MOVLPD:
+  case XED_ICLASS_MOVLPS:
+  case XED_ICLASS_VMOVLPD:
+  case XED_ICLASS_VMOVLPS:
+    return liftHalfMove(/*high=*/false);
+  case XED_ICLASS_MOVLHPS:
+  case XED_ICLASS_VMOVLHPS:
+  case XED_ICLASS_MOVHPD:
+  case XED_ICLASS_MOVHPS:
+  case XED_ICLASS_VMOVHPD:
+  case XED_ICLASS_VMOVHPS:
+    return liftHalfMove(/*high=*/true);
   case XED_ICLASS_MOVSS:
   case XED_ICLASS_MOVSD_XMM:
     if (!operands.memory.elementType)
@@ -1671,6 +1726,12 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_KMOVD:
   case XED_ICLASS_KMOVQ:
   case XED_ICLASS_MOV:
+  case XED_ICLASS_LDDQU:
+  case XED_ICLASS_VLDDQU:
+  case XED_ICLASS_VMOVRSB:
+  case XED_ICLASS_VMOVRSW:
+  case XED_ICLASS_VMOVRSD:
+  case XED_ICLASS_VMOVRSQ:
   case XED_ICLASS_MOVAPD:
   case XED_ICLASS_MOVAPS:
   case XED_ICLASS_MOVDQA:

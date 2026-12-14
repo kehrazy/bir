@@ -332,6 +332,28 @@ TEST_F(X86VectorTest, TernaryLogic) {
   }
 }
 
+TEST_F(X86VectorTest, MoveHalves) {
+  auto check = [&](ArrayRef<uint8_t> bytes, ArrayRef<int64_t> order) {
+    auto root = lift(bytes);
+    ASSERT_TRUE(succeeded(root));
+    auto bits = cast<Store>(*root).getSource().getOwner<Bitcast>();
+    EXPECT_EQ(bits.getInput().getOwner<vector::Shuffle>().getMask(), order);
+  };
+  check({0x0f, 0x12, 0xc1}, {3, 1});
+  check({0x0f, 0x16, 0xc1}, {0, 2});
+  check({0x66, 0x0f, 0x12, 0x00}, {2, 1});
+  check({0x66, 0x0f, 0x16, 0x00}, {0, 2});
+  check({0x0f, 0x17, 0x00}, {1});
+  check({0x62, 0x61, 0x7c, 0x08, 0x13, 0x19}, {0});
+  check({0xf3, 0x0f, 0x12, 0x00}, {0, 0, 2, 2});
+  check({0x62, 0x81, 0x7e, 0x28, 0x16, 0xd0}, {1, 1, 3, 3, 5, 5, 7, 7});
+  auto duplicate = lift({0xf2, 0x0f, 0x12, 0x00});
+  ASSERT_TRUE(succeeded(duplicate));
+  auto bits = cast<Store>(*duplicate).getSource().getOwner<Bitcast>();
+  auto splat = bits.getInput().getOwner<vector::Broadcast>();
+  EXPECT_EQ(splat.getSource().getType(), b.getI64Type());
+}
+
 TEST_F(X86VectorTest, ScalarMove) {
   auto reg = lift({0xf3, 0x0f, 0x10, 0xc1});
   ASSERT_TRUE(succeeded(reg));
