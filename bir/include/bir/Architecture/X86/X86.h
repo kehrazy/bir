@@ -40,6 +40,7 @@ public:
   x86::Mode getMode() const { return mode; }
 
   struct DecodedInstruction {
+    const X86 *target;
     ByteRangeLoc loc;
     StringAttr bytes;
     xed_decoded_inst_t xed;
@@ -48,16 +49,21 @@ public:
     std::string getText() const;
     ControlFlow getControlFlow() const;
     x86::FlagsAttr getFlags() const;
+
+    /// Build the expression at this instruction's byte location.
+    FailureOr<Instruction *> lift(OpBuilder &builder) const;
   };
 
   /// Decode the first instruction and retain only the bytes it consumed.
   FailureOr<DecodedInstruction>
   decode(ArrayRef<uint8_t> bytes, uint64_t address, Attribute view = {}) const;
 
-#define X86_VALUE(name, width) Value name;
+#define X86_VALUE(name, reg, width) Value name;
 #include "bir/Architecture/X86/X86Values.def"
 
 private:
+  Value getValue(xed_reg_enum_t reg) const;
+
   x86::Mode mode;
   xed_state_t state;
 };

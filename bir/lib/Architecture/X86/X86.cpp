@@ -54,7 +54,7 @@ X86::X86(BIRContext *context, x86::Mode mode)
     width = XED_ADDRESS_WIDTH_16b;
   xed_state_init2(&state, getMachineMode(mode), width);
 
-#define X86_VALUE(name, width)                                                 \
+#define X86_VALUE(name, reg, width)                                            \
   name = addValue(#name, IntegerType::get(context, width));
 #include "bir/Architecture/X86/X86Values.def"
 }
@@ -80,7 +80,7 @@ X86::decode(ArrayRef<uint8_t> bytes, uint64_t address, Attribute view) const {
   // XED retains the input pointer for byte access and disassembly.
   inst._byte_array._dec =
       reinterpret_cast<const uint8_t *>(data.getValue().data());
-  return DecodedInstruction{loc, data, inst};
+  return DecodedInstruction{this, loc, data, inst};
 }
 
 StringRef X86::DecodedInstruction::getMnemonic() const {
@@ -96,18 +96,18 @@ std::string X86::DecodedInstruction::getText() const {
 }
 
 ControlFlow X86::DecodedInstruction::getControlFlow() const {
-  std::optional<uint64_t> target;
+  std::optional<uint64_t> destination;
   if (xed_decoded_inst_get_branch_displacement_width(&xed)) {
     uint64_t next = loc.getOffset() + loc.getLength();
-    target = next + xed_decoded_inst_get_branch_displacement(&xed);
+    destination = next + xed_decoded_inst_get_branch_displacement(&xed);
   }
   switch (xed_decoded_inst_get_category(&xed)) {
   case XED_CATEGORY_COND_BR:
-    return ControlFlow::getConditionalJump(target);
+    return ControlFlow::getConditionalJump(destination);
   case XED_CATEGORY_UNCOND_BR:
-    return ControlFlow::getJump(target);
+    return ControlFlow::getJump(destination);
   case XED_CATEGORY_CALL:
-    return ControlFlow::getCall(target);
+    return ControlFlow::getCall(destination);
   case XED_CATEGORY_RET:
     return ControlFlow::getReturn();
   case XED_CATEGORY_INTERRUPT:

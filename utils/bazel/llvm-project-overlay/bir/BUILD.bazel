@@ -267,7 +267,10 @@ gentbl_cc_library(
 
 cc_library(
     name = "X86",
-    srcs = ["lib/Architecture/X86/X86.cpp"],
+    srcs = [
+        "lib/Architecture/X86/X86.cpp",
+        "lib/Architecture/X86/X86Lift.cpp",
+    ],
     hdrs = [
         "include/bir/Architecture/X86/IL/X86.h",
         "include/bir/Architecture/X86/X86.h",

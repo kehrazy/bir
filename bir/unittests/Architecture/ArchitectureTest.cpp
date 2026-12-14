@@ -24,7 +24,10 @@ TEST(ArchitectureTest, SharedArithmetic) {
   Value esp = x86->esp, sp = rv->getX(2);
   auto add = x86->decode({0x83, 0xc4, 4}, 0x1000);
   ASSERT_TRUE(succeeded(add));
-  auto x86Update = b.store(esp, b.add(esp, 4, add->getFlags()));
+  auto lifted = add->lift(b);
+  ASSERT_TRUE(succeeded(lifted));
+  auto x86Update = cast<Store>(*lifted);
+  EXPECT_EQ(x86Update.getDestination(), esp);
   auto rvUpdate = b.store(sp, sp + 4);
   auto x86Sum = x86Update.getSource().getOwner<Add>();
   auto rvSum = rvUpdate.getSource().getOwner<Add>();

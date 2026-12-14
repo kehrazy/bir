@@ -113,7 +113,10 @@ TEST(X86Test, DecodedFlags) {
 
   auto cf = x86::CFAttr::get(&ctx);
   auto zf = x86::ZFAttr::get(&ctx);
-  auto sum = b.add(target->eax, 1, inc->getFlags());
+  auto lifted = inc->lift(b);
+  ASSERT_TRUE(succeeded(lifted));
+  auto sum = cast<Store>(*lifted).getSource().getOwner<Add>();
+  ASSERT_TRUE(sum);
   auto flags = cast<FlagsInterface>(sum.getInstruction());
   EXPECT_FALSE(llvm::is_contained(flags.getWrittenFlags(), cf));
   EXPECT_TRUE(llvm::is_contained(flags.getWrittenFlags(), zf));
@@ -133,8 +136,18 @@ TEST(X86Test, WriteFlagsOnArithmeticOnly) {
   auto *x86 = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
   auto add = x86->decode({0x83, 0xc4, 4}, 0x1000);
   ASSERT_TRUE(succeeded(add));
-  auto sum = b.add(x86->esp, 4, add->getFlags());
-  auto write = b.store(x86->esp, sum);
+  auto lifted = add->lift(b);
+  ASSERT_TRUE(succeeded(lifted));
+  auto write = cast<Store>(*lifted);
+  auto sum = write.getSource().getOwner<Add>();
+  ASSERT_TRUE(sum);
+  EXPECT_EQ(sum.getLoc(), add->loc);
+  EXPECT_EQ(sum.getLhs().getOwner()->getLoc(), add->loc);
+  EXPECT_EQ(sum.getRhs().getOwner()->getLoc(), add->loc);
+  EXPECT_EQ(write.getLoc(), add->loc);
+  std::string pretty;
+  llvm::raw_string_ostream(pretty) << write;
+  EXPECT_EQ(pretty, "esp = esp + 4");
   ASSERT_TRUE(succeeded(verify(write)));
   EXPECT_EQ(write.getSource().getOwner<Add>().getFlagsAttr(), add->getFlags());
   EXPECT_EQ(sum.getLhs().getOwner<Load>().getSource(), x86->esp);
@@ -149,16 +162,66 @@ TEST(X86Test, WriteFlagsOnArithmeticOnly) {
             std::string::npos);
 }
 
+TEST(X86Test, LiftOperands) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  auto mov = target->decode({0x48, 0x89, 0xd8}, 0);
+  auto sub = target->decode({0x48, 0x83, 0xe8, 0xff}, 3);
+  auto dec = target->decode({0xfe, 0xcc}, 7);
+  ASSERT_TRUE(succeeded(mov) && succeeded(sub) && succeeded(dec));
+
+  auto copy = mov->lift(b);
+  ASSERT_TRUE(succeeded(copy));
+  auto store = cast<Store>(*copy);
+  EXPECT_EQ(store.getDestination(), target->rax);
+  EXPECT_EQ(store.getSource().getOwner<Load>().getSource(), target->rbx);
+
+  auto update = sub->lift(b);
+  ASSERT_TRUE(succeeded(update));
+  auto difference = cast<Store>(*update).getSource().getOwner<Sub>();
+  ASSERT_TRUE(difference);
+  EXPECT_EQ(difference.getRhs().getOwner<Constant>().getValue(),
+            b.getI64IntegerAttr(-1));
+
+  auto decrement = dec->lift(b);
+  ASSERT_TRUE(succeeded(decrement));
+  EXPECT_EQ(cast<Store>(*decrement).getDestination(), target->ah);
+  EXPECT_TRUE(succeeded(verify(*decrement)));
+}
+
+TEST(X86Test, LiftFailure) {
+  BIRContext ctx, other;
+  OpBuilder b(&ctx), foreign(&other);
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  auto add = target->decode({0x83, 0xc4, 4}, 0x1000);
+  auto memory = target->decode({0x83, 0x00, 4}, 0x1003);
+  ASSERT_TRUE(succeeded(add) && succeeded(memory));
+  SmallVector<Diagnostic> messages;
+  ScopedDiagnosticHandler handler(
+      &ctx, [&](Diagnostic &diag) { messages.push_back(std::move(diag)); });
+  EXPECT_TRUE(failed(add->lift(foreign)));
+  EXPECT_TRUE(failed(memory->lift(b)));
+  EXPECT_TRUE(target->esp.use_empty());
+  EXPECT_TRUE(target->rax.use_empty());
+  ASSERT_EQ(messages.size(), 2u);
+  EXPECT_EQ(messages.front().getLocation(), add->loc);
+  EXPECT_EQ(messages.back().getLocation(), memory->loc);
+}
+
 TEST(X86Test, DeferCompareUntilUse) {
   BIRContext ctx;
   OpBuilder b(&ctx);
   auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
-  Value lhs = b.load(target->eax);
-  Value rhs = b.constant(b.getI32Type(), 4);
   Location site = ByteRangeLoc::get(&ctx, 0x40, 3);
   auto decoded = target->decode({0x83, 0xf8, 4}, 0x40);
   ASSERT_TRUE(succeeded(decoded));
-  auto cmp = Sub::create(b, site, lhs, rhs, decoded->getFlags());
+  auto lifted = decoded->lift(b);
+  ASSERT_TRUE(succeeded(lifted));
+  auto cmp = cast<Sub>(*lifted);
+  Value lhs = cmp.getLhs(), rhs = cmp.getRhs();
+  EXPECT_EQ(lhs.getOwner<Load>().getSource(), target->eax);
+  EXPECT_EQ(rhs.getOwner<Constant>().getValue(), b.getI32IntegerAttr(4));
   ASSERT_TRUE(succeeded(verify(cmp)));
   EXPECT_TRUE(cmp->use_empty());
   auto flags = dyn_cast<FlagsInterface>(cmp.getInstruction());
