@@ -59,6 +59,12 @@ TEST(InstructionTest, ShareRegistrationWithinContext) {
   BIRContext first, second;
   InstructionName name = InstructionName::get<Split>(&first);
   EXPECT_EQ(name.getStringRef(), "split");
+  EXPECT_TRUE(name.isRegistered());
+  EXPECT_EQ(name, InstructionName("split", &first));
+  InstructionName unknown("test.unregistered", &first);
+  EXPECT_FALSE(unknown.isRegistered());
+  EXPECT_EQ(unknown, InstructionName("test.unregistered", &first));
+  EXPECT_NE(unknown, InstructionName("test.unregistered", &second));
   EXPECT_EQ(name, InstructionName::get<Split>(&first));
   EXPECT_NE(name, InstructionName::get<Split>(&second));
   EXPECT_NE(name, InstructionName::get<Join>(&first));

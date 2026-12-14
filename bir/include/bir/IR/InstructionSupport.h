@@ -25,19 +25,25 @@ class InstructionName {
 public:
   using InterfaceMap = mlir::detail::InterfaceMap;
 
+  InstructionName(StringRef name, BIRContext *context);
+
   template <typename ConcreteOp>
   static InstructionName get(BIRContext *context) {
     auto *object =
         context->getOrCreateAbstractObject(TypeID::get<ConcreteOp>());
     auto *&impl = getImpl(*object);
-    if (!impl)
+    if (!impl) {
       impl = context->create<Model<ConcreteOp>>(*object);
+      registerOperation(context, impl);
+    }
     return InstructionName(impl);
   }
 
   BIRContext *getContext() const;
   TypeID getTypeID() const;
   StringRef getStringRef() const;
+
+  bool isRegistered() const { return getTypeID() != TypeID::get<void>(); }
 
   bool operator==(InstructionName other) const { return impl == other.impl; }
   bool operator!=(InstructionName other) const { return impl != other.impl; }
@@ -89,6 +95,15 @@ private:
     }
   };
 
+  struct UnregisteredOpModel final : Impl {
+    using Impl::Impl;
+    bool hasTrait(TypeID) const final { return false; }
+    LogicalResult verifyInvariants(Instruction *) const final {
+      return success();
+    }
+  };
+
+  static void registerOperation(BIRContext *context, Impl *impl);
   explicit InstructionName(Impl *impl) : impl(impl) {}
   static Impl *&getImpl(AbstractObject &object);
   const InterfaceMap &getExtensions() const;
@@ -96,6 +111,7 @@ private:
   Impl *impl;
 
   friend class AbstractObject;
+  friend class BIRContextImpl;
 };
 
 /// Mutable builder state consumed when an instruction is allocated.

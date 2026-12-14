@@ -12,7 +12,10 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/StringMap.h"
+#include "llvm/ADT/Twine.h"
 #include "llvm/Support/Allocator.h"
+#include "llvm/Support/ErrorHandling.h"
 
 using namespace bir;
 
@@ -39,6 +42,8 @@ public:
   llvm::BumpPtrAllocator allocator;
   mlir::StorageUniquer typeUniquer;
   llvm::DenseMap<TypeID, AbstractObject *> registeredObjects;
+  llvm::StringMap<InstructionName::Impl *> registeredOperationsByName;
+  llvm::StringMap<InstructionName::Impl *> unregisteredOperationsByName;
   llvm::SmallVector<Destructor, 0> destructors;
 };
 } // namespace bir
@@ -80,6 +85,30 @@ void BIRContext::addDestructor(void *object, void (*destroy)(void *)) {
 //===----------------------------------------------------------------------===//
 // InstructionName
 //===----------------------------------------------------------------------===//
+
+InstructionName::InstructionName(StringRef name, BIRContext *context) {
+  BIRContextImpl &ctxImpl = *context->impl;
+  auto registered = ctxImpl.registeredOperationsByName.find(name);
+  if (LLVM_LIKELY(registered != ctxImpl.registeredOperationsByName.end())) {
+    impl = registered->second;
+    return;
+  }
+
+  auto [it, inserted] = ctxImpl.unregisteredOperationsByName.try_emplace(name);
+  if (inserted) {
+    auto *object = context->getOrCreateAbstractObject(TypeID::get<void>());
+    it->second = context->create<UnregisteredOpModel>(*object, it->getKey(),
+                                                      InterfaceMap());
+  }
+  impl = it->second;
+}
+
+void InstructionName::registerOperation(BIRContext *context, Impl *impl) {
+  if (!context->impl->registeredOperationsByName.try_emplace(impl->name, impl)
+           .second)
+    llvm::report_fatal_error("operation '" + impl->name +
+                             "' is already registered");
+}
 
 InstructionName::Impl *&InstructionName::getImpl(AbstractObject &object) {
   return object.instruction;
