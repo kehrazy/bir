@@ -82,3 +82,19 @@ test.regions { ^entry: "nop"()[^entry] : () -> () }
 
 // expected-error @+1 {{null character not allowed in operation name}}
 "nop\00x"() : () -> ()
+
+// -----
+
+test.regions {
+  test.br ^out
+^out:
+  test.regions {
+    // expected-error @+1 {{reference to an undefined block}}
+    test.br ^out
+  }
+}
+
+// -----
+
+// expected-error @+1 {{expected ':' after block name}}
+test.regions { ^a: test.br ^b ^b nop }

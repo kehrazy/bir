@@ -12,7 +12,7 @@
 #include "bir/IR/BuiltinOps.h"
 #include "bir/IR/Diagnostics.h"
 #include "bir/IR/Verifier.h"
-#include "llvm/ADT/MapVector.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringMap.h"
@@ -454,8 +454,34 @@ private:
   ParseResult parseGenericOperation(Block &block, SMLoc start, StringRef name,
                                     Instruction *&op);
 
-  struct BlockScope;
-  BlockScope *blockScope = nullptr;
+  ParseResult parseRegionBody(Region &region);
+  ParseResult parseBlock(Block *&block);
+  ParseResult parseBlockBody(Block *block);
+  /// This class represents a definition of a Block.
+  struct BlockDefinition {
+    /// A pointer to the defined Block.
+    Block *block = nullptr;
+    /// The location that the Block was defined at.
+    SMLoc loc;
+  };
+  /// Returns the info for a block at the current scope for the given name.
+  BlockDefinition &getBlockInfoByName(StringRef name) {
+    return blocksByName.back()[name];
+  }
+
+  /// Insert a new forward reference to the given block.
+  void insertForwardRef(Block *block, SMLoc loc) {
+    forwardRef.back().try_emplace(block, loc);
+  }
+
+  /// Erase any forward reference to the given block.
+  bool eraseForwardRef(Block *block) { return forwardRef.back().erase(block); }
+  /// This keeps track of the block names as well as the location of the first
+  /// reference for each nested name scope. This is used to diagnose invalid
+  /// block references and memorize them.
+  SmallVector<llvm::DenseMap<StringRef, BlockDefinition>, 2> blocksByName;
+  SmallVector<llvm::DenseMap<Block *, SMLoc>, 2> forwardRef;
+
   Block *getBlockNamed(StringRef name, SMLoc loc);
   llvm::StringMap<Value> inputs;
   ParseResult parseTrailingLocationSpecifier(Instruction *op);
@@ -529,32 +555,11 @@ OperationParser::resolveOperand(const Operand &operand, Type type,
   return success();
 }
 
-struct OperationParser::BlockScope {
-  llvm::StringMap<Block *> blocks;
-  llvm::SmallMapVector<Block *, SMLoc, 2> forwardRefs;
-
-  ~BlockScope() {
-    for (auto &ref : forwardRefs) {
-      ref.first->dropAllUses();
-      delete ref.first;
-    }
-  }
-};
-
-Block *OperationParser::getBlockNamed(StringRef name, SMLoc loc) {
-  auto &block = blockScope->blocks[name];
-  if (!block) {
-    block = new Block();
-    blockScope->forwardRefs.insert({block, loc});
-  }
-  return block;
-}
-
 ///
 ///   successor ::= block-id
 ///
 ParseResult OperationParser::parseSuccessor(Block *&dest) {
-  if (!blockScope)
+  if (blocksByName.empty())
     return emitError("successor outside of a region");
 
   // Verify branch is identifier and get the matching block.
@@ -585,40 +590,147 @@ OperationParser::parseSuccessors(llvm::SmallVectorImpl<Block *> &destinations) {
 }
 
 ParseResult OperationParser::parseRegion(Region &region) {
-  if (failed(parseToken(Token::l_brace, "expected '{'")))
+  if (parseToken(Token::l_brace, "expected '{' to begin a region"))
     return failure();
-  if (consumeIf(Token::r_brace))
-    return success();
-
-  BlockScope scope;
-  llvm::SaveAndRestore<BlockScope *> guard(blockScope, &scope);
-  do {
-    Block *block = nullptr;
-    if (getToken().is(Token::caret_identifier)) {
-      StringRef name = getTokenSpelling();
-      auto &definition = scope.blocks[name];
-      if (!definition)
-        definition = new Block();
-      else if (!scope.forwardRefs.erase(definition))
-        return emitError("redefinition of block '") << name << "'";
-      block = definition;
-      region.push_back(block);
-      consumeToken(Token::caret_identifier);
-      if (failed(parseToken(Token::colon, "expected ':'")))
-        return failure();
-    } else {
-      block = &region.emplaceBlock();
-    }
-    while (getToken().isNot(Token::caret_identifier, Token::r_brace)) {
-      Instruction *op;
-      if (failed(parseStatement(*block, op)))
-        return failure();
-    }
-  } while (!consumeIf(Token::r_brace));
-  if (!scope.forwardRefs.empty())
-    return emitError(scope.forwardRefs.front().second,
-                     "reference to an undefined block");
+  if (getToken().isNot(Token::r_brace) && parseRegionBody(region))
+    return failure();
+  consumeToken(Token::r_brace);
   return success();
+}
+
+ParseResult OperationParser::parseRegionBody(Region &region) {
+  blocksByName.emplace_back();
+  forwardRef.emplace_back();
+  llvm::scope_exit cleanup([&] {
+    for (auto &ref : forwardRef.back()) {
+      ref.first->dropAllUses();
+      delete ref.first;
+    }
+    forwardRef.pop_back();
+    blocksByName.pop_back();
+  });
+
+  // Parse the first block directly to allow for it to be unnamed.
+  auto owningBlock = std::make_unique<Block>();
+  llvm::scope_exit failureCleanup([&] {
+    if (owningBlock) {
+      // If parsing failed, as indicated by the fact that `owningBlock` still
+      // owns the block, drop all forward references from preceding operations
+      // to definitions within the parsed block.
+      owningBlock->dropAllUses();
+    }
+  });
+  Block *block = owningBlock.get();
+
+  if (parseBlock(block))
+    return failure();
+
+  // Parse the rest of the region.
+  region.push_back(owningBlock.release());
+  while (getToken().isNot(Token::r_brace)) {
+    Block *newBlock = nullptr;
+    if (parseBlock(newBlock))
+      return failure();
+    region.push_back(newBlock);
+  }
+
+  // Verify that all referenced blocks were defined.
+  if (!forwardRef.back().empty()) {
+    SmallVector<const char *, 4> errors;
+    for (auto entry : forwardRef.back())
+      errors.push_back(entry.second.getPointer());
+    llvm::array_pod_sort(errors.begin(), errors.end());
+    for (auto entry : errors)
+      emitError(SMLoc::getFromPointer(entry),
+                "reference to an undefined block");
+    return failure();
+  }
+  return success();
+}
+
+ParseResult OperationParser::parseBlock(Block *&block) {
+  // The first block of a region may already exist, if it does the caret
+  // identifier is optional.
+  if (block && getToken().isNot(Token::caret_identifier))
+    return parseBlockBody(block);
+
+  SMLoc nameLoc = getToken().getLoc();
+  auto name = getTokenSpelling();
+  if (parseToken(Token::caret_identifier, "expected block name"))
+    return failure();
+
+  // Define the block with the specified name.
+  auto &blockAndLoc = getBlockInfoByName(name);
+  blockAndLoc.loc = nameLoc;
+
+  // Use a unique pointer for in-flight block being parsed. Release ownership
+  // only in the case of a successful parse. This ensures that the Block
+  // allocated is released if the parse fails and control returns early.
+  std::unique_ptr<Block> inflightBlock;
+  llvm::scope_exit cleanupOnFailure([&] {
+    if (inflightBlock)
+      inflightBlock->dropAllUses();
+  });
+
+  // If a block has yet to be set, this is a new definition. If the caller
+  // provided a block, use it. Otherwise create a new one.
+  if (!blockAndLoc.block) {
+    if (block) {
+      blockAndLoc.block = block;
+    } else {
+      inflightBlock = std::make_unique<Block>();
+      blockAndLoc.block = inflightBlock.get();
+    }
+
+    // Otherwise, the block has a forward declaration. Forward declarations are
+    // removed once defined, so if we are defining a existing block and it is
+    // not a forward declaration, then it is a redeclaration. Fail if the block
+    // was already defined.
+  } else if (!eraseForwardRef(blockAndLoc.block)) {
+    return emitError(nameLoc, "redefinition of block '") << name << "'";
+  } else {
+    // This was a forward reference block that is now floating. Keep track of it
+    // as inflight in case of error, so that it gets cleaned up properly.
+    inflightBlock.reset(blockAndLoc.block);
+  }
+
+  block = blockAndLoc.block;
+
+  if (parseToken(Token::colon, "expected ':' after block name"))
+    return failure();
+
+  // Parse the body of the block.
+  ParseResult res = parseBlockBody(block);
+
+  // If parsing was successful, drop the inflight block. We relinquish ownership
+  // back up to the caller.
+  if (succeeded(res))
+    (void)inflightBlock.release();
+  return res;
+}
+
+ParseResult OperationParser::parseBlockBody(Block *block) {
+  Instruction *op;
+
+  // Parse the list of operations that make up the body of the block.
+  while (getToken().isNot(Token::caret_identifier, Token::r_brace))
+    if (parseStatement(*block, op))
+      return failure();
+
+  return success();
+}
+
+/// Get the block with the specified name, creating it if it doesn't already
+/// exist.  The location specified is the point of use, which allows
+/// us to diagnose references to blocks that are not defined precisely.
+Block *OperationParser::getBlockNamed(StringRef name, SMLoc loc) {
+  BlockDefinition &blockDef = getBlockInfoByName(name);
+  if (!blockDef.block) {
+    blockDef = {new Block(), loc};
+    insertForwardRef(blockDef.block, blockDef.loc);
+  }
+
+  return blockDef.block;
 }
 
 ParseResult OperationParser::parseGenericOperationAfterOpName(
