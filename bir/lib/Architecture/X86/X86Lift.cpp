@@ -47,6 +47,7 @@ private:
   Instruction *writeSaturated(Value lhs, Value rhs, bool isSigned,
                               bool subtract);
   enum class NarrowKind { Truncate, Signed, Unsigned, Symmetric };
+  Instruction *liftPack(unsigned width, bool isSigned);
   Instruction *liftNarrow(unsigned from, unsigned to, NarrowKind kind);
   Instruction *liftExtension(bool isSigned, unsigned sourceWidth);
   Instruction *writeComparison(Value predicate);
@@ -447,6 +448,37 @@ Instruction *X86::Lifter::writeSaturated(Value lhs, Value rhs, bool isSigned,
   Value limit = b.select(b.slt(lhs, zero), b.constant(type, -signBit),
                          b.constant(type, signBit - 1));
   return writeOperand(0, b.select(b.slt(overflow, zero), limit, result));
+}
+
+Instruction *X86::Lifter::liftPack(unsigned width, bool isSigned) {
+  VectorType type = operands.vectorType;
+  unsigned size = type.getShape().front() * getElementWidth(type);
+  unsigned lanes = size / (2 * width);
+  auto source = b.getVectorType({lanes}, b.getIntegerType(2 * width));
+  auto narrow = b.getVectorType({lanes}, b.getIntegerType(width));
+  operands.vectorType = source;
+  if (operands.memory.elementType)
+    operands.memory.elementType =
+        operands.broadcast ? source.getElementType() : Type(source);
+
+  // PACKUS also interprets the input as signed. Its lower limit is zero.
+  int64_t limit = int64_t{1} << (width - isSigned);
+  Value min = b.constant(source, isSigned ? -limit : 0);
+  Value max = b.constant(source, limit - 1);
+  auto pack = [&](Value value) -> Value {
+    value = b.select(b.slt(value, min), min, value);
+    value = b.select(b.slt(max, value), max, value);
+    return b.trunc(narrow, value);
+  };
+  Value lhs = pack(readOperand(0)), rhs = pack(readOperand(1));
+  SmallVector<int64_t, 64> indices;
+  unsigned group = std::min(lanes, 128 / (2 * width));
+  for (unsigned i = 0; i < lanes; i += group)
+    for (unsigned base : {i, i + lanes})
+      for (unsigned j = 0; j < group; ++j)
+        indices.push_back(base + j);
+  operands.vectorType = b.getVectorType({2 * lanes}, narrow.getElementType());
+  return writeOperand(0, b.create<vector::Shuffle>(lhs, rhs, indices));
 }
 
 Instruction *X86::Lifter::liftNarrow(unsigned from, unsigned to,
@@ -1513,6 +1545,18 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_PHSUBSW:
   case XED_ICLASS_VPHSUBSW:
     return liftHorizontal(/*subtract=*/true, /*saturate=*/true);
+  case XED_ICLASS_PACKSSWB:
+  case XED_ICLASS_VPACKSSWB:
+    return liftPack(8, /*isSigned=*/true);
+  case XED_ICLASS_PACKUSWB:
+  case XED_ICLASS_VPACKUSWB:
+    return liftPack(8, /*isSigned=*/false);
+  case XED_ICLASS_PACKSSDW:
+  case XED_ICLASS_VPACKSSDW:
+    return liftPack(16, /*isSigned=*/true);
+  case XED_ICLASS_PACKUSDW:
+  case XED_ICLASS_VPACKUSDW:
+    return liftPack(16, /*isSigned=*/false);
   case XED_ICLASS_PAVGB:
   case XED_ICLASS_PAVGW:
   case XED_ICLASS_VPAVGB:

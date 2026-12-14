@@ -447,6 +447,29 @@ TEST_F(X86VectorTest, CacheHints) {
   EXPECT_TRUE(masked->hasAttrOfType<x86::ReadSharedAttr>("x86.cache"));
 }
 
+TEST_F(X86VectorTest, PackSignedInputs) {
+  auto root = lift({0x62, 0x01, 0x4d, 0x21, 0x6b, 0xe2});
+  ASSERT_TRUE(succeeded(root));
+  auto bits = cast<Store>(*root).getSource().getOwner<Bitcast>();
+  auto merge = bits.getInput().getOwner<Select>();
+  auto groups = merge.getTrueValue().getOwner<vector::Shuffle>();
+  EXPECT_EQ(groups.getMask(), ArrayRef<int64_t>({0, 1, 2, 3, 8, 9, 10, 11, 4, 5,
+                                                 6, 7, 12, 13, 14, 15}));
+  EXPECT_EQ(merge.getCondition().getType(),
+            b.getVectorType({16}, b.getI1Type()));
+  auto bytes = lift({0x0f, 0x67, 0x00});
+  ASSERT_TRUE(succeeded(bytes));
+  bits = cast<Store>(*bytes).getSource().getOwner<Bitcast>();
+  auto packed = bits.getInput().getOwner<vector::Shuffle>().getV1();
+  auto upper = packed.getOwner<Trunc>().getInput().getOwner<Select>();
+  EXPECT_EQ(upper.getTrueValue().getOwner<Constant>().getValue(),
+            b.getI16IntegerAttr(255));
+  auto lower = upper.getFalseValue().getOwner<Select>();
+  EXPECT_TRUE(lower.getCondition().getOwner<SLt>());
+  EXPECT_EQ(lower.getTrueValue().getOwner<Constant>().getValue(),
+            b.getI16IntegerAttr(0));
+}
+
 TEST_F(X86VectorTest, ScalarMove) {
   auto reg = lift({0xf3, 0x0f, 0x10, 0xc1});
   ASSERT_TRUE(succeeded(reg));
