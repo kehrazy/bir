@@ -375,3 +375,21 @@ Attribute Instruction::removeAttr(StringAttr name) {
     attrs = attributes.getDictionary(getContext());
   return removedAttr;
 }
+
+LogicalResult OpTrait::impl::verifyValueSizeAttr(Instruction *op,
+                                                 StringRef attrName,
+                                                 StringRef valueGroupName,
+                                                 size_t expectedCount,
+                                                 ArrayRef<int32_t> sizes) {
+  if (llvm::any_of(sizes, [](int32_t element) { return element < 0; }))
+    return op->emitOpError("'")
+           << attrName << "' attribute cannot have negative elements";
+
+  size_t totalCount = llvm::sum_of(sizes, size_t(0));
+  if (totalCount != expectedCount)
+    return op->emitOpError()
+           << valueGroupName << " count (" << expectedCount
+           << ") does not match with the total size (" << totalCount
+           << ") specified in attribute '" << attrName << "'";
+  return success();
+}

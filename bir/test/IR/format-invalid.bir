@@ -108,3 +108,18 @@ test.format_variadic_operands(a) mid() : (i8, i16) -> ()
 
 // expected-error @+1 {{expected equally sized variadic result groups}}
 test.format_variadic_operands() mid() : (i16) -> i32
+
+// -----
+
+// expected-error @+1 {{'operandSegmentSizes' attribute cannot have negative elements}}
+"test.format_segments"(a) <{operandSegmentSizes = array<i32: 1, 1, -1>, resultSegmentSizes = array<i32: 0, 0>}> : (i16) -> ()
+
+// -----
+
+// expected-error @+1 {{expected one operand in segment #1}}
+"test.format_segments"(a) <{operandSegmentSizes = array<i32: 1, 0, 0>, resultSegmentSizes = array<i32: 0, 0>}> : (i16) -> ()
+
+// -----
+
+// expected-error @+1 {{result count (1) does not match with the total size (0)}}
+"test.format_segments"(a) <{operandSegmentSizes = array<i32: 0, 1, 0>, resultSegmentSizes = array<i32: 0, 0>}> : (i16) -> i16

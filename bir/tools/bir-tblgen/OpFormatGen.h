@@ -20,6 +20,9 @@ class Operator;
 } // namespace mlir::tblgen
 
 namespace bir::tblgen {
+/// Return whether the operation has native properties, including segment sizes.
+bool hasProperties(const mlir::tblgen::Operator &op);
+
 /// Generate the assembly format for the given operator.
 void generateOpFormat(const mlir::tblgen::Operator &op,
                       mlir::tblgen::Class &opClass);

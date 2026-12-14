@@ -1452,15 +1452,15 @@ static void genKeyValuePropDictParser(OperationFormat &fmt, Operator &op,
                                            std::move(paramList));
   MethodBody &body = method->body().indent();
 
-  if (op.getNumCoreAttributes())
+  if (bir::tblgen::hasProperties(op))
     body << "auto &prop = result.getOrAddProperties<Properties>(); "
             "(void)prop;\n";
 
   bool parseOperandSegmentSizes =
-      op.getTrait("::bir::OpTrait::AttrSizedOperandSegments") &&
+      op.getTrait("::mlir::OpTrait::AttrSizedOperandSegments") &&
       fmt.allOperands;
   bool parseResultSegmentSizes =
-      op.getTrait("::bir::OpTrait::AttrSizedResultSegments") &&
+      op.getTrait("::mlir::OpTrait::AttrSizedResultSegments") &&
       fmt.allResultTypes;
 
   if (parseOperandSegmentSizes)
@@ -2333,7 +2333,7 @@ void OperationFormat::genParserVariadicSegmentResolution(Operator &op,
     checkSameSize(op.getResults(), "Types");
   std::string propAccess = formatv(getPropertiesCode, op.getCppClassName());
   if (!allOperands) {
-    if (op.getTrait("::bir::OpTrait::AttrSizedOperandSegments")) {
+    if (op.getTrait("::mlir::OpTrait::AttrSizedOperandSegments")) {
       auto interleaveFn = [&](const NamedTypeConstraint &operand) {
         // If the operand is variadic emit the parsed size.
         if (operand.isVariableLength())
@@ -2357,7 +2357,7 @@ void OperationFormat::genParserVariadicSegmentResolution(Operator &op,
   }
 
   if (!allResultTypes &&
-      op.getTrait("::bir::OpTrait::AttrSizedResultSegments")) {
+      op.getTrait("::mlir::OpTrait::AttrSizedResultSegments")) {
     auto interleaveFn = [&](const NamedTypeConstraint &result) {
       // If the result is variadic emit the parsed size.
       if (result.isVariableLength())
@@ -2453,10 +2453,10 @@ static void genVariadicSegmentElision(OperationFormat &fmt, Operator &op,
                                       MethodBody &body,
                                       const char *elidedStorage) {
   if (!fmt.allOperands &&
-      op.getTrait("::bir::OpTrait::AttrSizedOperandSegments"))
+      op.getTrait("::mlir::OpTrait::AttrSizedOperandSegments"))
     body << "  " << elidedStorage << ".push_back(\"operandSegmentSizes\");\n";
   if (!fmt.allResultTypes &&
-      op.getTrait("::bir::OpTrait::AttrSizedResultSegments"))
+      op.getTrait("::mlir::OpTrait::AttrSizedResultSegments"))
     body << "  " << elidedStorage << ".push_back(\"resultSegmentSizes\");\n";
 }
 
@@ -2479,7 +2479,7 @@ static void genKeyValuePropDictPrinter(OperationFormat &fmt, Operator &op,
       "void", "_odsPrintPropertiesAsKeyValueList", std::move(paramList));
   MethodBody &body = method->body().indent();
 
-  if (op.getNumCoreAttributes())
+  if (bir::tblgen::hasProperties(op))
     body << "const auto &prop = getProperties();\n";
   body << R"decl(
 bool first = true;
@@ -2502,10 +2502,10 @@ auto shouldPrint = [&](::llvm::StringRef name) {
          << "  _odsPrinter << \"]\";\n"
          << "}\n";
   };
-  if (op.getTrait("::bir::OpTrait::AttrSizedOperandSegments") &&
+  if (op.getTrait("::mlir::OpTrait::AttrSizedOperandSegments") &&
       fmt.allOperands)
     genSegmentSizesPrinter("operandSegmentSizes");
-  if (op.getTrait("::bir::OpTrait::AttrSizedResultSegments") &&
+  if (op.getTrait("::mlir::OpTrait::AttrSizedResultSegments") &&
       fmt.allResultTypes)
     genSegmentSizesPrinter("resultSegmentSizes");
 
@@ -2656,10 +2656,10 @@ static void genAttrDictPrinter(OperationFormat &fmt, Operator &op,
                                MethodBody &body, bool withKeyword) {
   SmallVector<StringRef> fixedElidedAttrs;
   if (!fmt.allOperands &&
-      op.getTrait("::bir::OpTrait::AttrSizedOperandSegments"))
+      op.getTrait("::mlir::OpTrait::AttrSizedOperandSegments"))
     fixedElidedAttrs.push_back("operandSegmentSizes");
   if (!fmt.allResultTypes &&
-      op.getTrait("::bir::OpTrait::AttrSizedResultSegments"))
+      op.getTrait("::mlir::OpTrait::AttrSizedResultSegments"))
     fixedElidedAttrs.push_back("resultSegmentSizes");
   for (StringRef key : fmt.inferredAttributes.keys())
     fixedElidedAttrs.push_back(key);

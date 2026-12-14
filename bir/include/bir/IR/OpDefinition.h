@@ -101,6 +101,10 @@ inline raw_ostream &operator<<(raw_ostream &os, OpState op) {
 
 namespace OpTrait {
 namespace impl {
+LogicalResult verifyValueSizeAttr(Instruction *op, StringRef attrName,
+                                  StringRef valueGroupName,
+                                  size_t expectedCount,
+                                  ArrayRef<int32_t> sizes);
 LogicalResult verifyZeroOperands(Instruction *op);
 LogicalResult verifyOneOperand(Instruction *op);
 LogicalResult verifyNOperands(Instruction *op, unsigned numOperands);
@@ -159,6 +163,33 @@ class OpInvariants : public TraitBase<ConcreteType, OpInvariants> {
 public:
   static LogicalResult verifyTrait(Instruction *op) {
     return cast<ConcreteType>(op).verifyInvariantsImpl();
+  }
+};
+
+template <typename ConcreteType>
+class AttrSizedOperandSegments
+    : public TraitBase<ConcreteType, AttrSizedOperandSegments> {
+public:
+  static StringRef getOperandSegmentSizeAttr() { return "operandSegmentSizes"; }
+
+  static LogicalResult verifyTrait(Instruction *op) {
+    return impl::verifyValueSizeAttr(
+        op, getOperandSegmentSizeAttr(), "operand", op->getNumOperands(),
+        cast<ConcreteType>(op).getProperties().operandSegmentSizes);
+  }
+};
+
+/// Similar to AttrSizedOperandSegments but used for results.
+template <typename ConcreteType>
+class AttrSizedResultSegments
+    : public TraitBase<ConcreteType, AttrSizedResultSegments> {
+public:
+  static StringRef getResultSegmentSizeAttr() { return "resultSegmentSizes"; }
+
+  static LogicalResult verifyTrait(Instruction *op) {
+    return impl::verifyValueSizeAttr(
+        op, getResultSegmentSizeAttr(), "result", op->getNumResults(),
+        cast<ConcreteType>(op).getProperties().resultSegmentSizes);
   }
 };
 
@@ -415,6 +446,11 @@ public:
     return *getInstruction()
                 ->getPropertiesStorage()
                 .template as<InferredProperties<T> *>();
+  }
+
+  template <typename T = ConcreteType>
+  const InferredProperties<T> &getProperties() const {
+    return const_cast<Op *>(this)->template getProperties<T>();
   }
 
   /// This hook populates defaults for unset properties.

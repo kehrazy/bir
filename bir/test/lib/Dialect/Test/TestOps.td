@@ -172,3 +172,23 @@ def FormatVariadicOperandsOp : TEST_Op<"format_variadic_operands",
     `(` $lhs `)` $middle `(` $rhs `)` attr-dict `:` functional-type(operands, results)
   }];
 }
+
+def FormatSegmentsOp : TEST_Op<"format_segments",
+    [AttrSizedOperandSegments, AttrSizedResultSegments]> {
+  let arguments = (ins Variadic<AnyValue>:$lhs, AnyValue:$middle,
+                       Variadic<AnyValue>:$rhs);
+  let results = (outs Variadic<AnyValue>:$left, Variadic<AnyValue>:$right);
+  let assemblyFormat = [{
+    `(` $lhs `)` $middle `(` $rhs `)` attr-dict `:` `(` type(operands) `)`
+    `->` `(` type($left) `)` `(` type($right) `)`
+  }];
+}
+
+def FormatExplicitSegmentsOp : TEST_Op<"format_explicit_segments",
+    [AttrSizedOperandSegments, AttrSizedResultSegments]> {
+  let arguments = (ins Variadic<AnyValue>:$lhs, Variadic<AnyValue>:$rhs);
+  let results = (outs Variadic<AnyValue>:$left, Variadic<AnyValue>:$right);
+  let assemblyFormat = [{
+    `(` operands `)` prop-dict attr-dict `:` functional-type(operands, results)
+  }];
+}

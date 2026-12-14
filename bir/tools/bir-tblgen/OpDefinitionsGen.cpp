@@ -36,6 +36,12 @@ using llvm::PrintFatalError;
 using llvm::Record;
 using llvm::RecordKeeper;
 
+bool bir::tblgen::hasProperties(const Operator &op) {
+  return op.getNumCoreAttributes() ||
+         op.getTrait("::mlir::OpTrait::AttrSizedOperandSegments") ||
+         op.getTrait("::mlir::OpTrait::AttrSizedResultSegments");
+}
+
 namespace {
 class OpClass : public Class {
 public:
@@ -399,8 +405,9 @@ void OpEmitter::genOpInterfaceMethods(const InterfaceTrait &trait) {
 // Properties
 //===----------------------------------------------------------------------===//
 
-static void emitProperties(Class &genericAdaptorBase, const Operator &op) {
-  if (!op.getNumCoreAttributes()) {
+static void emitProperties(Class &genericAdaptorBase, const Operator &op,
+                           ArrayRef<NamedProperty> properties) {
+  if (!bir::tblgen::hasProperties(op)) {
     genericAdaptorBase.declare<UsingDeclaration>("Properties",
                                                  "::bir::EmptyProperties");
     return;
@@ -412,7 +419,7 @@ static void emitProperties(Class &genericAdaptorBase, const Operator &op) {
       "    bool operator==(const Properties &rhs) const {\n"
       "      return \n";
   llvm::raw_string_ostream comparatorOs(comparator);
-  for (const NamedProperty &namedProperty : op.getProperties()) {
+  for (const NamedProperty &namedProperty : properties) {
     StringRef name = namedProperty.name;
     if (name.empty())
       PrintFatalError(op.getLoc(), "missing name for property");
@@ -462,12 +469,60 @@ static void emitProperties(Class &genericAdaptorBase, const Operator &op) {
 
 void OpEmitter::genPropertiesSupport() {
   genericAdaptorBase.declare<VisibilityDeclaration>(Visibility::Public);
-  emitProperties(genericAdaptorBase, op);
+  SmallVector<NamedProperty, 2> properties(op.getProperties().begin(),
+                                           op.getProperties().end());
+  auto makeProperty = [&](StringRef storageType) {
+    return Property(
+        /*maybeDef=*/nullptr,
+        /*summary=*/"",
+        /*description=*/"",
+        /*storageType=*/storageType,
+        /*interfaceType=*/"::llvm::ArrayRef<int32_t>",
+        /*convertFromStorageCall=*/"$_storage",
+        /*assignToStorageCall=*/
+        "::llvm::copy($_value, $_storage.begin())",
+        /*convertToAttributeCall=*/
+        "return ::bir::DenseI32ArrayAttr::get($_ctxt, $_storage);",
+        /*convertFromAttributeCall=*/
+        R"(
+              auto sizes = ::llvm::dyn_cast<::bir::DenseI32ArrayAttr>($_attr);
+              if (!sizes || sizes.asArrayRef().size() != $_storage.size())
+                return $_diag() << "expected " << $_storage.size() << " segment sizes";
+              ::llvm::copy(sizes.asArrayRef(), $_storage.begin());
+              return ::llvm::success();
+            )",
+        /*parserCall=*/"",
+        /*optionalParserCall=*/"",
+        /*printerCall=*/
+        "$_printer << ::bir::DenseI32ArrayAttr::get($_ctxt, $_storage)",
+        /*readFromMlirBytecodeCall=*/"",
+        /*writeToMlirBytecodeCall=*/"",
+        /*hashPropertyCall=*/
+        "::llvm::hash_combine_range(std::begin($_storage), "
+        "std::end($_storage));",
+        /*StringRef defaultValue=*/"",
+        /*storageTypeValueOverride=*/"{}");
+  };
+
+  std::string operandSegmentsSizeStorage, resultSegmentsSizeStorage;
+  if (op.getTrait("::mlir::OpTrait::AttrSizedOperandSegments")) {
+    operandSegmentsSizeStorage =
+        formatv("std::array<int32_t, {0}>", op.getNumOperands());
+    properties.push_back(
+        {"operandSegmentSizes", makeProperty(operandSegmentsSizeStorage)});
+  }
+  if (op.getTrait("::mlir::OpTrait::AttrSizedResultSegments")) {
+    resultSegmentsSizeStorage =
+        formatv("std::array<int32_t, {0}>", op.getNumResults());
+    properties.push_back(
+        {"resultSegmentSizes", makeProperty(resultSegmentsSizeStorage)});
+  }
+  emitProperties(genericAdaptorBase, op, properties);
   genericAdaptorBase.finalize();
   opClass.declare<UsingDeclaration>("Properties",
                                     "detail::" + op.getGenericAdaptorName() +
                                         "Base::Properties");
-  if (!op.getNumCoreAttributes())
+  if (!bir::tblgen::hasProperties(op))
     return;
 
   auto &printMethod =
@@ -476,7 +531,7 @@ void OpEmitter::genPropertiesSupport() {
                      MethodParameter("::bir::OpAsmPrinter &", "printer"))
           ->body();
   printMethod << "  printer << \" <{\";\n";
-  for (auto [index, named] : llvm::enumerate(op.getProperties())) {
+  for (auto [index, named] : llvm::enumerate(properties)) {
     FmtContext ctx;
     ctx.addSubst("_printer", "printer")
         .addSubst("_storage", "getProperties()." + named.name)
@@ -497,7 +552,7 @@ void OpEmitter::genPropertiesSupport() {
           ->body();
   setMethod << "  ::bir::NamedAttrList attrs(dict.getValue());\n"
             << "  Properties properties{};\n";
-  for (const NamedProperty &named : op.getProperties()) {
+  for (const NamedProperty &named : properties) {
     FmtContext ctx;
     ctx.addSubst("_attr", "attr")
         .addSubst("_storage", "properties." + named.name)
@@ -528,7 +583,7 @@ void OpEmitter::genPropertiesSupport() {
           .addStaticMethod("::llvm::hash_code", "computePropertiesHash",
                            MethodParameter("const Properties &", "prop"))
           ->body();
-  for (const NamedProperty &namedProperty : op.getProperties()) {
+  for (const NamedProperty &namedProperty : properties) {
     const Property &prop = namedProperty.prop;
     StringRef name = namedProperty.name;
     auto getter = op.getGetterName(name);
@@ -559,14 +614,12 @@ void OpEmitter::genPropertiesSupport() {
   }
   hashMethod << "  using llvm::hash_value;\n"
              << "  return llvm::hash_combine(";
-  llvm::interleaveComma(
-      op.getProperties(), hashMethod, [&](const NamedProperty &prop) {
-        if (!prop.prop.getHashPropertyCall().empty())
-          hashMethod << "\n    hash_" << prop.name << "_(prop." << prop.name
-                     << ")";
-        else
-          hashMethod << "\n    hash_value(prop." << prop.name << ")";
-      });
+  llvm::interleaveComma(properties, hashMethod, [&](const NamedProperty &prop) {
+    if (!prop.prop.getHashPropertyCall().empty())
+      hashMethod << "\n    hash_" << prop.name << "_(prop." << prop.name << ")";
+    else
+      hashMethod << "\n    hash_value(prop." << prop.name << ")";
+  });
   hashMethod << ");";
 }
 
@@ -918,7 +971,7 @@ void OpEmitter::genCreate(ArrayRef<MethodParameter> params) {
   body << "  ::bir::InstructionState odsState(odsLoc, "
           "::bir::InstructionName::get<"
        << op.getCppClassName() << ">(odsLoc.getContext()));\n";
-  if (op.getNumCoreAttributes())
+  if (bir::tblgen::hasProperties(op))
     body << "  Properties properties{};\n  "
             "odsState.useProperties(properties);\n";
   body << "  build(odsBuilder, odsState";
@@ -1026,13 +1079,32 @@ void OpEmitter::genDefaultBuilder(bool inferTypes) {
     body << "  odsState.addAttribute(\"" << attr.name << "\", " << attr.name
          << ");\n";
   }
-  if (op.getNumCoreAttributes()) {
+  if (bir::tblgen::hasProperties(op)) {
     body << "  auto &odsProperties = "
             "odsState.getOrAddProperties<Properties>();\n";
     for (const auto &namedProp : op.getProperties())
       body << formatv("  odsProperties.{0}({1});\n",
                       op.getSetterName(namedProp.name), namedProp.name);
   }
+  auto emitSegmentSizes = [&](StringRef name,
+                              Operator::const_value_range values,
+                              ArrayRef<std::string> args) {
+    body << "  odsProperties." << name << " = {";
+    llvm::interleaveComma(llvm::enumerate(values), body, [&](auto it) {
+      auto &value = it.value();
+      if (value.isVariadic())
+        body << "static_cast<int32_t>(" << args[it.index()] << ".size())";
+      else if (value.isOptional())
+        body << "(" << args[it.index()] << " ? 1 : 0)";
+      else
+        body << "1";
+    });
+    body << "};\n";
+  };
+  if (op.getTrait("::mlir::OpTrait::AttrSizedOperandSegments"))
+    emitSegmentSizes("operandSegmentSizes", op.getOperands(), operands);
+  if (op.getTrait("::mlir::OpTrait::AttrSizedResultSegments"))
+    emitSegmentSizes("resultSegmentSizes", op.getResults(), types);
   for (auto [i, type] : llvm::enumerate(types)) {
     if (op.getResult(i).isOptional())
       body << "  if (" << type << ")\n  ";
@@ -1193,6 +1265,10 @@ void OpEmitter::genVerifier() {
       auto range =
           formatv("getODS{0}IndexAndLength({1})", getter.drop_front(3), i)
               .str();
+      if (dynamic && !value.isVariableLength())
+        body << "  if (" << range
+             << ".second != 1) return emitOpError(\"expected one " << kind
+             << " in segment #" << i << "\");\n";
       if (dynamic && value.isOptional())
         body << "  if (" << range
              << ".second > 1) return emitOpError(\"expected at most one "
@@ -1260,10 +1336,10 @@ static bool emitOpDecls(const RecordKeeper &records, raw_ostream &os) {
   llvm::raw_string_ostream declOs(decls);
   for (const Record *def : defs) {
     Operator op(*def);
-    if (op.hasAssemblyFormat() || op.getNumCoreAttributes() ||
+    if (op.hasAssemblyFormat() || bir::tblgen::hasProperties(op) ||
         op.getDef().getValueAsBit("hasCustomAssemblyFormat"))
       includes.push_back("bir/IR/OpImplementation.h");
-    if (op.hasAssemblyFormat() && op.getNumCoreAttributes())
+    if (op.hasAssemblyFormat() && bir::tblgen::hasProperties(op))
       includes.push_back("bir/IR/DialectImplementation.h");
     for (const auto &trait : op.getTraits())
       llvm::append_range(includes, trait.getCppIncludes());
@@ -1278,7 +1354,7 @@ static bool emitOpDecls(const RecordKeeper &records, raw_ostream &os) {
       NamespaceEmitter ns(declOs, op.getCppNamespace());
       OpEmitter(op).emitDecl(declOs, includes);
     }
-    if (op.getNumCoreAttributes())
+    if (bir::tblgen::hasProperties(op))
       declOs << "MLIR_DECLARE_EXPLICIT_TYPE_ID(" << op.getCppNamespace()
              << "::detail::" << op.getGenericAdaptorName()
              << "Base::Properties)\n";
@@ -1316,7 +1392,7 @@ static bool emitOpDefs(const RecordKeeper &records, raw_ostream &os) {
       NamespaceEmitter ns(os, op.getCppNamespace());
       OpEmitter(op).emitDef(os);
     }
-    if (op.getNumCoreAttributes())
+    if (bir::tblgen::hasProperties(op))
       os << "MLIR_DEFINE_EXPLICIT_TYPE_ID(" << op.getCppNamespace()
          << "::detail::" << op.getGenericAdaptorName() << "Base::Properties)\n";
     os << "MLIR_DEFINE_EXPLICIT_TYPE_ID(" << op.getQualCppClassName()
