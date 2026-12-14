@@ -597,7 +597,7 @@ TEST(X86Test, UnsupportedForm) {
   BIRContext ctx;
   OpBuilder b(&ctx);
   auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
-  auto inst = target->decode({0x31, 0x00}, 0x40);
+  auto inst = target->decode({0x0f, 0xae, 0x20}, 0x40);
   ASSERT_TRUE(succeeded(inst));
   SmallVector<Diagnostic> messages;
   ScopedDiagnosticHandler handler(
@@ -609,6 +609,34 @@ TEST(X86Test, UnsupportedForm) {
   EXPECT_EQ(messages.front().getLocation(), inst->loc);
   EXPECT_EQ(messages.front().str(),
             ("cannot lift " + inst->getIFormName()).str());
+}
+
+TEST(X86Test, LogicalFlags) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  auto inst = target->decode({0x85, 0xd8}, 0);
+  ASSERT_TRUE(succeeded(inst));
+  auto result = inst->lift(b);
+  ASSERT_TRUE(succeeded(result));
+  auto test = cast<And>(*result);
+  ASSERT_TRUE(succeeded(verify(test)));
+  auto flags = cast<FlagsInterface>(*result);
+  auto zero = flags.materializeCondition(b, x86::EqualAttr::get(&ctx));
+  auto carry = flags.materializeCondition(b, x86::BelowAttr::get(&ctx));
+  ASSERT_TRUE(succeeded(zero) && succeeded(carry));
+  EXPECT_EQ(zero->getOwner<Eq>().getLhs(), test.getResult());
+  EXPECT_TRUE(carry->getOwner<Constant>().getValue().getValue().isZero());
+
+  auto update = target->decode({0x31, 0x00}, 0);
+  ASSERT_TRUE(succeeded(update));
+  auto lifted = update->lift(b);
+  ASSERT_TRUE(succeeded(lifted));
+  auto store = cast<Store>(*lifted);
+  EXPECT_EQ(
+      store.getSource().getOwner<Xor>().getLhs().getOwner<Load>().getSource(),
+      store.getDestination());
+  ASSERT_TRUE(succeeded(verify(store)));
 }
 
 TEST(X86Test, DeferCompareUntilUse) {

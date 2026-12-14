@@ -380,7 +380,8 @@ void x86::FlagsAttr::print(AsmPrinter &printer) const {
 bool x86::FlagsAttr::isConditional() const { return getConditional(); }
 
 bool x86::FlagsAttr::supportsProducer(Instruction *producer) const {
-  if (!producer || !isa<Add, Sub>(producer) || producer->getNumResults() != 1)
+  if (!producer || !isa<Add, Sub, And, Or, Xor>(producer) ||
+      producer->getNumResults() != 1)
     return false;
   auto type =
       dyn_cast_if_present<IntegerType>(producer->getResult(0).getType());
@@ -411,9 +412,22 @@ x86::FlagsAttr::materializeCondition(OpBuilder &builder, Instruction *producer,
     return failure();
 
   ImplicitLocOpBuilder b(producer->getLoc(), builder);
+  auto effects = dyn_cast<FlagsInterface>(producer);
+  if (!effects || effects.getFlagsAttr() != *this)
+    return failure();
+
+  if (isa<And, Or, Xor>(producer)) {
+    // Logical operations clear carry and overflow.
+    if (isa<BelowAttr>(condition))
+      return b.constant(b.getI1Type(), 0).getResult();
+    Value result = producer->getResult(0);
+    if (isa<EqualAttr>(condition))
+      return b.eq(result, b.constant(result.getType(), 0)).getResult();
+    if (isa<LessAttr>(condition))
+      return b.slt(result, b.constant(result.getType(), 0)).getResult();
+    return failure();
+  }
   if (auto sub = dyn_cast<Sub>(producer)) {
-    if (sub.getFlagsAttr() != *this)
-      return failure();
     // Compare the original operands even if the difference wraps.
     Value lhs = sub.getLhs(), rhs = sub.getRhs();
     if (isa<EqualAttr>(condition))
@@ -426,7 +440,7 @@ x86::FlagsAttr::materializeCondition(OpBuilder &builder, Instruction *producer,
   }
 
   auto add = dyn_cast<Add>(producer);
-  if (!add || add.getFlagsAttr() != *this)
+  if (!add)
     return failure();
   Value sum = add.getResult();
   if (isa<EqualAttr>(condition)) {

@@ -176,6 +176,57 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VPSUBQ:
   case XED_ICLASS_SUB:
     return writeOperand(0, b.sub(readOperand(0), readOperand(1), flags));
+  case XED_ICLASS_AND:
+  case XED_ICLASS_PAND:
+  case XED_ICLASS_ANDPS:
+  case XED_ICLASS_ANDPD:
+  case XED_ICLASS_VPAND:
+  case XED_ICLASS_VPANDD:
+  case XED_ICLASS_VPANDQ:
+  case XED_ICLASS_VANDPS:
+  case XED_ICLASS_VANDPD:
+    return writeOperand(0, b.bitAnd(readOperand(0), readOperand(1), flags));
+  case XED_ICLASS_OR:
+  case XED_ICLASS_POR:
+  case XED_ICLASS_ORPS:
+  case XED_ICLASS_ORPD:
+  case XED_ICLASS_VPOR:
+  case XED_ICLASS_VPORD:
+  case XED_ICLASS_VPORQ:
+  case XED_ICLASS_VORPS:
+  case XED_ICLASS_VORPD:
+    return writeOperand(0, b.bitOr(readOperand(0), readOperand(1), flags));
+  case XED_ICLASS_XOR:
+  case XED_ICLASS_PXOR:
+  case XED_ICLASS_XORPS:
+  case XED_ICLASS_XORPD:
+  case XED_ICLASS_VPXOR:
+  case XED_ICLASS_VPXORD:
+  case XED_ICLASS_VPXORQ:
+  case XED_ICLASS_VXORPS:
+  case XED_ICLASS_VXORPD:
+    return writeOperand(0, b.bitXor(readOperand(0), readOperand(1), flags));
+  case XED_ICLASS_ANDN:
+  case XED_ICLASS_PANDN:
+  case XED_ICLASS_ANDNPS:
+  case XED_ICLASS_ANDNPD:
+  case XED_ICLASS_VPANDN:
+  case XED_ICLASS_VPANDND:
+  case XED_ICLASS_VPANDNQ:
+  case XED_ICLASS_VANDNPS:
+  case XED_ICLASS_VANDNPD: {
+    Value lhs = readOperand(0);
+    Value inverted = b.bitXor(lhs, b.constant(lhs.getType(), -1));
+    return writeOperand(0, b.bitAnd(inverted, readOperand(1), flags));
+  }
+  case XED_ICLASS_NOT: {
+    Value input = readOperand(0);
+    return writeOperand(0, b.bitXor(input, b.constant(input.getType(), -1)));
+  }
+  case XED_ICLASS_NEG:
+    return writeOperand(0, b.sub(0, readOperand(0), flags));
+  case XED_ICLASS_TEST:
+    return b.bitAnd(readOperand(0), readOperand(1), flags).getInstruction();
   case XED_ICLASS_CMP:
     return b.sub(readOperand(0), readOperand(1), flags).getInstruction();
   case XED_ICLASS_INC:

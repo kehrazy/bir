@@ -65,6 +65,16 @@ TEST_F(X86VectorTest, PackedAdd) {
         target->zmm2, 16);
 }
 
+TEST_F(X86VectorTest, MaskedXor) {
+  auto result = lift({0x62, 0xf1, 0x75, 0x49, 0xef, 0xc2});
+  ASSERT_TRUE(succeeded(result));
+  auto value = cast<Store>(*result).getSource().getOwner<Bitcast>().getInput();
+  auto op = value.getOwner<Select>().getTrueValue().getOwner<Xor>();
+  ASSERT_TRUE(op);
+  EXPECT_EQ(op.getType(), b.getVectorType({16}, b.getI32Type()));
+  EXPECT_FALSE(op.getFlagsAttr());
+}
+
 TEST_F(X86VectorTest, MergeAndZero) {
   for (uint8_t control : {0x49, 0xc9}) {
     auto result = lift({0x62, 0xf1, 0x75, control, 0xfe, 0xc2});
