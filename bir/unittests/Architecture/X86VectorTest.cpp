@@ -62,8 +62,8 @@ TEST_F(X86VectorTest, FusedSigns) {
   ASSERT_TRUE(succeeded(result));
   auto bits = cast<Store>(*result).getSource().getOwner<Bitcast>();
   auto fused = bits.getInput().getOwner<FMA>();
-  EXPECT_TRUE(fused.getLhs().getOwner<Xor>());
-  EXPECT_TRUE(fused.getAddend().getOwner<Xor>());
+  EXPECT_TRUE(fused.getLhs().getOwner<Bitcast>().getInput().getOwner<Xor>());
+  EXPECT_TRUE(fused.getAddend().getOwner<Bitcast>().getInput().getOwner<Xor>());
   auto alternating = lift({0x62, 0x32, 0x35, 0x18, 0x96, 0xd4});
   ASSERT_TRUE(succeeded(alternating));
   bits = cast<Store>(*alternating).getSource().getOwner<Bitcast>();
@@ -76,9 +76,9 @@ TEST_F(X86VectorTest, FloatingPointRounding) {
   auto dynamic = lift({0x62, 0xf1, 0x74, 0x49, 0x58, 0xc2});
   ASSERT_TRUE(succeeded(dynamic));
   auto bits = cast<Store>(*dynamic).getSource().getOwner<Bitcast>();
-  auto add = bits.getInput().getOwner<Select>().getTrueValue().getOwner<FAdd>();
+  auto add = bits.getInput().getOwner<Select>().getTrueValue().getOwner<Add>();
   ASSERT_TRUE(add);
-  EXPECT_EQ(add.getType(), b.getVectorType({16}, b.getI32Type()));
+  EXPECT_EQ(add.getType(), b.getVectorType({16}, b.getF32Type()));
   auto rounding = add.getRoundingMode().getOwner<Trunc>();
   auto field = rounding.getInput().getOwner<LShr>();
   EXPECT_EQ(field.getLhs().getOwner<Load>().getSource(), target->mxcsr);
@@ -89,7 +89,7 @@ TEST_F(X86VectorTest, FloatingPointRounding) {
     auto embedded = lift({0x62, 0xf1, 0x74, control, 0x58, 0xc2});
     ASSERT_TRUE(succeeded(embedded));
     bits = cast<Store>(*embedded).getSource().getOwner<Bitcast>();
-    auto sum = bits.getInput().getOwner<FAdd>();
+    auto sum = bits.getInput().getOwner<Add>();
     auto constant = sum.getRoundingMode().getOwner<Constant>();
     ASSERT_TRUE(constant);
     EXPECT_EQ(constant.getValue(), b.getIntegerAttr(b.getI2Type(), mode));
@@ -101,13 +101,13 @@ TEST_F(X86VectorTest, FloatingPointWidths) {
   auto half = lift({0x62, 0x05, 0x14, 0x10, 0x58, 0xf4});
   ASSERT_TRUE(succeeded(half));
   auto bits = cast<Store>(*half).getSource().getOwner<Bitcast>();
-  EXPECT_EQ(bits.getInput().getOwner<FAdd>().getType(),
-            b.getVectorType({32}, b.getI16Type()));
+  EXPECT_EQ(bits.getInput().getOwner<Add>().getType(),
+            b.getVectorType({32}, b.getF16Type()));
   auto root = lift({0x62, 0x71, 0xfd, 0x18, 0x51, 0xcd});
   ASSERT_TRUE(succeeded(root));
   bits = cast<Store>(*root).getSource().getOwner<Bitcast>();
-  EXPECT_EQ(bits.getInput().getOwner<FSqrt>().getType(),
-            b.getVectorType({8}, b.getI64Type()));
+  EXPECT_EQ(bits.getInput().getOwner<Sqrt>().getType(),
+            b.getVectorType({8}, b.getF64Type()));
 }
 
 TEST_F(X86VectorTest, PackedAdd) {

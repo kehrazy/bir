@@ -133,8 +133,8 @@ TEST(BuiltinOpsTest, DiagnoseConstraints) {
                          "constraint: integer or floating-point value");
   EXPECT_EQ(messages[1],
             "'constant' op value must have the result element type");
-  EXPECT_EQ(messages[2],
-            "'add' op operand #0 must be bit string or vector, but got 'none'");
+  EXPECT_EQ(messages[2], "'add' op operand #0 must be scalar or vector of "
+                         "numeric elements, but got 'none'");
 }
 
 TEST(BuiltinOpsTest, BuildExpression) {
@@ -341,13 +341,32 @@ TEST(BuiltinOpsTest, FloatingPointConstants) {
   EXPECT_TRUE(failed(verify(Constant::create(b, type, scalar.getValue()))));
 }
 
+TEST(BuiltinOpsTest, FloatingPointExpression) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto one = b.constant(1.0), two = b.constant(2.0);
+  Value sum = one + two;
+  auto add = sum.getOwner<Add>();
+  ASSERT_TRUE(add);
+  EXPECT_EQ(add.getType(), b.getF64Type());
+  EXPECT_FALSE(add.getRoundingMode());
+  EXPECT_EQ(add->getNumOperands(), 2u);
+  EXPECT_TRUE(succeeded(verify(add)));
+  std::string text;
+  llvm::raw_string_ostream(text) << sum;
+  EXPECT_EQ(text, "1.0 + 2.0");
+  ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
+  EXPECT_TRUE(failed(verify(b.add(one, b.constant(b.getI64Type(), 2)))));
+  EXPECT_TRUE(failed(verify(b.bitAnd(one, two))));
+}
+
 TEST(BuiltinOpsTest, FloatingPoint) {
   BIRContext ctx;
   OpBuilder b(&ctx);
   auto mode = b.unknown(b.getI2Type());
-  for (auto element : {b.getI16Type(), b.getI32Type(), b.getI64Type()}) {
+  for (auto element : {b.getF16Type(), b.getF32Type(), b.getF64Type()}) {
     auto x = b.unknown(element);
-    EXPECT_TRUE(succeeded(verify(b.fsqrt(b.fadd(x, x, mode), mode))));
+    EXPECT_TRUE(succeeded(verify(b.sqrt(b.add(x, x, mode), mode))));
     auto type = b.getVectorType({4}, element);
     auto v = b.unknown(type);
     auto fused = b.fma(v, v, v, mode);
@@ -357,12 +376,12 @@ TEST(BuiltinOpsTest, FloatingPoint) {
   }
   ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
   auto bytes = b.unknown(b.getVectorType({4}, b.getI8Type()));
-  auto x = b.unknown(b.getI32Type());
-  EXPECT_TRUE(failed(verify(b.fadd(bytes, bytes, mode))));
-  EXPECT_TRUE(failed(verify(b.fmul(x, x, x))));
-  EXPECT_TRUE(failed(verify(b.fdiv(x, b.unknown(b.getI64Type()), mode))));
+  auto x = b.unknown(b.getF32Type());
+  EXPECT_TRUE(failed(verify(b.add(bytes, bytes, mode))));
+  EXPECT_TRUE(failed(verify(b.mul(x, x, x))));
+  EXPECT_TRUE(failed(verify(b.div(x, b.unknown(b.getF64Type()), mode))));
   EXPECT_TRUE(failed(verify(
-      b.fma(x, x, b.unknown(b.getVectorType({1}, b.getI32Type())), mode))));
+      b.fma(x, x, b.unknown(b.getVectorType({1}, b.getF32Type())), mode))));
 }
 
 TEST(BuiltinOpsTest, ElementwiseShifts) {

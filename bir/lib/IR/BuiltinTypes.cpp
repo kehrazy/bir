@@ -95,16 +95,6 @@ bool bir::isFloatLike(Type type) {
   return isa<FloatType>(type);
 }
 
-bool bir::isIEEEBinary(Type type) {
-  if (auto vec = dyn_cast<VectorType>(type))
-    type = vec.getElementType();
-  auto bits = dyn_cast<IntegerType>(type);
-  if (!bits)
-    return false;
-  unsigned width = bits.getWidth();
-  return width == 16 || width == 32 || width == 64;
-}
-
 bool bir::isIntegerExtension(Type input, Type result) {
   if (auto from = dyn_cast<VectorType>(input)) {
     auto to = dyn_cast<VectorType>(result);

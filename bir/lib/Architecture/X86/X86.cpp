@@ -409,7 +409,11 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
         if (!bits || width % bits)
           return emitError(inst.loc)
                  << "invalid element width for " << inst.getIFormName();
-        vectorType = b.getVectorType({width / bits}, b.getIntegerType(bits));
+        Type element = b.getIntegerType(bits);
+        if (xed_decoded_inst_get_attribute(xed, XED_ATTRIBUTE_MXCSR) &&
+            (bits == 16 || bits == 32 || bits == 64))
+          element = FloatType::get(b.getContext(), bits);
+        vectorType = b.getVectorType({width / bits}, element);
         break;
       }
       default:
@@ -434,9 +438,11 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
     // A writemask need not suppress reads of inactive source elements.
     memory.masked = mask && xed_decoded_inst_get_attribute(
                                 xed, XED_ATTRIBUTE_MEMORY_FAULT_SUPPRESSION);
-    if (broadcast && memory.masked)
-      memory.elementType = b.getVectorType({1}, vectorType.getElementType());
-    else if (!broadcast && haveSameBitWidth(memory.elementType, vectorType))
+    if (broadcast) {
+      memory.elementType = vectorType.getElementType();
+      if (memory.masked)
+        memory.elementType = b.getVectorType({1}, memory.elementType);
+    } else if (!broadcast && haveSameBitWidth(memory.elementType, vectorType))
       memory.elementType = vectorType;
   }
   return success();

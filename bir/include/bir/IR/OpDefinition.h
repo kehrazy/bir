@@ -82,7 +82,8 @@ LogicalResult verifyZeroResults(Instruction *op);
 LogicalResult verifyOneResult(Instruction *op);
 LogicalResult verifyNResults(Instruction *op, unsigned numResults);
 LogicalResult verifyAtLeastNResults(Instruction *op, unsigned numResults);
-LogicalResult verifySameOperandsAndResultType(Instruction *op);
+LogicalResult verifySameOperandsAndResultType(Instruction *op,
+                                              unsigned numOperands);
 } // namespace impl
 
 template <typename ConcreteType, template <typename> class TraitType>
@@ -300,7 +301,7 @@ class SameOperandsAndResultType
     : public TraitBase<ConcreteType, SameOperandsAndResultType> {
 public:
   static LogicalResult verifyTrait(Instruction *inst) {
-    return impl::verifySameOperandsAndResultType(inst);
+    return impl::verifySameOperandsAndResultType(inst, inst->getNumOperands());
   }
 };
 

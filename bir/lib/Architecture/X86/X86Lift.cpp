@@ -184,9 +184,11 @@ Instruction *X86::Lifter::liftFMA(FMAKind kind, unsigned x, unsigned y,
   Value lhs = inputs[x], rhs = inputs[y], addend = inputs[z];
   VectorType type = operands.vectorType;
   auto negate = [&](Value value) -> Value {
-    unsigned width = cast<IntegerType>(type.getElementType()).getWidth();
+    unsigned width = cast<FloatType>(type.getElementType()).getWidth();
+    auto bits = b.getVectorType(type.getShape(), b.getIntegerType(width));
     int64_t sign = APInt::getSignMask(width).getSExtValue();
-    return b.bitXor(value, b.constant(type, sign));
+    return b.bitcast(type,
+                     b.bitXor(b.bitcast(bits, value), b.constant(bits, sign)));
   };
   if (kind == FMAKind::NegAdd || kind == FMAKind::NegSub)
     lhs = negate(lhs);
@@ -526,34 +528,34 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VADDPS:
   case XED_ICLASS_VADDPD:
     return writeOperand(
-        0, b.fadd(readOperand(0), readOperand(1), getRoundingMode()));
+        0, b.add(readOperand(0), readOperand(1), getRoundingMode()));
   case XED_ICLASS_SUBPS:
   case XED_ICLASS_SUBPD:
   case XED_ICLASS_VSUBPH:
   case XED_ICLASS_VSUBPS:
   case XED_ICLASS_VSUBPD:
     return writeOperand(
-        0, b.fsub(readOperand(0), readOperand(1), getRoundingMode()));
+        0, b.sub(readOperand(0), readOperand(1), getRoundingMode()));
   case XED_ICLASS_MULPS:
   case XED_ICLASS_MULPD:
   case XED_ICLASS_VMULPH:
   case XED_ICLASS_VMULPS:
   case XED_ICLASS_VMULPD:
     return writeOperand(
-        0, b.fmul(readOperand(0), readOperand(1), getRoundingMode()));
+        0, b.mul(readOperand(0), readOperand(1), getRoundingMode()));
   case XED_ICLASS_DIVPS:
   case XED_ICLASS_DIVPD:
   case XED_ICLASS_VDIVPH:
   case XED_ICLASS_VDIVPS:
   case XED_ICLASS_VDIVPD:
     return writeOperand(
-        0, b.fdiv(readOperand(0), readOperand(1), getRoundingMode()));
+        0, b.div(readOperand(0), readOperand(1), getRoundingMode()));
   case XED_ICLASS_SQRTPS:
   case XED_ICLASS_SQRTPD:
   case XED_ICLASS_VSQRTPH:
   case XED_ICLASS_VSQRTPS:
   case XED_ICLASS_VSQRTPD:
-    return writeOperand(0, b.fsqrt(readOperand(0), getRoundingMode()));
+    return writeOperand(0, b.sqrt(readOperand(0), getRoundingMode()));
   case XED_ICLASS_PADDB:
   case XED_ICLASS_PADDW:
   case XED_ICLASS_PADDD:

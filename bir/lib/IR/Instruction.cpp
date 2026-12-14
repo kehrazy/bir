@@ -277,13 +277,16 @@ LogicalResult OpTrait::impl::verifySameTypeOperands(Instruction *op) {
   return success();
 }
 
-LogicalResult OpTrait::impl::verifySameOperandsAndResultType(Instruction *op) {
+LogicalResult
+OpTrait::impl::verifySameOperandsAndResultType(Instruction *op,
+                                               unsigned numOperands) {
   if (failed(verifyAtLeastNOperands(op, 1)) ||
       failed(verifyAtLeastNResults(op, 1)))
     return failure();
 
   Type type = op->getResult(0).getType();
-  for (auto [i, operand] : llvm::enumerate(op->getOperands())) {
+  for (unsigned i = 0; i < numOperands; ++i) {
+    Value operand = op->getOperand(i);
     if (operand.getType() == type)
       continue;
     auto error = op->emitOpError()

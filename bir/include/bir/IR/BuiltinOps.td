@@ -86,7 +86,7 @@ def BIR_Store : BIR_Op<"store", [
 }
 
 class BIR_InfixOp<string mnemonic, string symbol, int precedence,
-                  list<Trait> traits>
+                  list<Trait> traits, code extra = [{}]>
     : BIR_Op<mnemonic, !listconcat([OpAsmOpInterface, NoMemoryEffect], traits)> {
   let hasCustomAssemblyFormat = 1;
   let extraClassDeclaration = [{
@@ -97,7 +97,7 @@ class BIR_InfixOp<string mnemonic, string symbol, int precedence,
       printer.printBinaryOp(getLhs(), "}] # symbol # [{", getRhs(),
                             getAsmPrecedence());
     }
-  }];
+  }] # extra;
 }
 
 def SupportedFlagWrite : PredOpTrait<
@@ -114,16 +114,53 @@ class BIR_BinaryOp<string mnemonic, string symbol, int precedence,
   let results = (outs BitsLike:$result);
 }
 
-def BIR_Add : BIR_BinaryOp<"add", "+", 5, [Commutative]> {
-  let summary = "Add modulo the result width";
+class BIR_ArithmeticOp<string mnemonic, string symbol, int precedence,
+                       list<Trait> traits = [], Type dataType = BIR_Numeric>
+    : BIR_InfixOp<mnemonic, symbol, precedence,
+                  !listconcat([FlagsInterface, SupportedFlagWrite,
+                    PredOpTrait<"rounding requires floating-point operands",
+                      CPred<"!$roundingMode || ::bir::isFloatLike($lhs.getType())">>],
+                    traits), [{
+    ::bir::LogicalResult $_cppClass::verify() {
+      return ::bir::OpTrait::impl::verifySameOperandsAndResultType(
+          getInstruction(), 2);
+    }
+  }]> {
+  let description = [{
+    The element type determines the arithmetic. Integer results wrap at the
+    element width. Floating-point results round to nearest with ties to even
+    unless a rounding direction is supplied. The two-bit direction encodes
+    nearest (0), toward negative infinity (1), toward positive infinity (2)
+    or toward zero (3).
+  }];
+  let arguments = (ins dataType:$lhs, dataType:$rhs,
+                       OptionalAttr<FlagWriteAttrInterface>:$flags,
+                       Optional<Bits<2>>:$roundingMode);
+  let results = (outs dataType:$result);
+  let hasVerifier = 1;
+  let builders = [
+    OpBuilder<(ins "::bir::Value":$lhs, "::bir::Value":$rhs,
+                   CArg<"::bir::FlagWriteAttrInterface", "{}">:$flags,
+                   CArg<"::bir::Value", "{}">:$roundingMode), [{
+      build($_builder, $_state, lhs.getType(), lhs, rhs, flags, roundingMode);
+    }]>
+  ];
 }
 
-def BIR_Sub : BIR_BinaryOp<"sub", "-", 5> {
-  let summary = "Subtract modulo the result width";
+def BIR_Add : BIR_ArithmeticOp<"add", "+", 5, [Commutative]> {
+  let summary = "Add two values elementwise";
 }
 
-def BIR_Mul : BIR_BinaryOp<"mul", "*", 6, [Commutative]> {
-  let summary = "Multiply modulo the result width";
+def BIR_Sub : BIR_ArithmeticOp<"sub", "-", 5> {
+  let summary = "Subtract two values elementwise";
+}
+
+def BIR_Mul : BIR_ArithmeticOp<"mul", "*", 6, [Commutative]> {
+  let summary = "Multiply two values elementwise";
+}
+
+def BIR_Div : BIR_ArithmeticOp<"div", "/", 6, [], BIR_FloatLike> {
+  let summary = "Divide two floating-point values elementwise";
 }
 
 def BIR_Shl : BIR_BinaryOp<"shl", "<<", 4> {
@@ -162,69 +199,33 @@ def BIR_Or : BIR_BinaryOp<"or", "|", 0, [Commutative]> {
   let summary = "Bitwise disjunction";
 }
 
-def IEEEBinary : Type<CPred<"::bir::isIEEEBinary($_self)">,
-    "IEEE binary16, binary32 or binary64 bits per element", "::bir::Type">;
-
-class BIR_FPOp<string mnemonic, PredOpTrait matchingTypes>
-    : BIR_Op<mnemonic, [NoMemoryEffect, matchingTypes]> {
-  let description = [{
-    Interpret each element as an IEEE binary floating-point bit pattern.
-    The two-bit rounding direction selects nearest with ties to even (0),
-    toward negative infinity (1), toward positive infinity (2), or toward
-    zero (3). The expression produces only the rounded value.
-  }];
-  let results = (outs IEEEBinary:$result);
-  let hasCustomAssemblyFormat = 1;
-  let extraClassDefinition = [{
-    void $_cppClass::print(::bir::OpAsmPrinter &printer) {
-      printer << "}] # mnemonic # [{(";
-      ::llvm::interleaveComma(getInstruction()->getOperands(), printer);
-      printer << ')';
-    }
-  }];
-}
-
-class BIR_FPBinaryOp<string mnemonic, string action> : BIR_FPOp<mnemonic,
-    PredOpTrait<"expected matching data operands and result",
-      CPred<"$lhs.getType() == $rhs.getType() && $lhs.getType() == $result.getType()">>> {
-  let summary = action # " floating-point elements";
-  let arguments = (ins IEEEBinary:$lhs, IEEEBinary:$rhs, Bits<2>:$roundingMode);
-  let builders = [
-    OpBuilder<(ins "::bir::Value":$lhs, "::bir::Value":$rhs,
-                   "::bir::Value":$roundingMode), [{
-      build($_builder, $_state, lhs.getType(), lhs, rhs, roundingMode);
-    }]>
-  ];
-}
-
-def BIR_FAdd : BIR_FPBinaryOp<"fadd", "Add">;
-def BIR_FSub : BIR_FPBinaryOp<"fsub", "Subtract">;
-def BIR_FMul : BIR_FPBinaryOp<"fmul", "Multiply">;
-def BIR_FDiv : BIR_FPBinaryOp<"fdiv", "Divide">;
-
-def BIR_FSqrt : BIR_FPOp<"fsqrt",
+def BIR_Sqrt : BIR_Op<"sqrt", [NoMemoryEffect,
     PredOpTrait<"expected matching input and result types",
-      CPred<"$input.getType() == $result.getType()">>> {
+      CPred<"$input.getType() == $result.getType()">>]> {
+  let results = (outs BIR_FloatLike:$result);
+  let hasCustomAssemblyFormat = 1;
   let summary = "Compute the square root of each floating-point element";
-  let arguments = (ins IEEEBinary:$input, Bits<2>:$roundingMode);
+  let arguments = (ins BIR_FloatLike:$input, Optional<Bits<2>>:$roundingMode);
   let builders = [
-    OpBuilder<(ins "::bir::Value":$input, "::bir::Value":$roundingMode), [{
+    OpBuilder<(ins "::bir::Value":$input, CArg<"::bir::Value", "{}">:$roundingMode), [{
       build($_builder, $_state, input.getType(), input, roundingMode);
     }]>
   ];
 }
 
-def BIR_FMA : BIR_FPOp<"fma",
+def BIR_FMA : BIR_Op<"fma", [NoMemoryEffect,
     PredOpTrait<"expected matching data operands and result",
       CPred<"$lhs.getType() == $rhs.getType() && "
             "$lhs.getType() == $addend.getType() && "
-            "$lhs.getType() == $result.getType()">>> {
+            "$lhs.getType() == $result.getType()">>]> {
+  let results = (outs BIR_FloatLike:$result);
+  let hasCustomAssemblyFormat = 1;
   let summary = "Multiply and add floating-point elements with a single rounding";
-  let arguments = (ins IEEEBinary:$lhs, IEEEBinary:$rhs, IEEEBinary:$addend,
-                       Bits<2>:$roundingMode);
+  let arguments = (ins BIR_FloatLike:$lhs, BIR_FloatLike:$rhs, BIR_FloatLike:$addend,
+                       Optional<Bits<2>>:$roundingMode);
   let builders = [
     OpBuilder<(ins "::bir::Value":$lhs, "::bir::Value":$rhs,
-                   "::bir::Value":$addend, "::bir::Value":$roundingMode), [{
+                   "::bir::Value":$addend, CArg<"::bir::Value", "{}">:$roundingMode), [{
       build($_builder, $_state, lhs.getType(), lhs, rhs, addend, roundingMode);
     }]>
   ];
@@ -286,8 +287,8 @@ def BIR_Bitcast : BIR_Op<"bitcast", [NoMemoryEffect,
     PredOpTrait<"input and result must have the same bit width",
       CPred<"::bir::haveSameBitWidth($input.getType(), $result.getType())">>]> {
   let summary = "Reinterpret bits with element zero in the low bits";
-  let arguments = (ins BitsLike:$input);
-  let results = (outs BitsLike:$result);
+  let arguments = (ins BIR_Numeric:$input);
+  let results = (outs BIR_Numeric:$result);
   let hasCustomAssemblyFormat = 1;
 }
 
@@ -298,8 +299,8 @@ def BIR_Select : BIR_Op<"select", [NoMemoryEffect,
     PredOpTrait<"expected one condition bit per element",
       CPred<"$condition.getType() == ::bir::getMaskType($result.getType())">>]> {
   let summary = "Select between two values elementwise";
-  let arguments = (ins BitsLike:$condition, BitsLike:$trueValue, BitsLike:$falseValue);
-  let results = (outs BitsLike:$result);
+  let arguments = (ins BIR_Numeric:$condition, BIR_Numeric:$trueValue, BIR_Numeric:$falseValue);
+  let results = (outs BIR_Numeric:$result);
   let builders = [
     OpBuilder<(ins "::bir::Value":$condition, "::bir::Value":$trueValue,
                    "::bir::Value":$falseValue), [{

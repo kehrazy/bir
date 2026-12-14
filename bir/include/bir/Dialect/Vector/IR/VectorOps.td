@@ -29,7 +29,7 @@ def Vector_Broadcast : Vector_Op<"broadcast", [NoMemoryEffect]> {
     replicated to the corresponding result extent. Other dimensions and
     the element type are preserved.
   }];
-  let arguments = (ins BitsLike:$source);
+  let arguments = (ins BIR_Numeric:$source);
   let results = (outs BIR_Vector:$result);
   let hasVerifier = 1;
 }

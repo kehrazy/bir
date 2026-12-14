@@ -34,6 +34,15 @@ void Store::print(OpAsmPrinter &printer) {
   printer << getDestination() << " = " << getSource();
 }
 
+void Sqrt::print(OpAsmPrinter &printer) {
+  printer << "sqrt(" << getInput() << ')';
+}
+
+void FMA::print(OpAsmPrinter &printer) {
+  printer << "fma(" << getLhs() << ", " << getRhs() << ", " << getAddend()
+          << ')';
+}
+
 void ZExt::print(OpAsmPrinter &printer) {
   printer << "zext(" << getInput() << ')';
 }
@@ -196,24 +205,24 @@ AShr OpBuilder::ashr(Value lhs, Value rhs, FlagWriteAttrInterface flags) {
   return AShr::create(*this, lhs, rhs, flags);
 }
 
-FAdd OpBuilder::fadd(Value lhs, Value rhs, Value roundingMode) {
-  return FAdd::create(*this, lhs, rhs, roundingMode);
+Add OpBuilder::add(Value lhs, Value rhs, Value roundingMode) {
+  return Add::create(*this, lhs, rhs, {}, roundingMode);
 }
 
-FSub OpBuilder::fsub(Value lhs, Value rhs, Value roundingMode) {
-  return FSub::create(*this, lhs, rhs, roundingMode);
+Sub OpBuilder::sub(Value lhs, Value rhs, Value roundingMode) {
+  return Sub::create(*this, lhs, rhs, {}, roundingMode);
 }
 
-FMul OpBuilder::fmul(Value lhs, Value rhs, Value roundingMode) {
-  return FMul::create(*this, lhs, rhs, roundingMode);
+Mul OpBuilder::mul(Value lhs, Value rhs, Value roundingMode) {
+  return Mul::create(*this, lhs, rhs, {}, roundingMode);
 }
 
-FDiv OpBuilder::fdiv(Value lhs, Value rhs, Value roundingMode) {
-  return FDiv::create(*this, lhs, rhs, roundingMode);
+Div OpBuilder::div(Value lhs, Value rhs, Value roundingMode) {
+  return Div::create(*this, lhs, rhs, {}, roundingMode);
 }
 
-FSqrt OpBuilder::fsqrt(Value input, Value roundingMode) {
-  return FSqrt::create(*this, input, roundingMode);
+Sqrt OpBuilder::sqrt(Value input, Value roundingMode) {
+  return Sqrt::create(*this, input, roundingMode);
 }
 
 FMA OpBuilder::fma(Value lhs, Value rhs, Value addend, Value roundingMode) {

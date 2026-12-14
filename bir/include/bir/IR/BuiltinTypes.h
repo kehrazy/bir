@@ -33,9 +33,6 @@ Type getMaskType(Type type);
 bool isBitsLike(Type type);
 bool isFloatLike(Type type);
 
-/// Return true for a binary16, binary32 or binary64 bit pattern per element.
-bool isIEEEBinary(Type type);
-
 /// Return true if the shape is preserved and each element grows wider.
 bool isIntegerExtension(Type input, Type result);
 
