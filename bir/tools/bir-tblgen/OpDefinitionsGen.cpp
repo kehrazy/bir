@@ -92,8 +92,11 @@ private:
 OpEmitter::OpEmitter(const Operator &op)
     : op(op), genericAdaptorBase(op.getGenericAdaptorName() + "Base"),
       opClass(op.getCppClassName()) {
-  if (op.getNumSuccessors())
-    PrintFatalError(op.getLoc(), "instructions cannot have block successors");
+  if (op.getNumVariadicSuccessors() &&
+      (op.getNumVariadicSuccessors() != 1 ||
+       !op.getSuccessor(op.getNumSuccessors() - 1).isVariadic()))
+    PrintFatalError(op.getLoc(),
+                    "variadic successor must be the last successor");
   if (op.getNumVariadicRegions() &&
       (op.getNumVariadicRegions() != 1 ||
        !op.getRegion(op.getNumRegions() - 1).isVariadic()))
@@ -654,6 +657,28 @@ void OpEmitter::genNamedAccessors() {
   };
   genAccessors(op.getOperands(), /*isOperand=*/true);
   genAccessors(op.getResults(), /*isOperand=*/false);
+  unsigned numSuccessors = op.getNumSuccessors();
+  for (unsigned i = 0; i < numSuccessors; ++i) {
+    const NamedSuccessor &successor = op.getSuccessor(i);
+    if (successor.name.empty())
+      continue;
+    std::string name = op.getGetterName(successor.name);
+    // Generate the accessors for a variadic successor list.
+    if (successor.isVariadic()) {
+      auto *m = opClass.addInlineMethod("::bir::SuccessorRange", name);
+      if (!m)
+        PrintFatalError(op.getLoc(), "duplicate getter " + name);
+      m->body() << formatv("  return (*this)->getSuccessors().drop_front({0});",
+                           i);
+      continue;
+    }
+
+    auto *m = opClass.addInlineMethod("::bir::Block *", name);
+    if (!m)
+      PrintFatalError(op.getLoc(), "duplicate getter " + name);
+    m->body() << formatv("  return (*this)->getSuccessor({0});", i);
+  }
+
   for (auto [i, region] : llvm::enumerate(op.getRegions())) {
     if (region.name.empty())
       continue;
@@ -745,7 +770,8 @@ void OpEmitter::genDefaultBuilder(bool inferTypes) {
   }
 
   int defaultStart = op.getNumArgs();
-  while (defaultStart && !op.getNumVariadicRegions()) {
+  while (defaultStart && !op.getNumVariadicRegions() &&
+         !op.getNumSuccessors()) {
     auto arg = op.getArg(defaultStart - 1);
     if (auto *attr = dyn_cast_if_present<tblgen::NamedAttribute *>(arg)) {
       if (!attr->attr.isOptional() && !attr->attr.hasDefaultValue())
@@ -789,6 +815,9 @@ void OpEmitter::genDefaultBuilder(bool inferTypes) {
         index >= unsigned(defaultStart) ? "{}" : "", operand.isOptional());
     operands.push_back(std::move(name));
   }
+  for (const NamedSuccessor &succ : op.getSuccessors())
+    params.emplace_back(
+        succ.isVariadic() ? "::bir::BlockRange" : "::bir::Block *", succ.name);
   for (const NamedRegion &region : op.getRegions())
     if (region.isVariadic())
       params.emplace_back("unsigned",
@@ -826,6 +855,8 @@ void OpEmitter::genDefaultBuilder(bool inferTypes) {
                       region.name);
     body << "  odsState.addRegion();\n";
   }
+  for (const NamedSuccessor &succ : op.getSuccessors())
+    body << "  odsState.addSuccessors(" << succ.name << ");\n";
   genCreate(params);
 }
 
@@ -886,6 +917,14 @@ void OpEmitter::genVerifier() {
   bindValues(op.getOperands(), "getOperand");
   bindValues(op.getResults(), "getResult");
 
+  unsigned numFixedSuccessors =
+      op.getNumSuccessors() - op.getNumVariadicSuccessors();
+  if (!op.getNumVariadicSuccessors() || numFixedSuccessors)
+    body << "  if (getInstruction()->getNumSuccessors() "
+         << (op.getNumVariadicSuccessors() ? "< " : "!= ") << numFixedSuccessors
+         << ")\n    return emitOpError(\"expected "
+         << (op.getNumVariadicSuccessors() ? "at least " : "")
+         << numFixedSuccessors << " successor(s)\");\n";
   unsigned numFixedRegions = op.getNumRegions() - op.getNumVariadicRegions();
   if (!op.getNumVariadicRegions() || numFixedRegions)
     body << "  if (getInstruction()->getNumRegions() "

@@ -133,3 +133,19 @@ def FormatNamedRegionsOp : TEST_Op<"format_named_regions"> {
   let regions = (region AnyRegion:$body, VariadicRegion<AnyRegion>:$others);
   let assemblyFormat = "$body (`else` $others^)? attr-dict-with-keyword";
 }
+
+def FormatBranchOp : TEST_Op<"br", [Terminator]> {
+  let successors = (successor AnySuccessor:$dest);
+  let assemblyFormat = "$dest attr-dict";
+}
+
+def FormatSwitchOp : TEST_Op<"switch", [Terminator]> {
+  let successors = (successor VariadicSuccessor<AnySuccessor>:$targets);
+  let assemblyFormat = "`[` successors `]` attr-dict";
+}
+
+def FormatBranchesOp : TEST_Op<"branches", [Terminator]> {
+  let successors = (successor AnySuccessor:$dest,
+                              VariadicSuccessor<AnySuccessor>:$others);
+  let assemblyFormat = "$dest `[` $others `]` attr-dict";
+}

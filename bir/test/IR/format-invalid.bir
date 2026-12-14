@@ -57,3 +57,13 @@ test.format_properties 7 : i8 <name = "hi">
 
 // expected-error @+1 {{duplicate or unknown property in properties dictionary: other}}
 test.format_properties 7 : i8 <other = "first", other = "second">
+
+// -----
+
+// expected-error @+1 {{reference to an undefined block}}
+test.regions { ^entry: test.br ^missing }
+
+// -----
+
+// expected-error @+1 {{redefinition of block}}
+test.regions { ^entry: nop ^entry: nop }

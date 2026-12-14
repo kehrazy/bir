@@ -1,4 +1,5 @@
 // RUN: bir-opt --verify-roundtrip %s | FileCheck %s
+// RUN: bir-opt --bir-print-op-generic %s | bir-opt | FileCheck %s
 
 // CHECK: test.format_regions()
 test.format_regions()
@@ -18,3 +19,22 @@ test.format_named_regions { nop }
 // CHECK: }, {
 // CHECK: } attributes {test}
 test.format_named_regions {} else { nop }, {} attributes {test}
+
+// CHECK:      test.regions {
+// CHECK-NEXT: ^bb0:
+// CHECK-NEXT:   test.switch[^bb1, ^bb0, ^bb1]
+// CHECK-NEXT: ^bb1:
+// CHECK-NEXT:   test.br ^bb0
+test.regions {
+^entry:
+  test.switch [^exit, ^entry, ^exit]
+^exit:
+  test.br ^entry
+}
+
+// CHECK: ^bb0:
+// CHECK:   test.branches ^bb0[^bb0, ^bb0]
+test.regions {
+^loop:
+  test.branches ^loop [^loop, ^loop]
+}
