@@ -22,6 +22,9 @@ public:
       : state(state), config(state.config), context(config.getContext()),
         builder(context) {}
 
+  using Operand = OpAsmParser::UnresolvedOperand;
+  ParseResult resolveOperand(const Operand &operand, Type type,
+                             llvm::SmallVectorImpl<Value> &result);
   ParseResult parseBlock(Block &block);
   ParseResult parseType(Type &type);
   ParseResult parseTypeListParens(llvm::SmallVectorImpl<Type> &types);
@@ -30,7 +33,8 @@ public:
   ParseResult parseDictionary(DictionaryAttr &dict);
   ParseResult parseRegion(Region &region);
   ParseResult parseExpression(Block &block, Value &value, Type expected = {},
-                              unsigned minPrecedence = 0);
+                              unsigned minPrecedence = 0,
+                              Operand *unresolved = nullptr);
   ParseResult parseEnd() {
     if (getToken().isNot(Token::eof))
       return emitError("unexpected trailing input");
@@ -164,12 +168,6 @@ private:
   ParseResult parseLocation(Attribute &attr);
   ParseResult parseUInt64(uint64_t &value);
 
-  struct Operand {
-    SMLoc start;
-    std::string name;
-    Value value;
-  };
-
   ParseResult parseOperand(Block &block, Operand &operand);
   ParseResult resolveOperands(InstructionState &state,
                               ArrayRef<Operand> operands);
@@ -179,7 +177,8 @@ private:
                                    Type expected = {},
                                    bool isExpression = false);
   ParseResult parseResult(Instruction *op, SMLoc start, Value &result);
-  ParseResult parsePrimary(Block &block, Value &value, Type expected);
+  ParseResult parsePrimary(Block &block, Value &value, Type expected,
+                           Operand *unresolved);
   ParseResult parseStatement(Block &block, Instruction *&op);
   ParseResult parseStatementImpl(Block &block, Instruction *&op);
   ParseResult parseSuffix(Instruction *op);

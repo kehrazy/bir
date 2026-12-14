@@ -446,22 +446,68 @@ public:
 /// Custom operation parsers receive the input immediately after the mnemonic.
 class OpAsmParser : public AsmParser {
 public:
+  /// An expression may be fully parsed, or a named input may still need the
+  /// type supplied by a later assembly directive.
+  struct UnresolvedOperand {
+    SMLoc start;
+    std::string name;
+    Value value;
+  };
+
+  virtual ParseResult parseOperand(UnresolvedOperand &operand,
+                                   bool allowType = false) = 0;
+  virtual ParseResult
+  parseOperandList(llvm::SmallVectorImpl<UnresolvedOperand> &operands,
+                   bool allowType = false) = 0;
+  virtual OptionalParseResult parseOptionalOperand(UnresolvedOperand &operand,
+                                                   bool allowType = false) = 0;
+  virtual ParseResult resolveOperand(const UnresolvedOperand &operand,
+                                     Type type,
+                                     llvm::SmallVectorImpl<Value> &result) = 0;
+
+  template <typename Operands, typename Types,
+            std::enable_if_t<!std::is_convertible_v<Types, Type>, int> = 0>
+  ParseResult resolveOperands(Operands &&operands, Types &&types, SMLoc loc,
+                              llvm::SmallVectorImpl<Value> &result) {
+    if (llvm::range_size(operands) != llvm::range_size(types))
+      return emitError(loc)
+             << "expected " << llvm::range_size(operands)
+             << " operand types, got " << llvm::range_size(types);
+    for (auto &&[operand, type] : llvm::zip_equal(operands, types))
+      if (resolveOperand(operand, type, result))
+        return failure();
+    return success();
+  }
+
+  ParseResult resolveOperands(ArrayRef<UnresolvedOperand> operands, Type type,
+                              SMLoc loc, llvm::SmallVectorImpl<Value> &result) {
+    for (const auto &operand : operands)
+      if (resolveOperand(operand, type, result))
+        return failure();
+    return success();
+  }
+
   virtual ParseResult parseOperand(Value &value, Type expected = {}) = 0;
   virtual ParseResult
   parseOperandList(llvm::SmallVectorImpl<Value> &operands) = 0;
-  virtual OptionalParseResult parseOptionalOperand(Value &operand) = 0;
+
   virtual ParseResult parseRegion(Region &region) = 0;
   virtual OptionalParseResult parseOptionalRegion(Region &region) = 0;
   virtual OptionalParseResult
   parseOptionalRegion(std::unique_ptr<Region> &region) = 0;
-  virtual ParseResult parseOptionalAttrDict(NamedAttrList &result) = 0;
+  virtual ParseResult parseOptionalAttrDict(NamedAttrList &result,
+                                            bool isTrailing = true) = 0;
+  virtual ParseResult
+  parseOptionalAttrDictWithKeyword(NamedAttrList &result) = 0;
   virtual bool isEndOfStatement() const = 0;
   virtual Type getExpectedType() const = 0;
 };
 
 namespace detail {
-ParseResult parseOptionalOperandInto(OpAsmParser &parser,
-                                     llvm::SmallVectorImpl<Value> &operands);
+ParseResult parseOptionalOperandInto(
+    OpAsmParser &parser,
+    llvm::SmallVectorImpl<OpAsmParser::UnresolvedOperand> &operands,
+    bool allowType = false);
 ParseResult parseOptionalTypeInto(AsmParser &parser,
                                   llvm::SmallVectorImpl<Type> &types);
 } // namespace detail
@@ -682,12 +728,15 @@ public:
   using AsmPrinter::AsmPrinter;
   ~OpAsmPrinter() override;
   /// The enclosing expression may already determine the type of this operand.
-  virtual void printOperand(Value value, Type expected = {}) = 0;
+  virtual void printOperand(Value value, Type expected = {},
+                            bool printType = true) = 0;
   virtual Type getExpectedType() const = 0;
   void printOpName(Instruction *op);
-  void printOperands(OperandRange operands);
+  void printOperands(OperandRange operands, bool printType = true);
   void printOptionalAttrDict(ArrayRef<NamedAttribute> attrs,
                              ArrayRef<StringRef> elidedAttrs = {});
+  void printOptionalAttrDictWithKeyword(ArrayRef<NamedAttribute> attrs,
+                                        ArrayRef<StringRef> elidedAttrs = {});
   void printRegion(Region &region, bool printBlockTerminators = true);
   /// Print a left-associative binary expression, preserving the grouping of
   /// both operands even for mathematically associative operators.

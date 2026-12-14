@@ -224,9 +224,10 @@ void OpAsmPrinter::printRegion(Region &region, bool printBlockTerminators) {
   getStream() << '}';
 }
 
-void OpAsmPrinter::printOperands(OperandRange operands) {
-  llvm::interleaveComma(operands, getStream(),
-                        [&](Value value) { printOperand(value); });
+void OpAsmPrinter::printOperands(OperandRange operands, bool printType) {
+  llvm::interleaveComma(operands, getStream(), [&](Value value) {
+    printOperand(value, {}, printType);
+  });
 }
 
 void OpAsmPrinter::printBinaryOp(Value lhs, StringRef symbol, Value rhs,
@@ -247,6 +248,16 @@ void OpAsmPrinter::printBinaryOp(Value lhs, StringRef symbol, Value rhs,
   printChild(lhs, false);
   getStream() << ' ' << symbol << ' ';
   printChild(rhs, true);
+}
+
+void OpAsmPrinter::printOptionalAttrDictWithKeyword(
+    ArrayRef<NamedAttribute> attrs, ArrayRef<StringRef> elidedAttrs) {
+  if (llvm::any_of(attrs, [&](NamedAttribute attr) {
+        return !llvm::is_contained(elidedAttrs, attr.getName().getValue());
+      })) {
+    getStream() << " attributes";
+    printOptionalAttrDict(attrs, elidedAttrs);
+  }
 }
 
 void OpAsmPrinter::printOptionalAttrDict(ArrayRef<NamedAttribute> attrs,
@@ -302,7 +313,8 @@ public:
 
   Type getExpectedType() const override { return expectedType; }
 
-  void printOperand(Value value, Type expected = {}) override {
+  void printOperand(Value value, Type expected = {},
+                    bool printType = true) override {
     llvm::SaveAndRestore<Type> guard(expectedType, expected);
     if (!value) {
       os << "<<NULL VALUE>>";
@@ -320,7 +332,8 @@ public:
       printString(value.getName());
     else
       printKeywordOrString(value.getName());
-    if (flags.shouldPrintInputTypes() && !flags.shouldPrintGenericOpForm())
+    if (printType && flags.shouldPrintInputTypes() &&
+        !flags.shouldPrintGenericOpForm())
       os << " : " << value.getType();
   }
 

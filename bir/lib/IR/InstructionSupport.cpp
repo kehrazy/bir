@@ -16,16 +16,17 @@
 
 using namespace bir;
 
-ParseResult
-bir::detail::parseOptionalOperandInto(OpAsmParser &parser,
-                                      llvm::SmallVectorImpl<Value> &operands) {
-  Value operand;
-  OptionalParseResult result = parser.parseOptionalOperand(operand);
+ParseResult bir::detail::parseOptionalOperandInto(
+    OpAsmParser &parser,
+    llvm::SmallVectorImpl<OpAsmParser::UnresolvedOperand> &operands,
+    bool allowType) {
+  OpAsmParser::UnresolvedOperand operand;
+  OptionalParseResult result = parser.parseOptionalOperand(operand, allowType);
   if (!result.has_value())
     return success();
   if (failed(*result))
     return failure();
-  operands.push_back(operand);
+  operands.push_back(std::move(operand));
   return success();
 }
 

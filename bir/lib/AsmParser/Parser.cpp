@@ -305,21 +305,30 @@ ParseResult Parser::resolveOperands(InstructionState &state,
 
   // Every occurrence of an operation has been built independently. Only the
   // inputs need the enclosing signature to determine their types.
-  for (auto [operand, type] : llvm::zip_equal(operands, types)) {
-    Value value = operand.value;
-    if (!value) {
-      Value &input = inputs[operand.name];
-      if (!input)
-        input = config.lookupInput(operand.name);
-      if (!input)
-        input = Value::createInput(operand.name, type);
-      value = input;
-    }
-    if (value.getType() != type)
-      return bir::emitError(getEncodedSourceLocation(operand.start))
-             << "operand has type " << value.getType() << ", expected " << type;
-    state.operands.push_back(value);
+  for (auto &&[operand, type] : llvm::zip_equal(operands, types))
+    if (resolveOperand(operand, type, state.operands))
+      return failure();
+  return success();
+}
+
+ParseResult Parser::resolveOperand(const Operand &operand, Type type,
+                                   llvm::SmallVectorImpl<Value> &result) {
+  Value value = operand.value;
+  if (!value) {
+    Value &input = inputs[operand.name];
+    if (!input)
+      input = config.lookupInput(operand.name);
+    if (!input && type)
+      input = Value::createInput(operand.name, type);
+    if (!input)
+      return emitError(operand.start)
+             << "unknown input '" << operand.name << "'";
+    value = input;
   }
+  if (type && value.getType() != type)
+    return bir::emitError(getEncodedSourceLocation(operand.start))
+           << "operand has type " << value.getType() << ", expected " << type;
+  result.push_back(value);
   return success();
 }
 
@@ -436,13 +445,42 @@ public:
     return parser.parseExpression(block, value, type);
   }
 
-  OptionalParseResult parseOptionalOperand(Value &operand) override {
+  ParseResult parseOperand(UnresolvedOperand &operand,
+                           bool allowType) override {
+    operand.start = getCurrentLocation();
+    return parser.parseExpression(block, operand.value, {}, 0,
+                                  allowType ? nullptr : &operand);
+  }
+  ParseResult resolveOperand(const UnresolvedOperand &operand, Type type,
+                             llvm::SmallVectorImpl<Value> &result) override {
+    return parser.resolveOperand(operand, type, result);
+  }
+
+  OptionalParseResult parseOptionalOperand(UnresolvedOperand &operand,
+                                           bool allowType) override {
     if (isEndOfStatement() ||
         (!parser.isCurrentTokenAKeyword() &&
-         !parser.getToken().isAny(Token::l_paren, Token::string, Token::integer,
-                                  Token::floatliteral, Token::minus)))
+         !parser.getToken().isAny(
+             Token::l_paren, Token::l_square, Token::question, Token::string,
+             Token::integer, Token::floatliteral, Token::minus)))
       return std::nullopt;
-    return parseOperand(operand);
+    return parseOperand(operand, allowType);
+  }
+
+  ParseResult
+  parseOperandList(llvm::SmallVectorImpl<UnresolvedOperand> &operands,
+                   bool allowType) override {
+    UnresolvedOperand operand;
+    auto first = parseOptionalOperand(operand, allowType);
+    if (!first.has_value())
+      return success();
+    if (failed(*first))
+      return failure();
+    operands.push_back(std::move(operand));
+    while (parser.consumeIf(Token::comma))
+      if (parseOperand(operands.emplace_back(), allowType))
+        return failure();
+    return success();
   }
 
   ParseResult
@@ -472,10 +510,18 @@ public:
     return parseRegion(*region);
   }
 
-  ParseResult parseOptionalAttrDict(NamedAttrList &result) override {
+  ParseResult parseOptionalAttrDictWithKeyword(NamedAttrList &result) override {
+    if (failed(parseOptionalKeyword("attributes")))
+      return success();
+    if (parser.getToken().isNot(Token::l_brace))
+      return parser.emitError("expected '{'");
+    return parseOptionalAttrDict(result, false);
+  }
+  ParseResult parseOptionalAttrDict(NamedAttrList &result,
+                                    bool isTrailing) override {
     // In an expression the enclosing parentheses delimit the operation that
     // owns the trailing dictionary. Parse it with the location in parseSuffix.
-    if (isExpression || parser.getToken().isNot(Token::l_brace))
+    if ((isExpression && isTrailing) || parser.getToken().isNot(Token::l_brace))
       return success();
     DictionaryAttr attrs;
     if (parser.parseDictionary(attrs))
@@ -532,11 +578,15 @@ ParseResult Parser::parseCustomOperation(SMLoc nameLoc, Block &block,
            << state.name << "' has no custom assembly form";
   if (parseAssemblyFn(opParser, state) || opParser.didEmitError())
     return failure();
+  if (auto dup = state.attributes.findDuplicate())
+    return emitError(nameLoc)
+           << "duplicate attribute '" << dup->getName().getValue() << "'";
   op = create(block, state);
   return success(op != nullptr);
 }
 
-ParseResult Parser::parsePrimary(Block &block, Value &value, Type expected) {
+ParseResult Parser::parsePrimary(Block &block, Value &value, Type expected,
+                                 Operand *unresolved) {
   SMLoc start = getToken().getLoc();
   if (consumeIf(Token::l_paren)) {
     if (failed(parseExpression(block, value, expected)))
@@ -593,6 +643,10 @@ ParseResult Parser::parsePrimary(Block &block, Value &value, Type expected) {
       return failure();
     return parseResult(owner, start, value);
   }
+  if (unresolved && !config.getInfixOperator(getTokenSpelling())) {
+    unresolved->name = std::move(operand.name);
+    return success();
+  }
   Type type;
   if (consumeIf(Token::colon) && failed(parseType(type)))
     return failure();
@@ -613,12 +667,15 @@ ParseResult Parser::parsePrimary(Block &block, Value &value, Type expected) {
 }
 
 ParseResult Parser::parseExpression(Block &block, Value &value, Type expected,
-                                    unsigned minPrecedence) {
+                                    unsigned minPrecedence,
+                                    Operand *unresolved) {
   if (depth == maxDepth)
     return emitError("exceeded maximum nesting depth");
   llvm::SaveAndRestore<unsigned> guard(depth, depth + 1);
-  if (failed(parsePrimary(block, value, expected)))
+  if (failed(parsePrimary(block, value, expected, unresolved)))
     return failure();
+  if (unresolved && !value)
+    return success();
 
   while (true) {
     // A minus at the beginning of a line starts a new negative literal.
