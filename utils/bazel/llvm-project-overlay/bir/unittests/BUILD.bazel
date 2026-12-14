@@ -15,10 +15,15 @@ licenses(["notice"])
 cc_test(
     name = "interface_tests",
     size = "small",
-    srcs = ["Interfaces/ControlFlowInterfacesTest.cpp"],
+    srcs = [
+        "Interfaces/ControlFlowInterfacesTest.cpp",
+        "Interfaces/SideEffectInterfacesTest.cpp",
+    ],
     deps = [
         "//bir:ControlFlowInterfaces",
         "//bir:IR",
+        "//bir:SideEffectInterfaces",
+        "//llvm:Support",
         "//third-party/unittest:gtest",
         "//third-party/unittest:gtest_main",
     ],

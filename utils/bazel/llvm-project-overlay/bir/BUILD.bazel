@@ -135,3 +135,26 @@ cc_library(
         ":IR",
     ],
 )
+
+gentbl_cc_library(
+    name = "SideEffectInterfacesIncGen",
+    tbl_outs = {
+        "include/bir/Interfaces/SideEffectInterfaces.h.inc": ["-gen-op-interface-decls"],
+        "include/bir/Interfaces/SideEffectInterfaces.cpp.inc": ["-gen-op-interface-defs"],
+    },
+    tblgen = ":bir-tblgen",
+    td_file = "include/bir/Interfaces/SideEffectInterfaces.td",
+    deps = [":InterfaceTdFiles"],
+)
+
+cc_library(
+    name = "SideEffectInterfaces",
+    srcs = ["lib/Interfaces/SideEffectInterfaces.cpp"],
+    hdrs = ["include/bir/Interfaces/SideEffectInterfaces.h"],
+    includes = ["include"],
+    deps = [
+        ":IR",
+        ":SideEffectInterfacesIncGen",
+        "//llvm:Support",
+    ],
+)
