@@ -24,6 +24,32 @@ Value operator-(int64_t lhs, Value rhs);
 Value operator*(Value lhs, Value rhs);
 Value operator*(Value lhs, int64_t rhs);
 Value operator*(int64_t lhs, Value rhs);
+
+// Single-result operations also convert to Instruction *. Prefer arithmetic
+// on the result when built-in pointer arithmetic would be viable.
+template <typename OpTy>
+std::enable_if_t<OpTy::template hasTrait<OpTrait::OneResult>(), Value>
+operator+(OpTy lhs, int64_t rhs) {
+  return lhs.getResult() + rhs;
+}
+
+template <typename OpTy>
+std::enable_if_t<OpTy::template hasTrait<OpTrait::OneResult>(), Value>
+operator+(int64_t lhs, OpTy rhs) {
+  return lhs + rhs.getResult();
+}
+
+template <typename OpTy>
+std::enable_if_t<OpTy::template hasTrait<OpTrait::OneResult>(), Value>
+operator-(OpTy lhs, int64_t rhs) {
+  return lhs.getResult() - rhs;
+}
+
+template <typename OpTy>
+std::enable_if_t<OpTy::template hasTrait<OpTrait::OneResult>(), Value>
+operator-(OpTy lhs, Value rhs) {
+  return lhs.getResult() - rhs;
+}
 } // namespace bir
 
 #endif // BIR_IR_BUILTINOPS_H

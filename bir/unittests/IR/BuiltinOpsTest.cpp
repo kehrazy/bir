@@ -330,6 +330,26 @@ TEST(BuiltinOpsTest, PreserveOperands) {
   EXPECT_EQ(b.add(read, y).getLhs(), read.getResult());
 }
 
+TEST(BuiltinOpsTest, SingleResultArithmetic) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<test::TestArchitecture>();
+  auto x = b.load(target->a);
+  auto y = b.load(target->b);
+  EXPECT_EQ((x + 4).getOwner<Add>().getLhs(), x.getResult());
+  EXPECT_EQ((4 + x).getOwner<Add>().getRhs(), x.getResult());
+  EXPECT_EQ((x - 4).getOwner<Sub>().getLhs(), x.getResult());
+  EXPECT_EQ((4 - x).getOwner<Sub>().getRhs(), x.getResult());
+  auto difference = (x - y).getOwner<Sub>();
+  EXPECT_EQ(difference.getLhs(), x.getResult());
+  EXPECT_EQ(difference.getRhs(), y.getResult());
+  auto sum = (x + y).getOwner<Add>();
+  EXPECT_EQ((sum + 4).getOwner<Add>().getLhs(), sum.getResult());
+  EXPECT_EQ((x * y).getOwner<Mul>().getRhs(), y.getResult());
+  EXPECT_TRUE(target->a.hasOneUse());
+  EXPECT_TRUE(target->b.hasOneUse());
+}
+
 TEST(BuiltinOpsTest, ArithmeticBuilders) {
   BIRContext ctx;
   OpBuilder b(&ctx);
