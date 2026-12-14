@@ -30,20 +30,6 @@ TEST(FloatAttrTest, BitwiseIdentity) {
   EXPECT_EQ(text, "1.0 : f32, 0x7FC00003 : f32");
 }
 
-TEST(DenseI32ArrayAttrTest, CopyAndUnique) {
-  BIRContext ctx;
-  Builder b(&ctx);
-  SmallVector<int32_t> values = {1, 0, -1};
-  auto array = b.getDenseI32ArrayAttr(values);
-  values.clear();
-  EXPECT_EQ(array, b.getDenseI32ArrayAttr({1, 0, -1}));
-  EXPECT_NE(array, b.getDenseI32ArrayAttr({0, 1, -1}));
-  EXPECT_EQ(array.asArrayRef(), ArrayRef<int32_t>({1, 0, -1}));
-  std::string text;
-  llvm::raw_string_ostream(text) << array << ", " << b.getDenseI32ArrayAttr({});
-  EXPECT_EQ(text, "array<i32: 1, 0, -1>, array<i32>");
-}
-
 TEST(DenseI64ArrayAttrTest, CopyAndUnique) {
   BIRContext ctx;
   Builder b(&ctx);

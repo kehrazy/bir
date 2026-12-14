@@ -12,7 +12,6 @@
 
 using namespace bir;
 
-MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::DenseI32ArrayAttr)
 MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::DenseI64ArrayAttr)
 MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::DictionaryAttr)
 MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::FloatAttr)
@@ -98,15 +97,6 @@ struct StringAttrStorage : public AttributeStorage {
   StringRef value;
 };
 } // namespace bir::detail
-
-DenseI32ArrayAttr DenseI32ArrayAttr::get(BIRContext *context,
-                                         ArrayRef<int32_t> values) {
-  return Base::get(context, values);
-}
-
-ArrayRef<int32_t> DenseI32ArrayAttr::asArrayRef() const {
-  return getImpl()->value;
-}
 
 DenseI64ArrayAttr DenseI64ArrayAttr::get(BIRContext *context,
                                          ArrayRef<int64_t> values) {
