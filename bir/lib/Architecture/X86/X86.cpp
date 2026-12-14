@@ -323,6 +323,8 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
           xed_reg_class(reg) == XED_REG_CLASS_MASK) {
         if (xed_decoded_inst_masking(xed)) {
           mask = value;
+          maskAsControl = xed_decoded_inst_get_attribute(
+              xed, XED_ATTRIBUTE_MASK_AS_CONTROL);
           zeroing = xed_decoded_inst_zeroing(xed);
         }
         continue;

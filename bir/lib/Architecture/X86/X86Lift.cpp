@@ -96,6 +96,8 @@ Value X86::Lifter::getMask() {
 Value X86::Lifter::getPassThru(Value dest) {
   if (operands.zeroing)
     return b.constant(operands.vectorType, 0);
+  if (operands.maskAsControl)
+    return readOperand(0);
   return b.bitcast(operands.vectorType, b.load(dest));
 }
 
@@ -624,6 +626,13 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     if (!operands.getControlByte())
       return b.emitError() << "cannot lift " << inst.getIFormName();
     return liftShuffle(2);
+  case XED_ICLASS_VBLENDMPS:
+  case XED_ICLASS_VBLENDMPD:
+  case XED_ICLASS_VPBLENDMB:
+  case XED_ICLASS_VPBLENDMW:
+  case XED_ICLASS_VPBLENDMD:
+  case XED_ICLASS_VPBLENDMQ:
+    return writeOperand(0, readOperand(1));
   case XED_ICLASS_BLENDPS:
   case XED_ICLASS_BLENDPD:
   case XED_ICLASS_PBLENDW:

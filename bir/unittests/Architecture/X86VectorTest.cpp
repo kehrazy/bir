@@ -125,6 +125,28 @@ TEST_F(X86VectorTest, MaskAfterShuffle) {
   EXPECT_EQ(shuffle.getV1(), shuffle.getV2());
 }
 
+TEST_F(X86VectorTest, BlendWithMask) {
+  // vpblendmd zmm0{k1}, zmm1, zmm2
+  auto result = lift({0x62, 0xf2, 0x75, 0x49, 0x64, 0xc2});
+  ASSERT_TRUE(succeeded(result));
+  auto bits = cast<Store>(*result).getSource().getOwner<Bitcast>();
+  auto select = bits.getInput().getOwner<Select>();
+  ASSERT_TRUE(select);
+  EXPECT_EQ(select.getTrueValue()
+                .getOwner<Bitcast>()
+                .getInput()
+                .getOwner<Load>()
+                .getSource(),
+            target->zmm2);
+  EXPECT_EQ(select.getFalseValue()
+                .getOwner<Bitcast>()
+                .getInput()
+                .getOwner<Load>()
+                .getSource(),
+            target->zmm1);
+  EXPECT_TRUE(target->zmm0.hasOneUse());
+}
+
 TEST_F(X86VectorTest, Blend) {
   auto result = lift({0x66, 0x0f, 0x3a, 0x0c, 0xc1, 0x05});
   ASSERT_TRUE(succeeded(result));

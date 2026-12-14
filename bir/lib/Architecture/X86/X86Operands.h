@@ -11,6 +11,7 @@
 
 #include "bir/Architecture/X86/X86.h"
 #include "llvm/ADT/PointerUnion.h"
+#include <optional>
 #include <variant>
 
 namespace bir {
@@ -50,6 +51,7 @@ struct X86::Operands {
   MemoryOperand memory;
   VectorType vectorType;
   Value mask;
+  bool maskAsControl = false;
   bool maskDestination = false;
   bool zeroing = false;
   bool broadcast = false;
