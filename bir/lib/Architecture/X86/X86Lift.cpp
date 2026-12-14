@@ -66,6 +66,7 @@ private:
   Instruction *liftExtension(bool isSigned, unsigned sourceWidth);
   Instruction *writeComparison(Value predicate);
   Instruction *writeMask(Value predicate);
+  Instruction *liftFloatCompare(unsigned predicate);
   Instruction *liftPackedCompare(bool isSigned, bool xop = false);
   Instruction *liftTernaryLogic();
   Instruction *liftMove(Attribute hint = {});
@@ -751,6 +752,70 @@ Instruction *X86::Lifter::liftExtension(bool isSigned, unsigned sourceWidth) {
   if (isSigned)
     return writeOperand(0, b.sext(type, input));
   return writeOperand(0, b.zext(type, input));
+}
+
+Instruction *X86::Lifter::liftFloatCompare(unsigned predicate) {
+  Value lhs = readOperand(0), rhs = readOperand(1);
+  auto le = [&](Value x, Value y) -> Value {
+    return b.bitOr(b.lt(x, y), b.eq(x, y));
+  };
+  // Predicates 16-31 differ only in signaling behavior. Complement an
+  // ordered comparison to include unordered inputs in the result.
+  Value result;
+  switch (predicate & 15) {
+  case 0:
+  case 4:
+    result = b.eq(lhs, rhs);
+    break;
+  case 1:
+  case 5:
+    result = b.lt(lhs, rhs);
+    break;
+  case 2:
+  case 6:
+    result = le(lhs, rhs);
+    break;
+  case 3:
+  case 7:
+    result = b.bitAnd(b.eq(lhs, lhs), b.eq(rhs, rhs));
+    break;
+  case 8:
+  case 12:
+    result = b.bitOr(b.lt(lhs, rhs), b.lt(rhs, lhs));
+    break;
+  case 9:
+  case 13:
+    result = le(rhs, lhs);
+    break;
+  case 10:
+  case 14:
+    result = b.lt(rhs, lhs);
+    break;
+  case 11:
+  case 15:
+    result =
+        b.bitAnd(b.eq(lhs, rhs), b.constant(getMaskType(lhs.getType()), 0));
+    break;
+  }
+  switch (predicate & 15) {
+  case 3:
+  case 4:
+  case 5:
+  case 6:
+  case 8:
+  case 9:
+  case 10:
+  case 15:
+    result = b.bitXor(result, b.constant(result.getType(), 1));
+  }
+  if (operands.maskDestination)
+    return writeMask(result);
+
+  // The legacy destination contains bit patterns, not floating-point -1.
+  auto type = operands.vectorType;
+  auto bits =
+      b.getVectorType(type.getShape(), b.getIntegerType(getElementWidth(type)));
+  return writeOperand(0, b.bitcast(type, b.sext(bits, result)));
 }
 
 Instruction *X86::Lifter::writeComparison(Value predicate) {
@@ -1867,6 +1932,18 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     Value signedValue = b.select(b.slt(sign, zero), b.sub(zero, value), value);
     return writeOperand(0, b.select(b.eq(sign, zero), zero, signedValue));
   }
+  case XED_ICLASS_CMPPS:
+  case XED_ICLASS_CMPPD:
+  case XED_ICLASS_CMPSS:
+  case XED_ICLASS_CMPSD_XMM:
+    return liftFloatCompare(*operands.getControlByte() & 7);
+  case XED_ICLASS_VCMPPH:
+  case XED_ICLASS_VCMPPS:
+  case XED_ICLASS_VCMPPD:
+  case XED_ICLASS_VCMPSH:
+  case XED_ICLASS_VCMPSS:
+  case XED_ICLASS_VCMPSD:
+    return liftFloatCompare(*operands.getControlByte() & 31);
   case XED_ICLASS_MINPS:
   case XED_ICLASS_MINPD:
   case XED_ICLASS_MINSS:

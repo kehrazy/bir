@@ -888,6 +888,44 @@ TEST_F(X86VectorTest, SaturatingArithmetic) {
             b.getI16IntegerAttr(0));
 }
 
+TEST_F(X86VectorTest, FloatPredicates) {
+  auto legacy = lift({0x0f, 0xc2, 0xc8, 0x09});
+  ASSERT_TRUE(succeeded(legacy));
+  auto bits = cast<Store>(*legacy).getSource().getOwner<Bitcast>();
+  auto ones = bits.getInput().getOwner<Bitcast>().getInput().getOwner<SExt>();
+  EXPECT_EQ(ones.getType(), b.getVectorType({4}, b.getI32Type()));
+  EXPECT_TRUE(ones.getInput().getOwner<Lt>());
+
+  for (uint8_t imm = 0; imm < 32; ++imm) {
+    auto root = lift({0x62, 0x91, 0x14, 0, 0xc2, 0xe4, imm});
+    ASSERT_TRUE(succeeded(root)) << unsigned(imm);
+    auto dest = cast<Store>(*root);
+    EXPECT_EQ(dest.getDestination(), target->k4);
+    auto packed =
+        dest.getSource().getOwner<ZExt>().getInput().getOwner<Bitcast>();
+    EXPECT_EQ(packed.getInput().getType(), b.getVectorType({4}, b.getI1Type()));
+    if ((imm & 15) == 3) {
+      auto ordered = packed.getInput().getOwner<Xor>().getLhs().getOwner<And>();
+      auto lhs = ordered.getLhs().getOwner<Eq>();
+      auto rhs = ordered.getRhs().getOwner<Eq>();
+      EXPECT_EQ(lhs.getLhs(), lhs.getRhs());
+      EXPECT_EQ(rhs.getLhs(), rhs.getRhs());
+      EXPECT_NE(lhs.getLhs(), rhs.getLhs());
+    }
+  }
+
+  auto scalar = lift({0x62, 0x93, 0x16, 1, 0xc2, 0xec, 0x1a});
+  ASSERT_TRUE(succeeded(scalar));
+  bits = cast<Store>(*scalar)
+             .getSource()
+             .getOwner<ZExt>()
+             .getInput()
+             .getOwner<Bitcast>();
+  auto masked = bits.getInput().getOwner<And>();
+  ASSERT_TRUE(masked);
+  EXPECT_EQ(masked.getType(), b.getVectorType({1}, b.getI1Type()));
+}
+
 TEST_F(X86VectorTest, FloatMinMax) {
   auto check = [&](ArrayRef<uint8_t> bytes, Type type, bool maximum,
                    bool scalar) {
