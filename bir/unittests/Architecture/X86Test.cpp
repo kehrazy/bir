@@ -650,6 +650,16 @@ TEST(X86Test, IndeterminateFlagWrites) {
   EXPECT_FALSE(findReachingFlagWrite({write, maybe}, cf));
   EXPECT_FALSE(findReachingFlagWrite({write, undef}, cf));
   EXPECT_TRUE(findReachingFlagWrite({undef, write}, cf));
+
+  Instruction *nested = nullptr;
+  auto branch = scf::If::create(
+      b, b.unknown(b.getI1Type()), [&](OpBuilder &body, Location) {
+        nested = body.add(x, 1, x86::FlagsAttr::get(&ctx, {}, {cf}, {}, false));
+      });
+  ASSERT_TRUE(succeeded(verify(branch)));
+  EXPECT_FALSE(findReachingFlagWrite({write, branch}, cf));
+  ASSERT_NE(nested, nullptr);
+  EXPECT_TRUE(findReachingFlagWrite({nested}, cf));
 }
 
 TEST(X86Test, WriteFlagsOnArithmeticOnly) {

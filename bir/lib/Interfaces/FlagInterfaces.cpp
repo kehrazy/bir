@@ -57,7 +57,10 @@ FlagsInterface bir::findReachingFlagWrite(ArrayRef<Instruction *> roots,
         return nullptr;
       if (!llvm::is_contained(effects.getWrittenFlags(), flag))
         continue;
-      if (writer || effects.isConditional())
+      // A nested region may execute zero times. Its writes cannot supply a
+      // definite value outside the region.
+      if (writer || effects.isConditional() ||
+          op->getParentRegion() != root->getParentRegion())
         return nullptr;
       writer = effects;
     }
