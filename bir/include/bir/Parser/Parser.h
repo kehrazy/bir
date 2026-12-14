@@ -24,6 +24,9 @@ private:
 
 /// Parse one complete type or return a null type after emitting a diagnostic.
 Type parseType(StringRef text, const ParserConfig &config);
+
+/// Parse one complete attribute or return a null attribute on failure.
+Attribute parseAttribute(StringRef text, const ParserConfig &config);
 } // namespace bir
 
 #endif // BIR_PARSER_PARSER_H

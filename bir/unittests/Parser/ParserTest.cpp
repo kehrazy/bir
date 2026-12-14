@@ -37,4 +37,32 @@ TEST(ParserTest, InvalidTypes) {
                          "vector<0xi8>", "vector<2xref<i1>>", "vector<?>"})
     EXPECT_FALSE(parseType(text, config)) << text.str();
 }
+
+TEST(ParserTest, Attributes) {
+  BIRContext ctx;
+  ParserConfig config(&ctx);
+  for (StringRef text :
+       {"1 : i1", "-128 : i8",
+        "-170141183460469231731687303715884105728 : i128", "0x7FC00001 : f32",
+        "0xFC00 : f16", "-0.0 : f64", "0.1 : f16", R"("a\00\22\\b" : i8)",
+        "array<i64>", "array<i64: -1, 0, 3>",
+        R"({tag = {"a b" = "value"}, lane = 0 : i32})"}) {
+    Attribute attr = parseAttribute(text, config);
+    ASSERT_TRUE(attr) << text.str();
+    std::string result;
+    llvm::raw_string_ostream os(result);
+    attr.print(os);
+    EXPECT_EQ(parseAttribute(result, config), attr) << result;
+  }
+}
+
+TEST(ParserTest, InvalidAttributes) {
+  BIRContext ctx;
+  ParserConfig config(&ctx);
+  ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
+  for (StringRef text : {"2 : i1", "-129 : i8", "256 : i8", "1.5 : i8",
+                         "0x10000 : f16", "1e90 : f32", "1 : vector<2xi8>",
+                         R"("\00\Z")", "{a = 1 : i1, a = 0 : i1}"})
+    EXPECT_FALSE(parseAttribute(text, config)) << text.str();
+}
 } // namespace
