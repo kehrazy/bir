@@ -10,6 +10,7 @@
 #define BIR_IR_OBJECT_H
 
 #include "bir/Support/LLVM.h"
+#include "mlir/Support/InterfaceSupport.h"
 #include <cstddef>
 #include <type_traits>
 
@@ -19,6 +20,18 @@ class BIRContext;
 namespace detail {
 struct InterfaceConcept {
   virtual ~InterfaceConcept() = default;
+};
+
+/// InterfaceMap stores a constant prototype and ignores duplicate insertions.
+/// Keep the selected model separate so existing views can retain an earlier
+/// implementation when a client replaces it.
+template <typename InterfaceT>
+struct InterfaceSlot {
+  using Interface = InterfaceSlot;
+  using Concept = InterfaceSlot;
+
+  static TypeID getInterfaceID() { return InterfaceT::getInterfaceID(); }
+  typename InterfaceT::Concept *model = nullptr;
 };
 } // namespace detail
 
@@ -39,14 +52,14 @@ public:
 
   template <typename Interface>
   typename Interface::Concept *getInterface() const {
-    return static_cast<typename Interface::Concept *>(
-        lookupInterface(Interface::getInterfaceID()));
+    auto *slot = getInterfaceMap().lookup<detail::InterfaceSlot<Interface>>();
+    return slot ? slot->model : nullptr;
   }
 
 private:
   struct Class;
   Object(const Class *info, const void *value) : info(info), value(value) {}
-  detail::InterfaceConcept *lookupInterface(TypeID interfaceID) const;
+  const mlir::detail::InterfaceMap &getInterfaceMap() const;
 
   const Class *info = nullptr;
   const void *value = nullptr;

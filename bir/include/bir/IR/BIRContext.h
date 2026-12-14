@@ -39,14 +39,18 @@ public:
     static_assert(std::is_base_of_v<typename Interface::Concept, Model>);
     static_assert(std::is_same_v<typename Model::ObjectType, T> ||
                   std::is_same_v<typename Model::ObjectType, Object>);
-    attachInterface(TypeID::get<T>(), Interface::getInterfaceID(),
-                    std::make_unique<Model>(std::forward<Args>(args)...));
+    mlir::detail::InterfaceMap &interfaces = getInterfaceMap(TypeID::get<T>());
+    using Slot = detail::InterfaceSlot<Interface>;
+    if (!interfaces.contains(Interface::getInterfaceID()))
+      interfaces.insertModels<Slot>();
+    auto model = std::make_unique<Model>(std::forward<Args>(args)...);
+    interfaces.lookup<Slot>()->model = model.get();
+    models.push_back(std::move(model));
   }
 
 private:
   Object::Class *getOrCreateClass(TypeID typeID);
-  void attachInterface(TypeID typeID, TypeID interfaceID,
-                       std::unique_ptr<detail::InterfaceConcept> model);
+  mlir::detail::InterfaceMap &getInterfaceMap(TypeID typeID);
 
   llvm::DenseMap<TypeID, std::unique_ptr<Object::Class>> classes;
   llvm::SmallVector<std::unique_ptr<detail::InterfaceConcept>> models;

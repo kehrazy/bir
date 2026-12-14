@@ -14,13 +14,13 @@ struct Object::Class {
   explicit Class(TypeID typeID) : typeID(typeID) {}
 
   TypeID typeID;
-  llvm::SmallDenseMap<TypeID, detail::InterfaceConcept *, 4> interfaces;
+  mlir::detail::InterfaceMap interfaceMap;
 };
 
 TypeID Object::getTypeID() const { return info->typeID; }
 
-detail::InterfaceConcept *Object::lookupInterface(TypeID interfaceID) const {
-  return info->interfaces.lookup(interfaceID);
+const mlir::detail::InterfaceMap &Object::getInterfaceMap() const {
+  return info->interfaceMap;
 }
 
 BIRContext::BIRContext() = default;
@@ -33,9 +33,6 @@ Object::Class *BIRContext::getOrCreateClass(TypeID typeID) {
   return info.get();
 }
 
-void BIRContext::attachInterface(
-    TypeID typeID, TypeID interfaceID,
-    std::unique_ptr<detail::InterfaceConcept> model) {
-  getOrCreateClass(typeID)->interfaces[interfaceID] = model.get();
-  models.push_back(std::move(model));
+mlir::detail::InterfaceMap &BIRContext::getInterfaceMap(TypeID typeID) {
+  return getOrCreateClass(typeID)->interfaceMap;
 }
