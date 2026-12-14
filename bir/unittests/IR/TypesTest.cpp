@@ -6,6 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "bir/IR/Builders.h"
 #include "bir/IR/BuiltinTypes.h"
 #include "gtest/gtest.h"
 
@@ -52,6 +53,19 @@ TEST(Type, Casting) {
   EXPECT_FALSE(static_cast<bool>(dyn_cast_if_present<IntegerType>(nullTy)));
 
   EXPECT_EQ(8u, cast<IntegerType>(intTy).getWidth());
+}
+
+TEST(TypesTest, BuiltinTypeBuilders) {
+  BIRContext ctx;
+  Builder builder(&ctx);
+  EXPECT_EQ(builder.getNoneType(), builder.getType<NoneType>());
+  EXPECT_EQ(builder.getI1Type(), builder.getIntegerType(1));
+  EXPECT_EQ(builder.getI2Type(), builder.getIntegerType(2));
+  EXPECT_EQ(builder.getI4Type(), builder.getIntegerType(4));
+  EXPECT_EQ(builder.getI8Type(), builder.getIntegerType(8));
+  EXPECT_EQ(builder.getI16Type(), builder.getIntegerType(16));
+  EXPECT_EQ(builder.getI32Type(), builder.getIntegerType(32));
+  EXPECT_EQ(builder.getI64Type(), builder.getType<IntegerType>(64));
 }
 
 TEST(TypesTest, UniqueIntegerWidthsPerContext) {

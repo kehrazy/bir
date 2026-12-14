@@ -1,5 +1,6 @@
 llvm_add_library(BIRIR
   BIRContext.cpp
+  Builders.cpp
   BuiltinOps.cpp
   BuiltinTypes.cpp
   Instruction.cpp

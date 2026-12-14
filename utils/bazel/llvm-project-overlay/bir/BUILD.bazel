@@ -29,6 +29,7 @@ cc_library(
     name = "IR",
     srcs = [
         "lib/IR/BIRContext.cpp",
+        "lib/IR/Builders.cpp",
         "lib/IR/BuiltinOps.cpp",
         "lib/IR/BuiltinTypes.cpp",
         "lib/IR/Instruction.cpp",

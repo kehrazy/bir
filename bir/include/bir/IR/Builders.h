@@ -20,8 +20,20 @@ public:
 
   BIRContext *getContext() const { return context; }
 
-  IntegerType getIntegerType(unsigned width) const {
-    return IntegerType::get(context, width);
+  IntegerType getI1Type();
+  IntegerType getI2Type();
+  IntegerType getI4Type();
+  IntegerType getI8Type();
+  IntegerType getI16Type();
+  IntegerType getI32Type();
+  IntegerType getI64Type();
+  IntegerType getIntegerType(unsigned width);
+  NoneType getNoneType();
+
+  /// Get or construct an instance of the type `Ty` with provided arguments.
+  template <typename Ty, typename... Args>
+  Ty getType(Args &&...args) {
+    return Ty::get(context, std::forward<Args>(args)...);
   }
 
 private:
