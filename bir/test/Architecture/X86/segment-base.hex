@@ -1,0 +1,10 @@
+# RUN: bir-lift --mode=long64 --hex %s | FileCheck %s
+
+# CHECK: eax = trunc(load(fsbase)) : i32
+# CHECK: rax = load(gsbase)
+# CHECK: gsbase = zext(load(eax)) : i64
+# CHECK: fsbase = load(rax)
+f3 0f ae c0
+f3 48 0f ae c8
+f3 0f ae d8
+f3 48 0f ae d0

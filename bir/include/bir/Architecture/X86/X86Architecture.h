@@ -85,8 +85,8 @@ public:
 #define X86_VALUE(name, reg, width) Value name;
 #include "bir/Architecture/X86/X86Values.def"
 
-  /// Segment bases contributing to linear addresses in this mode.
-  Value csbase, dsbase, esbase, ssbase, fsbase, gsbase;
+  /// Segment bases that contribute to addresses outside 64-bit mode.
+  Value csbase, dsbase, esbase, ssbase;
 
 private:
   class Lifter;

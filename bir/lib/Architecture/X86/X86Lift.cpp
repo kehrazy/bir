@@ -2827,6 +2827,20 @@ FailureOr<Instruction *> X86::Lifter::lift() {
         .exchange(getStorage(operands.outputs[0]),
                   getStorage(operands.outputs[1]))
         .getInstruction();
+  case XED_ICLASS_RDFSBASE:
+  case XED_ICLASS_RDGSBASE:
+  case XED_ICLASS_WRFSBASE:
+  case XED_ICLASS_WRGSBASE: {
+    Value value = readOperand(0);
+    auto dest =
+        cast<IntegerType>(getStorage(operands.outputs.front()).getType());
+    unsigned width = cast<IntegerType>(value.getType()).getWidth();
+    if (width > dest.getWidth())
+      value = b.trunc(dest, value);
+    else if (width < dest.getWidth())
+      value = b.zext(dest, value);
+    return writeOperand(0, value);
+  }
   case XED_ICLASS_KMOVB:
   case XED_ICLASS_KMOVW:
   case XED_ICLASS_KMOVD:

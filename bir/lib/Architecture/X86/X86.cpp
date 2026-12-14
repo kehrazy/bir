@@ -450,7 +450,8 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
     roundingMode = b.getIntegerAttr(b.getI2Type(), control - 1);
   for (unsigned i = 0, e = xed_inst_noperands(instruction); i != e; ++i) {
     const auto *operand = xed_inst_operand(instruction, i);
-    if (xed_operand_operand_visibility(operand) == XED_OPVIS_SUPPRESSED)
+    if (xed_operand_operand_visibility(operand) == XED_OPVIS_SUPPRESSED &&
+        xed_decoded_inst_get_category(xed) != XED_CATEGORY_RDWRFSGS)
       continue;
 
     xed_operand_enum_t kind = xed_operand_name(operand);

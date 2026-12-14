@@ -46,8 +46,6 @@ X86::X86(BIRContext *context, x86::Mode mode, x86::Features features)
     esbase = addValue("esbase", linearAddressType);
     ssbase = addValue("ssbase", linearAddressType);
   }
-  fsbase = addValue("fsbase", linearAddressType);
-  gsbase = addValue("gsbase", linearAddressType);
 }
 
 Value X86::lookupInput(StringRef name) {
@@ -58,7 +56,5 @@ Value X86::lookupInput(StringRef name) {
       .Case("dsbase", dsbase)
       .Case("esbase", esbase)
       .Case("ssbase", ssbase)
-      .Case("fsbase", fsbase)
-      .Case("gsbase", gsbase)
       .Default({});
 }

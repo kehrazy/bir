@@ -140,6 +140,8 @@ X86_VALUE(dr5, XED_REG_DR5, linearAddressType.getWidth())
 X86_VALUE(dr6, XED_REG_DR6, linearAddressType.getWidth())
 X86_VALUE(dr7, XED_REG_DR7, linearAddressType.getWidth())
 
+X86_VALUE(fsbase, XED_REG_FSBASE, linearAddressType.getWidth())
+X86_VALUE(gsbase, XED_REG_GSBASE, linearAddressType.getWidth())
 X86_VALUE(rflags, XED_REG_RFLAGS, 64)
 X86_VALUE(mxcsr, XED_REG_MXCSR, 32)
 
