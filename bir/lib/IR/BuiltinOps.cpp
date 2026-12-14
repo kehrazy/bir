@@ -30,6 +30,12 @@ void Store::print(OpAsmPrinter &printer) {
   printer << getDestination() << " = " << getSource();
 }
 
+Unknown OpBuilder::unknown(Type type) { return Unknown::create(*this, type); }
+
+Constant OpBuilder::constant(IntegerAttr value) {
+  return Constant::create(*this, value);
+}
+
 Constant OpBuilder::constant(Type type, int64_t value) {
   return Constant::create(*this, type, value);
 }

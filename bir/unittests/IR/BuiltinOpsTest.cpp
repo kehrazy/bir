@@ -169,6 +169,17 @@ TEST(BuiltinOpsTest, StoreExpression) {
   EXPECT_EQ(builder.store(a, b).getSource().getOwner<Load>().getSource(), b);
 }
 
+TEST(BuiltinOpsTest, WideConstantBuilder) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto type = b.getIntegerType(128);
+  auto highBit = b.getIntegerAttr(type, APInt::getOneBitSet(128, 127));
+  auto sum = b.add(b.unknown(type), b.constant(highBit));
+  ASSERT_TRUE(succeeded(verify(sum)));
+  EXPECT_EQ(sum.getType(), type);
+  EXPECT_EQ(sum.getRhs().getOwner<Constant>().getValue(), highBit);
+}
+
 TEST(BuiltinOpsTest, ArithmeticBuilders) {
   BIRContext ctx;
   OpBuilder b(&ctx);

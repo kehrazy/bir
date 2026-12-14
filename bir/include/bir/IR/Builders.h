@@ -22,6 +22,7 @@ class Load;
 class Mul;
 class Store;
 class Sub;
+class Unknown;
 
 class Builder {
 public:
@@ -119,6 +120,8 @@ public:
   explicit OpBuilder(Instruction *op, Listener *listener = nullptr)
       : OpBuilder(op->getContext(), listener) {}
 
+  Unknown unknown(Type type);
+  Constant constant(IntegerAttr value);
   Constant constant(Type type, int64_t value);
   Load load(Value source);
   Store store(Value destination, Value source);
