@@ -1939,6 +1939,11 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VMOVNTPD:
   case XED_ICLASS_VMOVNTPS:
     return liftMove(b.getAttr<x86::NonTemporalAttr>());
+  case XED_ICLASS_XCHG:
+    return b
+        .exchange(getStorage(operands.outputs[0]),
+                  getStorage(operands.outputs[1]))
+        .getInstruction();
   case XED_ICLASS_KMOVB:
   case XED_ICLASS_KMOVW:
   case XED_ICLASS_KMOVD:

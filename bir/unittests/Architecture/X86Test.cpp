@@ -1105,6 +1105,29 @@ TEST(X86Test, ControlAndDebugTransfers) {
   }
 }
 
+TEST(X86Test, Exchange) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  auto reg = target->decode({0x93}, 0);
+  ASSERT_TRUE(succeeded(reg));
+  auto swap = reg->lift(b);
+  ASSERT_TRUE(succeeded(swap));
+  ASSERT_TRUE(succeeded(verify(*swap)));
+  auto exchange = cast<Exchange>(*swap);
+  EXPECT_EQ(exchange.getLhs(), target->ebx);
+  EXPECT_EQ(exchange.getRhs(), target->eax);
+  auto mem = target->decode({0x48, 0x87, 0x18}, 0);
+  ASSERT_TRUE(succeeded(mem));
+  swap = mem->lift(b);
+  ASSERT_TRUE(succeeded(swap));
+  ASSERT_TRUE(succeeded(verify(*swap)));
+  exchange = cast<Exchange>(*swap);
+  auto address = exchange.getLhs().getOwner<Deref>().getAddress();
+  EXPECT_EQ(address.getOwner<Load>().getSource(), target->rax);
+  EXPECT_EQ(exchange.getRhs(), target->rbx);
+}
+
 TEST(X86Test, NamedInputs) {
   BIRContext ctx;
   OpBuilder b(&ctx);
