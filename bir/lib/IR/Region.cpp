@@ -60,10 +60,27 @@ void Region::takeBody(Region &other) {
 
 void Region::cloneInto(Region *dest, IRMapping &mapper) {
   assert(this != dest && "cannot clone into self");
+  // Map every result before resolving operands. A rewrite can introduce a
+  // reference to an expression later in this block, even from a nested region.
   for (Block &block : *this) {
     Block &copy = dest->emplaceBlock();
     for (Instruction &op : block)
-      copy.push_back(op.clone(mapper));
+      copy.push_back(op.clone(mapper, Instruction::CloneOptions()));
+  }
+
+  SmallVector<Value> operands;
+  for (Block &block : *this) {
+    for (Instruction &op : block) {
+      Instruction *copy = mapper.lookup(&op);
+      operands.clear();
+      for (Value value : op.getOperands())
+        operands.push_back(mapper.lookupOrDefault(value));
+      if (!operands.empty())
+        copy->setOperands(operands);
+      for (auto [source, target] :
+           llvm::zip_equal(op.getRegions(), copy->getRegions()))
+        source.cloneInto(&target, mapper);
+    }
   }
 }
 

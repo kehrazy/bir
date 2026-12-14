@@ -36,6 +36,27 @@ TEST(SCFOpsTest, ExecuteRegion) {
   EXPECT_NE(&copy.getRegion().front(), &root.getRegion().front());
 }
 
+TEST(SCFOpsTest, CloneForwardReferences) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  Value x = b.unknown(b.getI32Type());
+  auto region = scf::ExecuteRegion::create(b, [&](OpBuilder &body, Location) {
+    auto product = body.mul(x, x);
+    auto sum = body.add(x, x);
+    product->setOperands({sum, sum});
+    scf::Yield::create(body, product.getResult());
+  });
+  ASSERT_TRUE(succeeded(verify(region)));
+  auto clone = cast<scf::ExecuteRegion>(region->clone());
+  ASSERT_TRUE(succeeded(verify(clone)));
+  auto product = cast<Mul>(clone.getRegion().front().front());
+  auto sum = product.getLhs().getOwner<Add>();
+  ASSERT_TRUE(sum);
+  EXPECT_EQ(sum->getParentOp(), clone.getInstruction());
+  EXPECT_EQ(product.getRhs(), sum.getResult());
+  EXPECT_EQ(sum.getLhs(), x);
+}
+
 TEST(SCFOpsTest, ConditionalStore) {
   BIRContext ctx;
   OpBuilder b(&ctx);

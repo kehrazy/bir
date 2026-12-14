@@ -91,19 +91,23 @@ Instruction *Instruction::create(Location location, InstructionName name,
   return inst;
 }
 
-Instruction *Instruction::clone(IRMapping &mapper) {
+Instruction *Instruction::clone(IRMapping &mapper, CloneOptions options) {
   SmallVector<Value, 8> operands;
-  operands.reserve(getNumOperands());
-  for (Value operand : getOperands())
-    operands.push_back(mapper.lookupOrDefault(operand));
+  if (options.shouldCloneOperands()) {
+    operands.reserve(getNumOperands());
+    for (Value operand : getOperands())
+      operands.push_back(mapper.lookupOrDefault(operand));
+  }
 
   Instruction *newOp =
       create(getLoc(), getName(), llvm::to_vector(getResultTypes()), operands,
              attrs, getPropertiesStorage(), getNumRegions());
   mapper.map(this, newOp);
   mapper.map(getResults(), newOp->getResults());
-  for (auto [region, copy] : llvm::zip_equal(getRegions(), newOp->getRegions()))
-    region.cloneInto(&copy, mapper);
+  if (options.shouldCloneRegions())
+    for (auto [region, copy] :
+         llvm::zip_equal(getRegions(), newOp->getRegions()))
+      region.cloneInto(&copy, mapper);
   return newOp;
 }
 

@@ -42,9 +42,35 @@ public:
                              DictionaryAttr attributes, PropertyRef properties,
                              unsigned numRegions = 0);
 
+  /// Select which parts of an instruction to copy. With no options enabled,
+  /// the clone has empty regions and operand lists.
+  class CloneOptions {
+  public:
+    static CloneOptions all() {
+      return CloneOptions().cloneRegions().cloneOperands();
+    }
+
+    CloneOptions &cloneRegions(bool enable = true) {
+      cloneRegionsFlag = enable;
+      return *this;
+    }
+    bool shouldCloneRegions() const { return cloneRegionsFlag; }
+
+    CloneOptions &cloneOperands(bool enable = true) {
+      cloneOperandsFlag = enable;
+      return *this;
+    }
+    bool shouldCloneOperands() const { return cloneOperandsFlag; }
+
+  private:
+    bool cloneRegionsFlag = false;
+    bool cloneOperandsFlag = false;
+  };
+
   /// Clone this instruction and share its operand expressions unless they
   /// are remapped. Record the new instruction and its results in the map.
-  Instruction *clone(IRMapping &mapper);
+  Instruction *clone(IRMapping &mapper,
+                     CloneOptions options = CloneOptions::all());
   Instruction *clone();
 
   /// Unlink this instruction and release its storage. The instruction must
