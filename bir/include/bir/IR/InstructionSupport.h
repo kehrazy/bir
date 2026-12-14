@@ -129,7 +129,7 @@ public:
     return impl->verifyInvariants(inst);
   }
 
-  using ParseAssemblyFn = LogicalResult (*)(OpAsmParser &, InstructionState &);
+  using ParseAssemblyFn = ParseResult (*)(OpAsmParser &, InstructionState &);
   ParseAssemblyFn getParseAssemblyFn() const { return impl->parseAssembly; }
 
   using PrintAssemblyFn = void (*)(Instruction *, OpAsmPrinter &);

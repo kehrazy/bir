@@ -42,6 +42,7 @@ public:
     return parser.emitError(loc, message);
   }
 
+  Builder &getBuilder() const override { return parser.builder; }
   BIRContext *getContext() const override { return parser.context; }
   ParseResult parseAttribute(Attribute &attr) override {
     return parser.parseAttribute(attr);

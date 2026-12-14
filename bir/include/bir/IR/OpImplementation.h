@@ -17,12 +17,14 @@
 
 namespace bir {
 using llvm::SMLoc;
+class Builder;
 
 /// Common assembly primitives for custom attribute and type syntax.
 class AsmParser {
 public:
   virtual ~AsmParser() = default;
   virtual BIRContext *getContext() const = 0;
+  virtual Builder &getBuilder() const = 0;
   virtual ParseResult parseAttribute(Attribute &attr) = 0;
   virtual ParseResult parseType(Type &type) = 0;
 

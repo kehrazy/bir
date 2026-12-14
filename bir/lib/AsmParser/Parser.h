@@ -10,6 +10,7 @@
 #define BIR_LIB_ASMPARSER_PARSER_H
 
 #include "ParserState.h"
+#include "bir/IR/Builders.h"
 #include "bir/IR/BuiltinAttributes.h"
 #include "bir/IR/Diagnostics.h"
 #include "bir/IR/OpImplementation.h"
@@ -18,7 +19,8 @@ namespace bir::detail {
 class Parser {
 public:
   explicit Parser(ParserState &state)
-      : state(state), config(state.config), context(config.getContext()) {}
+      : state(state), config(state.config), context(config.getContext()),
+        builder(context) {}
 
   ParseResult parseBlock(Block &block);
   ParseResult parseType(Type &type);
@@ -129,6 +131,7 @@ public:
   ParserState &state;
   const ParserConfig &config;
   BIRContext *context;
+  Builder builder;
 
 private:
   ParseResult parseIntegerInDimensionList(int64_t &value);
