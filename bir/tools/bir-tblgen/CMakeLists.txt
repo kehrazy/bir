@@ -7,6 +7,7 @@ add_tablegen(bir-tblgen BIR
   DESTINATION "${BIR_TOOLS_INSTALL_DIR}"
   EXPORT BIR
   AttrOrTypeDefGen.cpp
+  AttrOrTypeFormatGen.cpp
   CppGenUtilities.cpp
   ${MLIR_SOURCE_DIR}/tools/mlir-tblgen/FormatGen.cpp
   InterfaceGen.cpp

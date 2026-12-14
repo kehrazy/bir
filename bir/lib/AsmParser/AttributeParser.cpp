@@ -293,7 +293,7 @@ ParseResult Parser::parseAttribute(Attribute &attr, Type type) {
     if (!parse)
       return emitError(nameLoc, "unknown attribute '#") << name << "'";
     AsmParserImpl<AsmParser> asmParser(nameLoc, *this);
-    attr = parse(asmParser);
+    attr = parse(asmParser, type);
     return success(bool(attr));
   }
   if (getToken().is(Token::kw_loc))

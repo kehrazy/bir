@@ -98,6 +98,8 @@ cc_binary(
     name = "bir-tblgen",
     srcs = [
         "tools/bir-tblgen/AttrOrTypeDefGen.cpp",
+        "tools/bir-tblgen/AttrOrTypeFormatGen.cpp",
+        "tools/bir-tblgen/AttrOrTypeFormatGen.h",
         "tools/bir-tblgen/CppGenUtilities.cpp",
         "tools/bir-tblgen/CppGenUtilities.h",
         "tools/bir-tblgen/InterfaceGen.cpp",

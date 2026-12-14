@@ -40,14 +40,14 @@ public:
 
   template <typename... Ts>
   void addAttributes() {
-    (attributes.try_emplace(Ts::name, &parse<Ts, Attribute>), ...);
+    (attributes.try_emplace(Ts::name, &parse<Ts, Attribute, Type>), ...);
   }
   template <typename... Ts>
   void addTypes() {
     (types.try_emplace(Ts::name, &parse<Ts, Type>), ...);
   }
 
-  using AttributeParser = Attribute (*)(AsmParser &);
+  using AttributeParser = Attribute (*)(AsmParser &, Type);
   using TypeParser = Type (*)(AsmParser &);
   AttributeParser getAttributeParser(StringRef name) const {
     return attributes.lookup(name);
@@ -56,13 +56,14 @@ public:
 
 private:
   friend class ParserConfig;
-  template <typename T>
-  using has_parse = decltype(T::parse(std::declval<AsmParser &>()));
+  template <typename T, typename... Args>
+  using has_parse =
+      decltype(T::parse(std::declval<AsmParser &>(), std::declval<Args>()...));
 
-  template <typename T, typename Base>
-  static Base parse(AsmParser &parser) {
-    if constexpr (llvm::is_detected<has_parse, T>::value)
-      return T::parse(parser);
+  template <typename T, typename Base, typename... Args>
+  static Base parse(AsmParser &parser, Args... args) {
+    if constexpr (llvm::is_detected<has_parse, T, Args...>::value)
+      return T::parse(parser, args...);
     else
       return T::get(parser.getContext());
   }

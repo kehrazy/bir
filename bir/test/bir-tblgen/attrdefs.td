@@ -19,6 +19,8 @@ class TestAttr<string name> : AttrDef<Test_Dialect, name> {}
 
 // DECL-LABEL: class IndexAttr : public ::bir::Attribute::AttrBase
 // DECL: static IndexAttr get(::bir::BIRContext *context, unsigned index);
+// DECL: static ::bir::Attribute parse(::bir::AsmParser &odsParser, ::bir::Type odsType);
+// DECL: void print(::bir::AsmPrinter &odsPrinter) const;
 // DECL: unsigned getIndex() const;
 // DEF-LABEL: struct IndexAttrStorage : public ::bir::AttributeStorage
 // DEF: using KeyTy = std::tuple<unsigned>;
@@ -35,8 +37,8 @@ def Test_Index : TestAttr<"Index"> {
 
 // DECL-LABEL: class UnitAttr : public ::bir::Attribute::AttrBase
 // DECL-SAME: UnitAttr, ::bir::Attribute, ::bir::AttributeStorage
-// DEF-LABEL: void UnitAttr::print(::bir::AsmPrinter &printer) const
-// DEF: printer << '#' << name;
+// DECL: static constexpr ::llvm::StringLiteral getMnemonic()
+// DECL: return {"unit"};
 def Test_Unit : TestAttr<"Unit"> {
   let mnemonic = "unit";
 }

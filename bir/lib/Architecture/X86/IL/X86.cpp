@@ -20,7 +20,7 @@
 
 using namespace bir;
 
-Attribute x86::FlagsAttr::parse(AsmParser &parser) {
+Attribute x86::FlagsAttr::parse(AsmParser &parser, Type type) {
   auto parseFlags =
       [&](StringRef name,
           llvm::SmallVectorImpl<Attribute> &flags) -> ParseResult {
@@ -50,7 +50,7 @@ Attribute x86::FlagsAttr::parse(AsmParser &parser) {
 }
 
 void x86::FlagsAttr::print(AsmPrinter &printer) const {
-  printer << '#' << name << "<read = [";
+  printer << "<read = [";
   llvm::interleaveComma(getReadFlags(), printer);
   printer << "], written = [";
   llvm::interleaveComma(getWrittenFlags(), printer);

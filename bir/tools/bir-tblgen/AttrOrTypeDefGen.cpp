@@ -6,6 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "AttrOrTypeFormatGen.h"
 #include "CppGenUtilities.h"
 #include "mlir/TableGen/AttrOrTypeDef.h"
 #include "mlir/TableGen/Class.h"
@@ -91,7 +92,7 @@ private:
   void emitTopLevelDeclarations();
   void emitName();
   void emitDialectName();
-  void emitPrinter();
+  void emitParserPrinter();
   /// Emit parameter accessors, if required.
   void emitAccessors();
   /// Emit interface methods.
@@ -194,7 +195,7 @@ DefGen::DefGen(const AttrOrTypeDef &def)
     PrintFatalError(def.getLoc(),
                     "custom attribute and type verification is not supported");
   if (def.getMnemonic())
-    emitPrinter();
+    emitParserPrinter();
   if (def.genAccessors())
     emitAccessors();
   emitInterfaceMethods();
@@ -303,25 +304,44 @@ void DefGen::emitDialectName() {
   defCls.declare<ExtraClassDeclaration>(std::move(decl));
 }
 
-void DefGen::emitPrinter() {
+void DefGen::emitParserPrinter() {
   auto *mnemonic = defCls.addStaticMethod<Method::Constexpr>(
       "::llvm::StringLiteral", "getMnemonic");
   mnemonic->body().indent() << strfmt("return {\"{0}\"};", *def.getMnemonic());
 
-  if (def.getAssemblyFormat())
+  if (def.hasCustomAssemblyFormat() && def.getAssemblyFormat())
     PrintFatalError(
         def.getLoc(),
-        "declarative attribute and type assembly formats are not supported");
-  defCls.declare<UsingDeclaration>("Base::print");
-  auto props =
-      def.hasCustomAssemblyFormat() ? Method::ConstDeclaration : Method::Const;
-  auto *printer =
-      defCls.addMethod("void", "print", props,
-                       MethodParameter("::bir::AsmPrinter &", "printer"));
-  if (def.hasCustomAssemblyFormat())
+        "cannot specify both 'assemblyFormat' and 'hasCustomAssemblyFormat'");
+  if (def.getAssemblyFormat())
+    requiredIncludes.push_back("bir/IR/DialectImplementation.h");
+  // Declare the parser and printer, if needed.
+  bool hasAssemblyFormat = def.getAssemblyFormat().has_value();
+  if (!def.hasCustomAssemblyFormat() && !hasAssemblyFormat)
     return;
-  auto &body = printer->body().indent();
-  body << "printer << '" << (isa<AttrDef>(def) ? '#' : '!') << "' << name;";
+
+  // Declare the parser.
+  SmallVector<MethodParameter> parserParams;
+  parserParams.emplace_back("::bir::AsmParser &", "odsParser");
+  if (isa<AttrDef>(&def))
+    parserParams.emplace_back("::bir::Type", "odsType");
+  Method *parser = nullptr;
+  // Builtin types are parsed directly by the assembly parser.
+  if (hasAssemblyFormat || !def.getDialect().getName().empty())
+    parser = defCls.addMethod(strfmt("::bir::{0}", valueType), "parse",
+                              hasAssemblyFormat ? Method::Static
+                                                : Method::StaticDeclaration,
+                              std::move(parserParams));
+  defCls.declare<UsingDeclaration>("Base::print");
+  // Declare the printer.
+  auto props = hasAssemblyFormat ? Method::Const : Method::ConstDeclaration;
+  Method *printer =
+      defCls.addMethod("void", "print", props,
+                       MethodParameter("::bir::AsmPrinter &", "odsPrinter"));
+  // Emit the bodies if we are using the declarative format.
+  if (hasAssemblyFormat)
+    return bir::tblgen::generateAttrOrTypeFormat(def, parser->body(),
+                                                 printer->body());
 }
 
 void DefGen::emitAccessors() {

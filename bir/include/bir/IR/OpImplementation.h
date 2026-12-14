@@ -103,8 +103,8 @@ public:
 
   /// Trait to check if `AttrType` provides a `parse` method.
   template <typename AttrType>
-  using has_parse_method =
-      decltype(AttrType::parse(std::declval<AsmParser &>()));
+  using has_parse_method = decltype(AttrType::parse(std::declval<AsmParser &>(),
+                                                    std::declval<Type>()));
   template <typename AttrType>
   using detect_has_parse_method = llvm::is_detected<has_parse_method, AttrType>;
 
@@ -120,7 +120,7 @@ public:
     Attribute attr;
     if (parseCustomAttributeWithFallback(
             attr, type, [&](Attribute &result, Type type) -> ParseResult {
-              result = AttrType::parse(*this);
+              result = AttrType::parse(*this, type);
               return success(!!result);
             }))
       return failure();

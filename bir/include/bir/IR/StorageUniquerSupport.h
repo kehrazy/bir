@@ -13,18 +13,34 @@
 #include "mlir/Support/StorageUniquer.h"
 
 namespace bir {
+class AsmParser;
 class AsmPrinter;
+class Attribute;
 
 namespace detail {
+template <typename T>
+using has_mnemonic = decltype(T::getMnemonic());
+
+void printDialectSymbol(AsmPrinter &printer, char prefix, StringRef name);
+
 template <typename T>
 using has_print =
     decltype(std::declval<T>().print(std::declval<AsmPrinter &>()));
 
 template <typename T, typename Base>
 constexpr auto getPrintAssemblyFn() -> void (*)(Base, AsmPrinter &) {
-  if constexpr (llvm::is_detected<has_print, T>::value)
-    return
-        [](Base value, AsmPrinter &printer) { cast<T>(value).print(printer); };
+  if constexpr (llvm::is_detected<has_mnemonic, T>::value ||
+                llvm::is_detected<has_print, T>::value) {
+    return [](Base value, AsmPrinter &printer) {
+      if constexpr (llvm::is_detected<has_mnemonic, T>::value) {
+        if constexpr (!T::dialectName.empty())
+          printDialectSymbol(
+              printer, std::is_same_v<Base, Attribute> ? '#' : '!', T::name);
+      }
+      if constexpr (llvm::is_detected<has_print, T>::value)
+        cast<T>(value).print(printer);
+    };
+  }
   return nullptr;
 }
 

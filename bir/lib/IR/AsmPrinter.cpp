@@ -151,6 +151,11 @@ void AsmPrinter::Impl::printAttribute(Attribute attr, bool elideType) {
   }
 }
 
+void bir::detail::printDialectSymbol(AsmPrinter &printer, char prefix,
+                                     StringRef name) {
+  printer << prefix << name;
+}
+
 AsmPrinter::~AsmPrinter() = default;
 raw_ostream &AsmPrinter::getStream() const { return impl->getStream(); }
 void AsmPrinter::printNewline() { impl->printNewline(); }
