@@ -30,11 +30,18 @@ private:
   Value mergeUpperLanes(Value value, Type destType);
   Value readOperand(unsigned index, VectorType type = {});
   enum class FMAKind { Add, Sub, NegAdd, NegSub, AddSub, SubAdd };
+  Value negate(Value value);
+  Value negateAlternating(Value value, bool even);
+  Instruction *liftHorizontal(bool subtract, bool saturate = false);
   Instruction *liftFMA(FMAKind kind, unsigned x, unsigned y, unsigned z);
   Instruction *liftBroadcast(unsigned sourceWidth = 0);
   Instruction *liftHighMultiply(bool isSigned, bool round);
   Instruction *liftEvenMultiply(bool isSigned);
-  Instruction *liftSaturating(bool isSigned, bool subtract);
+  Instruction *liftSaturating(bool isSigned, bool subtract) {
+    return writeSaturated(readOperand(0), readOperand(1), isSigned, subtract);
+  }
+  Instruction *writeSaturated(Value lhs, Value rhs, bool isSigned,
+                              bool subtract);
   enum class NarrowKind { Truncate, Signed, Unsigned, Symmetric };
   Instruction *liftNarrow(unsigned from, unsigned to, NarrowKind kind);
   Instruction *liftExtension(bool isSigned, unsigned sourceWidth);
@@ -241,31 +248,61 @@ Instruction *X86::Lifter::writeOperand(unsigned index, Value value,
   return b.store(dest, b.bitcast(dest.getType(), value));
 }
 
+Value X86::Lifter::negate(Value value) {
+  VectorType type = operands.vectorType;
+  unsigned width = getElementWidth(type);
+  auto bits = b.getVectorType(type.getShape(), b.getIntegerType(width));
+  int64_t sign = APInt::getSignMask(width).getSExtValue();
+  return b.bitcast(type,
+                   b.bitXor(b.bitcast(bits, value), b.constant(bits, sign)));
+}
+
+Value X86::Lifter::negateAlternating(Value value, bool even) {
+  unsigned lanes = operands.vectorType.getShape().front();
+  SmallVector<int64_t, 16> indices;
+  for (unsigned i = 0; i < lanes; ++i)
+    indices.push_back((i % 2 == 0) == even ? i + lanes : i);
+  return b.create<vector::Shuffle>(value, negate(value), indices);
+}
+
+Instruction *X86::Lifter::liftHorizontal(bool subtract, bool saturate) {
+  Value lhs = readOperand(0), rhs = readOperand(1);
+  VectorType type = operands.vectorType;
+  unsigned lanes = type.getShape().front();
+  unsigned group = std::min(lanes, 128 / getElementWidth(type));
+  SmallVector<int64_t, 16> indices;
+  for (unsigned i = 0; i < lanes; ++i) {
+    unsigned lane = i % group;
+    unsigned base = i - lane + (lane >= group / 2 ? lanes : 0);
+    indices.push_back(base + 2 * (lane % (group / 2)));
+  }
+  Value even = b.create<vector::Shuffle>(lhs, rhs, indices);
+  for (int64_t &i : indices)
+    ++i;
+  Value odd = b.create<vector::Shuffle>(lhs, rhs, indices);
+  if (saturate)
+    return writeSaturated(even, odd, /*isSigned=*/true, subtract);
+  if (isFloatLike(type)) {
+    if (subtract)
+      return writeOperand(0, b.sub(even, odd, getRoundingMode()));
+    return writeOperand(0, b.add(even, odd, getRoundingMode()));
+  }
+  if (subtract)
+    return writeOperand(0, b.sub(even, odd));
+  return writeOperand(0, b.add(even, odd));
+}
+
 Instruction *X86::Lifter::liftFMA(FMAKind kind, unsigned x, unsigned y,
                                   unsigned z) {
   Value inputs[] = {readOperand(0), readOperand(1), readOperand(2)};
   Value lhs = inputs[x], rhs = inputs[y], addend = inputs[z];
-  VectorType type = operands.vectorType;
-  auto negate = [&](Value value) -> Value {
-    unsigned width = cast<FloatType>(type.getElementType()).getWidth();
-    auto bits = b.getVectorType(type.getShape(), b.getIntegerType(width));
-    int64_t sign = APInt::getSignMask(width).getSExtValue();
-    return b.bitcast(type,
-                     b.bitXor(b.bitcast(bits, value), b.constant(bits, sign)));
-  };
+
   if (kind == FMAKind::NegAdd || kind == FMAKind::NegSub)
     lhs = negate(lhs);
   if (kind == FMAKind::Sub || kind == FMAKind::NegSub)
     addend = negate(addend);
-  if (kind == FMAKind::AddSub || kind == FMAKind::SubAdd) {
-    unsigned lanes = type.getShape().front();
-    SmallVector<int64_t, 16> indices;
-    for (unsigned i = 0; i < lanes; ++i) {
-      bool subtract = (i % 2 == 0) == (kind == FMAKind::AddSub);
-      indices.push_back(subtract ? i + lanes : i);
-    }
-    addend = b.create<vector::Shuffle>(addend, negate(addend), indices);
-  }
+  if (kind == FMAKind::AddSub || kind == FMAKind::SubAdd)
+    addend = negateAlternating(addend, kind == FMAKind::AddSub);
   Value result = b.fma(lhs, rhs, addend, getRoundingMode());
   // Only FMA3 forms can carry a writemask. Their first read is the old
   // destination regardless of the multiply/add operand order.
@@ -316,8 +353,8 @@ Instruction *X86::Lifter::liftEvenMultiply(bool isSigned) {
   return writeOperand(0, b.mul(even(readOperand(0)), even(readOperand(1))));
 }
 
-Instruction *X86::Lifter::liftSaturating(bool isSigned, bool subtract) {
-  Value lhs = readOperand(0), rhs = readOperand(1);
+Instruction *X86::Lifter::writeSaturated(Value lhs, Value rhs, bool isSigned,
+                                         bool subtract) {
   VectorType type = operands.vectorType;
   Value result;
   if (subtract)
@@ -1189,6 +1226,38 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return writeOperand(0, b.add(readOperand(0), 1, flags));
   case XED_ICLASS_DEC:
     return writeOperand(0, b.sub(readOperand(0), 1, flags));
+  case XED_ICLASS_ADDSUBPD:
+  case XED_ICLASS_ADDSUBPS:
+  case XED_ICLASS_VADDSUBPD:
+  case XED_ICLASS_VADDSUBPS:
+    return writeOperand(0,
+                        b.add(readOperand(0),
+                              negateAlternating(readOperand(1), /*even=*/true),
+                              getRoundingMode()));
+  case XED_ICLASS_PHADDW:
+  case XED_ICLASS_PHADDD:
+  case XED_ICLASS_HADDPS:
+  case XED_ICLASS_HADDPD:
+  case XED_ICLASS_VPHADDW:
+  case XED_ICLASS_VPHADDD:
+  case XED_ICLASS_VHADDPS:
+  case XED_ICLASS_VHADDPD:
+    return liftHorizontal(/*subtract=*/false);
+  case XED_ICLASS_PHSUBW:
+  case XED_ICLASS_PHSUBD:
+  case XED_ICLASS_HSUBPS:
+  case XED_ICLASS_HSUBPD:
+  case XED_ICLASS_VPHSUBW:
+  case XED_ICLASS_VPHSUBD:
+  case XED_ICLASS_VHSUBPS:
+  case XED_ICLASS_VHSUBPD:
+    return liftHorizontal(/*subtract=*/true);
+  case XED_ICLASS_PHADDSW:
+  case XED_ICLASS_VPHADDSW:
+    return liftHorizontal(/*subtract=*/false, /*saturate=*/true);
+  case XED_ICLASS_PHSUBSW:
+  case XED_ICLASS_VPHSUBSW:
+    return liftHorizontal(/*subtract=*/true, /*saturate=*/true);
   case XED_ICLASS_PAVGB:
   case XED_ICLASS_PAVGW:
   case XED_ICLASS_VPAVGB:

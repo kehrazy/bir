@@ -211,6 +211,33 @@ TEST_F(X86VectorTest, ByteGroups) {
   EXPECT_EQ(indices.back(), 20);
 }
 
+TEST_F(X86VectorTest, HorizontalArithmetic) {
+  auto root = lift({0xc5, 0xf7, 0x7c, 0xc2});
+  ASSERT_TRUE(succeeded(root));
+  auto bits = cast<Store>(*root).getSource().getOwner<Bitcast>();
+  auto add = bits.getInput().getOwner<Add>();
+  ASSERT_TRUE(add);
+  EXPECT_EQ(add.getType(), b.getVectorType({8}, b.getF32Type()));
+  EXPECT_TRUE(add.getRoundingMode());
+  auto even = add.getLhs().getOwner<vector::Shuffle>();
+  auto odd = add.getRhs().getOwner<vector::Shuffle>();
+  EXPECT_EQ(even.getMask(), ArrayRef<int64_t>({0, 2, 8, 10, 4, 6, 12, 14}));
+  EXPECT_EQ(odd.getMask(), ArrayRef<int64_t>({1, 3, 9, 11, 5, 7, 13, 15}));
+  EXPECT_EQ(even.getV1(), odd.getV1());
+  EXPECT_EQ(even.getV2(), odd.getV2());
+  auto saturate = lift({0x0f, 0x38, 0x03, 0x00});
+  ASSERT_TRUE(succeeded(saturate));
+  bits = cast<Store>(*saturate).getSource().getOwner<Bitcast>();
+  EXPECT_TRUE(bits.getInput().getOwner<Select>());
+  EXPECT_EQ(bits.getInput().getType(), b.getVectorType({4}, b.getI16Type()));
+  auto alternate = lift({0x66, 0x0f, 0xd0, 0x00});
+  ASSERT_TRUE(succeeded(alternate));
+  bits = cast<Store>(*alternate).getSource().getOwner<Bitcast>();
+  add = bits.getInput().getOwner<Add>();
+  EXPECT_EQ(add.getRhs().getOwner<vector::Shuffle>().getMask(),
+            ArrayRef<int64_t>({2, 1}));
+}
+
 TEST_F(X86VectorTest, ScalarMove) {
   auto reg = lift({0xf3, 0x0f, 0x10, 0xc1});
   ASSERT_TRUE(succeeded(reg));
