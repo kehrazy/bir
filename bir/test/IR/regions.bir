@@ -1,0 +1,14 @@
+// RUN: bir-opt --arch=python --allow-unregistered-dialect %s | FileCheck %s --strict-whitespace
+
+// CHECK:{{^}}test.regions {
+// CHECK-NEXT:{{^}}^bb0:
+// CHECK-NEXT:{{^}}  nop
+// CHECK-NEXT:{{^}}^bb1:
+// CHECK-NEXT:{{^}}  a = b
+// CHECK-NEXT:{{^}}}
+test.regions {
+^bb0:
+  nop
+^bb1:
+  a = b
+}

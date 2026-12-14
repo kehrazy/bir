@@ -186,8 +186,10 @@ void OpAsmPrinter::printRegion(Region &region, bool printBlockTerminators) {
   for (auto [i, block] : llvm::enumerate(region)) {
     // An empty block needs a label to distinguish it from an absent block.
     if (!llvm::hasSingleElement(region) || block.empty()) {
+      decreaseIndent();
       printNewline();
       getStream() << "^bb" << i << ':';
+      increaseIndent();
     }
     for (Instruction &op : block) {
       // Values used by another expression are printed at their use sites.
@@ -266,10 +268,18 @@ public:
       return;
     }
     auto print = op->getName().getPrintAssemblyFn();
-    if (print && !flags.shouldPrintGenericOpForm())
+    if (print && !flags.shouldPrintGenericOpForm()) {
       print(op, *this);
-    else
+    } else if (!flags.shouldPrintGenericOpForm() &&
+               !op->getName().isRegistered() &&
+               isBareIdentifier(op->getName().getStringRef()) &&
+               op->getNumRegions() == 1 && !op->getNumOperands() &&
+               !op->getNumResults() && op->getAttrs().empty()) {
+      os << op->getName().getStringRef() << ' ';
+      printRegion(op->getRegion(0));
+    } else {
       printGenericOp(op);
+    }
     printOptionalLocationSpecifier(op->getLoc());
     active.erase(op);
   }
