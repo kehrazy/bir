@@ -232,17 +232,32 @@ static unsigned getElementWidth(const xed_decoded_inst_t *inst, unsigned i) {
   case XED_ICLASS_PSUBB:
   case XED_ICLASS_PCMPEQB:
   case XED_ICLASS_PCMPGTB:
+  case XED_ICLASS_PABSB:
+  case XED_ICLASS_PMINSB:
+  case XED_ICLASS_PMINUB:
+  case XED_ICLASS_PMAXSB:
+  case XED_ICLASS_PMAXUB:
     return 8;
   case XED_ICLASS_PADDW:
   case XED_ICLASS_PSUBW:
   case XED_ICLASS_PCMPEQW:
   case XED_ICLASS_PCMPGTW:
+  case XED_ICLASS_PABSW:
+  case XED_ICLASS_PMINSW:
+  case XED_ICLASS_PMINUW:
+  case XED_ICLASS_PMAXSW:
+  case XED_ICLASS_PMAXUW:
   case XED_ICLASS_PMULLW:
     return 16;
   case XED_ICLASS_PADDD:
   case XED_ICLASS_PSUBD:
   case XED_ICLASS_PCMPEQD:
   case XED_ICLASS_PCMPGTD:
+  case XED_ICLASS_PABSD:
+  case XED_ICLASS_PMINSD:
+  case XED_ICLASS_PMINUD:
+  case XED_ICLASS_PMAXSD:
+  case XED_ICLASS_PMAXUD:
     return 32;
   default:
     return xed_decoded_inst_operand_element_size_bits(inst, i);

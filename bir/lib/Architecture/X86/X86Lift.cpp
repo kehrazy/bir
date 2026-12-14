@@ -282,6 +282,62 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return writeOperand(0, b.sub(0, readOperand(0), flags));
   case XED_ICLASS_TEST:
     return b.bitAnd(readOperand(0), readOperand(1), flags).getInstruction();
+  case XED_ICLASS_PMINSB:
+  case XED_ICLASS_PMINSW:
+  case XED_ICLASS_PMINSD:
+  case XED_ICLASS_VPMINSB:
+  case XED_ICLASS_VPMINSW:
+  case XED_ICLASS_VPMINSD:
+  case XED_ICLASS_VPMINSQ: {
+    Value lhs = readOperand(0), rhs = readOperand(1);
+    Value smaller = b.slt(lhs, rhs);
+    return writeOperand(0, b.select(smaller, lhs, rhs));
+  }
+  case XED_ICLASS_PMINUB:
+  case XED_ICLASS_PMINUW:
+  case XED_ICLASS_PMINUD:
+  case XED_ICLASS_VPMINUB:
+  case XED_ICLASS_VPMINUW:
+  case XED_ICLASS_VPMINUD:
+  case XED_ICLASS_VPMINUQ: {
+    Value lhs = readOperand(0), rhs = readOperand(1);
+    Value smaller = b.ult(lhs, rhs);
+    return writeOperand(0, b.select(smaller, lhs, rhs));
+  }
+  case XED_ICLASS_PMAXSB:
+  case XED_ICLASS_PMAXSW:
+  case XED_ICLASS_PMAXSD:
+  case XED_ICLASS_VPMAXSB:
+  case XED_ICLASS_VPMAXSW:
+  case XED_ICLASS_VPMAXSD:
+  case XED_ICLASS_VPMAXSQ: {
+    Value lhs = readOperand(0), rhs = readOperand(1);
+    Value smaller = b.slt(lhs, rhs);
+    return writeOperand(0, b.select(smaller, rhs, lhs));
+  }
+  case XED_ICLASS_PMAXUB:
+  case XED_ICLASS_PMAXUW:
+  case XED_ICLASS_PMAXUD:
+  case XED_ICLASS_VPMAXUB:
+  case XED_ICLASS_VPMAXUW:
+  case XED_ICLASS_VPMAXUD:
+  case XED_ICLASS_VPMAXUQ: {
+    Value lhs = readOperand(0), rhs = readOperand(1);
+    Value smaller = b.ult(lhs, rhs);
+    return writeOperand(0, b.select(smaller, rhs, lhs));
+  }
+  case XED_ICLASS_PABSB:
+  case XED_ICLASS_PABSW:
+  case XED_ICLASS_PABSD:
+  case XED_ICLASS_VPABSB:
+  case XED_ICLASS_VPABSW:
+  case XED_ICLASS_VPABSD:
+  case XED_ICLASS_VPABSQ: {
+    Value input = readOperand(0);
+    Value zero = b.constant(input.getType(), 0);
+    return writeOperand(
+        0, b.select(b.slt(input, zero), b.sub(zero, input), input));
+  }
   case XED_ICLASS_PCMPEQB:
   case XED_ICLASS_PCMPEQW:
   case XED_ICLASS_PCMPEQD:

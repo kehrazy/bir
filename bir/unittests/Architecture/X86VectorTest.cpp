@@ -65,6 +65,38 @@ TEST_F(X86VectorTest, PackedAdd) {
         target->zmm2, 16);
 }
 
+TEST_F(X86VectorTest, MinMax) {
+  auto min = lift({0x62, 0x92, 0x7d, 0x40, 0x39, 0xd0});
+  ASSERT_TRUE(succeeded(min));
+  auto bits = cast<Store>(*min).getSource().getOwner<Bitcast>();
+  auto select = bits.getInput().getOwner<Select>();
+  auto less = select.getCondition().getOwner<SLt>();
+  ASSERT_TRUE(less);
+  EXPECT_EQ(select.getTrueValue(), less.getLhs());
+  EXPECT_EQ(select.getFalseValue(), less.getRhs());
+  EXPECT_EQ(select.getType(), b.getVectorType({16}, b.getI32Type()));
+
+  auto max = lift({0x62, 0x01, 0x6d, 0x40, 0xde, 0xe9});
+  ASSERT_TRUE(succeeded(max));
+  bits = cast<Store>(*max).getSource().getOwner<Bitcast>();
+  select = bits.getInput().getOwner<Select>();
+  auto below = select.getCondition().getOwner<ULt>();
+  ASSERT_TRUE(below);
+  EXPECT_EQ(select.getTrueValue(), below.getRhs());
+  EXPECT_EQ(select.getFalseValue(), below.getLhs());
+  EXPECT_EQ(select.getType(), b.getVectorType({64}, b.getI8Type()));
+}
+
+TEST_F(X86VectorTest, AbsoluteValue) {
+  auto abs = lift({0x62, 0x92, 0xfd, 0x48, 0x1f, 0xe8});
+  ASSERT_TRUE(succeeded(abs));
+  auto bits = cast<Store>(*abs).getSource().getOwner<Bitcast>();
+  auto select = bits.getInput().getOwner<Select>();
+  EXPECT_EQ(select.getType(), b.getVectorType({8}, b.getI64Type()));
+  EXPECT_EQ(select.getTrueValue().getOwner<Sub>().getRhs(),
+            select.getFalseValue());
+}
+
 TEST_F(X86VectorTest, PackedComparison) {
   auto packed = lift({0x66, 0x0f, 0x76, 0xc1});
   ASSERT_TRUE(succeeded(packed));
