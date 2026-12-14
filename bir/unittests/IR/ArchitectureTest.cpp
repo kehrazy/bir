@@ -50,6 +50,29 @@ TEST(ArchitectureTest, IdentityIsIndependentOfSpelling) {
   EXPECT_EQ(ctx.getLoadedArchitecture<StackMachine>(), stack);
 }
 
+class RecursiveTarget : public Architecture {
+public:
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(RecursiveTarget)
+  explicit RecursiveTarget(BIRContext *ctx)
+      : Architecture("recursive", ctx, TypeID::get<RecursiveTarget>()) {
+    EXPECT_EQ(ctx->getOrLoadArchitecture<RecursiveTarget>(), nullptr);
+  }
+};
+
+TEST(ArchitectureTest, RecursiveInitialization) {
+  BIRContext ctx;
+  unsigned errors = 0;
+  ScopedDiagnosticHandler handler(&ctx, [&](Diagnostic &diag) {
+    EXPECT_EQ(diag.getSeverity(), DiagnosticSeverity::Error);
+    EXPECT_EQ(diag.str(), "recursive architecture initialization");
+    ++errors;
+  });
+  auto *target = ctx.getOrLoadArchitecture<RecursiveTarget>();
+  ASSERT_NE(target, nullptr);
+  EXPECT_EQ(ctx.getOrLoadArchitecture<RecursiveTarget>(), target);
+  EXPECT_EQ(errors, 1u);
+}
+
 TEST(ArchitectureTest, ValueUses) {
   BIRContext ctx;
   auto *arch = ctx.getOrLoadArchitecture<TestArchitecture>();

@@ -10,7 +10,6 @@
 #include "bir/IR/OpDefinition.h"
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/STLExtras.h"
-#include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/MathExtras.h"
 
 using namespace bir;
@@ -20,8 +19,13 @@ MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::EmptyProperties)
 Instruction *Instruction::create(const InstructionState &state) {
   BIRContext *context = state.name.getContext();
   assert(state.location.getContext() == context && "foreign location");
-  if (state.operands.size() > INT32_MAX || state.types.size() > UINT32_MAX)
-    llvm::report_fatal_error("too many operands or results");
+  if (state.operands.size() > INT32_MAX || state.types.size() > UINT32_MAX) {
+    bir::emitError(state.location)
+        << "cannot allocate '" << state.name << "' with "
+        << state.operands.size() << " operands and " << state.types.size()
+        << " results";
+    return nullptr;
+  }
   assert(llvm::all_of(
              state.types,
              [&](Type type) { return type && type.getContext() == context; }) &&
@@ -125,4 +129,48 @@ void Instruction::eraseOperands(const llvm::BitVector &eraseIndices) {
 void Instruction::dropAllReferences() {
   for (OpOperand &operand : getOpOperands())
     operand.drop();
+}
+
+//===----------------------------------------------------------------------===//
+// Diagnostics
+//===----------------------------------------------------------------------===//
+
+InFlightDiagnostic Instruction::emitError(const Twine &message) {
+  return bir::emitError(getLoc(), message);
+}
+
+InFlightDiagnostic Instruction::emitOpError(const Twine &message) {
+  return emitError() << "'" << getName() << "' op " << message;
+}
+
+InFlightDiagnostic Instruction::emitWarning(const Twine &message) {
+  return bir::emitWarning(getLoc(), message);
+}
+
+InFlightDiagnostic Instruction::emitRemark(const Twine &message) {
+  return bir::emitRemark(getLoc(), message);
+}
+
+InFlightDiagnostic Instruction::emitNote(const Twine &message) {
+  return bir::emitNote(getLoc(), message);
+}
+
+InFlightDiagnostic OpState::emitError(const Twine &message) {
+  return getInstruction()->emitError(message);
+}
+
+InFlightDiagnostic OpState::emitOpError(const Twine &message) {
+  return getInstruction()->emitOpError(message);
+}
+
+InFlightDiagnostic OpState::emitWarning(const Twine &message) {
+  return getInstruction()->emitWarning(message);
+}
+
+InFlightDiagnostic OpState::emitRemark(const Twine &message) {
+  return getInstruction()->emitRemark(message);
+}
+
+InFlightDiagnostic OpState::emitNote(const Twine &message) {
+  return getInstruction()->emitNote(message);
 }

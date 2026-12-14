@@ -18,7 +18,6 @@
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/Twine.h"
 #include "llvm/Support/Allocator.h"
-#include "llvm/Support/ErrorHandling.h"
 
 using namespace bir;
 
@@ -86,7 +85,7 @@ Architecture *BIRContext::getOrLoadArchitecture(
   auto [it, inserted] = impl->loadedArchitectures.try_emplace(typeID);
   if (!inserted) {
     if (!it->second)
-      llvm::report_fatal_error("recursive architecture initialization");
+      emitError(UnknownLoc::get(this), "recursive architecture initialization");
     return it->second.get();
   }
 
@@ -148,8 +147,8 @@ InstructionName::InstructionName(StringRef name, BIRContext *context) {
 void InstructionName::registerOperation(BIRContext *context, Impl *impl) {
   if (!context->impl->registeredOperationsByName.try_emplace(impl->name, impl)
            .second)
-    llvm::report_fatal_error("operation '" + impl->name +
-                             "' is already registered");
+    emitError(UnknownLoc::get(context))
+        << "operation '" << impl->name << "' is already registered";
 }
 
 InstructionName::Impl *&InstructionName::getImpl(AbstractObject &object) {

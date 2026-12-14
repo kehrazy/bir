@@ -9,6 +9,7 @@
 #ifndef BIR_IR_INSTRUCTION_H
 #define BIR_IR_INSTRUCTION_H
 
+#include "bir/IR/Diagnostics.h"
 #include "bir/IR/InstructionSupport.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/Support/TrailingObjects.h"
@@ -45,6 +46,12 @@ public:
     assert(loc.getContext() == getContext() && "foreign location");
     location = loc;
   }
+
+  InFlightDiagnostic emitError(const Twine &message = {});
+  InFlightDiagnostic emitOpError(const Twine &message = {});
+  InFlightDiagnostic emitWarning(const Twine &message = {});
+  InFlightDiagnostic emitRemark(const Twine &message = {});
+  InFlightDiagnostic emitNote(const Twine &message = {});
 
   template <template <typename> class Trait>
   bool hasTrait() const {

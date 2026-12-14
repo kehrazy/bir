@@ -39,6 +39,12 @@ public:
   BIRContext *getContext() const { return state->getContext(); }
   Location getLoc() const { return state->getLoc(); }
 
+  InFlightDiagnostic emitError(const Twine &message = {});
+  InFlightDiagnostic emitOpError(const Twine &message = {});
+  InFlightDiagnostic emitWarning(const Twine &message = {});
+  InFlightDiagnostic emitRemark(const Twine &message = {});
+  InFlightDiagnostic emitNote(const Twine &message = {});
+
   LogicalResult verify() { return success(); }
 
 protected:

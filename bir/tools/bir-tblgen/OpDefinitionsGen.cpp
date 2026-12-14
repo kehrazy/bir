@@ -394,7 +394,7 @@ void OpEmitter::genCreate(ArrayRef<MethodParameter> params) {
   body << "  build(odsBuilder, odsState";
   for (const auto &param : params.drop_front(2))
     body << ", " << param.getName();
-  body << ");\n  return ::llvm::cast<" << op.getCppClassName()
+  body << ");\n  return ::llvm::cast_if_present<" << op.getCppClassName()
        << ">(odsBuilder.create(odsState));";
 }
 

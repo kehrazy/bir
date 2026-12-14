@@ -7,8 +7,8 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/IR/InstructionSupport.h"
+#include "bir/IR/Instruction.h"
 #include "llvm/ADT/BitVector.h"
-#include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/MemAlloc.h"
 #include <algorithm>
 #include <memory>
@@ -61,6 +61,10 @@ detail::OperandStorage::~OperandStorage() {
 
 void detail::OperandStorage::setOperands(Instruction *owner,
                                          ValueRange values) {
+  if (values.size() > INT32_MAX) {
+    owner->emitOpError() << "cannot store " << values.size() << " operands";
+    return;
+  }
   MutableArrayRef<OpOperand> storageOperands = resize(owner, values.size());
   for (unsigned i = 0, e = values.size(); i != e; ++i)
     storageOperands[i].set(values[i]);
@@ -68,6 +72,11 @@ void detail::OperandStorage::setOperands(Instruction *owner,
 
 void detail::OperandStorage::setOperands(Instruction *owner, unsigned start,
                                          unsigned length, ValueRange operands) {
+  if (operands.size() > INT32_MAX - (size() - length)) {
+    owner->emitOpError() << "cannot insert " << operands.size()
+                         << " operands into a list of " << size() - length;
+    return;
+  }
   // If the new size is the same, we can update in place.
   size_t newSize = operands.size();
   if (newSize == length) {
@@ -130,8 +139,7 @@ void detail::OperandStorage::eraseOperands(
 
 MutableArrayRef<OpOperand> detail::OperandStorage::resize(Instruction *owner,
                                                           size_t newSize) {
-  if (newSize > INT32_MAX)
-    llvm::report_fatal_error("too many operands");
+  assert(newSize <= INT32_MAX && "invalid operand capacity");
 
   // If the number of operands is less than or equal to the current amount, we
   // can just update in place.
