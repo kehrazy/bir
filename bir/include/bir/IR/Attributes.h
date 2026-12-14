@@ -56,6 +56,10 @@ public:
   TypeID getTypeID() const { return impl->getTypeID(); }
   BIRContext *getContext() const { return impl->getContext(); }
   ImplType *getImpl() const { return impl; }
+
+  void print(raw_ostream &os, bool elideType = false) const;
+  LLVM_DUMP_METHOD void dump() const;
+
   /// Methods for supporting PointerLikeTypeTraits.
   const void *getAsOpaquePointer() const {
     return static_cast<const void *>(impl);
@@ -67,6 +71,11 @@ public:
 protected:
   ImplType *impl = nullptr;
 };
+
+inline raw_ostream &operator<<(raw_ostream &os, Attribute attr) {
+  attr.print(os);
+  return os;
+}
 
 inline llvm::hash_code hash_value(Attribute arg) {
   return llvm::hash_value(arg.getImpl());

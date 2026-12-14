@@ -28,6 +28,7 @@ cc_library(
 cc_library(
     name = "IR",
     srcs = [
+        "lib/IR/AsmPrinter.cpp",
         "lib/IR/BIRContext.cpp",
         "lib/IR/Builders.cpp",
         "lib/IR/BuiltinAttributes.cpp",
@@ -50,6 +51,7 @@ cc_library(
         "include/bir/IR/Interface.h",
         "include/bir/IR/Object.h",
         "include/bir/IR/OpDefinition.h",
+        "include/bir/IR/OpImplementation.h",
         "include/bir/IR/StorageUniquerSupport.h",
         "include/bir/IR/Types.h",
         "include/bir/IR/UseDefLists.h",

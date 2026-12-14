@@ -8,6 +8,7 @@
 
 #include "bir/IR/Builders.h"
 #include "bir/IR/BuiltinAttributes.h"
+#include "llvm/Support/raw_ostream.h"
 #include "gtest/gtest.h"
 
 using namespace bir;
@@ -57,6 +58,27 @@ TEST(IntegerAttrTest, WideInteger) {
   EXPECT_EQ(attr.getValue(), value);
   EXPECT_EQ(attr, b.getIntegerAttr(type, value));
   EXPECT_NE(attr, b.getIntegerAttr(type, value + 1));
+}
+
+TEST(IntegerAttrTest, Print) {
+  BIRContext ctx;
+  Builder b(&ctx);
+  std::string result;
+  llvm::raw_string_ostream os(result);
+  os << b.getI32IntegerAttr(4) << ", " << b.getI8IntegerAttr(-1) << ", ";
+  b.getI64IntegerAttr(3).print(os, /*elideType=*/true);
+  os << ", " << b.getIntegerAttr(b.getI1Type(), 1);
+  EXPECT_EQ(result, "4 : i32, -1 : i8, 3, true");
+}
+
+TEST(StringAttrTest, Print) {
+  BIRContext ctx;
+  Builder b(&ctx);
+  std::string result;
+  llvm::raw_string_ostream os(result);
+  os << b.getStringAttr("a\"b\\c") << ", "
+     << StringAttr::get("d", b.getI32Type());
+  EXPECT_EQ(result, R"("a\22b\\c", "d" : i32)");
 }
 
 TEST(StringAttrTest, Uniquing) {

@@ -16,6 +16,7 @@
 namespace llvm {
 class APInt;
 class Twine;
+class raw_ostream;
 } // namespace llvm
 
 namespace bir {
@@ -30,6 +31,7 @@ using llvm::FailureOr;
 using llvm::isa;
 using llvm::LogicalResult;
 using llvm::MutableArrayRef;
+using llvm::raw_ostream;
 using llvm::SmallVector;
 using llvm::StringRef;
 using llvm::succeeded;
