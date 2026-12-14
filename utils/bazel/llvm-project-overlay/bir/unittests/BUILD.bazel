@@ -24,6 +24,7 @@ gentbl_cc_library(
     deps = [
         "//bir:ControlFlowInterfacesTdFiles",
         "//bir:OpBaseTdFiles",
+        "//bir:SideEffectInterfacesTdFiles",
     ],
 )
 

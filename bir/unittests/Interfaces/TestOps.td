@@ -8,10 +8,30 @@
 
 include "bir/IR/OpBase.td"
 include "bir/Interfaces/ControlFlowInterfaces.td"
+include "bir/Interfaces/SideEffectInterfaces.td"
 
 let cppNamespace = "::bir::test" in {
   def Test_Halt : BIR_Op<"test.halt", [
     DeclareOpInterfaceMethods<ControlFlowInterface>
   ]>;
   def Test_Repeat : BIR_Op<"test.repeat">;
+}
+
+class Test_MemoryOp<string mnemonic> : BIR_Op<mnemonic, [
+    DeclareOpInterfaceMethods<MemoryEffectsOpInterface>]> {
+  let extraClassDefinition = [{
+    void $_cppClass::getEffects(
+        ::llvm::SmallVectorImpl<::bir::MemoryEffects::EffectInstance> &effects) {
+      getContext()->getOrLoadArchitecture<Target>()->getEffects(*this, effects);
+    }
+  }];
+}
+
+let cppNamespace = "::bir::test::native" in {
+  def Native_CPUID : Test_MemoryOp<"native.cpuid">;
+  def Native_Write : Test_MemoryOp<"native.write">;
+}
+
+let cppNamespace = "::bir::test::bytecode" in {
+  def Bytecode_ReadLocal : Test_MemoryOp<"bytecode.read_local">;
 }

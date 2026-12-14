@@ -9,7 +9,49 @@
 #ifndef BIR_UNITTESTS_INTERFACES_TESTOPS_H
 #define BIR_UNITTESTS_INTERFACES_TESTOPS_H
 
+#include "bir/IR/Architecture.h"
+#include "bir/Interfaces/SideEffectInterfaces.h"
+
 #define GET_OP_CLASSES
 #include "TestOps.h.inc"
+
+namespace bir::test::native {
+class Target : public Architecture {
+public:
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(Target)
+  explicit Target(BIRContext *ctx)
+      : Architecture("native", ctx, TypeID::get<Target>()),
+        memory(addValue("memory", IntegerType::get(ctx, 64))) {}
+
+  void
+  getEffects(CPUID,
+             llvm::SmallVectorImpl<MemoryEffects::EffectInstance> &) const {}
+  void getEffects(
+      Write,
+      llvm::SmallVectorImpl<MemoryEffects::EffectInstance> &effects) const {
+    effects.emplace_back(MemoryEffects::Write::get(), memory);
+  }
+
+  Value memory;
+};
+} // namespace bir::test::native
+
+namespace bir::test::bytecode {
+class Target : public Architecture {
+public:
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(Target)
+  explicit Target(BIRContext *ctx)
+      : Architecture("bytecode", ctx, TypeID::get<Target>()),
+        local(addValue("local", IntegerType::get(ctx, 32))) {}
+
+  void getEffects(
+      ReadLocal,
+      llvm::SmallVectorImpl<MemoryEffects::EffectInstance> &effects) const {
+    effects.emplace_back(MemoryEffects::Read::get(), local);
+  }
+
+  Value local;
+};
+} // namespace bir::test::bytecode
 
 #endif // BIR_UNITTESTS_INTERFACES_TESTOPS_H

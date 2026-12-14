@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/Interfaces/SideEffectInterfaces.h"
+#include "TestOps.h"
 #include "llvm/Support/Casting.h"
 #include "gtest/gtest.h"
 
@@ -122,4 +123,36 @@ TEST(SideEffectResourceTest, DisjointnessAndGetParent) {
       TestChildResource::get()->isSubresourceOf(TestRootResource::get()));
   EXPECT_FALSE(
       TestRootResource::get()->isSubresourceOf(TestChildResource::get()));
+}
+
+TEST(MemoryEffectOpInterfaceTest, MixedArchitectures) {
+  BIRContext context;
+  OpBuilder builder(&context);
+  auto *native = context.getOrLoadArchitecture<test::native::Target>();
+  auto *bytecode = context.getOrLoadArchitecture<test::bytecode::Target>();
+  Instruction *ops[] = {test::native::Write::create(builder),
+                        test::bytecode::ReadLocal::create(builder),
+                        test::native::CPUID::create(builder),
+                        test::Repeat::create(builder)};
+
+  SmallVector<MemoryEffects::EffectInstance> effects;
+  unsigned unknown = 0, pure = 0;
+  for (Instruction *op : ops) {
+    auto iface = dyn_cast<MemoryEffectOpInterface>(op);
+    if (!iface)
+      ++unknown;
+    else if (iface.hasNoEffect())
+      ++pure;
+    else
+      iface.getEffects(effects);
+  }
+  EXPECT_EQ(unknown, 1u);
+  EXPECT_EQ(pure, 1u);
+  ASSERT_EQ(effects.size(), 2u);
+  EXPECT_TRUE(isa<MemoryEffects::Write>(effects[0].getEffect()));
+  EXPECT_EQ(effects[0].getValue(), native->memory);
+  EXPECT_TRUE(isa<MemoryEffects::Read>(effects[1].getEffect()));
+  EXPECT_EQ(effects[1].getValue(), bytecode->local);
+  EXPECT_TRUE(cast<MemoryEffectOpInterface>(ops[2]).hasNoEffect());
+  EXPECT_FALSE(isa<MemoryEffectOpInterface>(ops[3]));
 }

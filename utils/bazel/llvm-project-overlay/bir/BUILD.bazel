@@ -143,6 +143,13 @@ cc_library(
     ],
 )
 
+td_library(
+    name = "SideEffectInterfacesTdFiles",
+    srcs = ["include/bir/Interfaces/SideEffectInterfaces.td"],
+    includes = ["include"],
+    deps = [":InterfaceTdFiles"],
+)
+
 gentbl_cc_library(
     name = "SideEffectInterfacesIncGen",
     tbl_outs = {
