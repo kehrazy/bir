@@ -18,4 +18,12 @@ class OpBuilder;
 #include "bir/Interfaces/FlagInterfaces.h.inc"
 #include "bir/Interfaces/FlagOpInterfaces.h.inc"
 
+namespace bir {
+/// Find the last definite write to a flag in a straight-line sequence of
+/// expression roots. Return null if a write is conditional, leaves the flag
+/// undefined, or cannot be ordered relative to another write in the same root.
+FlagsInterface findReachingFlagWrite(ArrayRef<Instruction *> roots,
+                                     Attribute flag);
+} // namespace bir
+
 #endif // BIR_INTERFACES_FLAGINTERFACES_H

@@ -57,6 +57,23 @@ TEST(FlagWriteAttrInterfaceTest, DeferUntilConditionIsUsed) {
   EXPECT_TRUE(sub->use_empty());
 }
 
+TEST(FlagWriteAttrInterfaceTest, SharedAndUnorderedWrites) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto flags = SubFlagsAttr::get(&ctx);
+  auto zero = ZeroAttr::get(&ctx);
+  Value x = b.unknown(b.getI32Type());
+  auto first = b.sub(x, 1, flags);
+  auto second = b.sub(x, 2, flags);
+  auto shared = b.mul(first, first);
+  auto distinct = b.mul(first, second);
+  auto producer = findReachingFlagWrite({shared}, zero);
+  ASSERT_TRUE(producer);
+  EXPECT_EQ(producer.getInstruction(), first.getInstruction());
+  EXPECT_FALSE(findReachingFlagWrite({distinct}, zero));
+  EXPECT_FALSE(findReachingFlagWrite({}, zero));
+}
+
 TEST(FlagWriteAttrInterfaceTest, RejectUnrelatedProducer) {
   BIRContext ctx;
   OpBuilder builder(&ctx);

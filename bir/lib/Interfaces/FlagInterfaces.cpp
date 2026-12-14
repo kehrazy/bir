@@ -7,6 +7,8 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/Interfaces/FlagInterfaces.h"
+#include "bir/IR/InstructionGraphTraits.h"
+#include "llvm/ADT/DepthFirstIterator.h"
 
 #include "bir/Interfaces/FlagInterfaces.cpp.inc"
 #include "bir/Interfaces/FlagOpInterfaces.cpp.inc"
@@ -41,4 +43,26 @@ FailureOr<Value> FlagsInterface::materializeCondition(OpBuilder &builder,
   if (auto effects = getFlagsAttr())
     return effects.materializeCondition(builder, getInstruction(), condition);
   return failure();
+}
+
+FlagsInterface bir::findReachingFlagWrite(ArrayRef<Instruction *> roots,
+                                          Attribute flag) {
+  for (Instruction *root : llvm::reverse(roots)) {
+    FlagsInterface writer;
+    for (Instruction *op : llvm::depth_first(root)) {
+      auto effects = dyn_cast<FlagsInterface>(op);
+      if (!effects)
+        continue;
+      if (llvm::is_contained(effects.getUndefinedFlags(), flag))
+        return nullptr;
+      if (!llvm::is_contained(effects.getWrittenFlags(), flag))
+        continue;
+      if (writer || effects.isConditional())
+        return nullptr;
+      writer = effects;
+    }
+    if (writer)
+      return writer;
+  }
+  return nullptr;
 }

@@ -130,6 +130,42 @@ TEST(X86Test, DecodedFlags) {
   EXPECT_FALSE(nop->getFlags());
 }
 
+TEST(X86Test, IncrementPreservesCarry) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  auto add = target->decode({0x83, 0xc0, 1}, 0);
+  auto inc = target->decode({0xff, 0xc0}, 3);
+  ASSERT_TRUE(succeeded(add) && succeeded(inc));
+  auto first = add->lift(b);
+  auto second = inc->lift(b);
+  ASSERT_TRUE(succeeded(first) && succeeded(second));
+  Instruction *roots[] = {*first, *second};
+  auto cf = findReachingFlagWrite(roots, x86::CFAttr::get(&ctx));
+  auto zf = findReachingFlagWrite(roots, x86::ZFAttr::get(&ctx));
+  ASSERT_TRUE(cf && zf);
+  EXPECT_EQ(cf.getInstruction(), cast<Store>(*first).getSource().getOwner());
+  EXPECT_EQ(zf.getInstruction(), cast<Store>(*second).getSource().getOwner());
+  EXPECT_TRUE(isa<Add>(cf.getInstruction()));
+  EXPECT_TRUE(isa<Add>(zf.getInstruction()));
+  EXPECT_TRUE(succeeded(cf.materializeCondition(b, x86::BelowAttr::get(&ctx))));
+  EXPECT_FALSE(findReachingFlagWrite({*second}, x86::CFAttr::get(&ctx)));
+}
+
+TEST(X86Test, IndeterminateFlagWrites) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  Value x = b.unknown(b.getI32Type());
+  auto cf = x86::CFAttr::get(&ctx);
+  auto write = b.add(x, 1, x86::FlagsAttr::get(&ctx, {}, {cf}, {}, false));
+  auto maybe = b.add(x, 1, x86::FlagsAttr::get(&ctx, {}, {cf}, {}, true));
+  auto undef = b.add(x, 1, x86::FlagsAttr::get(&ctx, {}, {cf}, {cf}, false));
+  EXPECT_TRUE(findReachingFlagWrite({write}, cf));
+  EXPECT_FALSE(findReachingFlagWrite({write, maybe}, cf));
+  EXPECT_FALSE(findReachingFlagWrite({write, undef}, cf));
+  EXPECT_TRUE(findReachingFlagWrite({undef, write}, cf));
+}
+
 TEST(X86Test, WriteFlagsOnArithmeticOnly) {
   BIRContext ctx;
   OpBuilder b(&ctx);
