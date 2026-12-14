@@ -19,6 +19,7 @@ MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::EmptyProperties)
 
 Instruction *Instruction::create(const InstructionState &state) {
   BIRContext *context = state.name.getContext();
+  assert(state.location.getContext() == context && "foreign location");
   if (state.operands.size() > INT32_MAX || state.types.size() > UINT32_MAX)
     llvm::report_fatal_error("too many operands or results");
   assert(llvm::all_of(
@@ -37,8 +38,9 @@ Instruction *Instruction::create(const InstructionState &state) {
           needsOperands, opPropertiesAllocSize, state.operands.size());
   auto *storage = static_cast<char *>(
       context->allocate(prefix + size, alignof(Instruction)));
-  auto *inst = new (storage + prefix) Instruction(
-      state.name, needsOperands, state.types.size(), opPropertiesAllocSize);
+  auto *inst = new (storage + prefix)
+      Instruction(state.location, state.name, needsOperands, state.types.size(),
+                  opPropertiesAllocSize);
   if (opPropertiesAllocSize)
     state.name.initOpProperties(inst->getPropertiesStorage(),
                                 state.getRawProperties());

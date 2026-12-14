@@ -14,6 +14,18 @@
 using namespace bir;
 
 namespace {
+TEST(BuiltinOpsTest, Location) {
+  BIRContext ctx;
+  OpBuilder builder(&ctx);
+  Location loc = ByteRangeLoc::get(&ctx, 8, 2);
+  auto value = Constant::create(builder, loc, builder.getI8Type(), 4);
+  EXPECT_EQ(value.getLoc(), loc);
+  auto sum = Add::create(builder, value, value);
+  EXPECT_TRUE(isa<UnknownLoc>(sum.getLoc()));
+  sum->setLoc(loc);
+  EXPECT_EQ(sum.getLoc(), value.getLoc());
+}
+
 static_assert(sizeof(Add) == sizeof(Instruction *));
 static_assert(Add::hasTrait<OpTrait::IsCommutative>());
 static_assert(!Sub::hasTrait<OpTrait::IsCommutative>());

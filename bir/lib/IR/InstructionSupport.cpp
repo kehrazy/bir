@@ -20,8 +20,8 @@ using namespace bir;
 //===----------------------------------------------------------------------===//
 
 InstructionState::InstructionState(InstructionState &&other)
-    : name(other.name), operands(std::move(other.operands)),
-      types(std::move(other.types)),
+    : location(other.location), name(other.name),
+      operands(std::move(other.operands)), types(std::move(other.types)),
       properties(std::exchange(other.properties, {})),
       propertiesDeleter(std::exchange(other.propertiesDeleter, nullptr)) {}
 

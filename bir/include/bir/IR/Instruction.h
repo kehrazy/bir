@@ -40,6 +40,11 @@ public:
   BIRContext *getContext() const { return name.getContext(); }
   TypeID getTypeID() const { return name.getTypeID(); }
   InstructionName getName() const { return name; }
+  Location getLoc() const { return location; }
+  void setLoc(Location loc) {
+    assert(loc.getContext() == getContext() && "foreign location");
+    location = loc;
+  }
 
   template <template <typename> class Trait>
   bool hasTrait() const {
@@ -137,9 +142,9 @@ public:
   }
 
 private:
-  Instruction(InstructionName name, bool hasOperandStorage, unsigned numResults,
-              unsigned fullPropertiesStorageSize)
-      : name(name), numResults(numResults),
+  Instruction(Location location, InstructionName name, bool hasOperandStorage,
+              unsigned numResults, unsigned fullPropertiesStorageSize)
+      : location(location), name(name), numResults(numResults),
         hasOperandStorage(hasOperandStorage), erased(false),
         propertiesStorageSize(fullPropertiesStorageSize / 8) {}
 
@@ -167,6 +172,7 @@ private:
     return *getTrailingObjects<detail::OperandStorage>();
   }
 
+  Location location;
   InstructionName name;
   uint32_t numResults;
   bool hasOperandStorage : 1;

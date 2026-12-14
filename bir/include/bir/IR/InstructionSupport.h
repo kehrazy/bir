@@ -9,6 +9,7 @@
 #ifndef BIR_IR_INSTRUCTIONSUPPORT_H
 #define BIR_IR_INSTRUCTIONSUPPORT_H
 
+#include "bir/IR/Location.h"
 #include "bir/IR/ValueRange.h"
 #include "llvm/ADT/Hashing.h"
 #include "llvm/ADT/SmallVector.h"
@@ -224,10 +225,13 @@ private:
 
 /// Mutable builder state consumed when an instruction is allocated.
 struct InstructionState {
-  explicit InstructionState(InstructionName name) : name(name) {}
+  explicit InstructionState(InstructionName name)
+      : InstructionState(UnknownLoc::get(name.getContext()), name) {}
+  InstructionState(Location location, InstructionName name)
+      : location(location), name(name) {}
   InstructionState(InstructionName name, ValueRange operands,
                    ArrayRef<Type> types = {})
-      : name(name) {
+      : InstructionState(name) {
     addOperands(operands);
     addTypes(types);
   }
@@ -263,6 +267,7 @@ struct InstructionState {
     types.append(resultTypes.begin(), resultTypes.end());
   }
 
+  Location location;
   InstructionName name;
   SmallVector<Value, 4> operands;
   SmallVector<Type, 2> types;

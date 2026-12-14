@@ -369,12 +369,24 @@ void OpEmitter::genCreate(ArrayRef<MethodParameter> params) {
   SmallVector<MethodParameter> createParams;
   createParams.emplace_back("::bir::OpBuilder &", "odsBuilder");
   llvm::append_range(createParams, params.drop_front(2));
+  auto *implicit =
+      opClass.addStaticMethod(op.getCppClassName(), "create", createParams);
+  if (!implicit)
+    PrintFatalError(op.getLoc(), "duplicate create signature");
+  implicit->body() << "  return create(odsBuilder, odsBuilder.getUnknownLoc()";
+  for (const auto &param : params.drop_front(2))
+    implicit->body() << ", " << param.getName();
+  implicit->body() << ");";
+
+  createParams.insert(createParams.begin() + 1,
+                      MethodParameter("::bir::Location", "odsLoc"));
   auto *method = opClass.addStaticMethod(op.getCppClassName(), "create",
                                          std::move(createParams));
   if (!method)
     PrintFatalError(op.getLoc(), "duplicate create signature");
   auto &body = method->body();
-  body << "  ::bir::InstructionState odsState(::bir::InstructionName::get<"
+  body << "  ::bir::InstructionState odsState(odsLoc, "
+          "::bir::InstructionName::get<"
        << op.getCppClassName() << ">(odsBuilder.getContext()));\n";
   if (op.getNumCoreAttributes())
     body << "  Properties properties{};\n  "

@@ -37,6 +37,7 @@ public:
   Instruction *operator->() const { return state; }
   Instruction *getInstruction() const { return state; }
   BIRContext *getContext() const { return state->getContext(); }
+  Location getLoc() const { return state->getLoc(); }
 
   LogicalResult verify() { return success(); }
 
