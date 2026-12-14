@@ -49,20 +49,28 @@ FlagsInterface bir::findReachingFlagWrite(ArrayRef<Instruction *> roots,
                                           Attribute flag) {
   for (Instruction *root : llvm::reverse(roots)) {
     FlagsInterface writer;
-    for (Instruction *op : llvm::depth_first(root)) {
+    for (auto it = llvm::df_begin(root), end = llvm::df_end(root); it != end;) {
+      Instruction *op = *it;
       auto effects = dyn_cast<FlagsInterface>(op);
-      if (!effects)
+      if (!effects) {
+        ++it;
         continue;
+      }
       if (llvm::is_contained(effects.getUndefinedFlags(), flag))
         return nullptr;
-      if (!llvm::is_contained(effects.getWrittenFlags(), flag))
+      if (!llvm::is_contained(effects.getWrittenFlags(), flag)) {
+        ++it;
         continue;
+      }
       // A nested region may execute zero times. Its writes cannot supply a
       // definite value outside the region.
       if (writer || effects.isConditional() ||
           op->getParentRegion() != root->getParentRegion())
         return nullptr;
       writer = effects;
+      // This write supersedes any writes in its input expressions. Keep
+      // looking for independent writes in the other operands.
+      it.skipChildren();
     }
     if (writer)
       return writer;

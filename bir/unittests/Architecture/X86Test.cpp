@@ -828,6 +828,12 @@ TEST(X86Test, IndeterminateFlagWrites) {
   EXPECT_FALSE(findReachingFlagWrite({write, maybe}, cf));
   EXPECT_FALSE(findReachingFlagWrite({write, undef}, cf));
   EXPECT_TRUE(findReachingFlagWrite({undef, write}, cf));
+  auto next = b.add(write, 1, write.getFlagsAttr());
+  ASSERT_TRUE(findReachingFlagWrite({next}, cf));
+  EXPECT_EQ(findReachingFlagWrite({next}, cf).getInstruction(),
+            next.getInstruction());
+  auto other = b.add(x, 2, write.getFlagsAttr());
+  EXPECT_FALSE(findReachingFlagWrite({b.add(next, other)}, cf));
 
   Instruction *nested = nullptr;
   auto branch = scf::If::create(
