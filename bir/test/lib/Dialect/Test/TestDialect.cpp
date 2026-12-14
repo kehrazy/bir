@@ -7,8 +7,15 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/IR/DialectRegistry.h"
+#include "bir/IR/DialectResourceBlobManager.h"
 #include "llvm/ADT/Sequence.h"
 #include "llvm/Support/Base64.h"
+
+namespace test {
+class TestOpAsmDialectInterface;
+using TestDialectResourceBlobHandle =
+    bir::DialectResourceBlobHandle<TestOpAsmDialectInterface>;
+} // namespace test
 
 #include "TestEnums.h.inc"
 #define GET_TYPEDEF_CLASSES
@@ -104,6 +111,39 @@ static void printCustomTypeB(AsmPrinter &printer, int a, std::optional<int> b) {
 #include "TestOps.cpp.inc"
 
 namespace test {
+class TestOpAsmDialectInterface : public OpAsmDialectInterface {
+public:
+  TestOpAsmDialectInterface() : OpAsmDialectInterface(getDialectNamespace()) {}
+  static StringRef getDialectNamespace() { return "test"; }
+
+  std::string
+  getResourceKey(const AsmDialectResourceHandle &handle) const override {
+    return cast<TestDialectResourceBlobHandle>(handle).getKey().str();
+  }
+  FailureOr<AsmDialectResourceHandle>
+  declareResource(StringRef key) const final {
+    return blobManager.insert<TestDialectResourceBlobHandle>(this, key);
+  }
+  LogicalResult parseResource(AsmParsedResourceEntry &entry) const final {
+    FailureOr<AsmResourceBlob> blob = entry.parseAsBlob();
+    if (failed(blob))
+      return failure();
+    blobManager.update(entry.getKey(), std::move(*blob));
+    return success();
+  }
+  void buildResources(
+      Block *,
+      const llvm::SetVector<AsmDialectResourceHandle> &referencedResources,
+      AsmResourceBuilder &provider) const final {
+    for (const auto &handle : referencedResources)
+      if (auto *blob = cast<TestDialectResourceBlobHandle>(handle).getBlob())
+        provider.buildBlob(getResourceKey(handle), *blob);
+  }
+
+private:
+  mutable DialectResourceBlobManager blobManager;
+};
+
 ParseResult ParseB64BytesOp::parse(OpAsmParser &parser,
                                    InstructionState &result) {
   std::vector<char> bytes;
@@ -154,6 +194,7 @@ void WrappingRegionOp::print(OpAsmPrinter &p) {
 }
 
 void registerTestDialect(bir::DialectRegistry &registry) {
+  registry.addInterfaces<TestOpAsmDialectInterface>();
   registry.addTypes<
 #define GET_TYPEDEF_LIST
 #include "TestTypes.cpp.inc"

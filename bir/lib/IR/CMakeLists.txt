@@ -7,6 +7,7 @@ llvm_add_library(BIRIR
   BuiltinOps.cpp
   BuiltinTypes.cpp
   Diagnostics.cpp
+  DialectResourceBlobManager.cpp
   Instruction.cpp
   InstructionSupport.cpp
   Location.cpp

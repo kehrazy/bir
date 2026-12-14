@@ -33,6 +33,15 @@ public:
     });
   }
 
+  template <typename... Interfaces>
+  void addInterfaces() {
+    (interfaces.push_back(
+         [](BIRContext *context) -> const OpAsmDialectInterface * {
+           return cast<Interfaces>(context->own<Interfaces>());
+         }),
+     ...);
+  }
+
   template <typename... Ops>
   void addOperations() {
     (operations.push_back(&InstructionName::get<Ops>), ...);
@@ -71,6 +80,7 @@ private:
   llvm::StringMap<AttributeParser> attributes;
   llvm::StringMap<TypeParser> types;
 
+  SmallVector<const OpAsmDialectInterface *(*)(BIRContext *)> interfaces;
   SmallVector<InstructionName (*)(BIRContext *)> operations;
   SmallVector<std::function<Architecture *(BIRContext *)>> architectures;
 };

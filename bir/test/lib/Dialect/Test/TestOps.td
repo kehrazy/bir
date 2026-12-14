@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 include "bir/IR/OpBase.td"
+include "bir/IR/OpAsmInterface.td"
 include "mlir/IR/EnumAttr.td"
 
 def Test_Dialect : Dialect {
@@ -268,4 +269,12 @@ def ParseB64BytesOp : TEST_Op<"parse_b64"> {
 def FormatDimensionListOp : TEST_Op<"format_dimension_list"> {
   let arguments = (ins BIR_DenseI64ArrayAttr:$dims);
   let assemblyFormat = "custom<DimensionList>($dims) attr-dict";
+}
+
+def TestBlobAttr : AttrDef<Test_Dialect, "Blob"> {
+  let mnemonic = "blob";
+  let parameters = (ins
+    ResourceHandleParameter<"::test::TestDialectResourceBlobHandle">:$handle
+  );
+  let assemblyFormat = "`<` $handle `>`";
 }

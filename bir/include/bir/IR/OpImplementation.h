@@ -13,6 +13,7 @@
 #include "bir/IR/Location.h"
 #include "bir/IR/OpDefinition.h"
 #include "bir/IR/ValueRange.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/Support/Allocator.h"
 #include "llvm/Support/SMLoc.h"
 #include "llvm/Support/raw_ostream.h"
@@ -33,6 +34,118 @@ struct HasStaticName<T,
                          std::is_same<::llvm::StringLiteral,
                                       std::decay_t<decltype(T::name)>>::value,
                          void>::type> : std::true_type {};
+
+class OpAsmDialectInterface;
+class AsmParsedResourceEntry;
+class AsmResourceBuilder;
+//===----------------------------------------------------------------------===//
+// AsmDialectResourceHandle
+//===----------------------------------------------------------------------===//
+
+/// This class represents an opaque handle to a dialect resource entry.
+class AsmDialectResourceHandle {
+public:
+  AsmDialectResourceHandle() = default;
+  AsmDialectResourceHandle(void *resource, TypeID resourceID,
+                           const OpAsmDialectInterface *dialect)
+      : resource(resource), opaqueID(resourceID), dialect(dialect) {}
+  bool operator==(const AsmDialectResourceHandle &other) const {
+    return resource == other.resource;
+  }
+
+  /// Return an opaque pointer to the referenced resource.
+  void *getResource() const { return resource; }
+
+  /// Return the type ID of the resource.
+  TypeID getTypeID() const { return opaqueID; }
+
+  /// Return the dialect that owns the resource.
+  const OpAsmDialectInterface *getDialect() const { return dialect; }
+
+private:
+  /// The opaque handle to the dialect resource.
+  void *resource = nullptr;
+  /// The type of the resource referenced.
+  TypeID opaqueID;
+  /// The dialect owning the given resource.
+  const OpAsmDialectInterface *dialect = nullptr;
+};
+
+/// This class represents a CRTP base class for dialect resource handles. It
+/// abstracts away various utilities necessary for defined derived resource
+/// handles.
+template <typename DerivedT, typename ResourceT, typename DialectT>
+class AsmDialectResourceHandleBase : public AsmDialectResourceHandle {
+public:
+  using Dialect = DialectT;
+
+  /// Construct a handle from a pointer to the resource. The given pointer
+  /// should be guaranteed to live beyond the life of this handle.
+  AsmDialectResourceHandleBase(ResourceT *resource, const DialectT *dialect)
+      : AsmDialectResourceHandle(resource, TypeID::get<DerivedT>(), dialect) {}
+  AsmDialectResourceHandleBase(AsmDialectResourceHandle handle)
+      : AsmDialectResourceHandle(handle) {
+    assert(handle.getTypeID() == TypeID::get<DerivedT>());
+  }
+
+  /// Return the resource referenced by this handle.
+  ResourceT *getResource() {
+    return static_cast<ResourceT *>(AsmDialectResourceHandle::getResource());
+  }
+  const ResourceT *getResource() const {
+    return const_cast<AsmDialectResourceHandleBase *>(this)->getResource();
+  }
+
+  /// Return the dialect that owns the resource.
+  const DialectT *getDialect() const {
+    return static_cast<const DialectT *>(
+        AsmDialectResourceHandle::getDialect());
+  }
+
+  /// Support llvm style casting.
+  static bool classof(const AsmDialectResourceHandle *handle) {
+    return handle->getTypeID() == TypeID::get<DerivedT>();
+  }
+};
+
+inline llvm::hash_code hash_value(const AsmDialectResourceHandle &param) {
+  return llvm::hash_value(param.getResource());
+}
+} // namespace bir
+
+namespace llvm {
+template <>
+struct DenseMapInfo<bir::AsmDialectResourceHandle> {
+  static unsigned getHashValue(const bir::AsmDialectResourceHandle &handle) {
+    return DenseMapInfo<void *>::getHashValue(handle.getResource());
+  }
+  static bool isEqual(const bir::AsmDialectResourceHandle &lhs,
+                      const bir::AsmDialectResourceHandle &rhs) {
+    return lhs.getResource() == rhs.getResource();
+  }
+};
+} // namespace llvm
+
+namespace bir {
+/// Dialect hooks for declaring, reading and writing assembly resources.
+class OpAsmDialectInterface {
+public:
+  explicit OpAsmDialectInterface(StringRef name) : name(name) {}
+  virtual ~OpAsmDialectInterface() = default;
+  StringRef getNamespace() const { return name; }
+  virtual FailureOr<AsmDialectResourceHandle>
+  declareResource(StringRef key) const = 0;
+  virtual std::string
+  getResourceKey(const AsmDialectResourceHandle &handle) const = 0;
+  virtual LogicalResult parseResource(AsmParsedResourceEntry &entry) const = 0;
+  virtual void buildResources(
+      Block *block,
+      const llvm::SetVector<AsmDialectResourceHandle> &referencedResources,
+      AsmResourceBuilder &builder) const = 0;
+
+private:
+  StringRef name;
+};
 
 /// Common assembly primitives for custom attribute and type syntax.
 class AsmParser {
@@ -221,6 +334,24 @@ public:
     }
     return failure();
   }
+
+  /// Parse a handle to a resource within the assembly format.
+  template <typename ResourceT>
+  FailureOr<ResourceT> parseResourceHandle() {
+    SMLoc handleLoc = getCurrentLocation();
+
+    FailureOr<AsmDialectResourceHandle> handle =
+        parseResourceHandle(ResourceT::Dialect::getDialectNamespace());
+    if (failed(handle))
+      return failure();
+    if (auto *result = dyn_cast<ResourceT>(&*handle))
+      return std::move(*result);
+    return emitError(handleLoc) << "provided resource handle differs from the "
+                                   "expected resource type";
+  }
+
+  virtual FailureOr<AsmDialectResourceHandle>
+  parseResourceHandle(StringRef dialect) = 0;
 
   /// Parse a type.
   virtual ParseResult parseType(Type &result) = 0;
@@ -876,6 +1007,7 @@ public:
     }
   }
 
+  virtual void printResourceHandle(const AsmDialectResourceHandle &resource);
   virtual void printType(Type type);
   void printDimensionList(ArrayRef<int64_t> shape);
   virtual void printAttribute(Attribute attr);

@@ -40,6 +40,9 @@ public:
     return parseDialectSymbolBody(body, isCodeCompletion);
   }
 
+  FailureOr<AsmDialectResourceHandle>
+  parseResourceHandle(const OpAsmDialectInterface *dialect, std::string &name);
+
   Attribute parseExtendedAttr(Type type);
   Type parseExtendedType();
   Type parseType() {

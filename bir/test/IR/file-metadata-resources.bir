@@ -1,6 +1,14 @@
 // RUN: bir-opt --verify-roundtrip %s | bir-opt | FileCheck %s
 
+// Check that we only preserve the blob that got referenced.
 // CHECK:      {-#
+// CHECK-NEXT:   dialect_resources: {
+// CHECK-NEXT:     test: {
+// CHECK-NEXT:       blob1: "0x08000000010000000000000002000000000000000300000000000000"
+// CHECK-NEXT:     }
+// CHECK-NEXT:   },
+
+// Check that we properly preserve unknown external resources.
 // CHECK-NEXT:   external_resources: {
 // CHECK-NEXT:     external: {
 // CHECK-NEXT:       blob: "0x08000000010000000000000002000000000000000300000000000000"
@@ -13,9 +21,15 @@
 // CHECK-NEXT:   }
 // CHECK-NEXT: #-}
 
-nop
+nop {ref = #test.blob<blob1>}
 
 {-#
+  dialect_resources: {
+    test: {
+      blob1: "0x08000000010000000000000002000000000000000300000000000000",
+      blob2: "0x08000000040000000000000005000000000000000600000000000000"
+    }
+  },
   external_resources: {
     external: {
       blob: "0x08000000010000000000000002000000000000000300000000000000",

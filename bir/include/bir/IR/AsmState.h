@@ -358,9 +358,6 @@ private:
 /// another parser/printer.
 class FallbackAsmResourceMap {
 public:
-  /// Print the file metadata dictionary for the given top-level block.
-  void print(raw_ostream &os, Block *block);
-
   /// This class represents an opaque resource.
   struct OpaqueAsmResource {
     OpaqueAsmResource(StringRef key,
@@ -401,6 +398,31 @@ private:
       keyToResources;
 };
 
+/// Assembly state shared by the operations of a top-level block.
+class AsmState {
+public:
+  AsmState(Block *block, OpPrintingFlags flags,
+           FallbackAsmResourceMap *map = nullptr)
+      : block(block), flags(flags) {
+    if (map)
+      printers = map->getPrinters();
+  }
+
+  void attachResourcePrinter(std::unique_ptr<AsmResourcePrinter> printer) {
+    printers.push_back(std::move(printer));
+  }
+  auto &getDialectResources() { return dialectResources; }
+  void print(raw_ostream &os);
+
+private:
+  Block *block;
+  OpPrintingFlags flags;
+  std::vector<std::unique_ptr<AsmResourcePrinter>> printers;
+  llvm::MapVector<const OpAsmDialectInterface *,
+                  llvm::SetVector<AsmDialectResourceHandle>>
+      dialectResources;
+};
+
 class ParserConfig {
 public:
   explicit ParserConfig(BIRContext *context);
@@ -412,6 +434,9 @@ public:
     if (it == infixOperators.end())
       return std::nullopt;
     return it->second;
+  }
+  const OpAsmDialectInterface *getDialectInterface(StringRef name) const {
+    return dialectInterfaces.lookup(name);
   }
   const DialectRegistry *getRegistry() const { return registry; }
   bool hasInputResolver() const { return !architectures.empty(); }
@@ -456,6 +481,7 @@ public:
 private:
   llvm::DenseMap<StringRef, std::unique_ptr<AsmResourceParser>> resourceParsers;
   FallbackAsmResourceMap *fallbackResourceMap = nullptr;
+  llvm::StringMap<const OpAsmDialectInterface *> dialectInterfaces;
   const DialectRegistry *registry = nullptr;
   SmallVector<Architecture *, 1> architectures;
   void addOperation(InstructionName name);

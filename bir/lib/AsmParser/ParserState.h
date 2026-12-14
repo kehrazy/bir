@@ -26,6 +26,11 @@ struct SymbolState {
 
   /// A map from type alias identifier to Type.
   llvm::StringMap<Type> typeAliasDefinitions;
+
+  llvm::DenseMap<
+      const OpAsmDialectInterface *,
+      llvm::StringMap<std::pair<std::string, AsmDialectResourceHandle>>>
+      dialectResources;
 };
 
 /// This class refers to all of the state maintained globally by the parser,

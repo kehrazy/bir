@@ -53,6 +53,7 @@ void AsmPrinter::printDimensionList(ArrayRef<int64_t> shape) {
 class AsmPrinter::Impl {
 public:
   explicit Impl(raw_ostream &os) : os(os) {}
+  AsmState *state = nullptr;
 
   raw_ostream &getStream() { return os; }
   void printNewline() {
@@ -206,6 +207,13 @@ raw_ostream &AsmPrinter::getStream() const { return impl->getStream(); }
 void AsmPrinter::printNewline() { impl->printNewline(); }
 void AsmPrinter::increaseIndent() { impl->increaseIndent(); }
 void AsmPrinter::decreaseIndent() { impl->decreaseIndent(); }
+void AsmPrinter::printResourceHandle(const AsmDialectResourceHandle &resource) {
+  auto *interface = resource.getDialect();
+  printKeywordOrString(interface->getResourceKey(resource));
+  if (impl->state)
+    impl->state->getDialectResources()[interface].insert(resource);
+}
+
 void AsmPrinter::printType(Type type) { impl->printType(type); }
 void AsmPrinter::printAttribute(Attribute attr) { impl->printAttribute(attr); }
 void AsmPrinter::printAttributeWithoutType(Attribute attr) {
@@ -799,20 +807,34 @@ private:
 };
 } // namespace
 
-void FallbackAsmResourceMap::print(raw_ostream &os, Block *block) {
+void AsmState::print(raw_ostream &os) {
+  dialectResources.clear();
+  for (Instruction &op : *block) {
+    if (!op.use_empty())
+      continue;
+    InstructionPrinter opPrinter(os, getPrintingFlags(&op, flags));
+    opPrinter.state = this;
+    opPrinter.printCustomOrGenericOp(&op);
+    os << '\n';
+  }
+
   bool hadResource = false;
+  bool needResourceComma = false;
   AsmPrinter::Impl impl(os);
   AsmPrinter printer(impl);
-  for (const auto &provider : getPrinters()) {
+  auto processProvider = [&](StringRef dictName, StringRef name, auto &provider,
+                             auto &&...providerArgs) {
     bool hadEntry = false;
     auto printFn = [&](StringRef key, ResourceBuilder::ValueFn valueFn,
                        int64_t sizeHint) {
       if (!std::exchange(hadEntry, true)) {
-        if (!std::exchange(hadResource, true))
-          os << "{-#\n  external_resources: {\n";
-        else
+        if (!std::exchange(hadResource, true)) {
+          os << (needResourceComma ? ",\n" : "{-#\n");
+          os << "  " << dictName << "_resources: {\n";
+        } else {
           os << ",\n";
-        os << "    " << provider->getName() << ": {\n";
+        }
+        os << "    " << name << ": {\n";
       } else {
         os << ",\n";
       }
@@ -822,10 +844,21 @@ void FallbackAsmResourceMap::print(raw_ostream &os, Block *block) {
       valueFn(os);
     };
     ResourceBuilder entryBuilder(printFn);
-    provider->buildResources(block, entryBuilder);
+    provider.buildResources(block, providerArgs..., entryBuilder);
     if (hadEntry)
       os << "\n    }";
-  }
+  };
+  for (auto &[dialect, handles] : dialectResources)
+    processProvider("dialect", dialect->getNamespace(), *dialect, handles);
   if (hadResource)
-    os << "\n  }\n#-}\n";
+    os << "\n  }";
+
+  needResourceComma = hadResource;
+  hadResource = false;
+  for (const auto &printer : printers)
+    processProvider("external", printer->getName(), *printer);
+  if (hadResource)
+    os << "\n  }";
+  if (needResourceComma || hadResource)
+    os << "\n#-}\n";
 }

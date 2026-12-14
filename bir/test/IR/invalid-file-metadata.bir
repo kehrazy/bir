@@ -48,6 +48,50 @@
 
 // -----
 
+// expected-error @+3 {{dialect 'foobar' is unknown}}
+{-#
+  dialect_resources: {
+    foobar: {
+      entry: "foo"
+    }
+  }
+#-}
+
+// -----
+
+// expected-error @+4 {{expected hex string blob for key 'invalid_blob'}}
+{-#
+  dialect_resources: {
+    test: {
+      invalid_blob: 10
+    }
+  }
+#-}
+
+// -----
+
+// expected-error @+4 {{expected hex string blob for key 'invalid_blob'}}
+{-#
+  dialect_resources: {
+    test: {
+      invalid_blob: ""
+    }
+  }
+#-}
+
+// -----
+
+// expected-error @+4 {{expected hex string blob for key 'invalid_blob' to encode alignment in first 4 bytes}}
+{-#
+  dialect_resources: {
+    test: {
+      invalid_blob: "0x"
+    }
+  }
+#-}
+
+// -----
+
 //===----------------------------------------------------------------------===//
 // `external_resources`
 //===----------------------------------------------------------------------===//

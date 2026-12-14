@@ -42,6 +42,10 @@ ParserConfig::ParserConfig(BIRContext *context, const DialectRegistry &registry,
     : ParserConfig(context) {
   this->fallbackResourceMap = fallbackResourceMap;
   this->registry = &registry;
+  for (auto init : registry.interfaces) {
+    const auto *interface = init(context);
+    dialectInterfaces.try_emplace(interface->getNamespace(), interface);
+  }
   for (auto init : registry.operations)
     addOperation(init(context));
   for (const auto &create : registry.architectures)
@@ -485,6 +489,35 @@ Parser::codeCompleteDialectSymbol(const llvm::StringMap<Attribute> &aliases) {
 Type Parser::codeCompleteDialectSymbol(const llvm::StringMap<Type> &aliases) {
   state.codeCompleteContext->completeDialectTypeOrAlias(aliases);
   return {};
+}
+
+FailureOr<AsmDialectResourceHandle>
+Parser::parseResourceHandle(const OpAsmDialectInterface *dialect,
+                            std::string &name) {
+  assert(dialect && "expected valid dialect interface");
+  SMLoc nameLoc = getToken().getLoc();
+  if (failed(parseOptionalKeywordOrString(&name)))
+    return emitError("expected identifier key for 'resource' entry");
+  auto &resources = state.symbols.dialectResources;
+
+  // If this is the first time encountering this handle, ask the dialect to
+  // resolve a reference to this handle. This allows for us to remap the name of
+  // the handle if necessary.
+  std::pair<std::string, AsmDialectResourceHandle> &entry =
+      resources[dialect][name];
+  if (entry.first.empty()) {
+    FailureOr<AsmDialectResourceHandle> result = dialect->declareResource(name);
+    if (failed(result)) {
+      return emitError(nameLoc)
+             << "unknown 'resource' key '" << name << "' for dialect '"
+             << dialect->getNamespace() << "'";
+    }
+    entry.first = dialect->getResourceKey(*result);
+    entry.second = *result;
+  }
+
+  name = entry.first;
+  return entry.second;
 }
 
 ParseResult Parser::parseName(std::string &name) {
@@ -1790,8 +1823,26 @@ ParseResult TopLevelOperationParser::parseResourceFileMetadata(
 ParseResult TopLevelOperationParser::parseDialectResourceFileMetadata() {
   return parseResourceFileMetadata([&](StringRef name,
                                        SMLoc nameLoc) -> ParseResult {
-    return emitError(nameLoc, "unexpected 'resource' section for dialect '" +
-                                  name + "'");
+    // Lookup the dialect and check that it can handle a resource entry.
+    const auto *handler = config.getDialectInterface(name);
+    if (!handler)
+      return emitError(nameLoc, "dialect '" + name + "' is unknown");
+
+    return parseCommaSeparatedListUntil(Token::r_brace, [&]() -> ParseResult {
+      // Parse the name of the resource entry.
+      SMLoc keyLoc = getToken().getLoc();
+      std::string key;
+      if (failed(parseResourceHandle(handler, key)) ||
+          parseToken(Token::colon, "expected ':'"))
+        return failure();
+      Token valueTok = getToken();
+      if (valueTok.is(Token::eof))
+        return emitError("expected resource value");
+      consumeToken();
+
+      ParsedResourceEntry entry(key, keyLoc, valueTok, *this);
+      return handler->parseResource(entry);
+    });
   });
 }
 

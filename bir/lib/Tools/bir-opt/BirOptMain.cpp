@@ -85,13 +85,7 @@ static void printBlock(Block &block, raw_ostream &os, bool generic,
       .printGenericOpForm(generic)
       .enableDebugInfo()
       .printInputTypes(!generic && needsInputTypes(block, config));
-  for (Instruction &op : block) {
-    if (!op.use_empty())
-      continue;
-    op.print(os, flags);
-    os << '\n';
-  }
-  resources.print(os, &block);
+  AsmState(&block, flags, &resources).print(os);
 }
 
 LogicalResult bir::BirOptMain(

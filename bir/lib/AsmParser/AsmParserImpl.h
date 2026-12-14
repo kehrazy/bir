@@ -104,6 +104,16 @@ public:
     return success();
   }
 
+  FailureOr<AsmDialectResourceHandle>
+  parseResourceHandle(StringRef dialect) override {
+    auto *interface = parser.config.getDialectInterface(dialect);
+    if (!interface)
+      return emitError(getCurrentLocation(), "dialect '")
+             << dialect << "' is unknown";
+    std::string resourceName;
+    return parser.parseResourceHandle(interface, resourceName);
+  }
+
   ParseResult parseType(Type &type) override { return parser.parseType(type); }
   OptionalParseResult parseOptionalType(Type &type) override {
     if (!parser.getToken().isAny(
