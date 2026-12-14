@@ -11,6 +11,7 @@
 
 #include "bir/IR/BuiltinAttributes.h"
 #include "bir/IR/Location.h"
+#include "bir/IR/Region.h"
 #include "bir/IR/ValueRange.h"
 #include "llvm/ADT/Hashing.h"
 #include "llvm/ADT/SmallVector.h"
@@ -533,11 +534,17 @@ struct InstructionState {
     types.append(resultTypes.begin(), resultTypes.end());
   }
 
+  Region *addRegion() {
+    regions.push_back(std::make_unique<Region>());
+    return regions.back().get();
+  }
+
   Location location;
   InstructionName name;
   SmallVector<Value, 4> operands;
   SmallVector<Type, 2> types;
   NamedAttrList attributes;
+  SmallVector<std::unique_ptr<Region>, 0> regions;
 
 private:
   PropertyRef properties;

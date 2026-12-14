@@ -11,6 +11,7 @@ llvm_add_library(BIRIR
   InstructionSupport.cpp
   Location.cpp
   PatternMatch.cpp
+  Region.cpp
   Value.cpp
   Verifier.cpp
 

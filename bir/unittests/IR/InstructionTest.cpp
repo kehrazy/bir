@@ -34,6 +34,41 @@ static_assert(sizeof(TypedValue<IntegerType>) == sizeof(OpResult));
 static_assert(sizeof(OpResult) == sizeof(void *));
 static_assert(sizeof(Split) == sizeof(Instruction *));
 
+TEST(InstructionTest, RegionOwnership) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto type = b.getI32Type();
+  auto *input =
+      b.create(InstructionState(InstructionName::get<Split>(&ctx), {}, {type}));
+  InstructionState state(InstructionName::get<Split>(&ctx));
+  Block &body = state.addRegion()->emplaceBlock();
+  state.addRegion();
+  auto *first = b.create(InstructionState(InstructionName::get<Join>(&ctx),
+                                          {input, input}, {type}));
+  auto *second = b.create(InstructionState(InstructionName::get<Join>(&ctx),
+                                           {first, input}, {type}));
+  body.push_back(first);
+  body.push_back(second);
+  Instruction *owner = b.create(state);
+  EXPECT_EQ(owner->getNumRegions(), 2u);
+  EXPECT_TRUE(owner->getRegion(1).empty());
+  EXPECT_EQ(&owner->getRegion(0).front(), &body);
+  EXPECT_EQ(first->getParentOp(), owner);
+  EXPECT_EQ(second->getBlock(), &body);
+  EXPECT_EQ(second->getParentRegion(), &owner->getRegion(0));
+
+  auto *copy = owner->clone();
+  Block &cloned = copy->getRegion(0).front();
+  EXPECT_NE(&body, &cloned);
+  EXPECT_EQ(cloned.back().getParentOp(), copy);
+  EXPECT_EQ(cloned.back().getOperand(0).getOwner(), &cloned.front());
+  EXPECT_EQ(cloned.back().getOperand(1).getOwner(), input);
+  owner->erase();
+  EXPECT_FALSE(input->use_empty());
+  copy->erase();
+  EXPECT_TRUE(input->use_empty());
+}
+
 TEST(InstructionTest, VerifyTraitsAndCustomInvariants) {
   BIRContext context;
   OpBuilder builder(&context);

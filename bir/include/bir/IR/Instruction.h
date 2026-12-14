@@ -27,8 +27,9 @@ enum class OpProperties : char {};
 /// source order. Growing the operand list beyond the inline capacity moves
 /// just the operands out of line. The instruction and its results stay put.
 class alignas(8) Instruction final
-    : private llvm::TrailingObjects<Instruction, detail::OperandStorage,
-                                    detail::OpProperties, OpOperand> {
+    : public llvm::ilist_node<Instruction>,
+      private llvm::TrailingObjects<Instruction, detail::OperandStorage,
+                                    detail::OpProperties, Region, OpOperand> {
 public:
   Instruction(const Instruction &) = delete;
   Instruction &operator=(const Instruction &) = delete;
@@ -38,7 +39,8 @@ public:
   /// Create an instruction with an existing dictionary and properties.
   static Instruction *create(Location location, InstructionName name,
                              ArrayRef<Type> resultTypes, ValueRange operands,
-                             DictionaryAttr attributes, PropertyRef properties);
+                             DictionaryAttr attributes, PropertyRef properties,
+                             unsigned numRegions = 0);
 
   /// Clone this instruction and share its operand expressions unless they
   /// are remapped. Record the new instruction and its results in the map.
@@ -47,8 +49,22 @@ public:
 
   /// Unlink this instruction and release its storage. The instruction must
   /// have no users. The arena retains its address until context destruction.
+  void remove();
   void erase();
   void destroy();
+
+  Block *getBlock() const { return block; }
+  Instruction *getParentOp() const {
+    return block ? block->getParentOp() : nullptr;
+  }
+  Region *getParentRegion() const {
+    return block ? block->getParent() : nullptr;
+  }
+  unsigned getNumRegions() const { return numRegions; }
+  MutableArrayRef<Region> getRegions() {
+    return {getTrailingObjects<Region>(), numRegions};
+  }
+  Region &getRegion(unsigned index) { return getRegions()[index]; }
 
   BIRContext *getContext() const { return name.getContext(); }
   TypeID getTypeID() const { return name.getTypeID(); }
@@ -211,10 +227,11 @@ public:
 
 private:
   Instruction(Location location, InstructionName name, bool hasOperandStorage,
-              unsigned numResults, unsigned fullPropertiesStorageSize)
+              unsigned numResults, unsigned fullPropertiesStorageSize,
+              unsigned numRegions)
       : location(location), name(name), numResults(numResults),
-        hasOperandStorage(hasOperandStorage), erased(false),
-        propertiesStorageSize(fullPropertiesStorageSize / 8) {}
+        numRegions(numRegions), hasOperandStorage(hasOperandStorage),
+        erased(false), propertiesStorageSize(fullPropertiesStorageSize / 8) {}
 
   ~Instruction();
 
@@ -240,16 +257,20 @@ private:
     return *getTrailingObjects<detail::OperandStorage>();
   }
 
+  friend class Block;
+  Block *block = nullptr;
   DictionaryAttr attrs;
   Location location;
   InstructionName name;
   uint32_t numResults;
+  uint16_t numRegions;
   bool hasOperandStorage : 1;
   bool erased : 1;
   /// Size in eight-byte units, including padding before the operands.
   uint8_t propertiesStorageSize;
 
   friend TrailingObjects;
+  size_t numTrailingObjects(OverloadToken<Region>) const { return numRegions; }
   size_t numTrailingObjects(OverloadToken<detail::OperandStorage>) const {
     return hasOperandStorage ? 1 : 0;
   }

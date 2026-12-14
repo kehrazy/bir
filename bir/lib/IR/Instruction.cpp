@@ -18,19 +18,28 @@ using namespace bir;
 MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::EmptyProperties)
 
 Instruction *Instruction::create(const InstructionState &state) {
-  return create(state.location, state.name, state.types, state.operands,
-                state.attributes.getDictionary(state.location.getContext()),
-                state.getRawProperties());
+  Instruction *op =
+      create(state.location, state.name, state.types, state.operands,
+             state.attributes.getDictionary(state.location.getContext()),
+             state.getRawProperties(), state.regions.size());
+  if (op)
+    for (auto [region, body] : llvm::zip_equal(op->getRegions(), state.regions))
+      region.takeBody(*body);
+  return op;
 }
 
 Instruction *Instruction::create(Location location, InstructionName name,
                                  ArrayRef<Type> resultTypes,
                                  ValueRange operands, DictionaryAttr attributes,
-                                 PropertyRef properties) {
+                                 PropertyRef properties, unsigned numRegions) {
   BIRContext *context = location.getContext();
   assert(name.getContext() == context && "foreign instruction name");
   assert(attributes && attributes.getContext() == context &&
          "invalid dictionary");
+  if (numRegions > UINT16_MAX) {
+    bir::emitError(location) << "too many regions for '" << name << "'";
+    return nullptr;
+  }
   if (operands.size() > INT32_MAX || resultTypes.size() > UINT32_MAX) {
     bir::emitError(location)
         << "cannot allocate '" << name << "' with " << operands.size()
@@ -48,13 +57,16 @@ Instruction *Instruction::create(Location location, InstructionName name,
       !operands.empty() || !name.hasTrait<OpTrait::ZeroOperands>();
   unsigned opPropertiesAllocSize =
       llvm::alignTo<8>(name.getOpPropertyByteSize());
-  size_t size =
-      totalSizeToAlloc<detail::OperandStorage, detail::OpProperties, OpOperand>(
-          needsOperands, opPropertiesAllocSize, operands.size());
+  size_t size = totalSizeToAlloc<detail::OperandStorage, detail::OpProperties,
+                                 Region, OpOperand>(
+      needsOperands, opPropertiesAllocSize, numRegions, operands.size());
   auto *storage = static_cast<char *>(
       context->allocate(prefix + size, alignof(Instruction)));
-  auto *inst = new (storage + prefix) Instruction(
-      location, name, needsOperands, resultTypes.size(), opPropertiesAllocSize);
+  auto *inst = new (storage + prefix)
+      Instruction(location, name, needsOperands, resultTypes.size(),
+                  opPropertiesAllocSize, numRegions);
+  for (Region &region : inst->getRegions())
+    new (&region) Region(inst);
   inst->attrs = attributes;
   if (opPropertiesAllocSize)
     name.initOpProperties(inst->getPropertiesStorage(), properties);
@@ -87,15 +99,23 @@ Instruction *Instruction::clone(IRMapping &mapper) {
 
   Instruction *newOp =
       create(getLoc(), getName(), llvm::to_vector(getResultTypes()), operands,
-             attrs, getPropertiesStorage());
+             attrs, getPropertiesStorage(), getNumRegions());
   mapper.map(this, newOp);
   mapper.map(getResults(), newOp->getResults());
+  for (auto [region, copy] : llvm::zip_equal(getRegions(), newOp->getRegions()))
+    region.cloneInto(&copy, mapper);
   return newOp;
 }
 
 Instruction *Instruction::clone() {
   IRMapping mapper;
   return clone(mapper);
+}
+
+void Instruction::remove() {
+  assert(block && "instruction has no parent block");
+  block->operations.remove(*this);
+  block = nullptr;
 }
 
 void Instruction::erase() { destroy(); }
@@ -111,6 +131,11 @@ Instruction::~Instruction() {
 
 void Instruction::destroy() {
   assert(!erased && use_empty() && "expected a live instruction with no users");
+  if (block)
+    remove();
+  for (Region &region : getRegions())
+    region.~Region();
+  numRegions = 0;
   if (hasOperandStorage)
     getOperandStorage().~OperandStorage();
   if (propertiesStorageSize)
@@ -156,6 +181,8 @@ void Instruction::eraseOperands(const llvm::BitVector &eraseIndices) {
 }
 
 void Instruction::dropAllReferences() {
+  for (Region &region : getRegions())
+    region.dropAllReferences();
   for (OpOperand &operand : getOpOperands())
     operand.drop();
 }
