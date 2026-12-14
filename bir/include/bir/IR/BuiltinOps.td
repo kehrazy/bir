@@ -16,6 +16,23 @@ def BIR_Unknown : BIR_Op<"unknown"> {
   let results = (outs AnyValue:$value);
 }
 
+def BIR_Constant : BIR_Op<"constant", [ConstantLike,
+    PredOpTrait<"value must have the result type",
+                CPred<"$value.getType() == $result.getType()">>]> {
+  let summary = "An integer constant";
+  let arguments = (ins ConfinedProp<Property<"::bir::IntegerAttr">,
+      CPred<"static_cast<bool>($_self)">, "integer value">:$value);
+  let results = (outs AnyBits:$result);
+  let builders = [
+    OpBuilder<(ins "::bir::IntegerAttr":$value), [{
+      build($_builder, $_state, value.getType(), value);
+    }]>,
+    OpBuilder<(ins "::bir::Type":$type, "int64_t":$value), [{
+      build($_builder, $_state, type, $_builder.getIntegerAttr(type, value));
+    }]>
+  ];
+}
+
 def BIR_Place : BIR_Op<"place"> {
   let summary = "A named location";
   let arguments = (ins ConfinedProp<Property<"::bir::StringAttr">,

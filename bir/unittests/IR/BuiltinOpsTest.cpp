@@ -69,6 +69,25 @@ TEST(BuiltinOpsTest, AssignmentOwnsTheSumOperand) {
       builder, Place::create(builder, builder.getIntegerType(64), "a"), sum))));
 }
 
+TEST(BuiltinOpsTest, StackPointerAdjustment) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto esp = Place::create(b, b.getI32Type(), "esp");
+  auto read = Read::create(b, esp);
+  auto four = Constant::create(b, b.getI32Type(), 4);
+  auto sum = Add::create(b, read, four);
+  auto write = Assign::create(b, esp, sum);
+  ASSERT_TRUE(succeeded(verify(write)));
+  EXPECT_EQ(write.getDestination(), read.getPlace());
+  EXPECT_NE(read.getResult(), Read::create(b, esp).getResult());
+  EXPECT_TRUE(four->hasTrait<OpTrait::ConstantLike>());
+  EXPECT_EQ(four.getValue(), b.getI32IntegerAttr(4));
+  EXPECT_EQ(Constant::create(b, b.getI32IntegerAttr(4)).getValue(),
+            four.getValue());
+  four.setValue(b.getI64IntegerAttr(4));
+  EXPECT_TRUE(failed(verify(write)));
+}
+
 TEST(BuiltinOpsTest, EraseSharedExpression) {
   BIRContext context;
   OpBuilder b(&context);

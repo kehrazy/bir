@@ -284,6 +284,18 @@ public:
 };
 
 template <typename ConcreteType>
+class ConstantLike : public TraitBase<ConcreteType, ConstantLike> {
+public:
+  static LogicalResult verifyTrait(Instruction *op) {
+    static_assert(ConcreteType::template hasTrait<OneResult>(),
+                  "expected operation to produce one result");
+    static_assert(ConcreteType::template hasTrait<ZeroOperands>(),
+                  "expected operation to take zero operands");
+    return success();
+  }
+};
+
+template <typename ConcreteType>
 class IsCommutative : public TraitBase<ConcreteType, IsCommutative> {};
 } // namespace OpTrait
 
