@@ -1,0 +1,24 @@
+# RUN: bir-lift --mode=long64 --hex %s | FileCheck %s
+
+# The requested push/pop hints preserve the data semantics.
+# CHECK: [load(rsp) - 8] : i64 = load(rax)
+# CHECK: rsp = load(rsp) - 8
+# CHECK: rcx = load([load(rsp)] : i64)
+d5 08 50
+d5 08 59
+
+# PUSH2 and POP2 visit their operands in order and adjust RSP once.
+# CHECK: [load(rsp) - 8] : i64 = load(rax)
+# CHECK-NEXT: [load(rsp) - 16] : i64 = load(rcx)
+# CHECK-NEXT: rsp = load(rsp) - 16
+62 f4 7c 18 ff f1
+
+# CHECK: rax = load([load(rsp)] : i64)
+# CHECK-NEXT: rcx = load([load(rsp) + 8] : i64)
+# CHECK-NEXT: rsp = load(rsp) + 16
+62 f4 7c 18 8f c1
+
+# CHECK: [load(rsp) - 16] : i64 = load(rdx)
+# CHECK: rdx = load([load(rsp) + 8] : i64)
+62 f4 fc 18 ff f2
+62 f4 fc 18 8f c2

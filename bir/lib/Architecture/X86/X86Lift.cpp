@@ -174,11 +174,33 @@ Value X86::Lifter::pop(Value offset) {
 
 Instruction *X86::Lifter::liftStackTransfer() {
   return b.create<scf::ExecuteRegion>([&](OpBuilder &, Location) {
-    if (inst.getIClass() == XED_ICLASS_PUSH) {
+    switch (inst.getIClass()) {
+    case XED_ICLASS_PUSH:
+    case XED_ICLASS_PUSHP:
       push(readOperand(0));
       return;
+    case XED_ICLASS_PUSH2:
+    case XED_ICLASS_PUSH2P:
+    case XED_ICLASS_POP2:
+    case XED_ICLASS_POP2P: {
+      // The APX pair forms use two adjacent slots. Compute both addresses
+      // from the original stack pointer and update it once.
+      Value sp = inst.arch->getStackPointer();
+      Value offset = b.load(sp);
+      unsigned size = operands.stackType.getWidth() / 8;
+      if (operands.outputs.empty()) {
+        Value next = b.sub(offset, 2 * size);
+        b.store(getStackSlot(b.sub(offset, size)), readOperand(0));
+        b.store(getStackSlot(next), readOperand(1));
+        b.store(sp, next);
+      } else {
+        writeOperand(0, b.load(getStackSlot(offset)));
+        writeOperand(1, b.load(getStackSlot(b.add(offset, size))));
+        b.store(sp, b.add(offset, 2 * size));
+      }
+      return;
     }
-    if (inst.getIClass() == XED_ICLASS_LEAVE) {
+    case XED_ICLASS_LEAVE: {
       Value base = inst.arch->getFramePointer();
       Value saved = pop(b.load(base));
       Value dest = operands.stackType == b.getI16Type()   ? inst.arch->bp
@@ -187,9 +209,11 @@ Instruction *X86::Lifter::liftStackTransfer() {
       b.store(dest, saved);
       return;
     }
-    // A POP memory destination based on SP uses the incremented pointer.
-    Value value = pop(b.load(inst.arch->getStackPointer()));
-    writeOperand(0, value);
+    default:
+      // A POP memory destination based on SP uses the incremented pointer.
+      Value value = pop(b.load(inst.arch->getStackPointer()));
+      writeOperand(0, value);
+    }
   });
 }
 
@@ -2619,7 +2643,13 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VPMOVZXDQ:
     return liftExtension(/*isSigned=*/false, 32);
   case XED_ICLASS_PUSH:
+  case XED_ICLASS_PUSHP:
+  case XED_ICLASS_PUSH2:
+  case XED_ICLASS_PUSH2P:
   case XED_ICLASS_POP:
+  case XED_ICLASS_POPP:
+  case XED_ICLASS_POP2:
+  case XED_ICLASS_POP2P:
   case XED_ICLASS_LEAVE:
     return liftStackTransfer();
   case XED_ICLASS_LEA: {
