@@ -38,6 +38,7 @@ cc_test(
     size = "small",
     srcs = [
         "IR/ExpressionTest.cpp",
+        "IR/InstructionTest.cpp",
         "IR/InterfaceTest.cpp",
         "IR/ObjectTest.cpp",
         "IR/TypesTest.cpp",

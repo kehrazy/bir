@@ -22,6 +22,7 @@ namespace bir {
 class BIRContextImpl;
 class Builder;
 class Expr;
+class Instruction;
 
 /// Owns the classes used to interpret objects in one analysis.
 class BIRContext {
@@ -60,6 +61,7 @@ public:
 private:
   friend class Builder;
   friend class Expr;
+  friend class Instruction;
 
   Expr appendExpression(Object object);
 

@@ -13,10 +13,12 @@
 #include "llvm/Support/Casting.h"
 
 namespace bir {
+using llvm::ArrayRef;
 using llvm::cast;
 using llvm::dyn_cast;
 using llvm::dyn_cast_if_present;
 using llvm::isa;
+using llvm::StringRef;
 using mlir::TypeID;
 } // namespace bir
 

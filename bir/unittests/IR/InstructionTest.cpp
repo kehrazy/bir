@@ -1,0 +1,52 @@
+//===- InstructionTest.cpp - Tests for typed result slots -----------------===//
+//
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+
+#include "bir/IR/Instruction.h"
+#include "bir/IR/Builders.h"
+#include "bir/IR/OpDefinition.h"
+#include "gtest/gtest.h"
+
+using namespace bir;
+
+namespace {
+struct Split : Op<Split> {
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(Split)
+  using Op::Op;
+  static StringRef getOperationName() { return "split"; }
+};
+
+struct Join : Op<Join> {
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(Join)
+  using Op::Op;
+  static StringRef getOperationName() { return "join"; }
+};
+
+static_assert(sizeof(Split) == sizeof(Instruction *));
+
+TEST(InstructionTest, PreserveResultSelection) {
+  BIRContext context;
+  OpBuilder builder(&context);
+  Type low = IntegerType::get(&context, 8);
+  Type high = IntegerType::get(&context, 24);
+  Split split = builder.create<Split>({low, high}, {});
+  Result first = split->getResult(0);
+  Result second = split->getResult(1);
+  Instruction *join =
+      builder.create<Join>({IntegerType::get(&context, 32)}, {second, first});
+  for (int i = 0; i != 1024; ++i)
+    builder.create<Split>({low, high}, {});
+  ASSERT_TRUE(isa<Join>(join));
+  EXPECT_FALSE(dyn_cast<Split>(join));
+  EXPECT_EQ(join->getOperand(0), split.getInstruction());
+  EXPECT_EQ(join->getOperandResult(0), second);
+  EXPECT_EQ(join->getOperandResult(0).getType(), high);
+  EXPECT_EQ(join->getOperandResult(1), first);
+  EXPECT_EQ(join->getOperandResult(1).getType(), low);
+  EXPECT_EQ(cast<Join>(*join).getContext(), &context);
+}
+} // namespace
