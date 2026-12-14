@@ -10,6 +10,7 @@
 #include "bir/IR/BIRContext.h"
 #include "gtest/gtest.h"
 #include <string>
+#include <type_traits>
 
 #include "TestInterfaces.h.inc"
 
@@ -23,6 +24,8 @@ struct Divide {
   unsigned getLatency() const { return 12; }
   unsigned getCost(unsigned count) const { return count * getLatency(); }
 };
+
+static_assert(std::is_trivially_copyable_v<CostInterface::Model<Divide>>);
 
 TEST(InterfaceTest, AttachToExistingObject) {
   BIRContext first, second;

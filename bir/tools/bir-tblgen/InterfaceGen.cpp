@@ -11,6 +11,7 @@
 #include "mlir/TableGen/GenInfo.h"
 #include "mlir/TableGen/Interfaces.h"
 #include "llvm/ADT/StringSet.h"
+#include "llvm/TableGen/CodeGenHelpers.h"
 #include "llvm/TableGen/Error.h"
 #include "llvm/TableGen/Record.h"
 #include "llvm/TableGen/TableGenBackend.h"
@@ -26,9 +27,11 @@ struct Method {
   Method(const InterfaceMethod &method, const llvm::Record &def);
 
   StringRef name;
+  StringRef uniqueName;
   StringRef result;
   std::optional<StringRef> description;
   std::string object = "odsObject";
+  std::string impl = "odsImpl";
   std::string parameters;
   std::string arguments;
   StringRef separator;
@@ -36,8 +39,8 @@ struct Method {
 } // namespace
 
 Method::Method(const InterfaceMethod &method, const llvm::Record &def)
-    : name(method.getName()), result(method.getReturnType()),
-      description(method.getDescription()) {
+    : name(method.getName()), uniqueName(method.getUniqueName()),
+      result(method.getReturnType()), description(method.getDescription()) {
   if (method.isStatic() || method.isPureVirtual() || method.isDeclaration() ||
       method.getBody() || method.getDefaultImplementation())
     llvm::PrintFatalError(def.getLoc(),
@@ -56,77 +59,82 @@ Method::Method(const InterfaceMethod &method, const llvm::Record &def)
   }
   while (names.contains(object))
     object += '_';
+  while (names.contains(impl))
+    impl += '_';
 }
 
-static void emitTraits(StringRef name, ArrayRef<Method> methods,
-                       raw_indented_ostream &os) {
-  os << "struct " << name << "Traits";
-  auto traits = os.scope(" {\n", "};\n");
-  os << "struct Concept";
-  {
-    auto conceptScope = os.scope(" {\n", "};\n\n");
-    for (const Method &method : methods)
-      os << "virtual " << method.result << " " << method.name
-         << "Impl(::bir::Object" << method.separator << method.parameters
-         << ") const = 0;\n";
-  }
+static void emitConceptDecl(ArrayRef<Method> methods,
+                            raw_indented_ostream &os) {
+  auto scope = os.scope("struct Concept {\n", "};\n\n");
+  for (const Method &method : methods)
+    os << method.result << " (*" << method.uniqueName
+       << ")(const Concept *, ::bir::Object" << method.separator
+       << method.parameters << ");\n";
+}
 
-  os << "template <typename ConcreteType>\nstruct Model : Concept";
-  {
-    auto model = os.scope(" {\n", "};\n\n");
-    os << "using Interface = " << name << ";\n"
-       << "using ObjectType = ConcreteType;\n";
+static void emitModelDecl(const Interface &interface, ArrayRef<Method> methods,
+                          raw_indented_ostream &os) {
+  for (StringRef model : {"Model", "FallbackModel"}) {
+    bool isFallback = model == "FallbackModel";
+    os << "template <typename "
+       << (isFallback ? "ConcreteModel" : "ConcreteType") << ">\nstruct "
+       << model << " : Concept";
+    auto scope = os.scope(" {\n", "};\n\n");
+    os << "using Interface = " << interface.getFullyQualifiedName() << ";\n"
+       << "using ConcreteEntity = "
+       << (isFallback ? "::bir::Object" : "ConcreteType") << ";\n"
+       << "constexpr " << model << "() : Concept{";
+    llvm::interleaveComma(
+        methods, os, [&](const Method &method) { os << method.uniqueName; });
+    os << "} {}\n\n";
+
     for (const Method &method : methods) {
-      auto body = tgfmt(R"(
-        $0 $1Impl(::bir::Object $2$3$4) const final {
-          return ::llvm::cast<ConcreteType>($2)->$1($5);
-        }
-      )",
-                        nullptr, method.result, method.name, method.object,
-                        method.separator, method.parameters, method.arguments);
-      os.printReindented(body.str());
+      auto signature =
+          tgfmt("static $0 $1(const Concept *$2, ::bir::Object $3$4$5)",
+                nullptr, method.result, method.uniqueName,
+                isFallback ? StringRef(method.impl) : StringRef(),
+                method.object, method.separator, method.parameters);
+      os << signature;
+      auto body = os.scope(" {\n", "}\n");
+      if (isFallback) {
+        auto call = tgfmt(R"(
+          using Entity = typename ConcreteModel::ConcreteEntity;
+          return static_cast<const ConcreteModel *>($0)->$1(
+              ::bir::detail::getModelValue<Entity>($2)$3$4);
+        )",
+                          nullptr, method.impl, method.name, method.object,
+                          method.separator, method.arguments);
+        os.printReindented(call.str());
+      } else {
+        os << tgfmt("return ::llvm::cast<ConcreteType>($0)->$1($2);\n", nullptr,
+                    method.object, method.name, method.arguments);
+      }
     }
   }
-
-  os << "template <typename ConcreteModel, typename ConcreteType>\n"
-        "struct ExternalModel : Concept";
-  {
-    auto model = os.scope(" {\n", "};\n\n");
-    os << "using Interface = " << name << ";\n"
-       << "using ObjectType = ConcreteType;\n";
-    for (const Method &method : methods) {
-      auto body = tgfmt(R"(
-        $0 $1Impl(::bir::Object $2$3$4) const final {
-          return static_cast<const ConcreteModel *>(this)->$1(
-              ::bir::detail::getModelValue<ConcreteType>($2)$3$5);
-        }
-      )",
-                        nullptr, method.result, method.name, method.object,
-                        method.separator, method.parameters, method.arguments);
-      os.printReindented(body.str());
-    }
-  }
-  os << "template <typename ConcreteModel>\n"
-        "using FallbackModel = ExternalModel<ConcreteModel, ::bir::Object>;\n";
+  os.printReindented(R"(
+    template <typename ConcreteModel, typename ConcreteType>
+    struct ExternalModel : FallbackModel<ConcreteModel> {
+      using ConcreteEntity = ConcreteType;
+    };
+  )");
 }
 
 static void emitInterface(const Interface &interface,
                           raw_indented_ostream &os) {
   StringRef name = interface.getName();
-  StringRef ns = interface.getCppNamespace();
-  ns.consume_front("::");
-  if (ns.empty())
-    llvm::PrintFatalError(interface.getDef().getLoc(),
-                          "expected a C++ namespace for " + name);
-
   SmallVector<Method> methods;
   for (const InterfaceMethod &method : interface.getMethods())
     methods.emplace_back(method, interface.getDef());
 
-  os << "namespace " << ns << " {\nclass " << name
-     << ";\n\nnamespace detail {\n";
-  emitTraits(name, methods, os);
-  os << "} // namespace detail\n\n";
+  llvm::NamespaceEmitter ns(os, interface.getCppNamespace());
+  os << "class " << name << ";\n";
+  {
+    llvm::NamespaceEmitter detail(os, "detail");
+    os << "struct " << name << "Traits";
+    auto scope = os.scope(" {\n", "};\n");
+    emitConceptDecl(methods, os);
+    emitModelDecl(interface, methods, os);
+  }
 
   if (auto description = interface.getDescription())
     os.printReindented(description->trim(), "/// ") << "\n";
@@ -144,15 +152,15 @@ static void emitInterface(const Interface &interface,
         os.printReindented(method.description->trim(), "/// ") << "\n";
       auto body = tgfmt(R"(
         $0 $1($2) const {
-          return this->getImpl()->$1Impl(*this$3$4);
+          return this->getImpl()->$5(this->getImpl(), *this$3$4);
         }
       )",
                         nullptr, method.result, method.name, method.parameters,
-                        method.separator, method.arguments);
+                        method.separator, method.arguments, method.uniqueName);
       os.printReindented(body.str());
     }
   }
-  os << "};\n} // namespace " << ns << "\n\n";
+  os << "};\n";
 }
 
 static bool emitInterfaces(const RecordKeeper &records, raw_ostream &output) {

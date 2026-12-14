@@ -34,13 +34,13 @@ public:
   /// Install a model for all objects of its native type in this context.
   /// Subsequent casts see the new model. Existing interface views retain the
   /// model they were cast to, even if it has since been replaced.
-  template <typename Model, typename T = typename Model::ObjectType,
+  template <typename Model, typename T = typename Model::ConcreteEntity,
             typename... Args>
   void attachInterface(Args &&...args) {
     using Interface = typename Model::Interface;
     static_assert(std::is_base_of_v<typename Interface::Concept, Model>);
-    static_assert(std::is_same_v<typename Model::ObjectType, T> ||
-                  std::is_same_v<typename Model::ObjectType, Object>);
+    static_assert(std::is_same_v<typename Model::ConcreteEntity, T> ||
+                  std::is_same_v<typename Model::ConcreteEntity, Object>);
     mlir::detail::InterfaceMap &interfaces = getInterfaceMap(TypeID::get<T>());
     using Slot = detail::InterfaceSlot<Interface>;
     if (!interfaces.contains(Interface::getInterfaceID()))
