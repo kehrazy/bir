@@ -22,28 +22,9 @@ MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::X86)
 
 X86::X86(BIRContext *context)
     : Architecture("x86", context, TypeID::get<X86>()) {
-  auto addRegister = [&](StringRef name, unsigned width, Value full = {},
-                         unsigned bitOffset = 0) {
-    Value reg = addValue(name, IntegerType::get(context, width));
-    registerInfo.try_emplace(reg,
-                             RegisterInfo{full ? full : reg, bitOffset,
-                                          /*zeroExtendOnWrite=*/width == 32});
-    return reg;
-  };
-
-#define X86_GPR(full, dword, word, lowByte)                                    \
-  full = addRegister(#full, 64);                                               \
-  dword = addRegister(#dword, 32, full);                                       \
-  word = addRegister(#word, 16, full);                                         \
-  lowByte = addRegister(#lowByte, 8, full);
-#define X86_HIGH_BYTE(full, highByte)                                          \
-  highByte = addRegister(#highByte, 8, full, 8);
-#include "bir/Architecture/X86/X86Registers.def"
-}
-
-const X86::RegisterInfo *X86::getRegisterInfo(Value value) const {
-  auto it = registerInfo.find(value);
-  return it == registerInfo.end() ? nullptr : &it->second;
+#define X86_VALUE(name, width)                                                 \
+  name = addValue(#name, IntegerType::get(context, width));
+#include "bir/Architecture/X86/X86Values.def"
 }
 
 void X86::getEffects(

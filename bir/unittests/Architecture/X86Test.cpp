@@ -135,22 +135,14 @@ TEST(X86Test, RejectUnrelatedFlags) {
   EXPECT_EQ(errors.size(), 2u);
 }
 
-TEST(X86Test, RegisterViews) {
-  BIRContext ctx, other;
+TEST(X86Test, NamedInputs) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
   auto *target = ctx.getOrLoadArchitecture<X86>();
-  auto *high = target->getRegisterInfo(target->ah);
-  ASSERT_NE(high, nullptr);
-  EXPECT_EQ(high->fullWidthRegister, target->rax);
-  EXPECT_EQ(high->bitOffset, 8u);
-  EXPECT_FALSE(high->zeroExtendOnWrite);
-  auto *sp = target->getRegisterInfo(target->esp);
-  ASSERT_NE(sp, nullptr);
-  EXPECT_EQ(sp->fullWidthRegister, target->rsp);
-  EXPECT_TRUE(sp->zeroExtendOnWrite);
-  EXPECT_FALSE(target->getRegisterInfo(target->r15w)->zeroExtendOnWrite);
-  EXPECT_EQ(target->getRegisterInfo(target->r15d)->fullWidthRegister,
-            target->r15);
-  EXPECT_EQ(target->getRegisterInfo(other.getOrLoadArchitecture<X86>()->esp),
-            nullptr);
+  EXPECT_FALSE(target->esp.getOwner());
+  EXPECT_EQ(target->ah.getType(), b.getI8Type());
+  EXPECT_EQ(target->r15w.getType(), b.getI16Type());
+  EXPECT_EQ(target->r15d.getType(), b.getI32Type());
+  EXPECT_EQ(target->r15.getType(), b.getI64Type());
 }
 } // namespace
