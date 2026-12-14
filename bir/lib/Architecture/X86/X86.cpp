@@ -168,6 +168,29 @@ IntegerAttr X86::DecodedInstruction::getBranchTarget() const {
       type, next + xed_decoded_inst_get_branch_displacement(&xed));
 }
 
+IntegerAttr X86::DecodedInstruction::getReturnAddress() const {
+  if (getIClass() != XED_ICLASS_CALL_NEAR)
+    return {};
+  auto type = IntegerType::get(loc.getContext(),
+                               xed_decoded_inst_get_operand_width(&xed));
+  return IntegerAttr::get(type, loc.getOffset() + loc.getLength());
+}
+
+std::optional<int32_t> X86::DecodedInstruction::getStackAdjustment() const {
+  switch (getIClass()) {
+  case XED_ICLASS_CALL_NEAR:
+    return -static_cast<int32_t>(xed_decoded_inst_get_operand_width(&xed) / 8);
+  case XED_ICLASS_RET_NEAR: {
+    int32_t bytes = xed_decoded_inst_get_operand_width(&xed) / 8;
+    if (xed_decoded_inst_get_immediate_width(&xed))
+      bytes += xed_decoded_inst_get_unsigned_immediate(&xed);
+    return bytes;
+  }
+  default:
+    return std::nullopt;
+  }
+}
+
 ControlFlow X86::DecodedInstruction::getControlFlow() const {
   switch (getIClass()) {
   case XED_ICLASS_UD0:
@@ -553,8 +576,6 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
       outputs.push_back(storage);
   }
   switch (inst.getIClass()) {
-  case XED_ICLASS_CALL_NEAR:
-  case XED_ICLASS_RET_NEAR:
   case XED_ICLASS_PUSH:
   case XED_ICLASS_POP:
   case XED_ICLASS_LEAVE:

@@ -26,7 +26,7 @@ private:
   Value getRoundingMode();
   Value getStackSlot(Value offset);
   void push(Value value);
-  Value pop(Value offset, unsigned extra = 0);
+  Value pop(Value offset);
   Instruction *liftStackTransfer();
   Value getMask();
   Value getPassThru(Value dest);
@@ -165,33 +165,15 @@ void X86::Lifter::push(Value value) {
   b.store(sp, next);
 }
 
-Value X86::Lifter::pop(Value offset, unsigned extra) {
+Value X86::Lifter::pop(Value offset) {
   Value value = b.load(getStackSlot(offset));
-  Value next = b.add(offset, operands.stackType.getWidth() / 8 + extra);
+  Value next = b.add(offset, operands.stackType.getWidth() / 8);
   b.store(inst.target->getStackPointer(), next);
   return value;
 }
 
 Instruction *X86::Lifter::liftStackTransfer() {
   return b.create<scf::ExecuteRegion>([&](OpBuilder &, Location) {
-    if (inst.getIClass() == XED_ICLASS_CALL_NEAR) {
-      // Evaluate indirect targets using the stack pointer before the push.
-      Value callee = readOperand(0);
-      push(b.constant(operands.stackType,
-                      inst.loc.getOffset() + inst.loc.getLength()));
-      b.call(callee);
-      return;
-    }
-    if (inst.getIClass() == XED_ICLASS_RET_NEAR) {
-      unsigned extra = 0;
-      if (!operands.inputs.empty())
-        extra = std::get<IntegerAttr>(operands.inputs.front())
-                    .getValue()
-                    .getZExtValue();
-      Value address = pop(b.load(inst.target->getStackPointer()), extra);
-      b.ret(/*value=*/{}, address);
-      return;
-    }
     if (inst.getIClass() == XED_ICLASS_PUSH) {
       push(readOperand(0));
       return;
@@ -1384,6 +1366,8 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   // An addressing mode in a multi-byte NOP or UD instruction does not
   // evaluate an address or read a memory operand.
   switch (inst.getIClass()) {
+  case XED_ICLASS_RET_NEAR:
+    return b.ret().getInstruction();
   case XED_ICLASS_NOP:
     return b.nop().getInstruction();
   case XED_ICLASS_INT1:
@@ -2614,8 +2598,6 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_PMOVZXDQ:
   case XED_ICLASS_VPMOVZXDQ:
     return liftExtension(/*isSigned=*/false, 32);
-  case XED_ICLASS_CALL_NEAR:
-  case XED_ICLASS_RET_NEAR:
   case XED_ICLASS_PUSH:
   case XED_ICLASS_POP:
   case XED_ICLASS_LEAVE:
@@ -2973,6 +2955,8 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   }
   case XED_ICLASS_INT:
     return b.trap(readOperand(0)).getInstruction();
+  case XED_ICLASS_CALL_NEAR:
+    return b.call(readOperand(0)).getInstruction();
   case XED_ICLASS_JMPABS:
   case XED_ICLASS_JMP:
     return b.jump(readOperand(0)).getInstruction();

@@ -73,6 +73,12 @@ public:
 
     /// Return the target of a direct branch, if present.
     IntegerAttr getBranchTarget() const;
+
+    /// Return the address saved by a near call, at its operand width.
+    IntegerAttr getReturnAddress() const;
+
+    /// Return the implicit change to SP in bytes for a near call or return.
+    std::optional<int32_t> getStackAdjustment() const;
     ControlFlow getControlFlow() const;
     x86::FlagsAttr getFlags() const;
 
