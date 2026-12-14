@@ -32,3 +32,19 @@ OpResult::OpResult(Instruction *instruction) {
          "expected a single result");
   impl = instruction->getResult(0).impl;
 }
+
+void OpResult::replaceAllUsesWith(OpResult replacement) const {
+  assert(replacement && replacement.getType() == getType() &&
+         "expected a replacement of the same type");
+  impl->replaceAllUsesWith(replacement);
+}
+
+unsigned OpOperand::getOperandNumber() const {
+  return this - getOwner()->getOpOperands().data();
+}
+
+void OpOperand::set(OpResult value) {
+  assert(value && value.getOwner()->getContext() == getOwner()->getContext() &&
+         "expected a result from the same context");
+  IROperand::set(value);
+}

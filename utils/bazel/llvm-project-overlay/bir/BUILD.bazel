@@ -43,6 +43,7 @@ cc_library(
         "include/bir/IR/Object.h",
         "include/bir/IR/OpDefinition.h",
         "include/bir/IR/Types.h",
+        "include/bir/IR/UseDefLists.h",
         "include/bir/IR/Value.h",
     ],
     includes = ["include"],

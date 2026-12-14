@@ -18,6 +18,7 @@ using llvm::cast;
 using llvm::dyn_cast;
 using llvm::dyn_cast_if_present;
 using llvm::isa;
+using llvm::MutableArrayRef;
 using llvm::SmallVector;
 using llvm::StringRef;
 using mlir::TypeID;

@@ -18,7 +18,7 @@ namespace bir {
 /// Results precede the instruction in reverse order. Operands follow it in
 /// source order. The entire node is allocated in one context allocation.
 class alignas(8) Instruction final
-    : private llvm::TrailingObjects<Instruction, OpResult> {
+    : private llvm::TrailingObjects<Instruction, OpOperand> {
 public:
   Instruction(const Instruction &) = delete;
   Instruction &operator=(const Instruction &) = delete;
@@ -35,12 +35,20 @@ public:
   }
 
   unsigned getNumOperands() const { return numOperands; }
-  OpResult getOperandResult(unsigned index) const {
-    return getTrailingObjects(numOperands)[index];
+  MutableArrayRef<OpOperand> getOpOperands() {
+    return getTrailingObjects(numOperands);
   }
-  Instruction *getOperand(unsigned index) const {
+  OpOperand &getOpOperand(unsigned index) { return getOpOperands()[index]; }
+  OpResult getOperandResult(unsigned index) {
+    return getOpOperand(index).get();
+  }
+  Instruction *getOperand(unsigned index) {
     return getOperandResult(index).getOwner();
   }
+  void setOperand(unsigned index, OpResult value) {
+    getOpOperand(index).set(value);
+  }
+  void dropAllReferences();
 
   unsigned getNumResults() const { return numResults; }
   OpResult getResult(unsigned index) {
@@ -67,6 +75,8 @@ public:
 private:
   Instruction(InstructionName name, unsigned numOperands, unsigned numResults)
       : name(name), numOperands(numOperands), numResults(numResults) {}
+
+  ~Instruction();
 
   static size_t prefixAllocSize(unsigned numOutOfLine, unsigned numInline) {
     return sizeof(detail::OutOfLineOpResult) * numOutOfLine +

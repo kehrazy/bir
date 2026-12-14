@@ -23,7 +23,7 @@ Instruction *Instruction::create(const InstructionState &state) {
   unsigned numInline = OpResult::getNumInline(state.types.size());
   unsigned numTrailing = OpResult::getNumTrailing(state.types.size());
   size_t prefix = prefixAllocSize(numTrailing, numInline);
-  size_t size = totalSizeToAlloc<OpResult>(state.operands.size());
+  size_t size = totalSizeToAlloc<OpOperand>(state.operands.size());
   auto *storage = static_cast<char *>(
       context->allocate(prefix + size, alignof(Instruction)));
   auto *inst = new (storage + prefix)
@@ -41,7 +41,28 @@ Instruction *Instruction::create(const InstructionState &state) {
                                operand.getOwner()->getContext() == context;
                       }) &&
          "expected operands in this context");
-  llvm::uninitialized_copy(state.operands,
-                           inst->getTrailingObjects());
+  for (auto [index, operand] : llvm::enumerate(state.operands))
+    new (&inst->getTrailingObjects()[index]) OpOperand(inst, operand);
+  context->addDestructor(
+      inst, [](void *ptr) { static_cast<Instruction *>(ptr)->~Instruction(); });
   return inst;
+}
+
+Instruction::~Instruction() {
+  // A rewrite can make an older instruction refer to a younger one. Unlink
+  // any such uses before reclaiming this instruction's result storage.
+  for (OpOperand &operand : getOpOperands())
+    operand.~OpOperand();
+  for (OpResult result : getResults()) {
+    result.impl->dropAllUses();
+    if (auto *slot = dyn_cast<detail::InlineOpResult>(result.impl))
+      slot->~InlineOpResult();
+    else
+      cast<detail::OutOfLineOpResult>(result.impl)->~OutOfLineOpResult();
+  }
+}
+
+void Instruction::dropAllReferences() {
+  for (OpOperand &operand : getOpOperands())
+    operand.drop();
 }

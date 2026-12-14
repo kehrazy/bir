@@ -75,4 +75,29 @@ TEST(InstructionTest, PreserveResultSelection) {
   EXPECT_EQ(join->getOperandResult(1).getType(), low);
   EXPECT_EQ(cast<Join>(*join).getContext(), &context);
 }
+
+TEST(InstructionTest, RelinkRepeatedOperands) {
+  BIRContext context;
+  OpBuilder builder(&context);
+  Type type = IntegerType::get(&context, 32);
+  Split split = builder.create<Split>({type, type}, {});
+  OpResult first = split->getResult(0);
+  OpResult second = split->getResult(1);
+  Join join = builder.create<Join>({type}, {first, first});
+  EXPECT_FALSE(first.hasOneUse());
+  EXPECT_TRUE(second.use_empty());
+
+  join->setOperand(0, second);
+  ASSERT_TRUE(first.hasOneUse());
+  EXPECT_EQ(first.use_begin()->getOperandNumber(), 1u);
+  EXPECT_EQ(*second.user_begin(), join.getInstruction());
+  second.replaceAllUsesWith(first);
+  EXPECT_TRUE(second.use_empty());
+  EXPECT_EQ(llvm::range_size(first.getUses()), 2u);
+
+  auto newer = builder.create<Split>({type, type}, {});
+  join->setOperand(1, newer->getResult(1));
+  EXPECT_TRUE(first.hasOneUse());
+  EXPECT_TRUE(newer->getResult(1).hasOneUse());
+}
 } // namespace

@@ -10,15 +10,17 @@
 #define BIR_IR_VALUE_H
 
 #include "bir/IR/Types.h"
+#include "bir/IR/UseDefLists.h"
 #include "llvm/ADT/PointerIntPair.h"
 
 namespace bir {
 class Instruction;
+class OpOperand;
 
 namespace detail {
 /// The low bits of the type encode the first seven result numbers. The
 /// remaining tag denotes a slot whose index follows the common header.
-class alignas(8) OpResultImpl {
+class alignas(8) OpResultImpl : public IRObjectWithUseList<OpOperand> {
 public:
   Type getType() const { return typeAndKind.getPointer(); }
   unsigned getKind() const { return typeAndKind.getInt(); }
@@ -78,6 +80,23 @@ public:
   unsigned getResultNumber() const { return impl->getResultNumber(); }
   Type getType() const { return impl->getType(); }
 
+  using use_iterator = ValueUseIterator<OpOperand>;
+  using use_range = llvm::iterator_range<use_iterator>;
+  using user_iterator = ValueUserIterator<use_iterator, OpOperand>;
+  using user_range = llvm::iterator_range<user_iterator>;
+
+  use_iterator use_begin() const { return impl->use_begin(); }
+  use_iterator use_end() const { return impl->use_end(); }
+  use_range getUses() const { return impl->getUses(); }
+  user_iterator user_begin() const { return impl->user_begin(); }
+  user_iterator user_end() const { return impl->user_end(); }
+  user_range getUsers() const { return impl->getUsers(); }
+  bool hasOneUse() const { return impl->hasOneUse(); }
+  bool use_empty() const { return impl->use_empty(); }
+
+  /// Redirect every parent edge to a result of the same type.
+  void replaceAllUsesWith(OpResult replacement) const;
+
   static unsigned getNumInline(unsigned count) {
     return std::min(count, detail::OpResultImpl::getMaxInlineResults());
   }
@@ -88,6 +107,23 @@ public:
 private:
   explicit OpResult(detail::OpResultImpl *impl) : impl(impl) {}
   detail::OpResultImpl *impl = nullptr;
+  friend class Instruction;
+  friend class OpOperand;
+};
+
+/// A single operand occurrence. Repeated children have distinct uses.
+class OpOperand : public IROperand<OpOperand, OpResult> {
+public:
+  static IRObjectWithUseList<OpOperand> *getUseList(OpResult value) {
+    return value.impl;
+  }
+
+  /// Return the position of this operand in its owning instruction.
+  unsigned getOperandNumber() const;
+  void set(OpResult value);
+
+private:
+  using IROperand<OpOperand, OpResult>::IROperand;
   friend class Instruction;
 };
 } // namespace bir
