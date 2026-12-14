@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+load("//mlir:tblgen.bzl", "td_library")
 
 package(
     default_visibility = ["//visibility:public"],
@@ -40,10 +41,22 @@ cc_library(
 
 cc_binary(
     name = "bir-tblgen",
-    srcs = ["tools/bir-tblgen/bir-tblgen.cpp"],
+    srcs = [
+        "tools/bir-tblgen/InterfaceGen.cpp",
+        "tools/bir-tblgen/bir-tblgen.cpp",
+    ],
     deps = [
+        "//llvm:Support",
         "//llvm:TableGen",
         "//mlir:MlirTableGenMain",
+        "//mlir:Support",
         "//mlir:TableGenSupport",
     ],
+)
+
+td_library(
+    name = "InterfaceTdFiles",
+    srcs = ["include/bir/IR/Interface.td"],
+    includes = ["include"],
+    deps = ["//mlir:OpBaseTdFiles"],
 )
