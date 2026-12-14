@@ -15,6 +15,7 @@ licenses(["notice"])
         srcs = [src],
         data = [
             "//bir:InterfaceTdFiles",
+            "//bir:OpBaseTdFiles",
             "//bir:bir-tblgen",
             "//bir/test:lit_data",
         ],

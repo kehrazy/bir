@@ -74,6 +74,13 @@ cc_binary(
 )
 
 td_library(
+    name = "OpBaseTdFiles",
+    srcs = ["include/bir/IR/OpBase.td"],
+    includes = ["include"],
+    deps = ["//mlir:OpBaseTdFiles"],
+)
+
+td_library(
     name = "InterfaceTdFiles",
     srcs = ["include/bir/IR/Interface.td"],
     includes = ["include"],
