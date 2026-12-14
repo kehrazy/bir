@@ -264,6 +264,15 @@ TEST(X86Test, LiftOperands) {
   EXPECT_EQ(difference.getRhs().getOwner<Constant>().getValue(),
             b.getI64IntegerAttr(-1));
 
+  auto narrow = target->decode({0x83, 0xc0, 0xff}, 9);
+  ASSERT_TRUE(succeeded(narrow));
+  auto add = narrow->lift(b);
+  ASSERT_TRUE(succeeded(add));
+  auto sum = cast<Store>(*add).getSource().getOwner<Add>();
+  ASSERT_TRUE(sum);
+  EXPECT_EQ(sum.getRhs().getOwner<Constant>().getValue(),
+            b.getI32IntegerAttr(-1));
+
   auto decrement = dec->lift(b);
   ASSERT_TRUE(succeeded(decrement));
   EXPECT_EQ(cast<Store>(*decrement).getDestination(), target->ah);

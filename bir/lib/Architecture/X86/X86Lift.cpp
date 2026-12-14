@@ -80,10 +80,7 @@ X86::DecodedInstruction::lift(OpBuilder &builder) const {
     uint64_t bits = xed_decoded_inst_get_immediate_is_signed(&xed)
                         ? xed_decoded_inst_get_signed_immediate(&xed)
                         : xed_decoded_inst_get_unsigned_immediate(&xed);
-    unsigned width = cast<IntegerType>(dst.getType()).getWidth();
-    rhs = Constant::create(
-        builder, loc,
-        builder.getIntegerAttr(dst.getType(), APInt(width, bits)));
+    rhs = Constant::create(builder, loc, dst.getType(), bits);
   } else {
     Value src = getInput(newDestination ? XED_OPERAND_REG2 : XED_OPERAND_REG1);
     if (!src || src.getType() != dst.getType())
