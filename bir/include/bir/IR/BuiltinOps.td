@@ -100,15 +100,16 @@ def BIR_Exchange : BIR_Op<"exchange", [
 }
 
 class BIR_InfixOp<string mnemonic, string symbol, int precedence,
-                  list<Trait> traits, code extra = [{}]>
+                  list<Trait> traits, code extra = [{}], code declarations = [{}]>
     : BIR_Op<mnemonic, !listconcat([OpAsmOpInterface, NoMemoryEffect], traits)> {
   let hasCustomAssemblyFormat = 1;
   let extraClassDeclaration = [{
-    unsigned getAsmPrecedence() { return }] # precedence # [{; }
-  }];
+    static ::llvm::StringRef getAsmOperator() { return "}] # symbol # [{"; }
+    static unsigned getAsmPrecedence() { return }] # precedence # [{; }
+  }] # declarations;
   let extraClassDefinition = [{
     void $_cppClass::print(::bir::OpAsmPrinter &printer) {
-      printer.printBinaryOp(getLhs(), "}] # symbol # [{", getRhs(),
+      printer.printBinaryOp(getLhs(), getAsmOperator(), getRhs(),
                             getAsmPrecedence());
     }
   }] # extra;
@@ -311,7 +312,11 @@ class BIR_Compare<string mnemonic, string symbol, list<Trait> traits = [],
                   !listconcat([SameTypeOperands, PredOpTrait<
                     "expected one result bit per element",
                     CPred<"$result.getType() == ::bir::getMaskType($lhs.getType())">>],
-                    traits)> {
+                    traits), [{}], [{
+    static ::bir::Type getAsmResultType(::bir::Type operand) {
+      return ::bir::getMaskType(operand);
+    }
+  }]> {
   let arguments = (ins dataType:$lhs, dataType:$rhs);
   let results = (outs BitsLike:$result);
   let builders = [

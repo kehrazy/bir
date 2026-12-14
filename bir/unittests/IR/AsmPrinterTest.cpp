@@ -115,6 +115,21 @@ TEST(InstructionPrintTest, PrettyForm) {
   EXPECT_EQ(print(root), "(a + 2) * (a + 2)");
 }
 
+TEST(InstructionPrintTest, InfixAssembly) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto add = InstructionName::get<Add>(&ctx);
+  auto mul = InstructionName::get<Mul>(&ctx);
+  auto eq = InstructionName::get<Eq>(&ctx);
+  EXPECT_EQ(OpAsmOpInterface::getAsmOperator(add), "+");
+  EXPECT_LT(OpAsmOpInterface::getAsmPrecedence(add),
+            OpAsmOpInterface::getAsmPrecedence(mul));
+  EXPECT_EQ(OpAsmOpInterface::getAsmResultType(add, b.getI32Type()),
+            b.getI32Type());
+  EXPECT_EQ(OpAsmOpInterface::getAsmResultType(eq, b.getI32Type()),
+            b.getI1Type());
+}
+
 TEST(InstructionPrintTest, Comparisons) {
   BIRContext ctx;
   OpBuilder b(&ctx);

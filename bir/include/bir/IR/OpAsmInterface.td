@@ -15,10 +15,20 @@ def OpAsmOpInterface : OpInterface<"OpAsmOpInterface"> {
   let cppNamespace = "::bir";
   let cppIncludes = ["bir/IR/OpImplementation.h"];
   let methods = [
-    InterfaceMethod<[{
+    StaticInterfaceMethod<[{
+      Return the default dialect for operations nested in this operation.
+    }], "::llvm::StringRef", "getDefaultDialect", (ins), "", "return \"\";">,
+    StaticInterfaceMethod<[{
+      Return the infix spelling, or an empty string for other operations.
+    }], "::llvm::StringRef", "getAsmOperator", (ins), "", "return \"\";">,
+    StaticInterfaceMethod<[{
       Return the binding strength of the expression in its custom syntax.
       Larger values bind more tightly. Atomic expressions may omit the trait.
-    }], "unsigned", "getAsmPrecedence">
+    }], "unsigned", "getAsmPrecedence", (ins), "", "return 0;">,
+    StaticInterfaceMethod<[{
+      Infer the result of an infix expression from the operand type.
+    }], "::bir::Type", "getAsmResultType", (ins "::bir::Type":$operand),
+        "", "return operand;">
   ];
 }
 
