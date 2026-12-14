@@ -21,6 +21,21 @@ static Instruction *createOp(BIRContext *context, ArrayRef<Value> operands = {},
 }
 
 namespace {
+TEST(ValueTest, ResultUsers) {
+  BIRContext ctx;
+  SmallVector<Type> types(9, Builder(&ctx).getI32Type());
+  auto *op = createOp(&ctx, {}, types);
+  auto *first = createOp(&ctx, {op->getResult(1)});
+  auto *last = createOp(&ctx, {op->getResult(7), op->getResult(7)});
+  EXPECT_EQ(llvm::to_vector(op->getUsers()),
+            (SmallVector<Instruction *>{first, last, last}));
+  EXPECT_TRUE(first->getUses().empty());
+  last->erase();
+  EXPECT_TRUE(llvm::hasSingleElement(op->getUses()));
+  first->erase();
+  EXPECT_TRUE(op->getUsers().empty());
+}
+
 TEST(ValueTest, getNumUses) {
   BIRContext context;
   Builder builder(&context);

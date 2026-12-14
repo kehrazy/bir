@@ -141,7 +141,18 @@ public:
   result_iterator result_begin() { return getResults().begin(); }
   result_iterator result_end() { return getResults().end(); }
   auto getResultTypes() { return getResults().getTypes(); }
+  using use_iterator = result_range::use_iterator;
+  using use_range = result_range::use_range;
+  use_iterator use_begin() { return getResults().use_begin(); }
+  use_iterator use_end() { return getResults().use_end(); }
+  use_range getUses() { return getResults().getUses(); }
   bool use_empty() { return getResults().use_empty(); }
+
+  using user_iterator = result_range::user_iterator;
+  using user_range = result_range::user_range;
+  user_iterator user_begin() { return getResults().user_begin(); }
+  user_iterator user_end() { return getResults().user_end(); }
+  user_range getUsers() { return getResults().getUsers(); }
   Type getResultType(unsigned index) { return getResult(index).getType(); }
   Type getType() {
     assert(numResults == 1 && "expected a single result");
