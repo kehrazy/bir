@@ -45,6 +45,7 @@ cc_library(
         "include/bir/IR/Types.h",
         "include/bir/IR/UseDefLists.h",
         "include/bir/IR/Value.h",
+        "include/bir/IR/ValueRange.h",
     ],
     includes = ["include"],
     deps = [

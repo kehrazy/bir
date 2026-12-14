@@ -28,6 +28,7 @@ public:
   unsigned getKind() const { return typeAndKind.getInt(); }
   Instruction *getOwner() const;
   unsigned getResultNumber() const;
+  OpResultImpl *getNextResultAtOffset(intptr_t offset);
   static constexpr unsigned getMaxInlineResults() { return 7; }
 
 protected:
@@ -112,6 +113,8 @@ private:
   detail::OpResultImpl *impl = nullptr;
   friend class Instruction;
   friend class OpOperand;
+  friend class ResultRange;
+  friend class ValueRange;
 };
 
 namespace detail {

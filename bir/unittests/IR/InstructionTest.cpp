@@ -57,6 +57,25 @@ TEST(InstructionTest, OutOfLineResults) {
     ++index;
   }
   EXPECT_EQ(index, 13u);
+
+  ValueRange slots = inst->getResults();
+  for (unsigned i = 0; i != slots.size(); ++i) {
+    auto suffix = slots.drop_front(i);
+    EXPECT_EQ(suffix.front(), inst->getResult(i));
+    EXPECT_EQ(suffix.back(), inst->getResult(12));
+  }
+  EXPECT_TRUE(slots.drop_front(slots.size()).empty());
+  InstructionState parent(InstructionName::get<Join>(&context));
+  parent.addOperands(slots.slice(5, 5));
+  parent.addTypes(IntegerType::get(&context, 32));
+  Instruction *join = Instruction::create(parent);
+  ValueRange operands = join->getOperands();
+  EXPECT_TRUE(llvm::equal(operands, slots.slice(5, 5)));
+  EXPECT_EQ(join->getOperands().drop_front(3).getBeginOperandIndex(), 3u);
+  EXPECT_TRUE(
+      llvm::equal(join->getOperandTypes(), slots.slice(5, 5).getTypes()));
+  EXPECT_FALSE(inst->use_empty());
+  EXPECT_TRUE(join->use_empty());
 }
 
 TEST(InstructionTest, PreserveResultSelection) {
@@ -73,11 +92,11 @@ TEST(InstructionTest, PreserveResultSelection) {
     builder.create<Split>({low, high}, {});
   ASSERT_TRUE(isa<Join>(join));
   EXPECT_FALSE(dyn_cast<Split>(join));
-  EXPECT_EQ(join->getOperand(0), split.getInstruction());
-  EXPECT_EQ(join->getOperandResult(0), second);
-  EXPECT_EQ(join->getOperandResult(0).getType(), high);
-  EXPECT_EQ(join->getOperandResult(1), first);
-  EXPECT_EQ(join->getOperandResult(1).getType(), low);
+  EXPECT_EQ(join->getChild(0), split.getInstruction());
+  EXPECT_EQ(join->getOperand(0), second);
+  EXPECT_EQ(join->getOperand(0).getType(), high);
+  EXPECT_EQ(join->getOperand(1), first);
+  EXPECT_EQ(join->getOperand(1).getType(), low);
   EXPECT_EQ(cast<Join>(*join).getContext(), &context);
 }
 
@@ -125,8 +144,8 @@ TEST(InstructionTest, GrowAndShrinkOperands) {
 
   join->insertOperands(1, {b, a});
   EXPECT_NE(inlineStorage, join->getOpOperands().data());
-  EXPECT_EQ(join->getOperandResult(2), a);
-  EXPECT_EQ(join->getOperandResult(3), b);
+  EXPECT_EQ(join->getOperand(2), a);
+  EXPECT_EQ(join->getOperand(3), b);
   join->setOperands(1, 2, b);
   EXPECT_TRUE(a.hasOneUse());
   EXPECT_EQ(llvm::range_size(b.getUses()), 2u);
@@ -162,7 +181,7 @@ TEST(InstructionTest, InitiallyEmptyOperands) {
   EXPECT_EQ(split->getOpOperands().data(), nullptr);
   auto join = builder.create<Join>({type}, {});
   join->insertOperands(0, split->getResult(1));
-  EXPECT_EQ(join->getOperandResult(0), split->getResult(1));
+  EXPECT_EQ(join->getOperand(0), split->getResult(1));
   join->dropAllReferences();
   EXPECT_TRUE(split->getResult(1).use_empty());
 }

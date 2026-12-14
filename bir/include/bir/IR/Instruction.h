@@ -11,7 +11,6 @@
 
 #include "bir/IR/InstructionSupport.h"
 #include "llvm/ADT/ArrayRef.h"
-#include "llvm/ADT/Sequence.h"
 #include "llvm/Support/TrailingObjects.h"
 
 namespace bir {
@@ -45,12 +44,17 @@ public:
     return {};
   }
   OpOperand &getOpOperand(unsigned index) { return getOpOperands()[index]; }
-  OpResult getOperandResult(unsigned index) {
-    return getOpOperand(index).get();
+  OpResult getOperand(unsigned index) { return getOpOperand(index).get(); }
+  Instruction *getChild(unsigned index) { return getOperand(index).getOwner(); }
+  using operand_range = OperandRange;
+  using operand_iterator = operand_range::iterator;
+  operand_range getOperands() {
+    auto operands = getOpOperands();
+    return {operands.data(), static_cast<ptrdiff_t>(operands.size())};
   }
-  Instruction *getOperand(unsigned index) {
-    return getOperandResult(index).getOwner();
-  }
+  operand_iterator operand_begin() { return getOperands().begin(); }
+  operand_iterator operand_end() { return getOperands().end(); }
+  auto getOperandTypes() { return getOperands().getTypes(); }
   void setOperand(unsigned index, OpResult value) {
     getOpOperand(index).set(value);
   }
@@ -76,14 +80,16 @@ public:
       return OpResult(getInlineOpResult(index));
     return OpResult(getOutOfLineOpResult(index - maxInline));
   }
-  auto getResults() {
-    return llvm::map_range(llvm::seq(0u, numResults),
-                           [this](unsigned index) { return getResult(index); });
+  using result_range = ResultRange;
+  using result_iterator = result_range::iterator;
+  result_range getResults() {
+    return result_range(numResults ? getInlineOpResult(0) : nullptr,
+                        numResults);
   }
-  auto getResultTypes() {
-    return llvm::map_range(getResults(),
-                           [](OpResult result) { return result.getType(); });
-  }
+  result_iterator result_begin() { return getResults().begin(); }
+  result_iterator result_end() { return getResults().end(); }
+  auto getResultTypes() { return getResults().getTypes(); }
+  bool use_empty() { return getResults().use_empty(); }
   Type getResultType(unsigned index) { return getResult(index).getType(); }
   Type getType() {
     assert(numResults == 1 && "expected a single result");

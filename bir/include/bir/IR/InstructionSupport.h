@@ -9,7 +9,7 @@
 #ifndef BIR_IR_INSTRUCTIONSUPPORT_H
 #define BIR_IR_INSTRUCTIONSUPPORT_H
 
-#include "bir/IR/Value.h"
+#include "bir/IR/ValueRange.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 
@@ -76,7 +76,7 @@ private:
 struct InstructionState {
   explicit InstructionState(InstructionName name) : name(name) {}
 
-  void addOperands(ArrayRef<OpResult> values) {
+  void addOperands(ValueRange values) {
     operands.append(values.begin(), values.end());
   }
   void addTypes(ArrayRef<Type> resultTypes) {
