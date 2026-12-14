@@ -118,6 +118,30 @@ def BIR_Mul : BIR_BinaryOp<"mul", "*", 6, [Commutative]> {
   let summary = "Multiply modulo the result width";
 }
 
+def BIR_Shl : BIR_BinaryOp<"shl", "<<", 4> {
+  let summary = "Shift left, filling vacated bits with zeros";
+  let description = [{
+    The unsigned shift amount applies independently to each element. A shift
+    by at least the element width gives zero.
+  }];
+}
+
+def BIR_LShr : BIR_BinaryOp<"lshr", "u>>", 4> {
+  let summary = "Shift right, filling vacated bits with zeros";
+  let description = [{
+    The unsigned shift amount applies independently to each element. A shift
+    by at least the element width gives zero.
+  }];
+}
+
+def BIR_AShr : BIR_BinaryOp<"ashr", "s>>", 4> {
+  let summary = "Shift right, filling vacated bits with the sign bit";
+  let description = [{
+    The unsigned shift amount applies independently to each element. A shift
+    by at least the element width replicates the sign bit throughout.
+  }];
+}
+
 def BIR_And : BIR_BinaryOp<"and", "&", 2, [Commutative]> {
   let summary = "Bitwise conjunction";
 }

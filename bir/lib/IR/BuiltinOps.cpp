@@ -172,6 +172,18 @@ Xor OpBuilder::bitXor(Value lhs, Value rhs, FlagWriteAttrInterface flags) {
   return Xor::create(*this, lhs, rhs, flags);
 }
 
+Shl OpBuilder::shl(Value lhs, Value rhs, FlagWriteAttrInterface flags) {
+  return Shl::create(*this, lhs, rhs, flags);
+}
+
+LShr OpBuilder::lshr(Value lhs, Value rhs, FlagWriteAttrInterface flags) {
+  return LShr::create(*this, lhs, rhs, flags);
+}
+
+AShr OpBuilder::ashr(Value lhs, Value rhs, FlagWriteAttrInterface flags) {
+  return AShr::create(*this, lhs, rhs, flags);
+}
+
 Jump OpBuilder::jump(uint64_t address) {
   return jump(constant(getIntegerAttr(getI64Type(), APInt(64, address))));
 }

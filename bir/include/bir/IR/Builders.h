@@ -17,26 +17,29 @@
 #include "bir/Interfaces/FlagInterfaces.h"
 
 namespace bir {
-class SExt;
-class Trunc;
-class Bitcast;
-class Select;
-class And;
-class Or;
-class Xor;
+class AShr;
 class Add;
+class And;
+class Bitcast;
 class Constant;
 class Deref;
 class Eq;
 class Jump;
+class LShr;
 class Load;
 class Mul;
+class Or;
 class Return;
+class SExt;
 class SLt;
+class Select;
+class Shl;
 class Store;
 class Sub;
+class Trunc;
 class ULt;
 class Unknown;
+class Xor;
 class ZExt;
 
 class Builder {
@@ -165,7 +168,6 @@ public:
   SLt slt(Value lhs, Value rhs);
   ULt ult(Value lhs, Value rhs);
   ZExt zext(Type type, Value input);
-
   SExt sext(Type type, Value input);
   Trunc trunc(Type type, Value input);
   Bitcast bitcast(Type type, Value input);
@@ -174,6 +176,10 @@ public:
   And bitAnd(Value lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
   Or bitOr(Value lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
   Xor bitXor(Value lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
+
+  Shl shl(Value lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
+  LShr lshr(Value lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
+  AShr ashr(Value lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
 
   Jump jump(uint64_t address);
   Jump jump(Value target);

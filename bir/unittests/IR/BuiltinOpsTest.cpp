@@ -326,6 +326,19 @@ TEST(BuiltinOpsTest, ElementwiseArithmetic) {
   EXPECT_TRUE(failed(verify(b.add(x, b.unknown(b.getI32Type())))));
 }
 
+TEST(BuiltinOpsTest, ElementwiseShifts) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto type = b.getVectorType({8}, b.getI16Type());
+  auto x = b.unknown(type);
+  auto counts = b.unknown(type);
+  auto shifted = b.shl(x, counts);
+  EXPECT_EQ(shifted.getType(), type);
+  EXPECT_TRUE(succeeded(verify(b.ashr(shifted, b.constant(type, 16)))));
+  ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
+  EXPECT_TRUE(failed(verify(b.lshr(x, b.constant(b.getI16Type(), 1)))));
+}
+
 TEST(BuiltinOpsTest, BitwiseArithmetic) {
   BIRContext ctx;
   OpBuilder b(&ctx);
