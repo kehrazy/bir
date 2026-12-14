@@ -238,6 +238,46 @@ TEST_F(X86VectorTest, HorizontalArithmetic) {
             ArrayRef<int64_t>({2, 1}));
 }
 
+TEST_F(X86VectorTest, WideningReduction) {
+  auto root = lift({0x8f, 0x49, 0x78, 0xc3, 0xff});
+  ASSERT_TRUE(succeeded(root));
+  auto bits = cast<Store>(*root).getSource().getOwner<Bitcast>();
+  Value value = bits.getInput();
+  for (int64_t count : {2, 4, 8}) {
+    EXPECT_EQ(value.getType(), b.getVectorType({count}, b.getI64Type()));
+    auto sum = value.getOwner<Add>();
+    auto even = sum.getLhs().getOwner<vector::Shuffle>();
+    auto odd = sum.getRhs().getOwner<vector::Shuffle>();
+    EXPECT_EQ(even.getV1(), odd.getV1());
+    EXPECT_EQ(even.getMask().front(), 0);
+    EXPECT_EQ(odd.getMask().front(), 1);
+    value = even.getV1();
+  }
+  EXPECT_TRUE(value.getOwner<SExt>());
+  auto diff = lift({0x8f, 0x49, 0x78, 0xe1, 0xff});
+  ASSERT_TRUE(succeeded(diff));
+  bits = cast<Store>(*diff).getSource().getOwner<Bitcast>();
+  EXPECT_TRUE(bits.getInput().getOwner<Sub>());
+}
+
+TEST_F(X86VectorTest, MultiplyAdjacent) {
+  auto root = lift({0x62, 0x02, 0x2d, 0x20, 0x04, 0xf2});
+  ASSERT_TRUE(succeeded(root));
+  auto bits = cast<Store>(*root).getSource().getOwner<Bitcast>();
+  auto clamp = bits.getInput().getOwner<Select>();
+  auto sum = clamp.getFalseValue().getOwner<Add>();
+  EXPECT_EQ(sum.getType(), b.getVectorType({16}, b.getI16Type()));
+  auto product =
+      sum.getLhs().getOwner<vector::Shuffle>().getV1().getOwner<Mul>();
+  EXPECT_TRUE(product.getLhs().getOwner<ZExt>());
+  EXPECT_TRUE(product.getRhs().getOwner<SExt>());
+  auto words = lift({0x0f, 0xf5, 0x00});
+  ASSERT_TRUE(succeeded(words));
+  bits = cast<Store>(*words).getSource().getOwner<Bitcast>();
+  EXPECT_TRUE(bits.getInput().getOwner<Add>());
+  EXPECT_EQ(bits.getInput().getType(), b.getVectorType({2}, b.getI32Type()));
+}
+
 TEST_F(X86VectorTest, ScalarMove) {
   auto reg = lift({0xf3, 0x0f, 0x10, 0xc1});
   ASSERT_TRUE(succeeded(reg));

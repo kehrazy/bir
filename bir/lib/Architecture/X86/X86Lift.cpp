@@ -31,6 +31,10 @@ private:
   Value readOperand(unsigned index, VectorType type = {});
   enum class FMAKind { Add, Sub, NegAdd, NegSub, AddSub, SubAdd };
   Value negate(Value value);
+  std::pair<Value, Value> splitPairs(Value value);
+  Instruction *liftWideningReduction(unsigned from, unsigned to, bool isSigned,
+                                     bool subtract);
+  Instruction *liftMultiplyAdd(bool bytes);
   Value negateAlternating(Value value, bool even);
   Instruction *liftHorizontal(bool subtract, bool saturate = false);
   Instruction *liftFMA(FMAKind kind, unsigned x, unsigned y, unsigned z);
@@ -246,6 +250,63 @@ Instruction *X86::Lifter::writeOperand(unsigned index, Value value,
     return b.store(dest, b.zext(dest.getType(), b.bitcast(bits, value)));
   }
   return b.store(dest, b.bitcast(dest.getType(), value));
+}
+
+std::pair<Value, Value> X86::Lifter::splitPairs(Value value) {
+  unsigned lanes = cast<VectorType>(value.getType()).getShape().front();
+  SmallVector<int64_t, 32> indices;
+  for (unsigned i = 0; i < lanes; i += 2)
+    indices.push_back(i);
+  Value even = b.create<vector::Shuffle>(value, value, indices);
+  for (int64_t &i : indices)
+    ++i;
+  Value odd = b.create<vector::Shuffle>(value, value, indices);
+  return {even, odd};
+}
+
+Instruction *X86::Lifter::liftWideningReduction(unsigned from, unsigned to,
+                                                bool isSigned, bool subtract) {
+  auto input = b.getVectorType({128 / from}, b.getIntegerType(from));
+  auto wide = b.getVectorType(input.getShape(), b.getIntegerType(to));
+  Value lanes = readOperand(0, input);
+  if (isSigned)
+    lanes = b.sext(wide, lanes);
+  else
+    lanes = b.zext(wide, lanes);
+  for (unsigned group = to / from; group > 1; group /= 2) {
+    auto [even, odd] = splitPairs(lanes);
+    if (subtract)
+      lanes = b.sub(even, odd);
+    else
+      lanes = b.add(even, odd);
+  }
+  return writeOperand(0, lanes);
+}
+
+Instruction *X86::Lifter::liftMultiplyAdd(bool bytes) {
+  VectorType type = operands.vectorType;
+  unsigned width = bytes ? 8 : 16;
+  unsigned lanes = type.getShape().front() * getElementWidth(type) / width;
+  auto source = b.getVectorType({lanes}, b.getIntegerType(width));
+  auto wide = b.getVectorType({lanes}, b.getIntegerType(2 * width));
+  operands.vectorType = b.getVectorType({lanes / 2}, wide.getElementType());
+  // Masked memory is read in pairs, one access per output lane.
+  if (operands.memory.elementType && !operands.broadcast)
+    operands.memory.elementType = operands.vectorType;
+  auto read = [&](unsigned index) -> Value {
+    Value pairs = readOperand(index);
+    return b.bitcast(source, pairs);
+  };
+  Value lhs;
+  if (bytes)
+    lhs = b.zext(wide, read(0));
+  else
+    lhs = b.sext(wide, read(0));
+  Value rhs = b.sext(wide, read(1));
+  auto [even, odd] = splitPairs(b.mul(lhs, rhs));
+  if (bytes)
+    return writeSaturated(even, odd, /*isSigned=*/true, /*subtract=*/false);
+  return writeOperand(0, b.add(even, odd));
 }
 
 Value X86::Lifter::negate(Value value) {
@@ -1226,6 +1287,45 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return writeOperand(0, b.add(readOperand(0), 1, flags));
   case XED_ICLASS_DEC:
     return writeOperand(0, b.sub(readOperand(0), 1, flags));
+  case XED_ICLASS_VPHADDBW:
+    return liftWideningReduction(8, 16, /*isSigned=*/true, /*subtract=*/false);
+  case XED_ICLASS_VPHADDUBW:
+    return liftWideningReduction(8, 16, /*isSigned=*/false, /*subtract=*/false);
+  case XED_ICLASS_VPHSUBBW:
+    return liftWideningReduction(8, 16, /*isSigned=*/true, /*subtract=*/true);
+  case XED_ICLASS_VPHADDBD:
+    return liftWideningReduction(8, 32, /*isSigned=*/true, /*subtract=*/false);
+  case XED_ICLASS_VPHADDUBD:
+    return liftWideningReduction(8, 32, /*isSigned=*/false, /*subtract=*/false);
+  case XED_ICLASS_VPHADDBQ:
+    return liftWideningReduction(8, 64, /*isSigned=*/true, /*subtract=*/false);
+  case XED_ICLASS_VPHADDUBQ:
+    return liftWideningReduction(8, 64, /*isSigned=*/false, /*subtract=*/false);
+  case XED_ICLASS_VPHADDWD:
+    return liftWideningReduction(16, 32, /*isSigned=*/true, /*subtract=*/false);
+  case XED_ICLASS_VPHADDUWD:
+    return liftWideningReduction(16, 32, /*isSigned=*/false,
+                                 /*subtract=*/false);
+  case XED_ICLASS_VPHSUBWD:
+    return liftWideningReduction(16, 32, /*isSigned=*/true, /*subtract=*/true);
+  case XED_ICLASS_VPHADDWQ:
+    return liftWideningReduction(16, 64, /*isSigned=*/true, /*subtract=*/false);
+  case XED_ICLASS_VPHADDUWQ:
+    return liftWideningReduction(16, 64, /*isSigned=*/false,
+                                 /*subtract=*/false);
+  case XED_ICLASS_VPHADDDQ:
+    return liftWideningReduction(32, 64, /*isSigned=*/true, /*subtract=*/false);
+  case XED_ICLASS_VPHADDUDQ:
+    return liftWideningReduction(32, 64, /*isSigned=*/false,
+                                 /*subtract=*/false);
+  case XED_ICLASS_VPHSUBDQ:
+    return liftWideningReduction(32, 64, /*isSigned=*/true, /*subtract=*/true);
+  case XED_ICLASS_PMADDUBSW:
+  case XED_ICLASS_VPMADDUBSW:
+    return liftMultiplyAdd(/*bytes=*/true);
+  case XED_ICLASS_PMADDWD:
+  case XED_ICLASS_VPMADDWD:
+    return liftMultiplyAdd(/*bytes=*/false);
   case XED_ICLASS_ADDSUBPD:
   case XED_ICLASS_ADDSUBPS:
   case XED_ICLASS_VADDSUBPD:
