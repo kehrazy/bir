@@ -53,6 +53,7 @@ struct X86::Operands {
   IntegerType stackType;
   IntegerType maskType;
   VectorType vectorType;
+  unsigned vectorLength = 0;
   Value counter;
   Value mask;
   bool scalar = false;

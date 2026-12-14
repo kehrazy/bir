@@ -920,6 +920,105 @@ TEST_F(X86VectorTest, AbsoluteValue) {
             select.getFalseValue());
 }
 
+TEST_F(X86VectorTest, PackedIntegerConversion) {
+  auto legacy = lift({0x0f, 0x5b, 0x00});
+  ASSERT_TRUE(succeeded(legacy));
+  auto bits = cast<Store>(*legacy).getSource().getOwner<Bitcast>();
+  auto cvt = bits.getInput().getOwner<SIToFP>();
+  ASSERT_TRUE(cvt);
+  EXPECT_EQ(cvt.getInput().getType(), b.getVectorType({4}, b.getI32Type()));
+  EXPECT_EQ(cvt.getType(), b.getVectorType({4}, b.getF32Type()));
+  EXPECT_TRUE(cvt.getRoundingMode().getOwner<Trunc>());
+
+  auto exact = lift({0x62, 0x21, 0x7e, 0x28, 0xe6, 0xe7});
+  ASSERT_TRUE(succeeded(exact));
+  bits = cast<Store>(*exact).getSource().getOwner<Bitcast>();
+  cvt = bits.getInput().getOwner<SIToFP>();
+  EXPECT_EQ(cvt.getInput().getType(), b.getVectorType({4}, b.getI32Type()));
+  EXPECT_EQ(cvt.getType(), b.getVectorType({4}, b.getF64Type()));
+  EXPECT_FALSE(cvt.getRoundingMode());
+
+  auto truncate = lift({0x62, 0x01, 0x7e, 0x28, 0x5b, 0xcc});
+  ASSERT_TRUE(succeeded(truncate));
+  bits = cast<Store>(*truncate).getSource().getOwner<Bitcast>();
+  auto signedInt = bits.getInput().getOwner<FPToSI>();
+  ASSERT_TRUE(signedInt);
+  EXPECT_FALSE(signedInt.getRoundingMode());
+  EXPECT_EQ(signedInt.getType(), b.getVectorType({8}, b.getI32Type()));
+
+  auto convert = lift({0x62, 0x81, 0xfd, 0x28, 0x79, 0xe8});
+  ASSERT_TRUE(succeeded(convert));
+  bits = cast<Store>(*convert).getSource().getOwner<Bitcast>();
+  auto unsignedInt = bits.getInput().getOwner<FPToUI>();
+  ASSERT_TRUE(unsignedInt);
+  EXPECT_TRUE(unsignedInt.getRoundingMode());
+  EXPECT_EQ(unsignedInt.getType(), b.getVectorType({4}, b.getI64Type()));
+}
+
+TEST_F(X86VectorTest, PackedFloatingConversion) {
+  auto wide = lift({0xc4, 0xe2, 0x79, 0x13, 0});
+  ASSERT_TRUE(succeeded(wide));
+  auto bits = cast<Store>(*wide).getSource().getOwner<Bitcast>();
+  auto extend = bits.getInput().getOwner<ExtF>();
+  ASSERT_TRUE(extend);
+  EXPECT_EQ(extend.getInput().getType(), b.getVectorType({4}, b.getF16Type()));
+  EXPECT_TRUE(extend.getInput().getOwner<Load>());
+  EXPECT_EQ(extend.getType(), b.getVectorType({4}, b.getF32Type()));
+
+  auto narrow = lift({0x62, 0x23, 0x7d, 8, 0x1d, 0xcd, 0x7b});
+  ASSERT_TRUE(succeeded(narrow));
+  auto zero = cast<Store>(*narrow).getSource().getOwner<ZExt>();
+  ASSERT_TRUE(zero);
+  auto trunc =
+      zero.getInput().getOwner<Bitcast>().getInput().getOwner<TruncF>();
+  ASSERT_TRUE(trunc);
+  EXPECT_EQ(trunc.getType(), b.getVectorType({4}, b.getF16Type()));
+  EXPECT_EQ(trunc.getRoundingMode().getOwner<Constant>().getValue(),
+            b.getIntegerAttr(b.getI2Type(), 3));
+
+  auto masked = lift({0x62, 0xf3, 0x7d, 0x49, 0x1d, 0x31, 0xab});
+  ASSERT_TRUE(succeeded(masked));
+  auto store = cast<vector::MaskedStore>(*masked);
+  EXPECT_EQ(store.getMask().getType(), b.getVectorType({16}, b.getI1Type()));
+  EXPECT_EQ(getElementTypeOrSelf(store.getBase().getType()),
+            b.getVectorType({16}, b.getF16Type()));
+}
+
+TEST_F(X86VectorTest, BroadcastConversion) {
+  auto cvt = lift({0x62, 0xf1, 0x7c, 0x59, 0x5a, 0x18});
+  ASSERT_TRUE(succeeded(cvt));
+  auto bits = cast<Store>(*cvt).getSource().getOwner<Bitcast>();
+  auto merge = bits.getInput().getOwner<Select>();
+  ASSERT_TRUE(merge);
+  auto extend = merge.getTrueValue().getOwner<ExtF>();
+  EXPECT_EQ(extend.getType(), b.getVectorType({8}, b.getF64Type()));
+  auto broadcast = extend.getInput().getOwner<vector::Broadcast>();
+  ASSERT_TRUE(broadcast);
+  auto load = broadcast.getSource().getOwner<vector::MaskedLoad>();
+  ASSERT_TRUE(load);
+  EXPECT_EQ(load.getType(), b.getVectorType({1}, b.getF32Type()));
+}
+
+TEST_F(X86VectorTest, MMXConversion) {
+  auto cvt = lift({0x0f, 0x2a, 0xcc});
+  ASSERT_TRUE(succeeded(cvt));
+  auto store = cast<Store>(*cvt);
+  auto merge = store.getSource()
+                   .getOwner<Bitcast>()
+                   .getInput()
+                   .getOwner<vector::Shuffle>();
+  ASSERT_TRUE(merge);
+  EXPECT_EQ(merge.getMask(), ArrayRef<int64_t>({0, 1, 4, 5}));
+  EXPECT_TRUE(merge.getV1().getOwner<SIToFP>());
+  EXPECT_EQ(
+      merge.getV2().getOwner<Bitcast>().getInput().getOwner<Load>().getSource(),
+      store.getDestination());
+  auto reverse = lift({0x66, 0x0f, 0x2d, 0xdd});
+  ASSERT_TRUE(succeeded(reverse));
+  auto bits = cast<Store>(*reverse).getSource().getOwner<Bitcast>();
+  EXPECT_EQ(bits.getInput().getType(), b.getVectorType({2}, b.getI32Type()));
+}
+
 TEST_F(X86VectorTest, Rotate) {
   auto imm = lift({0x62, 0x91, 0x65, 0x40, 0x72, 0xcb, 0x7b});
   ASSERT_TRUE(succeeded(imm));

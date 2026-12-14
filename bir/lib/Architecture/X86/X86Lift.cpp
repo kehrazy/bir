@@ -33,6 +33,11 @@ private:
   Value readVector(Value source, VectorType type);
   Value mergeUpperLanes(Value value, Type destType);
   Value readOperand(unsigned index, VectorType type = {});
+  enum class Conversion { Signed, Unsigned, TruncSigned, TruncUnsigned };
+  Value convert(Value input, Type result, Conversion kind);
+  Instruction *liftPackedConversion(Type from, Type to,
+                                    Conversion kind = Conversion::Signed,
+                                    unsigned lanes = 0);
   enum class FMAKind { Add, Sub, NegAdd, NegSub, AddSub, SubAdd };
   Value negate(Value value);
   std::pair<Value, Value> splitPairs(Value value);
@@ -255,9 +260,10 @@ Value X86::Lifter::mergeUpperLanes(Value value, Type destType) {
     upper = readVector(operands.upperSource, fullType);
   else
     upper = b.constant(fullType, 0);
-  SmallVector<int64_t, 8> indices{0};
-  for (unsigned i = 1; i < lanes; ++i)
-    indices.push_back(i + 1);
+  unsigned count = type.getShape().front();
+  SmallVector<int64_t, 8> indices;
+  for (unsigned i = 0; i < lanes; ++i)
+    indices.push_back(i < count ? i : count + i);
   return b.create<vector::Shuffle>(value, upper, indices);
 }
 
@@ -329,6 +335,79 @@ Instruction *X86::Lifter::writeOperand(unsigned index, Value value,
     return b.store(dest, b.zext(dest.getType(), b.bitcast(bits, value)));
   }
   return b.store(dest, b.bitcast(dest.getType(), value));
+}
+
+Value X86::Lifter::convert(Value input, Type result, Conversion kind) {
+  if (isBitsLike(result)) {
+    switch (kind) {
+    case Conversion::Signed:
+      return b.fptosi(result, input, getRoundingMode());
+    case Conversion::Unsigned:
+      return b.fptoui(result, input, getRoundingMode());
+    case Conversion::TruncSigned:
+      return b.fptosi(result, input);
+    case Conversion::TruncUnsigned:
+      return b.fptoui(result, input);
+    }
+    llvm_unreachable("unknown conversion");
+  }
+
+  Type source = input.getType();
+  if (isFloatLike(source)) {
+    if (getFloatWidth(source) < getFloatWidth(result))
+      return b.extf(result, input);
+    if (auto imm = operands.getControlByte(); imm && !(*imm & 4))
+      return b.truncf(result, input, b.constant(b.getI2Type(), *imm & 3));
+    return b.truncf(result, input, getRoundingMode());
+  }
+
+  // Widening integer conversions (i32 to f64) are exact.
+  Value mode;
+  if (cast<IntegerType>(getLiteralType(source)).getWidth() >=
+      getFloatWidth(result))
+    mode = getRoundingMode();
+  if (kind == Conversion::Unsigned)
+    return b.uitofp(result, input, mode);
+  return b.sitofp(result, input, mode);
+}
+
+Instruction *X86::Lifter::liftPackedConversion(Type from, Type to,
+                                               Conversion kind,
+                                               unsigned lanes) {
+  // The wider side determines the number of active lanes. The physical
+  // register on the other side can have unused high bits.
+  auto width = [](Type type) {
+    if (auto integer = dyn_cast<IntegerType>(type))
+      return integer.getWidth();
+    return cast<FloatType>(type).getWidth();
+  };
+  if (!lanes)
+    lanes = std::max(operands.vectorLength, 128u) /
+            std::max(width(from), width(to));
+  VectorType inputType = b.getVectorType({lanes}, from);
+  VectorType resultType = b.getVectorType({lanes}, to);
+  operands.vectorType = inputType;
+  if (operands.memory.elementType) {
+    if (isa<Operands::MemoryOperand *>(operands.outputs.front()))
+      operands.memory.elementType = resultType;
+    else if (!operands.broadcast)
+      operands.memory.elementType = inputType;
+    else if (operands.memory.masked)
+      operands.memory.elementType = b.getVectorType({1}, from);
+    else
+      operands.memory.elementType = from;
+  }
+
+  unsigned index = 0;
+  if (inst.getIClass() == XED_ICLASS_CVTPI2PS) {
+    // The legacy MMX form replaces only the low two XMM lanes.
+    operands.upperSource = getStorage(operands.outputs.front());
+    operands.scalar = true;
+    index = operands.inputs.size() - 1;
+  }
+  Value input = readOperand(index);
+  operands.vectorType = resultType;
+  return writeOperand(0, convert(input, resultType, kind));
 }
 
 std::pair<Value, Value> X86::Lifter::splitPairs(Value value) {
@@ -1125,6 +1204,158 @@ FailureOr<Instruction *> X86::Lifter::lift() {
 
   auto flags = inst.getFlags();
   switch (inst.getIClass()) {
+  case XED_ICLASS_CVTDQ2PD:
+  case XED_ICLASS_VCVTDQ2PD:
+    return liftPackedConversion(b.getI32Type(), b.getF64Type());
+  case XED_ICLASS_CVTDQ2PS:
+  case XED_ICLASS_VCVTDQ2PS:
+    return liftPackedConversion(b.getI32Type(), b.getF32Type());
+  case XED_ICLASS_CVTPD2DQ:
+  case XED_ICLASS_VCVTPD2DQ:
+    return liftPackedConversion(b.getF64Type(), b.getI32Type());
+  case XED_ICLASS_CVTPD2PI:
+    return liftPackedConversion(b.getF64Type(), b.getI32Type(),
+                                Conversion::Signed, /*lanes=*/2);
+  case XED_ICLASS_CVTPD2PS:
+  case XED_ICLASS_VCVTPD2PS:
+    return liftPackedConversion(b.getF64Type(), b.getF32Type());
+  case XED_ICLASS_CVTPI2PD:
+    return liftPackedConversion(b.getI32Type(), b.getF64Type(),
+                                Conversion::Signed, /*lanes=*/2);
+  case XED_ICLASS_CVTPI2PS:
+    return liftPackedConversion(b.getI32Type(), b.getF32Type(),
+                                Conversion::Signed, /*lanes=*/2);
+  case XED_ICLASS_CVTPS2DQ:
+  case XED_ICLASS_VCVTPS2DQ:
+    return liftPackedConversion(b.getF32Type(), b.getI32Type());
+  case XED_ICLASS_CVTPS2PD:
+  case XED_ICLASS_VCVTPS2PD:
+    return liftPackedConversion(b.getF32Type(), b.getF64Type());
+  case XED_ICLASS_CVTPS2PI:
+    return liftPackedConversion(b.getF32Type(), b.getI32Type(),
+                                Conversion::Signed, /*lanes=*/2);
+  case XED_ICLASS_CVTTPD2DQ:
+  case XED_ICLASS_VCVTTPD2DQ:
+    return liftPackedConversion(b.getF64Type(), b.getI32Type(),
+                                Conversion::TruncSigned);
+  case XED_ICLASS_CVTTPD2PI:
+    return liftPackedConversion(b.getF64Type(), b.getI32Type(),
+                                Conversion::TruncSigned, /*lanes=*/2);
+  case XED_ICLASS_CVTTPS2DQ:
+  case XED_ICLASS_VCVTTPS2DQ:
+    return liftPackedConversion(b.getF32Type(), b.getI32Type(),
+                                Conversion::TruncSigned);
+  case XED_ICLASS_CVTTPS2PI:
+    return liftPackedConversion(b.getF32Type(), b.getI32Type(),
+                                Conversion::TruncSigned, /*lanes=*/2);
+  case XED_ICLASS_VCVTDQ2PH:
+    return liftPackedConversion(b.getI32Type(), b.getF16Type());
+  case XED_ICLASS_VCVTPD2PH:
+    return liftPackedConversion(b.getF64Type(), b.getF16Type());
+  case XED_ICLASS_VCVTPD2QQ:
+    return liftPackedConversion(b.getF64Type(), b.getI64Type());
+  case XED_ICLASS_VCVTPD2UDQ:
+    return liftPackedConversion(b.getF64Type(), b.getI32Type(),
+                                Conversion::Unsigned);
+  case XED_ICLASS_VCVTPD2UQQ:
+    return liftPackedConversion(b.getF64Type(), b.getI64Type(),
+                                Conversion::Unsigned);
+  case XED_ICLASS_VCVTPH2DQ:
+    return liftPackedConversion(b.getF16Type(), b.getI32Type());
+  case XED_ICLASS_VCVTPH2PD:
+    return liftPackedConversion(b.getF16Type(), b.getF64Type());
+  case XED_ICLASS_VCVTPH2PSX:
+  case XED_ICLASS_VCVTPH2PS:
+    return liftPackedConversion(b.getF16Type(), b.getF32Type());
+  case XED_ICLASS_VCVTPH2QQ:
+    return liftPackedConversion(b.getF16Type(), b.getI64Type());
+  case XED_ICLASS_VCVTPH2UDQ:
+    return liftPackedConversion(b.getF16Type(), b.getI32Type(),
+                                Conversion::Unsigned);
+  case XED_ICLASS_VCVTPH2UQQ:
+    return liftPackedConversion(b.getF16Type(), b.getI64Type(),
+                                Conversion::Unsigned);
+  case XED_ICLASS_VCVTPH2UW:
+    return liftPackedConversion(b.getF16Type(), b.getI16Type(),
+                                Conversion::Unsigned);
+  case XED_ICLASS_VCVTPH2W:
+    return liftPackedConversion(b.getF16Type(), b.getI16Type());
+  case XED_ICLASS_VCVTPS2PHX:
+  case XED_ICLASS_VCVTPS2PH:
+    return liftPackedConversion(b.getF32Type(), b.getF16Type());
+  case XED_ICLASS_VCVTPS2QQ:
+    return liftPackedConversion(b.getF32Type(), b.getI64Type());
+  case XED_ICLASS_VCVTPS2UDQ:
+    return liftPackedConversion(b.getF32Type(), b.getI32Type(),
+                                Conversion::Unsigned);
+  case XED_ICLASS_VCVTPS2UQQ:
+    return liftPackedConversion(b.getF32Type(), b.getI64Type(),
+                                Conversion::Unsigned);
+  case XED_ICLASS_VCVTQQ2PD:
+    return liftPackedConversion(b.getI64Type(), b.getF64Type());
+  case XED_ICLASS_VCVTQQ2PH:
+    return liftPackedConversion(b.getI64Type(), b.getF16Type());
+  case XED_ICLASS_VCVTQQ2PS:
+    return liftPackedConversion(b.getI64Type(), b.getF32Type());
+  case XED_ICLASS_VCVTTPD2QQ:
+    return liftPackedConversion(b.getF64Type(), b.getI64Type(),
+                                Conversion::TruncSigned);
+  case XED_ICLASS_VCVTTPD2UDQ:
+    return liftPackedConversion(b.getF64Type(), b.getI32Type(),
+                                Conversion::TruncUnsigned);
+  case XED_ICLASS_VCVTTPD2UQQ:
+    return liftPackedConversion(b.getF64Type(), b.getI64Type(),
+                                Conversion::TruncUnsigned);
+  case XED_ICLASS_VCVTTPH2DQ:
+    return liftPackedConversion(b.getF16Type(), b.getI32Type(),
+                                Conversion::TruncSigned);
+  case XED_ICLASS_VCVTTPH2QQ:
+    return liftPackedConversion(b.getF16Type(), b.getI64Type(),
+                                Conversion::TruncSigned);
+  case XED_ICLASS_VCVTTPH2UDQ:
+    return liftPackedConversion(b.getF16Type(), b.getI32Type(),
+                                Conversion::TruncUnsigned);
+  case XED_ICLASS_VCVTTPH2UQQ:
+    return liftPackedConversion(b.getF16Type(), b.getI64Type(),
+                                Conversion::TruncUnsigned);
+  case XED_ICLASS_VCVTTPH2UW:
+    return liftPackedConversion(b.getF16Type(), b.getI16Type(),
+                                Conversion::TruncUnsigned);
+  case XED_ICLASS_VCVTTPH2W:
+    return liftPackedConversion(b.getF16Type(), b.getI16Type(),
+                                Conversion::TruncSigned);
+  case XED_ICLASS_VCVTTPS2QQ:
+    return liftPackedConversion(b.getF32Type(), b.getI64Type(),
+                                Conversion::TruncSigned);
+  case XED_ICLASS_VCVTTPS2UDQ:
+    return liftPackedConversion(b.getF32Type(), b.getI32Type(),
+                                Conversion::TruncUnsigned);
+  case XED_ICLASS_VCVTTPS2UQQ:
+    return liftPackedConversion(b.getF32Type(), b.getI64Type(),
+                                Conversion::TruncUnsigned);
+  case XED_ICLASS_VCVTUDQ2PD:
+    return liftPackedConversion(b.getI32Type(), b.getF64Type(),
+                                Conversion::Unsigned);
+  case XED_ICLASS_VCVTUDQ2PH:
+    return liftPackedConversion(b.getI32Type(), b.getF16Type(),
+                                Conversion::Unsigned);
+  case XED_ICLASS_VCVTUDQ2PS:
+    return liftPackedConversion(b.getI32Type(), b.getF32Type(),
+                                Conversion::Unsigned);
+  case XED_ICLASS_VCVTUQQ2PD:
+    return liftPackedConversion(b.getI64Type(), b.getF64Type(),
+                                Conversion::Unsigned);
+  case XED_ICLASS_VCVTUQQ2PH:
+    return liftPackedConversion(b.getI64Type(), b.getF16Type(),
+                                Conversion::Unsigned);
+  case XED_ICLASS_VCVTUQQ2PS:
+    return liftPackedConversion(b.getI64Type(), b.getF32Type(),
+                                Conversion::Unsigned);
+  case XED_ICLASS_VCVTUW2PH:
+    return liftPackedConversion(b.getI16Type(), b.getF16Type(),
+                                Conversion::Unsigned);
+  case XED_ICLASS_VCVTW2PH:
+    return liftPackedConversion(b.getI16Type(), b.getF16Type());
   case XED_ICLASS_VFMADD132SH:
   case XED_ICLASS_VFMADD132PH:
   case XED_ICLASS_VFMADD132SS:
