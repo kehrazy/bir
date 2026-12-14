@@ -1,0 +1,22 @@
+// RUN: bir-opt --verify-roundtrip %s | FileCheck %s
+
+// CHECK: test.format_custom_attributes 42 : i32, 1 : i8
+test.format_custom_attributes 42 : i32, 1 : i8
+
+// CHECK: test.format_custom_attributes 0 : i16
+test.format_custom_attributes 0 : i16
+
+// CHECK: test.format_custom_operand_ref(a : i8) : 1
+test.format_custom_operand_ref(a : i8) : 1
+
+// CHECK: test.format_custom_operand_ref : 0
+test.format_custom_operand_ref : 0
+
+// CHECK: test.format_optional_custom foo 12 : i32
+test.format_optional_custom foo 12 : i32
+
+// CHECK: test.format_optional_custom bar
+test.format_optional_custom bar
+
+// CHECK: test.format_types arg : !test.custom_type<2 0 1 4> to !test.custom_type<-1>
+test.format_types arg : !test.custom_type<2 0 1 4> to !test.custom_type<-1>

@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/IR/DialectRegistry.h"
+#include "llvm/ADT/Sequence.h"
 
 #define GET_TYPEDEF_CLASSES
 #include "TestTypes.h.inc"
@@ -14,6 +15,83 @@
 #include "TestAttributes.h.inc"
 #define GET_OP_CLASSES
 #include "TestOps.h.inc"
+
+using namespace bir;
+
+static ParseResult parseCustomDirectiveAttributes(OpAsmParser &parser,
+                                                  IntegerAttr &attr,
+                                                  IntegerAttr &optAttr) {
+  if (parser.parseAttribute(attr))
+    return failure();
+  if (succeeded(parser.parseOptionalComma())) {
+    if (parser.parseAttribute(optAttr))
+      return failure();
+  }
+  return success();
+}
+
+static ParseResult parseCustomDirectiveOptionalOperandRef(
+    OpAsmParser &parser,
+    std::optional<OpAsmParser::UnresolvedOperand> &optOperand) {
+  int64_t operandCount = 0;
+  if (parser.parseInteger(operandCount))
+    return failure();
+  bool expectedOptionalOperand = operandCount == 0;
+  return success(expectedOptionalOperand != optOperand.has_value());
+}
+
+static void printCustomDirectiveAttributes(OpAsmPrinter &printer, Instruction *,
+                                           Attribute attribute,
+                                           Attribute optAttribute) {
+  printer << attribute;
+  if (optAttribute)
+    printer << ", " << optAttribute;
+}
+
+static void printCustomDirectiveOptionalOperandRef(OpAsmPrinter &printer,
+                                                   Instruction *op,
+                                                   Value optOperand) {
+  printer << (optOperand ? "1" : "0");
+}
+
+static OptionalParseResult parseOptionalCustomParser(AsmParser &p,
+                                                     IntegerAttr &result) {
+  if (succeeded(p.parseOptionalKeyword("foo")))
+    return p.parseAttribute(result);
+  return {};
+}
+
+static void printOptionalCustomParser(AsmPrinter &p, Instruction *,
+                                      IntegerAttr result) {
+  p << "foo ";
+  p.printAttribute(result);
+}
+
+static ParseResult parseCustomTypeA(AsmParser &parser, int &aResult) {
+  return parser.parseInteger(aResult);
+}
+
+static void printCustomTypeA(AsmPrinter &printer, int a) { printer << a; }
+
+static ParseResult parseCustomTypeB(AsmParser &parser, int a,
+                                    std::optional<int> &bResult) {
+  if (a < 0)
+    return success();
+  for (int i : llvm::seq(0, a))
+    if (failed(parser.parseInteger(i)))
+      return failure();
+  bResult.emplace(0);
+  return parser.parseInteger(*bResult);
+}
+
+static void printCustomTypeB(AsmPrinter &printer, int a, std::optional<int> b) {
+  if (a < 0)
+    return;
+  printer << ' ';
+  for (int i : llvm::seq(0, a))
+    printer << i << ' ';
+  printer << *b;
+}
 
 #define GET_TYPEDEF_CLASSES
 #include "TestTypes.cpp.inc"

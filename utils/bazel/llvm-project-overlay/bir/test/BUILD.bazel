@@ -60,5 +60,6 @@ cc_library(
     deps = [
         ":TestOpsIncGen",
         "//bir:IR",
+        "//llvm:Support",
     ],
 )

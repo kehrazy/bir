@@ -90,3 +90,30 @@ def FormatDefaultOp : TEST_Op<"format_default"> {
   let arguments = (ins DefaultValuedStrAttr<BIR_StringAttr, "none">:$mode);
   let assemblyFormat = "(`mode` $mode^)? attr-dict";
 }
+
+def FormatCustomDirectiveAttributes : TEST_Op<"format_custom_attributes"> {
+  let arguments = (ins BIR_IntegerAttr:$attr, OptionalAttr<BIR_IntegerAttr>:$optAttr);
+  let assemblyFormat = "custom<CustomDirectiveAttributes>($attr, $optAttr) attr-dict";
+}
+
+def FormatCustomDirectiveWithOptionalOperandRef
+    : TEST_Op<"format_custom_operand_ref"> {
+  let arguments = (ins Optional<AnyBits>:$optOperand);
+  let assemblyFormat = [{
+    (`(` $optOperand^ `)`)? `:`
+    custom<CustomDirectiveOptionalOperandRef>(ref($optOperand))
+    attr-dict
+  }];
+}
+
+def FormatOptionalCustomParser : TEST_Op<"format_optional_custom"> {
+  let arguments = (ins OptionalAttr<BIR_IntegerAttr>:$attr);
+  let assemblyFormat = "attr-dict (custom<OptionalCustomParser>($attr)^) : (`bar`)?";
+}
+
+def TestTypeCustom : TypeDef<Test_Dialect, "TestTypeCustom"> {
+  let parameters = (ins "int":$a, OptionalParameter<"std::optional<int>">:$b);
+  let mnemonic = "custom_type";
+  let assemblyFormat = [{ `<` custom<CustomTypeA>($a) ``
+                              custom<CustomTypeB>(ref($a), $b) `>` }];
+}

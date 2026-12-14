@@ -10,6 +10,9 @@ add_private_tablegen_target(BIRTestDialectIncGen)
 llvm_add_library(BIRTestDialect
   TestDialect.cpp
 
+  LINK_COMPONENTS
+  Support
+
   DEPENDS
   BIRTestDialectIncGen
 
