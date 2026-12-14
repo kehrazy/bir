@@ -10,8 +10,10 @@
 #define BIR_IR_BUILTINOPS_TD
 
 include "bir/IR/OpBase.td"
+include "bir/IR/OpAsmInterface.td"
 
 def BIR_Unknown : BIR_Op<"unknown"> {
+  let hasCustomAssemblyFormat = 1;
   let summary = "A value whose origin is unknown";
   let results = (outs AnyValue:$value);
 }
@@ -19,6 +21,7 @@ def BIR_Unknown : BIR_Op<"unknown"> {
 def BIR_Constant : BIR_Op<"constant", [ConstantLike,
     PredOpTrait<"value must have the result type",
                 CPred<"$value.getType() == $result.getType()">>]> {
+  let hasCustomAssemblyFormat = 1;
   let summary = "An integer constant";
   let arguments = (ins ConfinedProp<Property<"::bir::IntegerAttr">,
       CPred<"static_cast<bool>($_self)">, "integer value">:$value);
@@ -34,31 +37,45 @@ def BIR_Constant : BIR_Op<"constant", [ConstantLike,
 }
 
 def BIR_Load : BIR_Op<"load", [SameOperandsAndResultType]> {
+  let hasCustomAssemblyFormat = 1;
   let summary = "Read the current value of the source";
   let arguments = (ins AnyValue:$source);
   let results = (outs AnyValue:$result);
 }
 
 def BIR_Store : BIR_Op<"store", [SameTypeOperands]> {
+  let hasCustomAssemblyFormat = 1;
   let summary = "Write the source expression to the destination";
   let arguments = (ins AnyValue:$destination, AnyValue:$source);
 }
 
-class BIR_BinaryOp<string mnemonic, list<Trait> traits = []>
-    : BIR_Op<mnemonic, !listconcat([SameOperandsAndResultType], traits)> {
+class BIR_BinaryOp<string mnemonic, string symbol, int precedence,
+                   list<Trait> traits = []>
+    : BIR_Op<mnemonic, !listconcat([SameOperandsAndResultType,
+                                    OpAsmOpInterface], traits)> {
+  let hasCustomAssemblyFormat = 1;
+  let extraClassDeclaration = [{
+    unsigned getAsmPrecedence() { return }] # precedence # [{; }
+  }];
+  let extraClassDefinition = [{
+    void $_cppClass::print(::bir::OpAsmPrinter &printer) {
+      printer.printBinaryOp(getLhs(), "}] # symbol # [{", getRhs(),
+                            getAsmPrecedence());
+    }
+  }];
   let arguments = (ins AnyBits:$lhs, AnyBits:$rhs);
   let results = (outs AnyBits:$result);
 }
 
-def BIR_Add : BIR_BinaryOp<"add", [Commutative]> {
+def BIR_Add : BIR_BinaryOp<"add", "+", 1, [Commutative]> {
   let summary = "Add modulo the result width";
 }
 
-def BIR_Sub : BIR_BinaryOp<"sub"> {
+def BIR_Sub : BIR_BinaryOp<"sub", "-", 1> {
   let summary = "Subtract modulo the result width";
 }
 
-def BIR_Mul : BIR_BinaryOp<"mul", [Commutative]> {
+def BIR_Mul : BIR_BinaryOp<"mul", "*", 2, [Commutative]> {
   let summary = "Multiply modulo the result width";
 }
 

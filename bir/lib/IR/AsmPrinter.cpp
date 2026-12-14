@@ -13,6 +13,8 @@
 #include "bir/IR/Verifier.h"
 #include "llvm/ADT/StringExtras.h"
 
+#include "bir/IR/OpAsmInterface.cpp.inc"
+
 using namespace bir;
 
 class AsmPrinter::Impl {
@@ -154,6 +156,26 @@ OpAsmPrinter::~OpAsmPrinter() = default;
 void OpAsmPrinter::printOperands(OperandRange operands) {
   llvm::interleaveComma(operands, getStream(),
                         [&](Value value) { printOperand(value); });
+}
+
+void OpAsmPrinter::printBinaryOp(Value lhs, StringRef symbol, Value rhs,
+                                 unsigned precedence) {
+  auto printChild = [&](Value child, bool right) {
+    auto syntax = dyn_cast_if_present<OpAsmOpInterface>(child.getOwner());
+    bool group = false;
+    if (syntax) {
+      unsigned binding = syntax.getAsmPrecedence();
+      group = binding < precedence || (right && binding == precedence);
+    }
+    if (group)
+      getStream() << '(';
+    printOperand(child);
+    if (group)
+      getStream() << ')';
+  };
+  printChild(lhs, false);
+  getStream() << ' ' << symbol << ' ';
+  printChild(rhs, true);
 }
 
 void OpAsmPrinter::printFunctionalType(Instruction *op) {

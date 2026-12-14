@@ -57,6 +57,24 @@ TEST(InstructionPrintTest, ResultNumber) {
   EXPECT_EQ(output, R"ir("test.split"() : () -> (i8, i32)#1)ir");
 }
 
+TEST(InstructionPrintTest, PrettyForm) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *arch = ctx.getOrLoadArchitecture<test::TestArchitecture>();
+  Value esp = arch->esp;
+  EXPECT_EQ(print(b.store(esp, esp + 4)), "esp = esp + 4");
+  auto two = b.constant(b.getI32Type(), 2);
+  auto sum = b.add(b.mul(two, 4), b.sub(two, 1));
+  EXPECT_EQ(print(sum), "2 * 4 + (2 - 1)");
+  EXPECT_EQ(print(b.sub(b.add(two, 3), 1)), "2 + 3 - 1");
+  EXPECT_EQ(print(b.sub(two, b.sub(two, 1))), "2 - (2 - 1)");
+  auto shared = b.add(arch->a, arch->b);
+  auto root = b.mul(shared, shared);
+  EXPECT_EQ(print(root), "(a + b) * (a + b)");
+  shared.getRhsMutable().set(two);
+  EXPECT_EQ(print(root), "(a + 2) * (a + 2)");
+}
+
 TEST(InstructionPrintTest, Cycle) {
   BIRContext ctx;
   OpBuilder b(&ctx);

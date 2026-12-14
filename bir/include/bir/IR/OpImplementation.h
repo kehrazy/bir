@@ -10,6 +10,7 @@
 #define BIR_IR_OPIMPLEMENTATION_H
 
 #include "bir/IR/Location.h"
+#include "bir/IR/OpDefinition.h"
 #include "bir/IR/ValueRange.h"
 #include "llvm/Support/raw_ostream.h"
 
@@ -156,6 +157,10 @@ public:
   ~OpAsmPrinter() override;
   virtual void printOperand(Value value) = 0;
   void printOperands(OperandRange operands);
+  /// Print a left-associative binary expression, preserving the grouping of
+  /// both operands even for mathematically associative operators.
+  void printBinaryOp(Value lhs, StringRef symbol, Value rhs,
+                     unsigned precedence);
   virtual void printCustomOrGenericOp(Instruction *op) = 0;
   virtual void printGenericOp(Instruction *op, bool printOpName = true) = 0;
   virtual void printOptionalLocationSpecifier(Location loc) = 0;
@@ -173,5 +178,7 @@ inline OpAsmPrinter &operator<<(OpAsmPrinter &p, OperandRange values) {
   return p;
 }
 } // namespace bir
+
+#include "bir/IR/OpAsmInterface.h.inc"
 
 #endif // BIR_IR_OPIMPLEMENTATION_H

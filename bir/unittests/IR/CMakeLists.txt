@@ -18,6 +18,7 @@ add_bir_unittest(BIRIRTests
 
   DEPENDS
   BIRBuiltinOpsIncGen
+  BIROpAsmInterfaceIncGen
   BIRTestInterfacesIncGen
   )
 

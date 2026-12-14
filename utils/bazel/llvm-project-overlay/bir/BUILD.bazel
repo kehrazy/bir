@@ -69,6 +69,7 @@ cc_library(
     includes = ["include"],
     deps = [
         ":BuiltinOpsIncGen",
+        ":OpAsmInterfaceIncGen",
         ":Support",
         "//llvm:Support",
         "//mlir:Support",
@@ -108,6 +109,24 @@ td_library(
     deps = ["//mlir:OpBaseTdFiles"],
 )
 
+td_library(
+    name = "OpAsmInterfaceTdFiles",
+    srcs = ["include/bir/IR/OpAsmInterface.td"],
+    includes = ["include"],
+    deps = [":InterfaceTdFiles"],
+)
+
+gentbl_cc_library(
+    name = "OpAsmInterfaceIncGen",
+    tbl_outs = {
+        "include/bir/IR/OpAsmInterface.h.inc": ["-gen-op-interface-decls"],
+        "include/bir/IR/OpAsmInterface.cpp.inc": ["-gen-op-interface-defs"],
+    },
+    tblgen = ":bir-tblgen",
+    td_file = "include/bir/IR/OpAsmInterface.td",
+    deps = [":InterfaceTdFiles"],
+)
+
 gentbl_cc_library(
     name = "BuiltinOpsIncGen",
     tbl_outs = {
@@ -116,7 +135,10 @@ gentbl_cc_library(
     },
     tblgen = ":bir-tblgen",
     td_file = "include/bir/IR/BuiltinOps.td",
-    deps = [":OpBaseTdFiles"],
+    deps = [
+        ":OpAsmInterfaceTdFiles",
+        ":OpBaseTdFiles",
+    ],
 )
 
 td_library(

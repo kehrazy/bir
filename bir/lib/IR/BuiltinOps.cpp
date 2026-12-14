@@ -13,6 +13,23 @@
 
 using namespace bir;
 
+void Unknown::print(OpAsmPrinter &printer) { printer << '?'; }
+
+void Constant::print(OpAsmPrinter &printer) {
+  printer.printAttributeWithoutType(getValue());
+}
+
+void Load::print(OpAsmPrinter &printer) {
+  if (getSource().getOwner())
+    printer << "load(" << getSource() << ')';
+  else
+    printer << getSource();
+}
+
+void Store::print(OpAsmPrinter &printer) {
+  printer << getDestination() << " = " << getSource();
+}
+
 Constant OpBuilder::constant(Type type, int64_t value) {
   return Constant::create(*this, type, value);
 }

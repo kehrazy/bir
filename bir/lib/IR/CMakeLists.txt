@@ -18,6 +18,7 @@ llvm_add_library(BIRIR
 
   DEPENDS
   BIRBuiltinOpsIncGen
+  BIROpAsmInterfaceIncGen
 
   LINK_COMPONENTS
   Support

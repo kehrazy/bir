@@ -103,6 +103,11 @@ OpEmitter::OpEmitter(const Operator &op)
   genNamedAccessors();
   genBuilder();
   genVerifier();
+  if (op.getDef().getValueAsBit("hasCustomAssemblyFormat")) {
+    opClass.declare<UsingDeclaration>("Op::print");
+    opClass.addMethod("void", "print", Method::Declaration,
+                      MethodParameter("::bir::OpAsmPrinter &", "printer"));
+  }
   if (op.getDef().getValueAsBit("hasVerifier"))
     opClass.addMethod("::llvm::LogicalResult", "verify", Method::Declaration);
   opClass.finalize();
