@@ -1082,6 +1082,29 @@ TEST(X86Test, ExtendedDestination) {
       target->r16);
 }
 
+TEST(X86Test, ControlAndDebugTransfers) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  for (auto mode : {x86::Mode::Long64, x86::Mode::Legacy32}) {
+    auto *target = ctx.getOrLoadArchitecture<X86>(mode);
+    auto check = [&](uint8_t opcode, Value destination, Value source) {
+      auto inst = target->decode({0x0f, opcode, 0xd8}, 0);
+      ASSERT_TRUE(succeeded(inst));
+      auto root = inst->lift(b);
+      ASSERT_TRUE(succeeded(root));
+      ASSERT_TRUE(succeeded(verify(*root)));
+      auto store = cast<Store>(*root);
+      EXPECT_EQ(store.getDestination(), destination);
+      EXPECT_EQ(store.getSource().getOwner<Load>().getSource(), source);
+    };
+    Value accumulator = target->is64Bit() ? target->rax : target->eax;
+    check(0x20, accumulator, target->cr3);
+    check(0x22, target->cr3, accumulator);
+    check(0x21, accumulator, target->dr3);
+    check(0x23, target->dr3, accumulator);
+  }
+}
+
 TEST(X86Test, NamedInputs) {
   BIRContext ctx;
   OpBuilder b(&ctx);

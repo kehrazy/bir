@@ -1943,6 +1943,8 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_KMOVW:
   case XED_ICLASS_KMOVD:
   case XED_ICLASS_KMOVQ:
+  case XED_ICLASS_MOV_CR:
+  case XED_ICLASS_MOV_DR:
   case XED_ICLASS_MOV:
   case XED_ICLASS_LDDQU:
   case XED_ICLASS_VLDDQU:
