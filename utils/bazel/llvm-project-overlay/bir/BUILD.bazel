@@ -49,6 +49,7 @@ cc_library(
     ],
     hdrs = [
         "include/bir/IR/Architecture.h",
+        "include/bir/IR/AsmState.h",
         "include/bir/IR/Attributes.h",
         "include/bir/IR/BIRContext.h",
         "include/bir/IR/Block.h",
@@ -270,6 +271,7 @@ cc_library(
         "lib/AsmParser/TypeParser.cpp",
     ],
     hdrs = [
+        "include/bir/AsmParser/AsmParser.h",
         "include/bir/AsmParser/AsmParserState.h",
         "include/bir/AsmParser/CodeComplete.h",
         "include/bir/Parser/Parser.h",

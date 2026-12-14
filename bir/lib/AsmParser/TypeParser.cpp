@@ -236,18 +236,3 @@ ParseResult Parser::parseType(Type &type) {
   consumeToken();
   return success();
 }
-
-Type bir::parseType(StringRef text, const ParserConfig &config) {
-  llvm::SourceMgr sourceMgr;
-  sourceMgr.AddNewSourceBuffer(
-      llvm::MemoryBuffer::getMemBuffer(text, "<string>",
-                                       /*RequiresNullTerminator=*/false),
-      SMLoc());
-  SymbolState aliasState;
-  ParserState state(sourceMgr, config, aliasState);
-  Parser parser(state);
-  Type type;
-  if (failed(parser.parseType(type)) || failed(parser.parseEnd()))
-    return {};
-  return type;
-}

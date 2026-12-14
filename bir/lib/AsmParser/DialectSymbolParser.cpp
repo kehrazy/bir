@@ -9,6 +9,7 @@
 #include "AsmParserImpl.h"
 #include "bir/IR/DialectImplementation.h"
 #include "llvm/ADT/ScopeExit.h"
+#include "llvm/Support/SourceMgr.h"
 
 using namespace bir;
 using namespace bir::detail;
@@ -279,4 +280,73 @@ Type Parser::parseExtendedType() {
         }
         return result;
       });
+}
+
+//===----------------------------------------------------------------------===//
+// bir::parseAttribute/parseType
+//===----------------------------------------------------------------------===//
+
+/// Parses a symbol, of type 'T', and returns it if parsing was successful. If
+/// parsing failed, nullptr is returned.
+template <typename T, typename ParserFn>
+static T parseSymbol(StringRef inputStr, const ParserConfig &config,
+                     size_t *numReadOut, bool isKnownNullTerminated,
+                     ParserFn &&parserFn) {
+  // Set the buffer name to the string being parsed, so that it appears in error
+  // diagnostics.
+  auto memBuffer =
+      isKnownNullTerminated
+          ? llvm::MemoryBuffer::getMemBuffer(inputStr,
+                                             /*BufferName=*/inputStr)
+          : llvm::MemoryBuffer::getMemBufferCopy(inputStr,
+                                                 /*BufferName=*/inputStr);
+  llvm::SourceMgr sourceMgr;
+  sourceMgr.AddNewSourceBuffer(std::move(memBuffer), SMLoc());
+  SymbolState aliasState;
+  ParserState state(sourceMgr, config, aliasState, /*asmState=*/nullptr,
+                    /*codeCompleteContext=*/nullptr);
+  Parser parser(state);
+
+  T symbol = parserFn(parser);
+  if (!symbol)
+    return T();
+
+  // Provide the number of bytes that were read.
+  Token endTok = parser.getToken();
+  size_t numRead =
+      endTok.getLoc().getPointer() -
+      sourceMgr.getMemoryBuffer(sourceMgr.getMainFileID())->getBufferStart();
+  if (numReadOut) {
+    *numReadOut = numRead;
+  } else if (numRead != inputStr.size()) {
+    parser.emitError(endTok.getLoc()) << "found trailing characters: '"
+                                      << inputStr.drop_front(numRead) << "'";
+    return T();
+  }
+  return symbol;
+}
+
+Attribute bir::parseAttribute(StringRef attrStr, BIRContext *context, Type type,
+                              size_t *numRead, bool isKnownNullTerminated) {
+  return parseSymbol<Attribute>(
+      attrStr, ParserConfig(context), numRead, isKnownNullTerminated,
+      [type](Parser &parser) { return parser.parseAttribute(type); });
+}
+Type bir::parseType(StringRef typeStr, BIRContext *context, size_t *numRead,
+                    bool isKnownNullTerminated) {
+  return parseSymbol<Type>(typeStr, ParserConfig(context), numRead,
+                           isKnownNullTerminated,
+                           [](Parser &parser) { return parser.parseType(); });
+}
+
+Attribute bir::parseAttribute(StringRef attrStr, const ParserConfig &config) {
+  return parseSymbol<Attribute>(
+      attrStr, config, nullptr, /*isKnownNullTerminated=*/false,
+      [](Parser &parser) { return parser.parseAttribute(); });
+}
+
+Type bir::parseType(StringRef typeStr, const ParserConfig &config) {
+  return parseSymbol<Type>(typeStr, config, nullptr,
+                           /*isKnownNullTerminated=*/false,
+                           [](Parser &parser) { return parser.parseType(); });
 }

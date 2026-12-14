@@ -42,10 +42,13 @@ public:
 
   Attribute parseExtendedAttr(Type type);
   Type parseExtendedType();
-  ParseResult parseEnd() {
-    if (getToken().isNot(Token::eof))
-      return emitError("unexpected trailing input");
-    return success();
+  Type parseType() {
+    Type type;
+    return failed(parseType(type)) ? Type() : type;
+  }
+  Attribute parseAttribute(Type type = {}) {
+    Attribute attr;
+    return failed(parseAttribute(attr, type)) ? Attribute() : attr;
   }
 
   //===--------------------------------------------------------------------===//

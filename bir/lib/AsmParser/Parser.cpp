@@ -1690,13 +1690,21 @@ ParseResult TopLevelOperationParser::parse(Block *topLevelBlock) {
 }
 
 LogicalResult
-bir::parseSourceFile(const llvm::SourceMgr &sourceMgr, Block *block,
-                     const ParserConfig &config, AsmParserState *asmState,
-                     AsmParserCodeCompleteContext *codeCompleteContext) {
+bir::parseAsmSourceFile(const llvm::SourceMgr &sourceMgr, Block *block,
+                        const ParserConfig &config, AsmParserState *asmState,
+                        AsmParserCodeCompleteContext *codeCompleteContext) {
   SymbolState aliasState;
   ParserState state(sourceMgr, config, aliasState, asmState,
                     codeCompleteContext);
   return TopLevelOperationParser(state).parse(block);
+}
+
+LogicalResult
+bir::parseSourceFile(const llvm::SourceMgr &sourceMgr, Block *block,
+                     const ParserConfig &config, AsmParserState *asmState,
+                     AsmParserCodeCompleteContext *codeCompleteContext) {
+  return parseAsmSourceFile(sourceMgr, block, config, asmState,
+                            codeCompleteContext);
 }
 
 LogicalResult bir::parseSourceString(llvm::StringRef sourceStr, Block *block,

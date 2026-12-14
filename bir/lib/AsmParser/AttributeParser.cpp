@@ -276,18 +276,3 @@ ParseResult Parser::parseAttribute(Attribute &attr, Type type) {
     return emitWrongTokenError("expected attribute value");
   return parseNumber(attr, type);
 }
-
-Attribute bir::parseAttribute(StringRef text, const ParserConfig &config) {
-  llvm::SourceMgr sourceMgr;
-  sourceMgr.AddNewSourceBuffer(
-      llvm::MemoryBuffer::getMemBuffer(text, "<string>",
-                                       /*RequiresNullTerminator=*/false),
-      SMLoc());
-  SymbolState aliasState;
-  ParserState state(sourceMgr, config, aliasState);
-  Parser parser(state);
-  Attribute attr;
-  if (failed(parser.parseAttribute(attr)) || failed(parser.parseEnd()))
-    return {};
-  return attr;
-}

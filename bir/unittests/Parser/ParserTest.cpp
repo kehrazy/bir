@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/Parser/Parser.h"
+#include "bir/AsmParser/AsmParser.h"
 #include "bir/AsmParser/AsmParserState.h"
 #include "bir/AsmParser/CodeComplete.h"
 #include "bir/IR/BuiltinOps.h"
@@ -33,6 +34,19 @@ TEST(ParserTest, Types) {
     type.print(os);
     EXPECT_EQ(result, text);
   }
+}
+
+TEST(ParserTest, ParseSymbolPrefix) {
+  BIRContext ctx;
+  size_t numRead = 0;
+  auto i16 = IntegerType::get(&ctx, 16);
+  EXPECT_EQ(parseType("i16, i32", &ctx, &numRead), i16);
+  EXPECT_EQ(numRead, 3u);
+  EXPECT_EQ(parseAttribute("42, rest", &ctx, i16, &numRead),
+            IntegerAttr::get(i16, 42));
+  EXPECT_EQ(numRead, 2u);
+  EXPECT_EQ(parseType(" i16 ", &ctx, nullptr, /*isKnownNullTerminated=*/true),
+            i16);
 }
 
 TEST(ParserTest, InvalidTypes) {
@@ -153,7 +167,7 @@ TEST(ParserTest, AsmParserState) {
                                {});
   AsmParserState state;
   Block block;
-  ASSERT_TRUE(succeeded(parseSourceFile(sourceMgr, &block, config, &state)));
+  ASSERT_TRUE(succeeded(parseAsmSourceFile(sourceMgr, &block, config, &state)));
   auto text = [](SMRange range) {
     return StringRef(range.Start.getPointer(),
                      range.End.getPointer() - range.Start.getPointer());
@@ -220,7 +234,7 @@ TEST(ParserTest, CodeCompletion) {
     TestCodeCompleteContext completion(SMLoc::getFromPointer(source.end()));
     Block block;
     EXPECT_TRUE(failed(
-        parseSourceFile(sourceMgr, &block, config, nullptr, &completion)));
+        parseAsmSourceFile(sourceMgr, &block, config, nullptr, &completion)));
     EXPECT_TRUE(block.empty());
     return completion;
   };
