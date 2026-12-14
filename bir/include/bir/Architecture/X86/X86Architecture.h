@@ -1,4 +1,4 @@
-//===- X86Target.h - X86 architecture ---------------------------*- C++ -*-===//
+//===- X86Architecture.h - X86 architecture ---------------------*- C++ -*-===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -6,8 +6,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-#ifndef BIR_ARCHITECTURE_X86_X86TARGET_H
-#define BIR_ARCHITECTURE_X86_X86TARGET_H
+#ifndef BIR_ARCHITECTURE_X86_X86ARCHITECTURE_H
+#define BIR_ARCHITECTURE_X86_X86ARCHITECTURE_H
 
 #include "bir/Architecture/X86/IL/X86.h"
 #include "bir/IR/Architecture.h"
@@ -58,14 +58,14 @@ public:
   /// stream starts with the architecture's incoming flags.
   class InstructionStream {
   public:
-    explicit InstructionStream(const X86 &target) : target(target) {}
+    explicit InstructionStream(const X86 &arch) : arch(arch) {}
     FailureOr<Instruction *> lift(const DecodedInstruction &inst,
                                   OpBuilder &builder);
     FailureOr<Value> getCondition(OpBuilder &builder,
                                   FlagConditionAttrInterface predicate);
 
   private:
-    const X86 &target;
+    const X86 &arch;
     struct FlagState {
       // An absent writer denotes a live-in. A null writer kills the flag.
       std::optional<Instruction *> writer;
@@ -98,4 +98,4 @@ private:
 
 MLIR_DECLARE_EXPLICIT_TYPE_ID(bir::X86)
 
-#endif // BIR_ARCHITECTURE_X86_X86TARGET_H
+#endif // BIR_ARCHITECTURE_X86_X86ARCHITECTURE_H

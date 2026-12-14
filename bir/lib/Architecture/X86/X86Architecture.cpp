@@ -1,4 +1,4 @@
-//===- X86Target.cpp - X86 architecture state -----------------------------===//
+//===- X86Architecture.cpp - X86 architecture state -----------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -6,7 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "bir/Architecture/X86/X86Target.h"
+#include "bir/Architecture/X86/X86Architecture.h"
 
 using namespace bir;
 

@@ -1,4 +1,4 @@
-//===- Architecture.h - Target architecture ---------------------*- C++ -*-===//
+//===- Architecture.h - Architecture state ----------------------*- C++ -*-===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -13,7 +13,7 @@
 #include <string>
 
 namespace bir {
-/// A target's context-local state.
+/// An architecture's context-local state.
 class Architecture {
 public:
   virtual ~Architecture();

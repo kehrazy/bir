@@ -42,7 +42,7 @@ public:
   mlir::StorageUniquer &getAttributeUniquer();
   mlir::StorageUniquer &getTypeUniquer();
 
-  /// Look up the exact target configuration without constructing it.
+  /// Look up the exact architecture configuration without constructing it.
   template <typename T, typename... Args>
   T *getLoadedArchitecture(const Args &...args) const {
     llvm::FoldingSetNodeID id;
@@ -50,7 +50,8 @@ public:
     return static_cast<T *>(getLoadedArchitecture(TypeID::get<T>(), id));
   }
 
-  /// Each target configuration has its own state and values in this context.
+  /// Each architecture configuration has its own state and values in this
+  /// context.
   template <typename T, typename... Args>
   T *getOrLoadArchitecture(Args &&...args) {
     llvm::FoldingSetNodeID id;

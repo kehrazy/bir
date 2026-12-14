@@ -35,31 +35,31 @@ static xed_state_t getDecoderState(x86::Mode mode) {
   llvm_unreachable("unknown X86 mode");
 }
 
-static Value getInput(const X86 *target, xed_reg_enum_t reg) {
+static Value getInput(const X86 *arch, xed_reg_enum_t reg) {
   switch (reg) {
 #define X86_VALUE(name, id, width)                                             \
   case id:                                                                     \
-    return target->name;
+    return arch->name;
 #include "bir/Architecture/X86/X86Values.def"
   default:
     return {};
   }
 }
 
-static Value getSegmentBase(const X86 *target, xed_reg_enum_t segment) {
+static Value getSegmentBase(const X86 *arch, xed_reg_enum_t segment) {
   switch (segment) {
   case XED_REG_CS:
-    return target->csbase;
+    return arch->csbase;
   case XED_REG_DS:
-    return target->dsbase;
+    return arch->dsbase;
   case XED_REG_ES:
-    return target->esbase;
+    return arch->esbase;
   case XED_REG_SS:
-    return target->ssbase;
+    return arch->ssbase;
   case XED_REG_FS:
-    return target->fsbase;
+    return arch->fsbase;
   case XED_REG_GS:
-    return target->gsbase;
+    return arch->gsbase;
   default:
     return {};
   }
@@ -114,8 +114,8 @@ IntegerAttr X86::DecodedInstruction::getBranchTarget() const {
   if (!xed_decoded_inst_get_branch_displacement_width(&xed))
     return {};
 
-  IntegerType type = target->getLinearAddressType();
-  if (!target->is64Bit())
+  IntegerType type = arch->getLinearAddressType();
+  if (!arch->is64Bit())
     type = IntegerType::get(
         loc.getContext(), xed_operand_values_get_effective_operand_width(&xed));
   if (getIClass() == XED_ICLASS_JMPABS)
@@ -475,7 +475,7 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
       if (xed_decoded_inst_get_category(xed) == XED_CATEGORY_SETCC &&
           xed_decoded_inst_is_apx_zu(xed))
         reg = xed_get_largest_enclosing_register(reg);
-      Value value = getInput(inst.target, reg);
+      Value value = getInput(inst.arch, reg);
       if (!value)
         return emitError(inst.loc)
                << "cannot lift register " << StringRef(xed_reg_enum_t2str(reg));
@@ -546,7 +546,7 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
   case XED_ICLASS_LOOPE:
   case XED_ICLASS_LOOPNE:
     counter =
-        getInput(inst.target, xed_decoded_inst_get_reg(xed, XED_OPERAND_REG0));
+        getInput(inst.arch, xed_decoded_inst_get_reg(xed, XED_OPERAND_REG0));
     if (!counter)
       return emitError(inst.loc, "missing loop counter");
     break;
@@ -596,7 +596,7 @@ X86::Operands::MemoryOperand::decode(const DecodedInstruction &inst,
              << "unknown memory operand size for " << inst.getIFormName();
     elementType = b.getIntegerType(8 * size);
     segmentBase =
-        getSegmentBase(inst.target, xed_decoded_inst_get_seg_reg(xed, number));
+        getSegmentBase(inst.arch, xed_decoded_inst_get_seg_reg(xed, number));
   }
   displacement = xed_decoded_inst_get_memory_displacement(xed, number);
   scale = xed_decoded_inst_get_scale(xed, number);
@@ -604,14 +604,14 @@ X86::Operands::MemoryOperand::decode(const DecodedInstruction &inst,
   if (baseReg == XED_REG_RIP || baseReg == XED_REG_EIP)
     displacement += inst.loc.getOffset() + inst.loc.getLength();
   else if (baseReg != XED_REG_INVALID) {
-    base = getInput(inst.target, baseReg);
+    base = getInput(inst.arch, baseReg);
     if (!base)
       return emitError(inst.loc) << "cannot lift address base "
                                  << StringRef(xed_reg_enum_t2str(baseReg));
   }
   auto indexReg = xed_decoded_inst_get_index_reg(xed, number);
   if (indexReg != XED_REG_INVALID) {
-    index = getInput(inst.target, indexReg);
+    index = getInput(inst.arch, indexReg);
     if (!index)
       return emitError(inst.loc) << "cannot lift address index "
                                  << StringRef(xed_reg_enum_t2str(indexReg));
@@ -655,8 +655,8 @@ static Value applyConditionalShift(OpBuilder &builder, Instruction *shift,
 FailureOr<Value>
 X86::InstructionStream::getCondition(OpBuilder &b,
                                      FlagConditionAttrInterface predicate) {
-  if (!predicate || predicate.getContext() != target.getContext() ||
-      b.getContext() != target.getContext())
+  if (!predicate || predicate.getContext() != arch.getContext() ||
+      b.getContext() != arch.getContext())
     return failure();
   if (Value cached = conditions.lookup(predicate))
     return cached;
@@ -692,7 +692,7 @@ X86::InstructionStream::getCondition(OpBuilder &b,
     const auto &state = writers[flag];
     if (!state.writer) {
       if (!incoming)
-        incoming = b.load(target.rflags);
+        incoming = b.load(arch.rflags);
       unsigned shift = isa<x86::CFAttr>(flag)   ? 0
                        : isa<x86::PFAttr>(flag) ? 2
                        : isa<x86::ZFAttr>(flag) ? 6

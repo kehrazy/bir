@@ -9,7 +9,7 @@
 #ifndef BIR_ARCHITECTURE_X86_X86_H
 #define BIR_ARCHITECTURE_X86_X86_H
 
-#include "bir/Architecture/X86/X86Target.h"
+#include "bir/Architecture/X86/X86Architecture.h"
 
 extern "C" {
 #include "xed/xed-interface.h"
@@ -17,7 +17,7 @@ extern "C" {
 
 namespace bir {
 struct X86::DecodedInstruction {
-  const X86 *target;
+  const X86 *arch;
   ByteRangeLoc loc;
   StringAttr bytes;
 
@@ -47,9 +47,9 @@ struct X86::DecodedInstruction {
 
 private:
   friend class X86;
-  DecodedInstruction(const X86 *target, ByteRangeLoc loc, StringAttr bytes,
+  DecodedInstruction(const X86 *arch, ByteRangeLoc loc, StringAttr bytes,
                      const xed_decoded_inst_t &xed)
-      : target(target), loc(loc), bytes(bytes), xed(xed) {}
+      : arch(arch), loc(loc), bytes(bytes), xed(xed) {}
 
   xed_decoded_inst_t xed;
 };

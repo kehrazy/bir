@@ -143,23 +143,23 @@ Value X86::Lifter::getStorage(Operands::Storage storage) {
     return value;
   auto *mem = cast<Operands::MemoryOperand *>(storage);
   if (!mem->reference) {
-    Value address = mem->getAddress(b, inst.target->getLinearAddressType());
+    Value address = mem->getAddress(b, inst.arch->getLinearAddressType());
     mem->reference = b.deref(mem->elementType, address);
   }
   return mem->reference;
 }
 
 Value X86::Lifter::getStackSlot(Value offset) {
-  IntegerType linear = inst.target->getLinearAddressType();
+  IntegerType linear = inst.arch->getLinearAddressType();
   if (offset.getType() != linear)
     offset = b.zext(linear, offset);
-  if (Value base = inst.target->ssbase)
+  if (Value base = inst.arch->ssbase)
     offset = b.add(b.load(base), offset);
   return b.deref(operands.stackType, offset);
 }
 
 void X86::Lifter::push(Value value) {
-  Value sp = inst.target->getStackPointer();
+  Value sp = inst.arch->getStackPointer();
   Value next = b.sub(b.load(sp), operands.stackType.getWidth() / 8);
   b.store(getStackSlot(next), value);
   b.store(sp, next);
@@ -168,7 +168,7 @@ void X86::Lifter::push(Value value) {
 Value X86::Lifter::pop(Value offset) {
   Value value = b.load(getStackSlot(offset));
   Value next = b.add(offset, operands.stackType.getWidth() / 8);
-  b.store(inst.target->getStackPointer(), next);
+  b.store(inst.arch->getStackPointer(), next);
   return value;
 }
 
@@ -179,16 +179,16 @@ Instruction *X86::Lifter::liftStackTransfer() {
       return;
     }
     if (inst.getIClass() == XED_ICLASS_LEAVE) {
-      Value base = inst.target->getFramePointer();
+      Value base = inst.arch->getFramePointer();
       Value saved = pop(b.load(base));
-      Value dest = operands.stackType == b.getI16Type()   ? inst.target->bp
-                   : operands.stackType == b.getI32Type() ? inst.target->ebp
-                                                          : inst.target->rbp;
+      Value dest = operands.stackType == b.getI16Type()   ? inst.arch->bp
+                   : operands.stackType == b.getI32Type() ? inst.arch->ebp
+                                                          : inst.arch->rbp;
       b.store(dest, saved);
       return;
     }
     // A POP memory destination based on SP uses the incremented pointer.
-    Value value = pop(b.load(inst.target->getStackPointer()));
+    Value value = pop(b.load(inst.arch->getStackPointer()));
     writeOperand(0, value);
   });
 }
@@ -196,7 +196,7 @@ Instruction *X86::Lifter::liftStackTransfer() {
 Value X86::Lifter::getRoundingMode() {
   if (operands.roundingMode)
     return b.constant(operands.roundingMode);
-  Value mxcsr = b.load(inst.target->mxcsr);
+  Value mxcsr = b.load(inst.arch->mxcsr);
   return b.trunc(b.getI2Type(), b.lshr(mxcsr, b.constant(b.getI32Type(), 13)));
 }
 
@@ -2213,33 +2213,30 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return writeOperand(0, b.bitcast(type, reversed));
   }
   case XED_ICLASS_CBW:
-    return b
-        .store(inst.target->ax, b.sext(b.getI16Type(), b.load(inst.target->al)))
+    return b.store(inst.arch->ax, b.sext(b.getI16Type(), b.load(inst.arch->al)))
         .getInstruction();
   case XED_ICLASS_CWDE:
     return b
-        .store(inst.target->eax,
-               b.sext(b.getI32Type(), b.load(inst.target->ax)))
+        .store(inst.arch->eax, b.sext(b.getI32Type(), b.load(inst.arch->ax)))
         .getInstruction();
   case XED_ICLASS_CDQE:
     return b
-        .store(inst.target->rax,
-               b.sext(b.getI64Type(), b.load(inst.target->eax)))
+        .store(inst.arch->rax, b.sext(b.getI64Type(), b.load(inst.arch->eax)))
         .getInstruction();
   case XED_ICLASS_CWD:
     return b
-        .store(inst.target->dx,
-               b.ashr(b.load(inst.target->ax), b.constant(b.getI16Type(), 15)))
+        .store(inst.arch->dx,
+               b.ashr(b.load(inst.arch->ax), b.constant(b.getI16Type(), 15)))
         .getInstruction();
   case XED_ICLASS_CDQ:
     return b
-        .store(inst.target->edx,
-               b.ashr(b.load(inst.target->eax), b.constant(b.getI32Type(), 31)))
+        .store(inst.arch->edx,
+               b.ashr(b.load(inst.arch->eax), b.constant(b.getI32Type(), 31)))
         .getInstruction();
   case XED_ICLASS_CQO:
     return b
-        .store(inst.target->rdx,
-               b.ashr(b.load(inst.target->rax), b.constant(b.getI64Type(), 63)))
+        .store(inst.arch->rdx,
+               b.ashr(b.load(inst.arch->rax), b.constant(b.getI64Type(), 63)))
         .getInstruction();
   case XED_ICLASS_CMP:
     return b.sub(readOperand(0), readOperand(1), flags).getInstruction();
@@ -2525,7 +2522,7 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VPBLENDVB: {
     Value control = operands.inputs.size() == 3
                         ? readOperand(2)
-                        : readVector(inst.target->xmm0, operands.vectorType);
+                        : readVector(inst.arch->xmm0, operands.vectorType);
     Value active = b.slt(control, b.constant(operands.vectorType, 0));
     return writeOperand(0, b.select(active, readOperand(1), readOperand(0)));
   }
@@ -2695,10 +2692,10 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return liftLowMove(64);
   case XED_ICLASS_LDMXCSR:
   case XED_ICLASS_VLDMXCSR:
-    return b.store(inst.target->mxcsr, readOperand(0)).getInstruction();
+    return b.store(inst.arch->mxcsr, readOperand(0)).getInstruction();
   case XED_ICLASS_STMXCSR:
   case XED_ICLASS_VSTMXCSR:
-    return writeOperand(0, b.load(inst.target->mxcsr));
+    return writeOperand(0, b.load(inst.arch->mxcsr));
   case XED_ICLASS_PEXTRB:
   case XED_ICLASS_VPEXTRB:
     return liftExtract(8);
@@ -2961,8 +2958,8 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_JMP:
     return b.jump(readOperand(0)).getInstruction();
   case XED_ICLASS_CPUID: {
-    auto leaf = b.load(inst.target->eax);
-    auto subleaf = b.load(inst.target->ecx);
+    auto leaf = b.load(inst.arch->eax);
+    auto subleaf = b.load(inst.arch->ecx);
     return b.create<x86::CPUID>(leaf, subleaf).getInstruction();
   }
   default:
@@ -2972,15 +2969,15 @@ FailureOr<Instruction *> X86::Lifter::lift() {
 
 FailureOr<Instruction *>
 X86::DecodedInstruction::lift(OpBuilder &builder) const {
-  return InstructionStream(*target).lift(*this, builder);
+  return InstructionStream(*arch).lift(*this, builder);
 }
 
 FailureOr<Instruction *>
 X86::InstructionStream::lift(const DecodedInstruction &inst,
                              OpBuilder &builder) {
-  if (builder.getContext() != target.getContext())
+  if (builder.getContext() != arch.getContext())
     return emitError(inst.loc, "cannot lift into a different context");
-  if (inst.target != &target)
+  if (inst.arch != &arch)
     return emitError(inst.loc,
                      "cannot mix architectures in one instruction stream");
   auto result = Lifter(inst, builder, *this).lift();
