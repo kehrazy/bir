@@ -6,7 +6,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "bir/Parser/Parser.h"
+#include "Parser.h"
+#include "AsmParserImpl.h"
 #include "bir/IR/BuiltinAttributes.h"
 #include "bir/IR/BuiltinOps.h"
 #include "bir/IR/Diagnostics.h"
@@ -16,8 +17,11 @@
 #include "llvm/ADT/StringMap.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/SaveAndRestore.h"
+#include "llvm/Support/SourceMgr.h"
 
 using namespace bir;
+using namespace bir::detail;
+using llvm::function_ref;
 
 ParserConfig::ParserConfig(BIRContext *context) : context(context) {
   DialectRegistry builtins;
@@ -48,235 +52,347 @@ Value ParserConfig::lookupInput(StringRef name) const {
 void ParserConfig::addOperation(InstructionName name) {
   if (auto *syntax = name.getInterface<OpAsmOpInterface>())
     if (!syntax->getAsmOperator().empty())
-      infixOperators.push_back(name);
+      infixOperators.try_emplace(syntax->getAsmOperator(), name);
 }
 
-namespace {
-class Parser final : public OpAsmParser {
-public:
-  Parser(StringRef source, const ParserConfig &config,
-         StringRef sourceName = "<string>")
-      : config(config), context(config.getContext()), source(source),
-        input(source), view(StringAttr::get(context, sourceName)) {
-    skipTrivia();
-  }
+ParseResult
+Parser::parseCommaSeparatedList(function_ref<ParseResult()> parseElementFn) {
+  // Non-empty case starts with an element.
+  if (parseElementFn())
+    return failure();
 
-  LogicalResult parseBlock(Block &block);
-  BIRContext *getContext() const override { return context; }
-  LogicalResult parseKeyword(StringRef keyword) override {
-    return expect(keyword);
+  // Otherwise we have a list of comma separated elements.
+  while (consumeIf(Token::comma)) {
+    if (parseElementFn())
+      return failure();
   }
-  bool parseOptionalKeyword(StringRef keyword) override {
-    return consume(keyword);
-  }
-  LogicalResult parseType(Type &type) override;
-  LogicalResult parseAttribute(Attribute &attr) override;
-  LogicalResult parseEnd() {
-    if (!input.empty())
-      return emitError("unexpected trailing input");
+  return success();
+}
+
+/// Parse a comma-separated list of elements, terminated with an arbitrary
+/// token.  This allows empty lists if allowEmptyList is true.
+///
+///   abstract-list ::= rightToken                  // if allowEmptyList == true
+///   abstract-list ::= element (',' element)* rightToken
+///
+ParseResult
+Parser::parseCommaSeparatedListUntil(Token::Kind rightToken,
+                                     function_ref<ParseResult()> parseElement,
+                                     bool allowEmptyList) {
+  // Handle the empty case.
+  if (getToken().is(rightToken)) {
+    if (!allowEmptyList)
+      return emitWrongTokenError("expected list element");
+    consumeToken(rightToken);
     return success();
   }
 
-private:
-  Location getLoc(StringRef pos) const {
-    return ByteRangeLoc::get(context, pos.data() - source.data(), !pos.empty(),
-                             view);
-  }
-  InFlightDiagnostic emitError(const Twine &message) override {
-    return bir::emitError(getLoc(input), message);
-  }
+  if (parseCommaSeparatedList(parseElement) ||
+      parseToken(rightToken, "expected ',' or '" +
+                                 Token::getTokenSpelling(rightToken) + "'"))
+    return failure();
 
-  void skipTrivia() {
-    StringRef start = input;
-    input = input.ltrim();
-    while (input.starts_with("//"))
-      input = input.drop_until([](char c) { return c == '\n' || c == '\r'; })
-                  .ltrim();
-    lineBreak =
-        start.take_front(start.size() - input.size()).find_first_of("\r\n") !=
-        StringRef::npos;
-  }
-  bool consume(StringRef spelling) {
-    if (!input.consume_front(spelling))
-      return false;
-    skipTrivia();
-    return true;
-  }
-  LogicalResult expect(StringRef spelling) {
-    if (consume(spelling))
-      return success();
-    return emitError("expected '" + spelling + "'");
-  }
+  return success();
+}
 
-  LogicalResult parseVectorType(Type &type);
-  LogicalResult parseString(std::string &value);
-  LogicalResult parseName(std::string &name);
-  LogicalResult parseNumber(Attribute &attr, Type type = {},
-                            Type *resultType = nullptr);
-  LogicalResult parseDictionary(DictionaryAttr &dict);
-  LogicalResult parseArray(Attribute &attr);
-  LogicalResult parseLocation(Attribute &attr);
-  LogicalResult parseUInt64(uint64_t &value);
+InFlightDiagnostic Parser::emitError(const Twine &message) {
+  auto loc = state.curToken.getLoc();
+  if (state.curToken.isNot(Token::eof) ||
+      loc.getPointer() == state.lex.getBufferBegin())
+    return emitError(loc, message);
 
-  LogicalResult parseList(StringRef end,
-                          llvm::function_ref<LogicalResult()> parseElement) {
-    if (consume(end))
-      return success();
-    do {
-      if (failed(parseElement()))
-        return failure();
-    } while (consume(","));
-    return expect(end);
+  // If the error is to be emitted at EOF, move it back one character.
+  return emitError(SMLoc::getFromPointer(loc.getPointer() - 1), message);
+}
+
+/// Find the start of a line comment (`//`) in the given string, ignoring
+/// occurrences inside string literals. Returns StringRef::npos if no comment
+/// is found.
+static size_t findCommentStart(StringRef line) {
+  // Fast path: no comment in line at all.
+  size_t slashPos = line.find("//");
+  if (slashPos == StringRef::npos)
+    return StringRef::npos;
+
+  // Fast path: comment at start of line, or no quote before the '//'.
+  if (slashPos == 0)
+    return 0;
+  size_t quotePos = line.find('"');
+  if (quotePos == StringRef::npos || quotePos > slashPos)
+    return slashPos;
+
+  // A quote appears before '//'. Parse carefully to handle string literals.
+  bool inString = false;
+  for (size_t i = 0, e = line.size(); i < e; ++i) {
+    char c = line[i];
+    if (inString) {
+      // Skip escaped characters inside strings.
+      if (c == '\\') {
+        ++i;
+        continue;
+      }
+      if (c == '"')
+        inString = false;
+    } else {
+      if (c == '"') {
+        inString = true;
+      } else if (c == '/' && i + 1 < e && line[i + 1] == '/') {
+        return i;
+      }
+    }
   }
+  return StringRef::npos;
+}
 
-  struct Operand {
-    StringRef start;
-    std::string name;
-    Value value;
-  };
+InFlightDiagnostic Parser::emitError(SMLoc loc, const Twine &message) {
+  auto diag = bir::emitError(getEncodedSourceLocation(loc), message);
 
-  LogicalResult parseTypeList(llvm::SmallVectorImpl<Type> &types);
-  LogicalResult parseOperand(Block &block, Operand &operand);
-  LogicalResult resolveOperands(InstructionState &state,
-                                ArrayRef<Operand> operands);
-  LogicalResult parseRegion(Region &region) override;
-  LogicalResult parseOperand(Value &value, Type expected) override {
-    return parseExpression(*currentBlock, value, expected);
+  // If we hit a parse error in response to a lexer error, then the lexer
+  // already reported the error.
+  if (getToken().is(Token::error))
+    diag.abandon();
+  return diag;
+}
+
+/// Emit an error about a "wrong token".  If the current token is at the
+/// start of a source line, this will apply heuristics to back up and report
+/// the error at the end of the previous line, which is where the expected
+/// token is supposed to be.
+InFlightDiagnostic Parser::emitWrongTokenError(const Twine &message) {
+  auto loc = state.curToken.getLoc();
+
+  // If the error is to be emitted at EOF, move it back one character.
+  if (state.curToken.is(Token::eof) &&
+      loc.getPointer() != state.lex.getBufferBegin())
+    loc = SMLoc::getFromPointer(loc.getPointer() - 1);
+
+  // This is the location we were originally asked to report the error at.
+  auto originalLoc = loc;
+
+  // Determine if the token is at the start of the current line.
+  const char *bufferStart = state.lex.getBufferBegin();
+  const char *curPtr = loc.getPointer();
+
+  // Use this StringRef to keep track of what we are going to back up through,
+  // it provides nicer string search functions etc.
+  StringRef startOfBuffer(bufferStart, curPtr - bufferStart);
+
+  // Back up over entirely blank lines.
+  while (true) {
+    // Back up until we see a \n, but don't look past the buffer start.
+    startOfBuffer = startOfBuffer.rtrim(" \t");
+
+    // For tokens with no preceding source line, just emit at the original
+    // location.
+    if (startOfBuffer.empty())
+      return emitError(originalLoc, message);
+
+    // If we found something that isn't the end of line, then we're done.
+    if (startOfBuffer.back() != '\n' && startOfBuffer.back() != '\r')
+      return emitError(SMLoc::getFromPointer(startOfBuffer.end()), message);
+
+    // Drop the \n so we emit the diagnostic at the end of the line.
+    startOfBuffer = startOfBuffer.drop_back();
+
+    // Check to see if the preceding line has a comment on it.
+    auto prevLine = startOfBuffer;
+    size_t newLineIndex = prevLine.find_last_of("\n\r");
+    if (newLineIndex != StringRef::npos)
+      prevLine = prevLine.drop_front(newLineIndex);
+
+    // If we find a // in the current line (outside of string literals), then
+    // emit the diagnostic before it.
+    size_t commentStart = findCommentStart(prevLine);
+    if (commentStart != StringRef::npos)
+      startOfBuffer = startOfBuffer.drop_back(prevLine.size() - commentStart);
   }
-  LogicalResult
-  parseOperandList(llvm::SmallVectorImpl<Value> &operands) override {
-    if (input.starts_with(")"))
-      return success();
-    do {
-      if (failed(parseExpression(*currentBlock, operands.emplace_back())))
-        return failure();
-    } while (consume(","));
+}
+
+/// Consume the specified token if present and return success.  On failure,
+/// output a diagnostic and return failure.
+ParseResult Parser::parseToken(Token::Kind expectedToken,
+                               const Twine &message) {
+  if (consumeIf(expectedToken))
+    return success();
+  return emitWrongTokenError(message);
+}
+
+/// Parses a quoted string token if present.
+ParseResult Parser::parseOptionalString(std::string *string) {
+  if (getToken().isNot(Token::string))
+    return failure();
+
+  if (string)
+    *string = getToken().getStringValue();
+  consumeToken();
+  return success();
+}
+
+ParseResult Parser::parseOptionalKeyword(StringRef *keyword) {
+  // Check that the current token is a keyword.
+  if (!isCurrentTokenAKeyword())
+    return failure();
+
+  *keyword = getTokenSpelling();
+  consumeToken();
+  return success();
+}
+
+ParseResult Parser::parseOptionalKeywordOrString(std::string *result) {
+  StringRef keyword;
+  if (succeeded(parseOptionalKeyword(&keyword))) {
+    *result = keyword.str();
     return success();
   }
-  bool isEndOfStatement() const override {
-    return input.empty() || input.starts_with("}") ||
-           input.starts_with("^bb") || input.starts_with("{") ||
-           input.starts_with("loc(") || lineBreak;
-  }
-  Type getExpectedType() const override { return expectedType; }
-  LogicalResult parseCustomOperation(Block &block, InstructionState &state,
-                                     Instruction *&op, Type expected = {});
-  LogicalResult parseResult(Instruction *op, StringRef start, Value &result);
-  LogicalResult parseExpression(Block &block, Value &value, Type expected = {},
-                                unsigned minPrecedence = 0);
-  LogicalResult parsePrimary(Block &block, Value &value, Type expected);
-  LogicalResult parseStatement(Block &block, Instruction *&op);
-  LogicalResult parseStatementImpl(Block &block, Instruction *&op);
-  LogicalResult parseSuffix(Instruction *op);
-  Instruction *create(Block &block, InstructionState &state);
-  LogicalResult parseOperation(Block &block, Instruction *&op);
-  LogicalResult parseOperation(Block &block, StringRef start, StringRef name,
-                               Instruction *&op);
 
-  Block *currentBlock = nullptr;
-  Type expectedType;
-  bool lineBreak = false;
-  const ParserConfig &config;
-  llvm::StringMap<Value> inputs;
-  SmallVector<std::pair<Instruction *, Location>> locations;
-  BIRContext *context;
-  StringRef source;
-  StringRef input;
-  StringAttr view;
-  unsigned depth = 0;
-  static constexpr unsigned maxDepth = 256;
-};
-} // namespace
+  return parseOptionalString(result);
+}
+
+ParseResult Parser::parseName(std::string &name) {
+  if (parseOptionalKeywordOrString(&name))
+    return emitError("expected identifier or string");
+  return success();
+}
 
 //===----------------------------------------------------------------------===//
 // Types
 //===----------------------------------------------------------------------===//
 
-LogicalResult Parser::parseVectorType(Type &type) {
-  if (failed(expect("<")))
+ParseResult Parser::parseIntegerInDimensionList(int64_t &value) {
+  // Hexadecimal integer literals (starting with `0x`) are not allowed in
+  // aggregate type declarations.  Therefore, `0xf32` should be processed as
+  // a sequence of separate elements `0`, `x`, `f32`.
+  if (getTokenSpelling().size() > 1 && getTokenSpelling()[1] == 'x') {
+    // We can get here only if the token is an integer literal.  Hexadecimal
+    // integer literals can only start with `0x` (`1x` wouldn't lex as a
+    // literal, just `1` would, at which point we don't get into this
+    // branch).
+    assert(getTokenSpelling()[0] == '0' && "invalid integer literal");
+    value = 0;
+    state.lex.resetPointer(getTokenSpelling().data() + 1);
+    consumeToken();
+  } else {
+    // Make sure this integer value is in bound and valid.
+    std::optional<uint64_t> dimension = getToken().getUInt64IntegerValue();
+    if (!dimension ||
+        *dimension > (uint64_t)std::numeric_limits<int64_t>::max())
+      return emitError("invalid dimension");
+    value = (int64_t)*dimension;
+    consumeToken(Token::integer);
+  }
+  return success();
+}
+
+/// Parse an 'x' token in a dimension list, handling the case where the x is
+/// juxtaposed with an element type, as in "xf32", leaving the "f32" as the next
+/// token.
+ParseResult Parser::parseXInDimensionList() {
+  if (getToken().isNot(Token::bare_identifier) || getTokenSpelling()[0] != 'x')
+    return emitWrongTokenError("expected 'x' in dimension list");
+
+  // If we had a prefix of 'x', lex the next token immediately after the 'x'.
+  if (getTokenSpelling().size() != 1)
+    state.lex.resetPointer(getTokenSpelling().data() + 1);
+
+  // Consume the 'x'.
+  consumeToken(Token::bare_identifier);
+
+  return success();
+}
+
+ParseResult Parser::parseVectorType(Type &type) {
+  if (failed(parseToken(Token::less, "expected '<'")))
     return failure();
   SmallVector<int64_t> shape;
   Type element;
   do {
     int64_t size = -1;
-    if (consume("?")) {
-      if (!input.starts_with("x") && !shape.empty()) {
+    if (consumeIf(Token::question)) {
+      if (!getTokenSpelling().starts_with("x") && !shape.empty()) {
         element = NoneType::get(context);
         break;
       }
     } else {
-      if (input.consumeInteger(10, size) || size <= 0)
+      if (getToken().is(Token::integer) && parseIntegerInDimensionList(size))
+        return failure();
+      if (size <= 0)
         return emitError("expected a positive vector dimension or '?'");
-      skipTrivia();
     }
     shape.push_back(size);
-    if (failed(expect("x")))
+    if (parseXInDimensionList())
       return failure();
-  } while (!input.empty() &&
-           (llvm::isDigit(input.front()) || input.front() == '?'));
+  } while (getToken().isAny(Token::integer, Token::question));
 
   if (!element && failed(parseType(element)))
     return failure();
   if (!isa<IntegerType, FloatType, NoneType>(element))
     return emitError("expected a numeric vector element type or '?'");
-  if (failed(expect(">")))
+  if (failed(parseToken(Token::greater, "expected '>'")))
     return failure();
   type = VectorType::get(shape, element);
   return success();
 }
 
-LogicalResult Parser::parseType(Type &type) {
+ParseResult Parser::parseType(Type &type) {
   if (depth == maxDepth)
     return emitError("exceeded maximum nesting depth");
   llvm::SaveAndRestore<unsigned> guard(depth, depth + 1);
-  if (consume("!")) {
-    std::string name;
-    if (failed(parseName(name)))
-      return failure();
+  if (getToken().is(Token::exclamation_identifier)) {
+    SMLoc nameLoc = getToken().getLoc();
+    StringRef name = getTokenSpelling().drop_front();
+    consumeToken();
     auto parse = config.getRegistry()
                      ? config.getRegistry()->getTypeParser(name)
                      : nullptr;
     if (!parse)
-      return emitError("unknown type '!") << name << "'";
-    type = parse(*this);
+      return emitError(nameLoc, "unknown type '!") << name << "'";
+    AsmParserImpl<AsmParser> asmParser(nameLoc, *this);
+    type = parse(asmParser);
     return success(bool(type));
   }
-  if (consume("none")) {
+  if (consumeIf(Token::kw_none)) {
     type = NoneType::get(context);
     return success();
   }
-  if (consume("vector"))
+  if (consumeIf(Token::kw_vector))
     return parseVectorType(type);
-  if (consume("ref")) {
+  if (consumeIf(Token::kw_ref)) {
     Type element;
-    if (failed(expect("<")) || failed(parseType(element)) ||
-        failed(expect(">")))
+    if (failed(parseToken(Token::less, "expected '<'")) ||
+        failed(parseType(element)) ||
+        failed(parseToken(Token::greater, "expected '>'")))
       return failure();
     type = RefType::get(element);
     return success();
   }
 
-  bool integer = input.consume_front("i");
-  if (!integer && !input.consume_front("f"))
-    return emitError("expected type");
-  unsigned width;
-  if (input.consumeInteger(10, width) || !width)
-    return emitError("expected a positive bit width");
-  if (integer) {
-    if (width >= 1u << 24)
+  if (getToken().is(Token::inttype)) {
+    auto width = getToken().getIntTypeBitwidth();
+    if (!width || !*width || getToken().getIntTypeSignedness())
+      return emitError("expected a positive bit width");
+    if (*width >= 1u << 24)
       return emitError("integer width exceeds 16777215 bits");
-    type = IntegerType::get(context, width);
-  } else {
-    if (width != 16 && width != 32 && width != 64)
-      return emitError("expected f16, f32 or f64");
+    type = IntegerType::get(context, *width);
+  } else if (getToken().isAny(Token::kw_f16, Token::kw_f32, Token::kw_f64)) {
+    unsigned width = getToken().is(Token::kw_f16)   ? 16
+                     : getToken().is(Token::kw_f32) ? 32
+                                                    : 64;
     type = FloatType::get(context, width);
+  } else {
+    return emitError("expected type");
   }
-  skipTrivia();
+  consumeToken();
   return success();
 }
 
 Type bir::parseType(StringRef text, const ParserConfig &config) {
-  Parser parser(text, config);
+  llvm::SourceMgr sourceMgr;
+  sourceMgr.AddNewSourceBuffer(
+      llvm::MemoryBuffer::getMemBuffer(text, "<string>",
+                                       /*RequiresNullTerminator=*/false),
+      SMLoc());
+  ParserState state(sourceMgr, config);
+  Parser parser(state);
   Type type;
   if (failed(parser.parseType(type)) || failed(parser.parseEnd()))
     return {};
@@ -287,67 +403,14 @@ Type bir::parseType(StringRef text, const ParserConfig &config) {
 // Attributes
 //===----------------------------------------------------------------------===//
 
-LogicalResult Parser::parseString(std::string &value) {
-  if (!input.consume_front("\""))
-    return emitError("expected string");
-  while (!input.empty()) {
-    if (consume("\""))
-      return success();
-    if (input.consume_front("\\")) {
-      if (input.consume_front("\\")) {
-        value.push_back('\\');
-        continue;
-      }
-      if (input.size() < 2 || !llvm::isHexDigit(input[0]) ||
-          !llvm::isHexDigit(input[1]))
-        return emitError("expected a backslash or two hexadecimal digits");
-      value.push_back(llvm::hexFromNibbles(input[0], input[1]));
-      input = input.drop_front(2);
-      continue;
-    }
-    if (!llvm::isPrint(input.front()))
-      return emitError("unescaped byte in string");
-    value.push_back(input.front());
-    input = input.drop_front();
-  }
-  return emitError("unterminated string");
-}
-
-LogicalResult Parser::parseName(std::string &name) {
-  if (input.starts_with("\""))
-    return parseString(name);
-  if (input.empty() || !(llvm::isAlpha(input.front()) || input.front() == '_'))
-    return emitError("expected identifier or string");
-  StringRef token = input.take_while([](char c) {
-    return llvm::isAlnum(c) || c == '_' || c == '$' || c == '.';
-  });
-  name = token.str();
-  input = input.drop_front(token.size());
-  skipTrivia();
-  return success();
-}
-
-LogicalResult Parser::parseNumber(Attribute &attr, Type type,
-                                  Type *resultType) {
-  StringRef start = input;
-  input.consume_front("-");
-  if (input.consume_front("0x")) {
-    input = input.drop_while(llvm::isHexDigit);
-  } else {
-    input = input.drop_while(llvm::isDigit);
-    if (input.consume_front("."))
-      input = input.drop_while(llvm::isDigit);
-    if (input.consume_front("e") || input.consume_front("E")) {
-      if (!input.consume_front("+"))
-        input.consume_front("-");
-      input = input.drop_while(llvm::isDigit);
-    }
-  }
-  StringRef number = start.take_front(start.size() - input.size());
-  if (number.empty())
+ParseResult Parser::parseNumber(Attribute &attr, Type type, Type *resultType) {
+  SMLoc start = getToken().getLoc();
+  bool negative = consumeIf(Token::minus);
+  if (getToken().isNot(Token::integer, Token::floatliteral))
     return emitError("expected numeric literal");
-  skipTrivia();
-  if (consume(":")) {
+  StringRef number = getTokenSpelling();
+  consumeToken();
+  if (consumeIf(Token::colon)) {
     if (failed(parseType(type)))
       return failure();
   } else if (!type) {
@@ -359,15 +422,15 @@ LogicalResult Parser::parseNumber(Attribute &attr, Type type,
     type = getLiteralType(type);
   }
   if (auto integer = dyn_cast<IntegerType>(type)) {
-    bool negative = number.consume_front("-");
     unsigned radix = number.consume_front("0x") ? 16 : 10;
     APInt bits;
     if (number.getAsInteger(radix, bits))
-      return bir::emitError(getLoc(start), "invalid integer literal");
+      return bir::emitError(getEncodedSourceLocation(start),
+                            "invalid integer literal");
     unsigned width = integer.getWidth();
     if (!bits.isIntN(width) ||
         (negative && bits.getActiveBits() == width && !bits.isPowerOf2()))
-      return bir::emitError(getLoc(start))
+      return bir::emitError(getEncodedSourceLocation(start))
              << "integer literal out of range for " << type;
     bits = bits.zextOrTrunc(width);
     attr = IntegerAttr::get(integer, negative ? -bits : bits);
@@ -376,12 +439,13 @@ LogicalResult Parser::parseNumber(Attribute &attr, Type type,
 
   auto fp = dyn_cast<FloatType>(type);
   if (!fp)
-    return bir::emitError(getLoc(start),
+    return bir::emitError(getEncodedSourceLocation(start),
                           "expected an integer or floating-point type");
   if (number.consume_front("0x")) {
     APInt bits;
-    if (number.getAsInteger(16, bits) || !bits.isIntN(fp.getWidth()))
-      return bir::emitError(getLoc(start),
+    if (negative || number.getAsInteger(16, bits) ||
+        !bits.isIntN(fp.getWidth()))
+      return bir::emitError(getEncodedSourceLocation(start),
                             "invalid floating-point bit pattern");
     attr = FloatAttr::get(
         fp, APFloat(fp.getFloatSemantics(), bits.zextOrTrunc(fp.getWidth())));
@@ -390,22 +454,26 @@ LogicalResult Parser::parseNumber(Attribute &attr, Type type,
   APFloat value(fp.getFloatSemantics());
   auto status = value.convertFromString(number, APFloat::rmNearestTiesToEven);
   if (!status)
-    return bir::emitError(getLoc(start), llvm::toString(status.takeError()));
+    return bir::emitError(getEncodedSourceLocation(start),
+                          llvm::toString(status.takeError()));
   if (*status & APFloat::opOverflow)
-    return bir::emitError(getLoc(start))
+    return bir::emitError(getEncodedSourceLocation(start))
            << "floating-point literal out of range for " << type;
+  if (negative)
+    value.changeSign();
   attr = FloatAttr::get(fp, value);
   return success();
 }
 
-LogicalResult Parser::parseDictionary(DictionaryAttr &dict) {
-  if (failed(expect("{")))
+ParseResult Parser::parseDictionary(DictionaryAttr &dict) {
+  if (failed(parseToken(Token::l_brace, "expected '{'")))
     return failure();
   NamedAttrList attrs;
   auto parseEntry = [&]() -> LogicalResult {
     std::string name;
     Attribute value;
-    if (failed(parseName(name)) || failed(expect("=")) ||
+    if (failed(parseName(name)) ||
+        failed(parseToken(Token::equal, "expected '='")) ||
         failed(parseAttribute(value)))
       return failure();
     if (name.empty())
@@ -413,7 +481,7 @@ LogicalResult Parser::parseDictionary(DictionaryAttr &dict) {
     attrs.append(name, value);
     return success();
   };
-  if (failed(parseList("}", parseEntry)))
+  if (failed(parseCommaSeparatedListUntil(Token::r_brace, parseEntry)))
     return failure();
   if (auto dup = attrs.findDuplicate())
     return emitError("duplicate attribute '")
@@ -422,112 +490,137 @@ LogicalResult Parser::parseDictionary(DictionaryAttr &dict) {
   return success();
 }
 
-LogicalResult Parser::parseArray(Attribute &attr) {
-  if (failed(expect("<")) || failed(expect("i64")))
+ParseResult Parser::parseArray(Attribute &attr) {
+  if (failed(parseToken(Token::less, "expected '<'")) ||
+      parseToken(Token::inttype, "expected 'i64'"))
     return failure();
+  if (getLastToken().getSpelling() != "i64")
+    return emitError(getLastToken().getLoc(), "expected 'i64'");
   SmallVector<int64_t> values;
-  if (consume(":")) {
+  if (consumeIf(Token::colon)) {
     do {
-      int64_t value;
-      if (input.consumeInteger(10, value))
+      bool negative = consumeIf(Token::minus);
+      if (getToken().isNot(Token::integer))
         return emitError("expected a signed 64-bit integer");
-      skipTrivia();
-      values.push_back(value);
-    } while (consume(","));
+      auto value = getToken().getUInt64IntegerValue();
+      if (!value || *value > uint64_t(INT64_MAX) + negative)
+        return emitError("expected a signed 64-bit integer");
+      consumeToken();
+      values.push_back(negative ? -*value : *value);
+    } while (consumeIf(Token::comma));
   }
-  if (failed(expect(">")))
+  if (failed(parseToken(Token::greater, "expected '>'")))
     return failure();
   attr = DenseI64ArrayAttr::get(context, values);
   return success();
 }
 
-LogicalResult Parser::parseUInt64(uint64_t &value) {
-  unsigned radix = input.consume_front("0x") ? 16 : 10;
-  if (input.consumeInteger(radix, value))
+ParseResult Parser::parseUInt64(uint64_t &value) {
+  if (getToken().isNot(Token::integer))
     return emitError("expected an unsigned 64-bit integer");
-  skipTrivia();
+  auto integer = getToken().getUInt64IntegerValue();
+  if (!integer)
+    return emitError("expected an unsigned 64-bit integer");
+  value = *integer;
+  consumeToken();
   return success();
 }
 
-LogicalResult Parser::parseLocation(Attribute &attr) {
-  if (failed(expect("loc")) || failed(expect("(")))
+ParseResult Parser::parseLocation(Attribute &attr) {
+  if (failed(parseToken(Token::kw_loc, "expected 'loc'")) ||
+      failed(parseToken(Token::l_paren, "expected '('")))
     return failure();
-  if (input.starts_with("#")) {
+  if (getToken().is(Token::hash_identifier)) {
     if (failed(parseAttribute(attr)))
       return failure();
     if (!isa<LocationAttr>(attr))
       return emitError("expected a location attribute");
-    return expect(")");
+    return parseToken(Token::r_paren, "expected ')'");
   }
-  if (consume("unknown")) {
+  if (consumeIf(Token::kw_unknown)) {
     attr = UnknownLoc::get(context);
-    return expect(")");
+    return parseToken(Token::r_paren, "expected ')'");
   }
-  if (failed(expect("bytes")) || failed(expect("<")))
+  if (failed(parseToken(Token::kw_bytes, "expected 'bytes'")) ||
+      failed(parseToken(Token::less, "expected '<'")))
     return failure();
 
   // An untyped number starts the range. A typed literal is a view attribute.
-  StringRef saved = input;
   uint64_t offset, length;
-  unsigned radix = input.consume_front("0x") ? 16 : 10;
-  bool hasOffset = !input.consumeInteger(radix, offset);
-  skipTrivia();
   Attribute rangeView;
-  if (!hasOffset || !input.starts_with(",")) {
-    input = saved;
-    if (failed(parseAttribute(rangeView)) || failed(expect(",")) ||
+  bool hasOffset = false;
+  if (getToken().is(Token::integer)) {
+    SMLoc start = getToken().getLoc();
+    consumeToken();
+    hasOffset = getToken().is(Token::comma);
+    resetToken(start.getPointer());
+  }
+  if (hasOffset) {
+    if (parseUInt64(offset))
+      return failure();
+  } else {
+    if (failed(parseAttribute(rangeView)) ||
+        failed(parseToken(Token::comma, "expected ','")) ||
         failed(parseUInt64(offset)))
       return failure();
   }
-  if (failed(expect(",")) || failed(parseUInt64(length)) ||
-      failed(expect(">")) || failed(expect(")")))
+  if (failed(parseToken(Token::comma, "expected ','")) ||
+      failed(parseUInt64(length)) ||
+      failed(parseToken(Token::greater, "expected '>'")) ||
+      failed(parseToken(Token::r_paren, "expected ')'")))
     return failure();
   attr = ByteRangeLoc::get(context, offset, length, rangeView);
   return success();
 }
 
-LogicalResult Parser::parseAttribute(Attribute &attr) {
+ParseResult Parser::parseAttribute(Attribute &attr) {
   if (depth == maxDepth)
     return emitError("exceeded maximum nesting depth");
   llvm::SaveAndRestore<unsigned> guard(depth, depth + 1);
-  if (input.starts_with("\"")) {
-    std::string value;
-    if (failed(parseString(value)))
-      return failure();
+  if (getToken().is(Token::string)) {
+    std::string value = getToken().getStringValue();
+    consumeToken();
     Type type = NoneType::get(context);
-    if (consume(":") && failed(parseType(type)))
+    if (consumeIf(Token::colon) && failed(parseType(type)))
       return failure();
     attr = StringAttr::get(value, type);
     return success();
   }
-  if (input.starts_with("{")) {
+  if (getToken().is(Token::l_brace)) {
     DictionaryAttr dict;
     if (failed(parseDictionary(dict)))
       return failure();
     attr = dict;
     return success();
   }
-  if (consume("#")) {
-    std::string name;
-    if (failed(parseName(name)))
-      return failure();
+  if (getToken().is(Token::hash_identifier)) {
+    SMLoc nameLoc = getToken().getLoc();
+    StringRef name = getTokenSpelling().drop_front();
+    consumeToken();
     auto parse = config.getRegistry()
                      ? config.getRegistry()->getAttributeParser(name)
                      : nullptr;
     if (!parse)
-      return emitError("unknown attribute '#") << name << "'";
-    attr = parse(*this);
+      return emitError(nameLoc, "unknown attribute '#") << name << "'";
+    AsmParserImpl<AsmParser> asmParser(nameLoc, *this);
+    attr = parse(asmParser);
     return success(bool(attr));
   }
-  if (input.starts_with("loc"))
+  if (getToken().is(Token::kw_loc))
     return parseLocation(attr);
-  if (consume("array"))
+  if (consumeIf(Token::kw_array))
     return parseArray(attr);
   return parseNumber(attr);
 }
 
 Attribute bir::parseAttribute(StringRef text, const ParserConfig &config) {
-  Parser parser(text, config);
+  llvm::SourceMgr sourceMgr;
+  sourceMgr.AddNewSourceBuffer(
+      llvm::MemoryBuffer::getMemBuffer(text, "<string>",
+                                       /*RequiresNullTerminator=*/false),
+      SMLoc());
+  ParserState state(sourceMgr, config);
+  Parser parser(state);
   Attribute attr;
   if (failed(parser.parseAttribute(attr)) || failed(parser.parseEnd()))
     return {};
@@ -538,18 +631,19 @@ Attribute bir::parseAttribute(StringRef text, const ParserConfig &config) {
 // Operations
 //===----------------------------------------------------------------------===//
 
-LogicalResult Parser::parseTypeList(llvm::SmallVectorImpl<Type> &types) {
-  if (failed(expect("(")))
+ParseResult Parser::parseTypeList(llvm::SmallVectorImpl<Type> &types) {
+  if (failed(parseToken(Token::l_paren, "expected '('")))
     return failure();
-  return parseList(")", [&] { return parseType(types.emplace_back()); });
+  return parseCommaSeparatedListUntil(
+      Token::r_paren, [&] { return parseType(types.emplace_back()); });
 }
 
-LogicalResult Parser::parseOperand(Block &block, Operand &operand) {
-  operand.start = input;
-  bool quoted = input.starts_with("\"");
+ParseResult Parser::parseOperand(Block &block, Operand &operand) {
+  operand.start = getToken().getLoc();
+  bool quoted = getToken().is(Token::string);
   if (failed(parseName(operand.name)))
     return failure();
-  if (!quoted || !input.starts_with("("))
+  if (!quoted || getToken().isNot(Token::l_paren))
     return success();
 
   Instruction *owner;
@@ -558,26 +652,28 @@ LogicalResult Parser::parseOperand(Block &block, Operand &operand) {
   return parseResult(owner, operand.start, operand.value);
 }
 
-LogicalResult Parser::parseResult(Instruction *owner, StringRef start,
-                                  Value &result) {
+ParseResult Parser::parseResult(Instruction *owner, SMLoc start,
+                                Value &result) {
   unsigned index = 0;
-  if (consume("#")) {
-    if (input.consumeInteger(10, index))
+  if (getToken().is(Token::hash_identifier)) {
+    auto number = getToken().getHashIdentifierNumber();
+    if (!number)
       return emitError("expected result number");
-    skipTrivia();
+    index = *number;
+    consumeToken();
   } else if (owner->getNumResults() > 1) {
     return emitError("expected '#<index>' to select a result");
   }
   if (index >= owner->getNumResults())
-    return bir::emitError(getLoc(start))
+    return bir::emitError(getEncodedSourceLocation(start))
            << "result #" << index << " out of range for '" << owner->getName()
            << "'";
   result = owner->getResult(index);
   return success();
 }
 
-LogicalResult Parser::resolveOperands(InstructionState &state,
-                                      ArrayRef<Operand> operands) {
+ParseResult Parser::resolveOperands(InstructionState &state,
+                                    ArrayRef<Operand> operands) {
   SmallVector<Type> types;
   if (failed(parseTypeList(types)))
     return failure();
@@ -599,89 +695,86 @@ LogicalResult Parser::resolveOperands(InstructionState &state,
       value = input;
     }
     if (value.getType() != type)
-      return bir::emitError(getLoc(operand.start))
+      return bir::emitError(getEncodedSourceLocation(operand.start))
              << "operand has type " << value.getType() << ", expected " << type;
     state.operands.push_back(value);
   }
   return success();
 }
 
-LogicalResult Parser::parseRegion(Region &region) {
-  if (failed(expect("{")))
+ParseResult Parser::parseRegion(Region &region) {
+  if (failed(parseToken(Token::l_brace, "expected '{'")))
     return failure();
-  if (consume("}"))
+  if (consumeIf(Token::r_brace))
     return success();
 
   unsigned blockNumber = 0;
   do {
-    if (consume("^bb")) {
+    if (getToken().is(Token::caret_identifier)) {
       unsigned number;
-      if (input.consumeInteger(10, number) || number != blockNumber)
+      if (getTokenSpelling().drop_front(3).getAsInteger(10, number) ||
+          number != blockNumber)
         return emitError("expected block number ") << blockNumber;
-      skipTrivia();
-      if (failed(expect(":")))
+      consumeToken(Token::caret_identifier);
+      if (failed(parseToken(Token::colon, "expected ':'")))
         return failure();
     }
     Block &block = region.emplaceBlock();
     ++blockNumber;
-    while (!input.starts_with("^bb") && !input.starts_with("}")) {
+    while (getToken().isNot(Token::caret_identifier, Token::r_brace)) {
       Instruction *op;
       if (failed(parseStatement(block, op)))
         return failure();
     }
-  } while (!consume("}"));
+  } while (!consumeIf(Token::r_brace));
   return success();
 }
 
-LogicalResult Parser::parseOperation(Block &block, Instruction *&op) {
-  StringRef start = input;
-  std::string name;
-  if (failed(parseString(name)))
-    return failure();
-  return parseOperation(block, start, name, op);
-}
-
-LogicalResult Parser::parseOperation(Block &block, StringRef start,
-                                     StringRef name, Instruction *&op) {
+ParseResult Parser::parseOperation(Block &block, SMLoc start, StringRef name,
+                                   Instruction *&op) {
   if (depth == maxDepth)
     return emitError("exceeded maximum nesting depth");
   llvm::SaveAndRestore<unsigned> guard(depth, depth + 1);
   if (name.empty())
-    return bir::emitError(getLoc(start), "expected non-empty operation name");
-  InstructionState state(getLoc(start), name);
+    return bir::emitError(getEncodedSourceLocation(start),
+                          "expected non-empty operation name");
+  InstructionState state(getEncodedSourceLocation(start), name);
   if (!state.name.isRegistered() && !config.allowsUnregisteredDialects())
     return bir::emitError(state.location)
            << "unregistered operation '" << name << "'";
 
   SmallVector<Operand, 2> operands;
-  if (failed(expect("(")) || failed(parseList(")", [&] {
+  if (failed(parseToken(Token::l_paren, "expected '('")) ||
+      failed(parseCommaSeparatedListUntil(Token::r_paren, [&] {
         return parseOperand(block, operands.emplace_back());
       })))
     return failure();
 
   DictionaryAttr properties;
-  if (consume("<")) {
-    if (failed(parseDictionary(properties)) || failed(expect(">")))
+  if (consumeIf(Token::less)) {
+    if (failed(parseDictionary(properties)) ||
+        failed(parseToken(Token::greater, "expected '>'")))
       return failure();
   }
-  if (consume("(")) {
+  if (consumeIf(Token::l_paren)) {
     do {
       if (failed(parseRegion(*state.addRegion())))
         return failure();
-    } while (consume(","));
-    if (failed(expect(")")))
+    } while (consumeIf(Token::comma));
+    if (failed(parseToken(Token::r_paren, "expected ')'")))
       return failure();
   }
-  if (input.starts_with("{")) {
+  if (getToken().is(Token::l_brace)) {
     DictionaryAttr attrs;
     if (failed(parseDictionary(attrs)))
       return failure();
     state.addAttributes(attrs.getValue());
   }
-  if (failed(expect(":")) || failed(resolveOperands(state, operands)) ||
-      failed(expect("->")))
+  if (failed(parseToken(Token::colon, "expected ':'")) ||
+      failed(resolveOperands(state, operands)) ||
+      failed(parseToken(Token::arrow, "expected '->'")))
     return failure();
-  if (input.starts_with("(")) {
+  if (getToken().is(Token::l_paren)) {
     if (failed(parseTypeList(state.types)))
       return failure();
   } else if (failed(parseType(state.types.emplace_back()))) {
@@ -689,7 +782,7 @@ LogicalResult Parser::parseOperation(Block &block, StringRef start,
   }
 
   Attribute loc = UnknownLoc::get(context);
-  if (input.starts_with("loc") && failed(parseLocation(loc)))
+  if (getToken().is(Token::kw_loc) && failed(parseLocation(loc)))
     return failure();
   op = Instruction::create(state);
   if (!op)
@@ -714,24 +807,64 @@ Instruction *Parser::create(Block &block, InstructionState &state) {
   return op;
 }
 
-LogicalResult Parser::parseCustomOperation(Block &block,
-                                           InstructionState &state,
-                                           Instruction *&op, Type expected) {
-  llvm::SaveAndRestore<Block *> insertion(currentBlock, &block);
-  llvm::SaveAndRestore<Type> guard(expectedType, expected);
+namespace {
+class CustomOpAsmParser : public AsmParserImpl<OpAsmParser> {
+public:
+  CustomOpAsmParser(SMLoc nameLoc, Parser &parser, Block &block, Type expected)
+      : AsmParserImpl<OpAsmParser>(nameLoc, parser), block(block),
+        expected(expected) {}
+
+  ParseResult parseOperand(Value &value, Type type = {}) override {
+    return parser.parseExpression(block, value, type);
+  }
+
+  ParseResult
+  parseOperandList(llvm::SmallVectorImpl<Value> &operands) override {
+    if (parser.getToken().is(Token::r_paren))
+      return success();
+    return parser.parseCommaSeparatedList(
+        [&] { return parseOperand(operands.emplace_back()); });
+  }
+
+  ParseResult parseRegion(Region &region) override {
+    return parser.parseRegion(region);
+  }
+
+  bool isEndOfStatement() const override {
+    if (parser.getToken().isAny(Token::eof, Token::r_brace,
+                                Token::caret_identifier, Token::l_brace,
+                                Token::kw_loc))
+      return true;
+    const char *end = parser.getLastToken().getEndLoc().getPointer();
+    const char *next = parser.getToken().getLoc().getPointer();
+    return StringRef(end, next - end).find_first_of("\r\n") != StringRef::npos;
+  }
+
+  Type getExpectedType() const override { return expected; }
+
+private:
+  Block &block;
+  Type expected;
+};
+} // namespace
+
+ParseResult Parser::parseCustomOperation(SMLoc nameLoc, Block &block,
+                                         InstructionState &state,
+                                         Instruction *&op, Type expected) {
+  CustomOpAsmParser opParser(nameLoc, *this, block, expected);
   auto parse = state.name.getParseAssemblyFn();
   if (parse) {
-    if (failed(parse(*this, state)))
+    if (failed(parse(opParser, state)) || opParser.didEmitError())
       return failure();
   } else {
     if (!state.name.isRegistered() && !config.allowsUnregisteredDialects())
       return bir::emitError(state.location)
              << "unregistered operation '" << state.name << "'";
-    if (failed(parseLParen()) || failed(parseOperandList(state.operands)) ||
-        failed(parseRParen()))
+    if (opParser.parseLParen() || opParser.parseOperandList(state.operands) ||
+        opParser.parseRParen())
       return failure();
-    if (consume(":")) {
-      if (input.starts_with("(")) {
+    if (consumeIf(Token::colon)) {
+      if (getToken().is(Token::l_paren)) {
         if (failed(parseTypeList(state.types)))
           return failure();
       } else if (failed(parseType(state.types.emplace_back()))) {
@@ -750,47 +883,50 @@ LogicalResult Parser::parseCustomOperation(Block &block,
   return success(op != nullptr);
 }
 
-LogicalResult Parser::parsePrimary(Block &block, Value &value, Type expected) {
-  StringRef start = input;
-  if (consume("(")) {
+ParseResult Parser::parsePrimary(Block &block, Value &value, Type expected) {
+  SMLoc start = getToken().getLoc();
+  if (consumeIf(Token::l_paren)) {
     if (failed(parseExpression(block, value, expected)))
       return failure();
     if (value.getOwner() && failed(parseSuffix(value.getOwner())))
       return failure();
-    return expect(")");
+    return parseToken(Token::r_paren, "expected ')'");
   }
-  if (consume("[")) {
+  if (consumeIf(Token::l_square)) {
     Value address;
     Type element;
-    if (failed(parseExpression(block, address)) || failed(expect("]")) ||
-        failed(expect(":")) || failed(parseType(element)))
+    if (failed(parseExpression(block, address)) ||
+        failed(parseToken(Token::r_square, "expected ']'")) ||
+        failed(parseToken(Token::colon, "expected ':'")) ||
+        failed(parseType(element)))
       return failure();
-    InstructionState state(getLoc(start), InstructionName::get<Deref>(context));
+    InstructionState state(getEncodedSourceLocation(start),
+                           InstructionName::get<Deref>(context));
     state.operands.push_back(address);
     state.types.push_back(RefType::get(element));
     value = create(block, state)->getResult(0);
     return success();
   }
-  if (input.empty())
+  if (getToken().is(Token::eof))
     return emitError("expected expression");
-  if (llvm::isDigit(input.front()) || input.front() == '-') {
+  if (getToken().isAny(Token::integer, Token::floatliteral, Token::minus)) {
     Attribute attr;
     Type type;
     if (failed(parseNumber(attr, expected, &type)))
       return failure();
-    InstructionState state(getLoc(start),
+    InstructionState state(getEncodedSourceLocation(start),
                            InstructionName::get<Constant>(context));
     state.getOrAddProperties<Constant::Properties>().setValue(attr);
     state.types.push_back(type);
     value = create(block, state)->getResult(0);
     return success();
   }
-  if (consume("?")) {
-    if (consume(":") && failed(parseType(expected)))
+  if (consumeIf(Token::question)) {
+    if (consumeIf(Token::colon) && failed(parseType(expected)))
       return failure();
     if (!expected)
       return emitError("expected a type for '?'");
-    InstructionState state(getLoc(start),
+    InstructionState state(getEncodedSourceLocation(start),
                            InstructionName::get<Unknown>(context));
     state.types.push_back(expected);
     value = create(block, state)->getResult(0);
@@ -804,25 +940,27 @@ LogicalResult Parser::parsePrimary(Block &block, Value &value, Type expected) {
     value = operand.value;
     return success();
   }
-  if (operand.name == Load::getOperationName() && consume("(")) {
+  if (operand.name == Load::getOperationName() && consumeIf(Token::l_paren)) {
     Value source;
-    if (failed(parseExpression(block, source)) || failed(expect(")")))
+    if (failed(parseExpression(block, source)) ||
+        failed(parseToken(Token::r_paren, "expected ')'")))
       return failure();
-    InstructionState state(getLoc(start), InstructionName::get<Load>(context));
+    InstructionState state(getEncodedSourceLocation(start),
+                           InstructionName::get<Load>(context));
     state.operands.push_back(source);
     state.types.push_back(getElementTypeOrSelf(source.getType()));
     value = create(block, state)->getResult(0);
     return success();
   }
-  if (input.starts_with("(")) {
-    InstructionState state(getLoc(start), operand.name);
+  if (getToken().is(Token::l_paren)) {
+    InstructionState state(getEncodedSourceLocation(start), operand.name);
     Instruction *owner;
-    if (failed(parseCustomOperation(block, state, owner, expected)))
+    if (failed(parseCustomOperation(start, block, state, owner, expected)))
       return failure();
     return parseResult(owner, start, value);
   }
   Type type;
-  if (consume(":") && failed(parseType(type)))
+  if (consumeIf(Token::colon) && failed(parseType(type)))
     return failure();
   Value &binding = inputs[operand.name];
   if (!binding)
@@ -830,18 +968,18 @@ LogicalResult Parser::parsePrimary(Block &block, Value &value, Type expected) {
   if (!binding && type)
     binding = Value::createInput(operand.name, type);
   if (!binding)
-    return bir::emitError(getLoc(start))
+    return bir::emitError(getEncodedSourceLocation(start))
            << "unknown input '" << operand.name << "'";
   if (type && type != binding.getType())
-    return bir::emitError(getLoc(start))
+    return bir::emitError(getEncodedSourceLocation(start))
            << "input '" << operand.name << "' has type " << binding.getType()
            << ", expected " << type;
   value = binding;
   return success();
 }
 
-LogicalResult Parser::parseExpression(Block &block, Value &value, Type expected,
-                                      unsigned minPrecedence) {
+ParseResult Parser::parseExpression(Block &block, Value &value, Type expected,
+                                    unsigned minPrecedence) {
   if (depth == maxDepth)
     return emitError("exceeded maximum nesting depth");
   llvm::SaveAndRestore<unsigned> guard(depth, depth + 1);
@@ -849,21 +987,12 @@ LogicalResult Parser::parseExpression(Block &block, Value &value, Type expected,
     return failure();
 
   while (true) {
-    // Match the longest operator first, e.g. '<<' before '<'.
-    std::optional<InstructionName> op;
-    StringRef symbol;
-    for (InstructionName candidate : config.getInfixOperators()) {
-      StringRef spelling = OpAsmOpInterface::getAsmOperator(candidate);
-      if (spelling.size() > symbol.size() && input.starts_with(spelling)) {
-        symbol = spelling;
-        op = candidate;
-      }
-    }
+    auto op = config.getInfixOperator(getTokenSpelling());
     if (!op || OpAsmOpInterface::getAsmPrecedence(*op) < minPrecedence)
       return success();
     unsigned precedence = OpAsmOpInterface::getAsmPrecedence(*op);
-    InstructionState state(getLoc(input), *op);
-    consume(symbol);
+    InstructionState state(getEncodedSourceLocation(getToken().getLoc()), *op);
+    consumeToken();
     Value rhs;
     if (failed(parseExpression(block, rhs, value.getType(), precedence + 1)))
       return failure();
@@ -874,8 +1003,8 @@ LogicalResult Parser::parseExpression(Block &block, Value &value, Type expected,
   }
 }
 
-LogicalResult Parser::parseSuffix(Instruction *op) {
-  if (input.starts_with("{")) {
+ParseResult Parser::parseSuffix(Instruction *op) {
+  if (getToken().is(Token::l_brace)) {
     DictionaryAttr attrs;
     if (failed(parseDictionary(attrs)))
       return failure();
@@ -886,7 +1015,7 @@ LogicalResult Parser::parseSuffix(Instruction *op) {
       op->setAttr(attr.getName(), attr.getValue());
     }
   }
-  if (input.starts_with("loc(")) {
+  if (getToken().is(Token::kw_loc)) {
     Attribute loc;
     if (failed(parseLocation(loc)))
       return failure();
@@ -898,54 +1027,65 @@ LogicalResult Parser::parseSuffix(Instruction *op) {
   return success();
 }
 
-LogicalResult Parser::parseStatement(Block &block, Instruction *&op) {
+ParseResult Parser::parseStatement(Block &block, Instruction *&op) {
   if (failed(parseStatementImpl(block, op)))
     return failure();
   return parseSuffix(op);
 }
 
-LogicalResult Parser::parseStatementImpl(Block &block, Instruction *&op) {
-  StringRef start = input;
-  if (input.starts_with("\""))
-    return parseOperation(block, op);
+ParseResult Parser::parseStatementImpl(Block &block, Instruction *&op) {
+  SMLoc start = getToken().getLoc();
+  if (getToken().is(Token::string)) {
+    consumeToken();
+    if (getToken().is(Token::l_paren))
+      return parseOperation(block, start, getLastToken().getStringValue(), op);
+    if (getToken().is(Token::error))
+      return failure();
+    resetToken(start.getPointer());
+  }
   if (depth == maxDepth)
     return emitError("exceeded maximum nesting depth");
   llvm::SaveAndRestore<unsigned> guard(depth, depth + 1);
 
-  if (!input.empty() && llvm::isAlpha(input.front())) {
+  if (isCurrentTokenAKeyword()) {
     std::string name;
     if (failed(parseName(name)))
       return failure();
     if (name == Nop::getOperationName()) {
-      InstructionState state(getLoc(start), InstructionName::get<Nop>(context));
+      InstructionState state(getEncodedSourceLocation(start),
+                             InstructionName::get<Nop>(context));
       op = create(block, state);
       return success();
     }
     InstructionName opName(name, context);
-    if ((opName.getParseAssemblyFn() && !input.starts_with("(")) ||
-        (input.starts_with("(") && !opName.hasTrait<OpTrait::OneResult>())) {
-      InstructionState state(getLoc(start), opName);
-      return parseCustomOperation(block, state, op);
+    if ((opName.getParseAssemblyFn() && getToken().isNot(Token::l_paren)) ||
+        (getToken().is(Token::l_paren) &&
+         !opName.hasTrait<OpTrait::OneResult>())) {
+      InstructionState state(getEncodedSourceLocation(start), opName);
+      return parseCustomOperation(start, block, state, op);
     }
-    if (input.starts_with("{") && config.allowsUnregisteredDialects()) {
-      InstructionState state(getLoc(start), name);
+    if (getToken().is(Token::l_brace) && config.allowsUnregisteredDialects()) {
+      InstructionState state(getEncodedSourceLocation(start), name);
       if (failed(parseRegion(*state.addRegion())))
         return failure();
       op = create(block, state);
       return success(op != nullptr);
     }
-    input = start;
+    if (getToken().is(Token::error))
+      return failure();
+    resetToken(start.getPointer());
   }
 
   Value lhs;
   if (failed(parseExpression(block, lhs)))
     return failure();
-  if (consume("=")) {
+  if (consumeIf(Token::equal)) {
     Value rhs;
     if (failed(
             parseExpression(block, rhs, getElementTypeOrSelf(lhs.getType()))))
       return failure();
-    InstructionState state(getLoc(start), InstructionName::get<Store>(context));
+    InstructionState state(getEncodedSourceLocation(start),
+                           InstructionName::get<Store>(context));
     state.addOperands({lhs, rhs});
     op = create(block, state);
     return success();
@@ -956,8 +1096,8 @@ LogicalResult Parser::parseStatementImpl(Block &block, Instruction *&op) {
   return success();
 }
 
-LogicalResult Parser::parseBlock(Block &block) {
-  while (!input.empty()) {
+ParseResult Parser::parseBlock(Block &block) {
+  while (getToken().isNot(Token::eof)) {
     Instruction *root;
     if (failed(parseStatement(block, root)) || failed(verify(root)))
       return failure();
@@ -970,11 +1110,11 @@ LogicalResult Parser::parseBlock(Block &block) {
   return success();
 }
 
-LogicalResult bir::parseSourceString(StringRef source, Block *block,
-                                     const ParserConfig &config,
-                                     StringRef sourceName) {
+LogicalResult bir::parseSourceFile(const llvm::SourceMgr &sourceMgr,
+                                   Block *block, const ParserConfig &config) {
+  ParserState state(sourceMgr, config);
   Block parsed;
-  if (failed(Parser(source, config, sourceName).parseBlock(parsed)))
+  if (failed(Parser(state).parseBlock(parsed)))
     return failure();
   while (!parsed.empty()) {
     Instruction *op = &parsed.front();
@@ -982,4 +1122,18 @@ LogicalResult bir::parseSourceString(StringRef source, Block *block,
     block->push_back(op);
   }
   return success();
+}
+
+LogicalResult bir::parseSourceString(llvm::StringRef sourceStr, Block *block,
+                                     const ParserConfig &config,
+                                     StringRef sourceName) {
+  auto memBuffer =
+      llvm::MemoryBuffer::getMemBuffer(sourceStr, sourceName,
+                                       /*RequiresNullTerminator=*/false);
+  if (!memBuffer)
+    return failure();
+
+  llvm::SourceMgr sourceMgr;
+  sourceMgr.AddNewSourceBuffer(std::move(memBuffer), SMLoc());
+  return parseSourceFile(sourceMgr, block, config);
 }

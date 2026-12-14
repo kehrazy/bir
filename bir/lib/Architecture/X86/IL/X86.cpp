@@ -25,19 +25,20 @@ void x86::CPUID::print(OpAsmPrinter &printer) {
 }
 
 Attribute x86::FlagsAttr::parse(AsmParser &parser) {
-  auto parseFlags = [&](StringRef name,
-                        llvm::SmallVectorImpl<Attribute> &flags) {
+  auto parseFlags =
+      [&](StringRef name,
+          llvm::SmallVectorImpl<Attribute> &flags) -> ParseResult {
     if (failed(parser.parseKeyword(name)) || failed(parser.parseEqual()) ||
         failed(parser.parseLSquare()))
       return failure();
-    if (parser.parseOptionalKeyword("]"))
+    if (succeeded(parser.parseOptionalRSquare()))
       return success();
     do {
       Attribute flag;
       if (failed(parser.parseAttribute(flag)))
         return failure();
       flags.push_back(flag);
-    } while (parser.parseOptionalComma());
+    } while (succeeded(parser.parseOptionalComma()));
     return parser.parseRSquare();
   };
   SmallVector<Attribute> read, written, undefined;
@@ -45,7 +46,7 @@ Attribute x86::FlagsAttr::parse(AsmParser &parser) {
       failed(parser.parseComma()) || failed(parseFlags("written", written)) ||
       failed(parser.parseComma()) || failed(parseFlags("undefined", undefined)))
     return {};
-  bool conditional = parser.parseOptionalComma();
+  bool conditional = succeeded(parser.parseOptionalComma());
   if ((conditional && failed(parser.parseKeyword("conditional"))) ||
       failed(parser.parseGreater()))
     return {};

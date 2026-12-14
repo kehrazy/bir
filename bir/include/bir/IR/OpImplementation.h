@@ -12,39 +12,205 @@
 #include "bir/IR/Location.h"
 #include "bir/IR/OpDefinition.h"
 #include "bir/IR/ValueRange.h"
+#include "llvm/Support/SMLoc.h"
 #include "llvm/Support/raw_ostream.h"
 
 namespace bir {
+using llvm::SMLoc;
+
 /// Common assembly primitives for custom attribute and type syntax.
 class AsmParser {
 public:
   virtual ~AsmParser() = default;
   virtual BIRContext *getContext() const = 0;
-  virtual LogicalResult parseAttribute(Attribute &attr) = 0;
-  virtual LogicalResult parseType(Type &type) = 0;
-  virtual LogicalResult parseKeyword(StringRef keyword) = 0;
-  virtual bool parseOptionalKeyword(StringRef keyword) = 0;
-  virtual InFlightDiagnostic emitError(const Twine &message) = 0;
+  virtual ParseResult parseAttribute(Attribute &attr) = 0;
+  virtual ParseResult parseType(Type &type) = 0;
 
-  LogicalResult parseLParen() { return parseKeyword("("); }
-  LogicalResult parseRParen() { return parseKeyword(")"); }
-  LogicalResult parseColon() { return parseKeyword(":"); }
-  LogicalResult parseLess() { return parseKeyword("<"); }
-  LogicalResult parseGreater() { return parseKeyword(">"); }
-  LogicalResult parseEqual() { return parseKeyword("="); }
-  LogicalResult parseComma() { return parseKeyword(","); }
-  bool parseOptionalComma() { return parseOptionalKeyword(","); }
-  LogicalResult parseLSquare() { return parseKeyword("["); }
-  LogicalResult parseRSquare() { return parseKeyword("]"); }
+  /// Return the location of the original name token.
+  virtual SMLoc getNameLoc() const = 0;
+
+  //===--------------------------------------------------------------------===//
+  // Utilities
+  //===--------------------------------------------------------------------===//
+
+  /// Emit a diagnostic at the specified location and return failure.
+  virtual InFlightDiagnostic emitError(SMLoc loc,
+                                       const Twine &message = {}) = 0;
+
+  InFlightDiagnostic emitError(const Twine &message) {
+    return emitError(getCurrentLocation(), message);
+  }
+
+  /// Get the location of the next token and store it into the argument.  This
+  /// always succeeds.
+  virtual SMLoc getCurrentLocation() = 0;
+  ParseResult getCurrentLocation(SMLoc *loc) {
+    *loc = getCurrentLocation();
+    return success();
+  }
+
+  /// Re-encode the given source location as an BIR location and return it.
+  /// Note: This method should only be used when a `Location` is necessary, as
+  /// the encoding process is not efficient.
+  virtual Location getEncodedSourceLoc(SMLoc loc) = 0;
+
+  //===--------------------------------------------------------------------===//
+  // Token Parsing
+  //===--------------------------------------------------------------------===//
+
+  /// Parse a '->' token.
+  virtual ParseResult parseArrow() = 0;
+
+  /// Parse a '->' token if present
+  virtual ParseResult parseOptionalArrow() = 0;
+
+  /// Parse a `{` token.
+  virtual ParseResult parseLBrace() = 0;
+
+  /// Parse a `{` token if present.
+  virtual ParseResult parseOptionalLBrace() = 0;
+
+  /// Parse a `}` token.
+  virtual ParseResult parseRBrace() = 0;
+
+  /// Parse a `}` token if present.
+  virtual ParseResult parseOptionalRBrace() = 0;
+
+  /// Parse a `:` token.
+  virtual ParseResult parseColon() = 0;
+
+  /// Parse a `:` token if present.
+  virtual ParseResult parseOptionalColon() = 0;
+
+  /// Parse a `,` token.
+  virtual ParseResult parseComma() = 0;
+
+  /// Parse a `,` token if present.
+  virtual ParseResult parseOptionalComma() = 0;
+
+  /// Parse a `=` token.
+  virtual ParseResult parseEqual() = 0;
+
+  /// Parse a `=` token if present.
+  virtual ParseResult parseOptionalEqual() = 0;
+
+  /// Parse a '<' token.
+  virtual ParseResult parseLess() = 0;
+
+  /// Parse a '<' token if present.
+  virtual ParseResult parseOptionalLess() = 0;
+
+  /// Parse a '>' token.
+  virtual ParseResult parseGreater() = 0;
+
+  /// Parse a '>' token if present.
+  virtual ParseResult parseOptionalGreater() = 0;
+
+  /// Parse a '?' token.
+  virtual ParseResult parseQuestion() = 0;
+
+  /// Parse a '?' token if present.
+  virtual ParseResult parseOptionalQuestion() = 0;
+
+  /// Parse a '+' token.
+  virtual ParseResult parsePlus() = 0;
+
+  /// Parse a '+' token if present.
+  virtual ParseResult parseOptionalPlus() = 0;
+
+  /// Parse a '/' token.
+  virtual ParseResult parseSlash() = 0;
+
+  /// Parse a '/' token if present.
+  virtual ParseResult parseOptionalSlash() = 0;
+
+  /// Parse a '-' token.
+  virtual ParseResult parseMinus() = 0;
+
+  /// Parse a '-' token if present.
+  virtual ParseResult parseOptionalMinus() = 0;
+
+  /// Parse a '*' token.
+  virtual ParseResult parseStar() = 0;
+
+  /// Parse a '*' token if present.
+  virtual ParseResult parseOptionalStar() = 0;
+
+  /// Parse a '|' token.
+  virtual ParseResult parseVerticalBar() = 0;
+
+  /// Parse a '|' token if present.
+  virtual ParseResult parseOptionalVerticalBar() = 0;
+
+  /// Parse a quoted string token.
+  ParseResult parseString(std::string *string) {
+    auto loc = getCurrentLocation();
+    if (parseOptionalString(string))
+      return emitError(loc, "expected string");
+    return success();
+  }
+
+  /// Parse a quoted string token if present.
+  virtual ParseResult parseOptionalString(std::string *string) = 0;
+
+  /// Parse a `(` token.
+  virtual ParseResult parseLParen() = 0;
+
+  /// Parse a `(` token if present.
+  virtual ParseResult parseOptionalLParen() = 0;
+
+  /// Parse a `)` token.
+  virtual ParseResult parseRParen() = 0;
+
+  /// Parse a `)` token if present.
+  virtual ParseResult parseOptionalRParen() = 0;
+
+  /// Parse a `[` token.
+  virtual ParseResult parseLSquare() = 0;
+
+  /// Parse a `[` token if present.
+  virtual ParseResult parseOptionalLSquare() = 0;
+
+  /// Parse a `]` token.
+  virtual ParseResult parseRSquare() = 0;
+
+  /// Parse a `]` token if present.
+  virtual ParseResult parseOptionalRSquare() = 0;
+
+  /// Parse a `...` token.
+  virtual ParseResult parseEllipsis() = 0;
+
+  /// Parse a `...` token if present;
+  virtual ParseResult parseOptionalEllipsis() = 0;
+
+  /// Parse a given keyword.
+  ParseResult parseKeyword(StringRef keyword) {
+    return parseKeyword(keyword, "");
+  }
+  virtual ParseResult parseKeyword(StringRef keyword, const Twine &msg) = 0;
+
+  /// Parse a keyword into 'keyword'.
+  ParseResult parseKeyword(StringRef *keyword) {
+    auto loc = getCurrentLocation();
+    if (parseOptionalKeyword(keyword))
+      return emitError(loc, "expected valid keyword");
+    return success();
+  }
+
+  /// Parse the given keyword if present.
+  virtual ParseResult parseOptionalKeyword(StringRef keyword) = 0;
+
+  /// Parse a keyword, if present, into 'keyword'.
+  virtual ParseResult parseOptionalKeyword(StringRef *keyword) = 0;
 };
 
 /// Custom operation parsers receive the input immediately after the mnemonic.
 class OpAsmParser : public AsmParser {
 public:
-  virtual LogicalResult parseOperand(Value &value, Type expected = {}) = 0;
-  virtual LogicalResult
+  virtual ParseResult parseOperand(Value &value, Type expected = {}) = 0;
+  virtual ParseResult
   parseOperandList(llvm::SmallVectorImpl<Value> &operands) = 0;
-  virtual LogicalResult parseRegion(Region &region) = 0;
+  virtual ParseResult parseRegion(Region &region) = 0;
   virtual bool isEndOfStatement() const = 0;
   virtual Type getExpectedType() const = 0;
 };

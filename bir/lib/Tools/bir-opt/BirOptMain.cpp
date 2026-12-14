@@ -141,8 +141,7 @@ LogicalResult bir::BirOptMain(
         report(note);
     });
     Block block;
-    LogicalResult parsed = parseSourceString(
-        source->getBuffer(), &block, config, source->getBufferIdentifier());
+    LogicalResult parsed = parseSourceFile(mgr, &block, config);
     if (verifier)
       return success(verifier->verify(llvm::errs(), mgr));
     if (failed(parsed))

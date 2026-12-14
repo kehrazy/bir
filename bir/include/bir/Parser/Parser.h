@@ -11,13 +11,24 @@
 
 #include "bir/IR/DialectRegistry.h"
 
+#include "llvm/ADT/StringMap.h"
+
+namespace llvm {
+class SourceMgr;
+} // namespace llvm
+
 namespace bir {
 class ParserConfig {
 public:
   explicit ParserConfig(BIRContext *context);
 
   ParserConfig(BIRContext *context, const DialectRegistry &registry);
-  ArrayRef<InstructionName> getInfixOperators() const { return infixOperators; }
+  std::optional<InstructionName> getInfixOperator(StringRef spelling) const {
+    auto it = infixOperators.find(spelling);
+    if (it == infixOperators.end())
+      return std::nullopt;
+    return it->second;
+  }
   const DialectRegistry *getRegistry() const { return registry; }
   bool hasInputResolver() const { return !architectures.empty(); }
   Value lookupInput(StringRef name) const;
@@ -32,10 +43,14 @@ private:
   const DialectRegistry *registry = nullptr;
   SmallVector<Architecture *, 1> architectures;
   void addOperation(InstructionName name);
-  SmallVector<InstructionName> infixOperators;
+  llvm::StringMap<InstructionName> infixOperators;
   BIRContext *context;
   bool allowUnregistered = false;
 };
+
+/// Parse the main file in the source manager into the given block.
+LogicalResult parseSourceFile(const llvm::SourceMgr &sourceMgr, Block *block,
+                              const ParserConfig &config);
 
 /// Append the expressions in a buffer to a block in evaluation order. The
 /// destination is unchanged on failure. Only named inputs are shared.

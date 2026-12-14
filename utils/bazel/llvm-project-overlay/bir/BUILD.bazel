@@ -247,16 +247,18 @@ gentbl_cc_library(
 cc_library(
     name = "Parser",
     srcs = [
+        "lib/AsmParser/AsmParserImpl.h",
         "lib/AsmParser/Lexer.cpp",
         "lib/AsmParser/Lexer.h",
         "lib/AsmParser/Parser.cpp",
+        "lib/AsmParser/Parser.h",
         "lib/AsmParser/ParserState.h",
         "lib/AsmParser/Token.cpp",
         "lib/AsmParser/Token.h",
     ],
     hdrs = ["include/bir/Parser/Parser.h"],
-    textual_hdrs = ["lib/AsmParser/TokenKinds.def"],
     includes = ["include"],
+    textual_hdrs = ["lib/AsmParser/TokenKinds.def"],
     deps = [
         ":BuiltinOpsIncGen",
         ":IR",
