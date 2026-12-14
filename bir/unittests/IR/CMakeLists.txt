@@ -14,4 +14,4 @@ add_bir_unittest(BIRIRTests
   BIRTestInterfacesIncGen
   )
 
-target_link_libraries(BIRIRTests PRIVATE BIRBuiltinOps BIRIR)
+target_link_libraries(BIRIRTests PRIVATE BIRIR)
