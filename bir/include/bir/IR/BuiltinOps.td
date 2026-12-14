@@ -198,6 +198,7 @@ class BIR_CarryOp<string mnemonic> : BIR_Op<mnemonic, [
       build($_builder, $_state, lhs.getType(), lhs, rhs, carry, flags);
     }]>
   ];
+  let assemblyFormat = "`(` $lhs `,` $rhs `,` $carry `)` `:` type($result) attr-dict";
 }
 
 def BIR_AddCarry : BIR_CarryOp<"addcarry"> {
@@ -213,6 +214,7 @@ class BIR_CountOp<string mnemonic> : BIR_Op<mnemonic, [
     SupportedFlagWrite]> {
   let arguments = (ins BitsLike:$input, OptionalAttr<FlagWriteAttrInterface>:$flags);
   let results = (outs BitsLike:$result);
+  let assemblyFormat = "`(` $input `)` attr-dict";
 }
 
 def BIR_CountLeadingZeros : BIR_CountOp<"ctlz"> {
@@ -276,6 +278,7 @@ def BIR_Sqrt : BIR_Op<"sqrt", [NoMemoryEffect,
       build($_builder, $_state, input.getType(), input, roundingMode);
     }]>
   ];
+  let assemblyFormat = "`(` operands `)` `:` type($result) attr-dict";
 }
 
 def BIR_FMA : BIR_Op<"fma", [NoMemoryEffect,
@@ -293,6 +296,7 @@ def BIR_FMA : BIR_Op<"fma", [NoMemoryEffect,
       build($_builder, $_state, lhs.getType(), lhs, rhs, addend, roundingMode);
     }]>
   ];
+  let assemblyFormat = "`(` operands `)` `:` type($result) attr-dict";
 }
 
 class BIR_Compare<string mnemonic, string symbol, list<Trait> traits = [],
@@ -341,6 +345,7 @@ class BIR_Extend<string mnemonic> : BIR_Op<mnemonic, [NoMemoryEffect,
                 CPred<"::bir::isIntegerExtension($input.getType(), $result.getType())">>]> {
   let arguments = (ins BitsLike:$input);
   let results = (outs BitsLike:$result);
+  let assemblyFormat = "`(` $input `)` `:` type($result) attr-dict";
 }
 
 def BIR_ZExt : BIR_Extend<"zext"> {
@@ -357,6 +362,7 @@ def BIR_Trunc : BIR_Op<"trunc", [NoMemoryEffect,
   let summary = "Keep the low bits of each element";
   let arguments = (ins BitsLike:$input);
   let results = (outs BitsLike:$result);
+  let assemblyFormat = "`(` $input `)` `:` type($result) attr-dict";
 }
 
 class BIR_CastOp<string mnemonic, Type from, Type to,
@@ -367,6 +373,7 @@ class BIR_CastOp<string mnemonic, Type from, Type to,
               "::bir::getMaskType($result.getType())">>], traits)> {
   let arguments = (ins from:$input, Optional<Bits<2>>:$roundingMode);
   let results = (outs to:$result);
+  let assemblyFormat = "`(` operands `)` `:` type($result) attr-dict";
 }
 
 def BIR_ExtF : BIR_CastOp<"extf", BIR_FloatLike, BIR_FloatLike, [
@@ -415,6 +422,7 @@ def BIR_Bitcast : BIR_Op<"bitcast", [NoMemoryEffect,
   let summary = "Reinterpret bits with element zero in the low bits";
   let arguments = (ins BIR_Numeric:$input);
   let results = (outs BIR_Numeric:$result);
+  let assemblyFormat = "`(` $input `)` `:` type($result) attr-dict";
 }
 
 def BIR_Select : BIR_Op<"select", [NoMemoryEffect,
@@ -432,6 +440,9 @@ def BIR_Select : BIR_Op<"select", [NoMemoryEffect,
       build($_builder, $_state, trueValue.getType(), condition, trueValue, falseValue);
     }]>
   ];
+  let assemblyFormat = [{
+    `(` $condition `,` $trueValue `,` $falseValue `)` `:` type($result) attr-dict
+  }];
 }
 
 def BIR_Nop : BIR_Op<"nop", [NoMemoryEffect]> {
