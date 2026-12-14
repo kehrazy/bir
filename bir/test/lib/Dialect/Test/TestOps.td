@@ -149,3 +149,9 @@ def FormatBranchesOp : TEST_Op<"branches", [Terminator]> {
                               VariadicSuccessor<AnySuccessor>:$others);
   let assemblyFormat = "$dest `[` $others `]` attr-dict";
 }
+
+def FormatSymbolOp : TEST_Op<"format_symbol"> {
+  let arguments = (ins BIR_SymbolNameAttr:$sym_name,
+                       OptionalAttr<BIR_SymbolNameAttr>:$alias);
+  let assemblyFormat = "$sym_name (`as` $alias^)? attr-dict";
+}

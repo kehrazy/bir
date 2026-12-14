@@ -37,11 +37,14 @@ def BIR_UnitAttr : BIR_Attr<"::bir::UnitAttr", "unit attribute"> {
   let constBuilderCall = "($0 ? $_builder.getUnitAttr() : ::bir::UnitAttr())";
 }
 
-def BIR_StringAttr : BIR_Attr<"::bir::StringAttr", "string"> {
+class BIR_StringBasedAttr : BIR_Attr<"::bir::StringAttr", "string"> {
   let constBuilderCall = "$_builder.getStringAttr($0)";
   let returnType = "::llvm::StringRef";
   let convertFromStorage = "$_self.getValue()";
 }
+
+def BIR_StringAttr : BIR_StringBasedAttr;
+def BIR_SymbolNameAttr : BIR_StringBasedAttr;
 
 def BIR_DenseI64ArrayAttr : BIR_Attr<"::bir::DenseI64ArrayAttr", "i64 array"> {
   let returnType = "::llvm::ArrayRef<int64_t>";

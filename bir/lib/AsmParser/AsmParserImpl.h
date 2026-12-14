@@ -90,6 +90,18 @@ public:
     return parser.parseType(result);
   }
 
+  /// Parse an optional @-identifier and store it (without the '@' symbol) in a
+  /// string attribute named 'attrName'.
+  ParseResult parseOptionalSymbolName(StringAttr &result) override {
+    Token atToken = parser.getToken();
+    if (atToken.isNot(Token::at_identifier))
+      return failure();
+
+    result = getBuilder().getStringAttr(atToken.getSymbolReference());
+    parser.consumeToken();
+    return success();
+  }
+
   ParseResult parseType(Type &type) override { return parser.parseType(type); }
   OptionalParseResult parseOptionalType(Type &type) override {
     if (!parser.getToken().isAny(

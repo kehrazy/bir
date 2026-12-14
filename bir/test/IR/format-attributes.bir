@@ -35,3 +35,10 @@ test.format_default mode "none"
 
 // CHECK: test.format_default mode "other"
 test.format_default mode "other"
+
+// CHECK: test.format_symbol @foo as @"two words"
+// GENERIC: "test.format_symbol"() {alias = "two words", sym_name = "foo"}
+test.format_symbol @foo as @"two words"
+
+// CHECK: test.format_symbol @"quoted name"
+test.format_symbol @"quoted name"

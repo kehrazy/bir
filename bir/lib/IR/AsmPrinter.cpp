@@ -181,6 +181,16 @@ void AsmPrinter::printKeywordOrString(StringRef keyword) {
     printString(keyword);
 }
 
+void AsmPrinter::printSymbolName(StringRef symbolRef) {
+  auto &os = getStream();
+  if (symbolRef.empty()) {
+    os << "@<<INVALID EMPTY SYMBOL>>";
+    return;
+  }
+  os << '@';
+  printKeywordOrString(symbolRef);
+}
+
 void Type::print(raw_ostream &os) const {
   AsmPrinter::Impl(os).printType(*this);
 }
