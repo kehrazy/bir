@@ -9,7 +9,7 @@
 #ifndef BIR_INTERFACES_CONTROLFLOWINTERFACES_H
 #define BIR_INTERFACES_CONTROLFLOWINTERFACES_H
 
-#include "bir/IR/Interface.h"
+#include "bir/IR/OpDefinition.h"
 #include <cstdint>
 #include <optional>
 

@@ -5,4 +5,4 @@ add_bir_unittest(BIRInterfaceTests
   BIRControlFlowInterfacesIncGen
   )
 
-target_link_libraries(BIRInterfaceTests PRIVATE BIRIR)
+target_link_libraries(BIRInterfaceTests PRIVATE BIRControlFlowInterfaces BIRIR)

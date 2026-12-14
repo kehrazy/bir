@@ -11,7 +11,9 @@
 
 include "bir/IR/Interface.td"
 
-def ControlFlowInterface : ObjectInterface<"ControlFlowInterface"> {
+def ControlFlowInterface : OpInterface<"ControlFlowInterface"> {
+  let cppNamespace = "::bir";
+  let cppIncludes = ["bir/Interfaces/ControlFlowInterfaces.h"];
   let description = [{
     Describes the effect of an instruction or expression on control flow.
   }];
