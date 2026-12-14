@@ -28,7 +28,7 @@ TEST(ArchitectureTest, SharedArithmetic) {
   ASSERT_TRUE(succeeded(lifted));
   auto x86Update = cast<Store>(*lifted);
   EXPECT_EQ(x86Update.getDestination(), esp);
-  auto rvUpdate = b.store(sp, sp + 4);
+  auto rvUpdate = b.store(sp, b.add(b.load(sp), 4));
   auto x86Sum = x86Update.getSource().getOwner<Add>();
   auto rvSum = rvUpdate.getSource().getOwner<Add>();
   ASSERT_TRUE(x86Sum);

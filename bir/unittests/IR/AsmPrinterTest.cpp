@@ -37,7 +37,7 @@ TEST(InstructionPrintTest, GenericForm) {
   BIRContext ctx;
   OpBuilder builder(&ctx);
   Value esp = ctx.getOrLoadArchitecture<test::TestArchitecture>()->esp;
-  auto root = builder.store(esp, esp + 4);
+  auto root = builder.store(esp, builder.add(builder.load(esp), 4));
   root->setLoc(ByteRangeLoc::get(&ctx, 64, 4));
   root->setAttr("test.tag", builder.getStringAttr("update"));
   EXPECT_EQ(

@@ -73,7 +73,7 @@ TEST(BuiltinOpsTest, ImplicitLocation) {
   auto other = ByteRangeLoc::get(&ctx, 11, 1);
   ImplicitLocOpBuilder b(site, outer);
   EXPECT_EQ(b.getListener(), &listener);
-  auto sum = b.add(target->esp, 4);
+  auto sum = b.add(b.load(target->esp), 4);
   EXPECT_EQ(sum.getLoc(), site);
   EXPECT_EQ(sum.getLhs().getOwner()->getLoc(), site);
   EXPECT_EQ(sum.getRhs().getOwner()->getLoc(), site);
@@ -193,7 +193,7 @@ TEST(BuiltinOpsTest, SharedDereference) {
   auto ref = b.deref(b.getI32Type(), target->wide);
   EXPECT_EQ(ref.getAddress().getType(), b.getI64Type());
   EXPECT_EQ(ref.getType(), RefType::get(b.getI32Type()));
-  auto sum = b.add(ref, 4);
+  auto sum = b.add(b.load(ref), 4);
   auto store = b.store(ref, sum);
   ASSERT_TRUE(succeeded(verify(store)));
   auto load = sum.getLhs().getOwner<Load>();

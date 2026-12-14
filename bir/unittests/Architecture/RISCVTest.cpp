@@ -24,7 +24,7 @@ TEST(RISCVTest, IntegerRegisters) {
   EXPECT_EQ(target->getX(31).getName(), "x31");
   Value sp = target->getX(2);
   EXPECT_EQ(sp, target->getX(2));
-  auto sum = b.add(sp, zero);
+  auto sum = b.add(b.load(sp), zero);
   EXPECT_TRUE(succeeded(verify(sum)));
   EXPECT_TRUE(sum->hasTrait<OpTrait::IsCommutative>());
   EXPECT_FALSE(sum->hasAttr("flags"));
@@ -54,7 +54,7 @@ TEST(RISCVTest, ResolvedJump) {
   EXPECT_EQ(transfer.getKind(), ControlFlow::Kind::Jump);
   EXPECT_EQ(transfer.getTarget(), address);
   auto link = ctx.getOrLoadArchitecture<RISCV>()->getX(1);
-  auto ret = b.ret(link);
+  auto ret = b.ret(b.load(link));
   EXPECT_EQ(ret.getControlFlow().getKind(), ControlFlow::Kind::Return);
   EXPECT_EQ(ret.getValue().getOwner<Load>().getSource(), link);
 }

@@ -53,7 +53,7 @@ Value X86::Operands::MemoryOperand::getAddress(OpBuilder &b,
   if (offsetType != addressType)
     address = b.zext(addressType, address);
   if (segmentBase)
-    address = b.add(segmentBase, address);
+    address = b.add(b.load(segmentBase), address);
   return address;
 }
 
