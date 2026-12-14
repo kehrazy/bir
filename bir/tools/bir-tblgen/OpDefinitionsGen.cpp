@@ -1350,6 +1350,15 @@ void OpEmitter::genVerifier() {
 static bool emitOpDecls(const RecordKeeper &records, raw_ostream &os) {
   llvm::emitSourceFileHeader("Op Declarations", os, records);
   auto defs = records.getAllDerivedDefinitions("Op");
+  // First emit forward declaration for each class, this allows them to refer
+  // to each others in traits for example.
+  for (const Record *def : defs) {
+    Operator op(*def);
+    NamespaceEmitter emitter(os, op.getCppNamespace());
+    os << "class " << op.getCppClassName() << ";\n";
+  }
+
+  // Emit the op class declarations.
   IfDefEmitter scope(os, "GET_OP_CLASSES");
   SmallVector<StringRef> includes{"bir/IR/Builders.h", "bir/IR/OpDefinition.h"};
   std::string decls;

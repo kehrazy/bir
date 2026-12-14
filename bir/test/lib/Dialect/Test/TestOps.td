@@ -198,3 +198,13 @@ def FormatVariadicOfVariadicOperand : TEST_Op<"format_variadic_of_variadic_opera
                        BIR_DenseI32ArrayAttr:$operand_segments);
   let assemblyFormat = [{ $operand `:` type($operand) attr-dict }];
 }
+
+def FormatTerminatorOp : TEST_Op<"end", [Terminator]> {
+  let assemblyFormat = "attr-dict";
+}
+
+def FormatSingleBlockOp : TEST_Op<"single_block", [
+    SingleBlockImplicitTerminator<"FormatTerminatorOp">]> {
+  let regions = (region AnyRegion:$body);
+  let assemblyFormat = "$body attr-dict";
+}

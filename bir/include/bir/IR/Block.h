@@ -37,6 +37,8 @@ public:
   bool empty() const { return operations.empty(); }
   Instruction &front();
   Instruction &back();
+  Instruction *getTerminator();
+  bool mightHaveTerminator();
   void push_back(Instruction *op) { insert(end(), op); }
   void insert(iterator position, Instruction *op);
   void clear();

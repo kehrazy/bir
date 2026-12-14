@@ -9,6 +9,7 @@
 #include "bir/IR/Region.h"
 #include "bir/IR/IRMapping.h"
 #include "bir/IR/Instruction.h"
+#include "bir/IR/OpDefinition.h"
 
 using namespace bir;
 
@@ -80,6 +81,18 @@ Instruction *Block::getParentOp() const {
 
 Instruction &Block::front() { return operations.front(); }
 Instruction &Block::back() { return operations.back(); }
+
+/// Get the terminator operation of this block. This function asserts that
+/// the block might have a valid terminator operation.
+Instruction *Block::getTerminator() {
+  assert(mightHaveTerminator());
+  return &back();
+}
+
+/// Check whether this block might have a terminator.
+bool Block::mightHaveTerminator() {
+  return !empty() && back().getName().mightHaveTrait<OpTrait::IsTerminator>();
+}
 
 void Block::insert(iterator position, Instruction *op) {
   assert(!op->block && "instruction already belongs to a block");

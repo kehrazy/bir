@@ -44,3 +44,17 @@ test.wrapping_region wraps "nop"() : () -> ()
 
 // CHECK: test.wrapping_region wraps "nop"() : () -> ()
 test.wrapping_region() ({ nop }) : () -> ()
+
+// CHECK: test.single_block {
+// CHECK-NEXT: }
+test.single_block {}
+
+// CHECK: test.single_block {
+// CHECK-NEXT:   nop
+// CHECK-NEXT: }
+test.single_block { nop }
+
+// CHECK: test.single_block {
+// CHECK-NEXT:   test.end {tag}
+// CHECK-NEXT: }
+test.single_block { test.end {tag} }

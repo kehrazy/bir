@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/IR/Builders.h"
+#include "bir/IR/OpDefinition.h"
 
 using namespace bir;
 
@@ -71,4 +72,30 @@ IntegerAttr Builder::getI32IntegerAttr(int32_t value) {
 
 IntegerAttr Builder::getI64IntegerAttr(int64_t value) {
   return IntegerAttr::get(getI64Type(), APInt(64, value, /*isSigned=*/true));
+}
+
+void impl::ensureRegionTerminator(
+    Region &region, OpBuilder &builder, Location loc,
+    llvm::function_ref<Instruction *(OpBuilder &, Location)>
+        buildTerminatorOp) {
+  OpBuilder::InsertionGuard guard(builder);
+  if (region.empty())
+    builder.createBlock(&region);
+
+  Block &block = region.back();
+  if (!block.empty() && block.back().hasTrait<OpTrait::IsTerminator>())
+    return;
+
+  builder.setInsertionPointToEnd(&block);
+  builder.insert(buildTerminatorOp(builder, loc));
+}
+
+/// Create a simple OpBuilder and forward to the OpBuilder version of this
+/// function.
+void impl::ensureRegionTerminator(
+    Region &region, Builder &builder, Location loc,
+    llvm::function_ref<Instruction *(OpBuilder &, Location)>
+        buildTerminatorOp) {
+  OpBuilder opBuilder(builder.getContext());
+  ensureRegionTerminator(region, opBuilder, loc, buildTerminatorOp);
 }

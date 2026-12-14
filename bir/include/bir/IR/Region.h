@@ -29,6 +29,7 @@ public:
   iterator begin() { return blocks.begin(); }
   iterator end() { return blocks.end(); }
   bool empty() const { return blocks.empty(); }
+  bool hasOneBlock() { return llvm::hasSingleElement(*this); }
   Block &front() { return blocks.front(); }
   Block &back() { return blocks.back(); }
   Block &emplaceBlock();

@@ -384,7 +384,7 @@ struct OperationFormat {
       return trait.getDef().isSubClassOf("SingleBlockImplicitTerminatorImpl");
     });
 
-    hasSingleBlockTrait = op.getTrait("::bir::OpTrait::SingleBlock");
+    hasSingleBlockTrait = op.getTrait("::mlir::OpTrait::SingleBlock");
 
     for (const NamedAttribute &attr : op.getAttributes()) {
       if (!attr.attr.isDerivedAttr())
@@ -806,7 +806,7 @@ static const char *regionListParserCode = R"(
 /// {0}: The name of the region list.
 static const char *regionListEnsureTerminatorParserCode = R"(
   for (auto &region : {0}Regions)
-    ensureTerminator(*region, parser.getBuilder(), result.location);
+    ensureTerminator(*region, parser.getBuilder(), parser.getBuilder().getUnknownLoc());
 )";
 
 /// The code snippet used to ensure a list of regions have a block.
@@ -840,7 +840,7 @@ static const char *regionParserCode = R"(
 ///
 /// {0}: The name of the region.
 static const char *regionEnsureTerminatorParserCode = R"(
-  ensureTerminator(*{0}Region, parser.getBuilder(), result.location);
+  ensureTerminator(*{0}Region, parser.getBuilder(), parser.getBuilder().getUnknownLoc());
 )";
 
 /// The code snippet used to ensure a region has a block.
@@ -2383,17 +2383,12 @@ static const char *regionSingleBlockImplicitTerminatorPrinterCode = R"(
   {
     bool printTerminator = true;
     if (auto *term = {0}.empty() ? nullptr : {0}.begin()->getTerminator()) {{
-      ::bir::NamedAttrList termAttrs(term->getRawDictionaryAttrs());
-      term->getName().walkInherentAttrs(
-          term, [&](::llvm::StringRef name, ::bir::Attribute &attr) {{
-            termAttrs.append(name, attr);
-          });
-      printTerminator = !termAttrs.empty() ||
+      printTerminator = !term->getAttrs().empty() ||
+                        term->getPropertiesStorageSize() != 0 ||
                         term->getNumOperands() != 0 ||
                         term->getNumResults() != 0;
     }
-    _odsPrinter.printRegion({0}, /*printEntryBlockArgs=*/true,
-      /*printBlockTerminators=*/printTerminator);
+    _odsPrinter.printRegion({0}, /*printBlockTerminators=*/printTerminator);
   }
 )";
 
