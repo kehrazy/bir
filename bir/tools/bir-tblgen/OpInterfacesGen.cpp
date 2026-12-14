@@ -42,8 +42,9 @@ static bool hasSharedOpBody(const Interface &interface,
   if (!isa<OpInterface>(interface) || method.isStatic())
     return false;
   std::optional<StringRef> body = method.getBody();
-  return body && body->contains("$_raw_op") && !body->contains("ConcreteOp") &&
-         !body->contains("$_op") && !body->contains("$_self");
+  return body && body->contains("$_raw_insn") &&
+         !body->contains("ConcreteOp") && !body->contains("$_insn") &&
+         !body->contains("$_self");
 }
 
 /// Emit the method name and argument list for the given method. If 'addThisArg'
@@ -159,14 +160,14 @@ struct OpInterfaceGenerator : public InterfaceGenerator {
     interfaceBaseType = "OpInterface";
     interfaceBaseTypeInclude = "bir/IR/OpDefinition.h";
     valueTemplate = "ConcreteOp";
-    substVar = "_op";
+    substVar = "_insn";
     StringRef castCode = "(llvm::cast<ConcreteOp>(tablegen_opaque_val))";
     nonStaticMethodFmt.addSubst("_this", "impl")
-        .addSubst("_raw_op", "tablegen_opaque_val")
+        .addSubst("_raw_insn", "tablegen_opaque_val")
         .addSubst(substVar, castCode)
         .withSelf(castCode);
     sharedOpMethodFmt.addSubst("_this", "impl")
-        .addSubst("_raw_op", "tablegen_opaque_val");
+        .addSubst("_raw_insn", "tablegen_opaque_val");
     traitMethodFmt.addSubst(substVar, "(*static_cast<ConcreteOp *>(this))");
     extraDeclsFmt.addSubst(substVar, "(*this)");
   }
@@ -579,11 +580,9 @@ void InterfaceGenerator::emitInterfaceTraitDecl(const Interface &interface) {
     assert(isa<OpInterface>(interface) && "only OpInterface supports 'verify'");
 
     tblgen::FmtContext verifyCtx;
-    verifyCtx.addSubst("_op", "op");
-    os << llvm::formatv(
-              "    static ::llvm::LogicalResult {0}(::bir::Instruction *op) ",
-              "verifyTrait")
-       << "{\n      "
+    verifyCtx.addSubst("_insn", "insn");
+    os << "    static ::llvm::LogicalResult verifyTrait("
+          "::bir::Instruction *insn) {\n      "
        << tblgen::tgfmtOrFatal(
               tblgen::FmtOrigin::at(interface.getDef().getLoc(),
                                     "interface template"),
