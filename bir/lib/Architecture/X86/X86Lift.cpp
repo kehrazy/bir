@@ -33,6 +33,8 @@ private:
   Instruction *liftFMA(FMAKind kind, unsigned x, unsigned y, unsigned z);
   Instruction *liftBroadcast(unsigned sourceWidth = 0);
   Instruction *liftSaturating(bool isSigned, bool subtract);
+  enum class NarrowKind { Truncate, Signed, Unsigned, Symmetric };
+  Instruction *liftNarrow(unsigned from, unsigned to, NarrowKind kind);
   Instruction *liftExtension(bool isSigned, unsigned sourceWidth);
   Instruction *writeComparison(Value predicate);
   Instruction *writeMask(Value predicate);
@@ -224,6 +226,14 @@ Instruction *X86::Lifter::writeOperand(unsigned index, Value value,
   }
   if (operands.scalar)
     value = mergeUpperLanes(value, dest.getType());
+  // Narrowing conversions can produce less than one physical register.
+  // Writemasking applies only to the converted elements.
+  if (!haveSameBitWidth(dest.getType(), value.getType())) {
+    VectorType type = cast<VectorType>(value.getType());
+    auto bits =
+        b.getIntegerType(type.getShape().front() * getElementWidth(type));
+    return b.store(dest, b.zext(dest.getType(), b.bitcast(bits, value)));
+  }
   return b.store(dest, b.bitcast(dest.getType(), value));
 }
 
@@ -300,6 +310,32 @@ Instruction *X86::Lifter::liftSaturating(bool isSigned, bool subtract) {
   Value limit = b.select(b.slt(lhs, zero), b.constant(type, -signBit),
                          b.constant(type, signBit - 1));
   return writeOperand(0, b.select(b.slt(overflow, zero), limit, result));
+}
+
+Instruction *X86::Lifter::liftNarrow(unsigned from, unsigned to,
+                                     NarrowKind kind) {
+  Value source =
+      cast<Value>(std::get<Operands::Storage>(operands.inputs.front()));
+  unsigned lanes = cast<IntegerType>(source.getType()).getWidth() / from;
+  auto wide = b.getVectorType({lanes}, b.getIntegerType(from));
+  auto narrow = b.getVectorType({lanes}, b.getIntegerType(to));
+  Value value = readVector(source, wide);
+  if (kind == NarrowKind::Unsigned) {
+    Value max = b.constant(wide, (int64_t{1} << to) - 1);
+    value = b.select(b.ult(max, value), max, value);
+  } else if (kind != NarrowKind::Truncate) {
+    int64_t limit = int64_t{1} << (to - 1);
+    Value min =
+        b.constant(wide, kind == NarrowKind::Symmetric ? 1 - limit : -limit);
+    Value max = b.constant(wide, limit - 1);
+    value = b.select(b.slt(value, min), min, value);
+    value = b.select(b.slt(max, value), max, value);
+  }
+
+  operands.vectorType = narrow;
+  if (operands.memory.elementType)
+    operands.memory.elementType = narrow;
+  return writeOperand(0, b.trunc(narrow, value));
 }
 
 Instruction *X86::Lifter::liftExtension(bool isSigned, unsigned sourceWidth) {
@@ -1228,6 +1264,44 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     Value bits = readOperand(0, cast<VectorType>(getMaskType(type)));
     return writeOperand(0, b.sext(type, bits));
   }
+  case XED_ICLASS_VPMOVWB:
+    return liftNarrow(16, 8, NarrowKind::Truncate);
+  case XED_ICLASS_VPMOVDB:
+    return liftNarrow(32, 8, NarrowKind::Truncate);
+  case XED_ICLASS_VPMOVDW:
+    return liftNarrow(32, 16, NarrowKind::Truncate);
+  case XED_ICLASS_VPMOVQB:
+    return liftNarrow(64, 8, NarrowKind::Truncate);
+  case XED_ICLASS_VPMOVQW:
+    return liftNarrow(64, 16, NarrowKind::Truncate);
+  case XED_ICLASS_VPMOVQD:
+    return liftNarrow(64, 32, NarrowKind::Truncate);
+  case XED_ICLASS_VPMOVSWB:
+    return liftNarrow(16, 8, NarrowKind::Signed);
+  case XED_ICLASS_VPMOVSDB:
+    return liftNarrow(32, 8, NarrowKind::Signed);
+  case XED_ICLASS_VPMOVSDW:
+    return liftNarrow(32, 16, NarrowKind::Signed);
+  case XED_ICLASS_VPMOVSQB:
+    return liftNarrow(64, 8, NarrowKind::Signed);
+  case XED_ICLASS_VPMOVSQW:
+    return liftNarrow(64, 16, NarrowKind::Signed);
+  case XED_ICLASS_VPMOVSQD:
+    return liftNarrow(64, 32, NarrowKind::Signed);
+  case XED_ICLASS_VPMOVUSWB:
+    return liftNarrow(16, 8, NarrowKind::Unsigned);
+  case XED_ICLASS_VPMOVUSDB:
+    return liftNarrow(32, 8, NarrowKind::Unsigned);
+  case XED_ICLASS_VPMOVUSDW:
+    return liftNarrow(32, 16, NarrowKind::Unsigned);
+  case XED_ICLASS_VPMOVUSQB:
+    return liftNarrow(64, 8, NarrowKind::Unsigned);
+  case XED_ICLASS_VPMOVUSQW:
+    return liftNarrow(64, 16, NarrowKind::Unsigned);
+  case XED_ICLASS_VPMOVUSQD:
+    return liftNarrow(64, 32, NarrowKind::Unsigned);
+  case XED_ICLASS_VPMOVSSDB:
+    return liftNarrow(32, 8, NarrowKind::Symmetric);
   case XED_ICLASS_VMOVW:
     return liftLowMove(16);
   case XED_ICLASS_MOVD:

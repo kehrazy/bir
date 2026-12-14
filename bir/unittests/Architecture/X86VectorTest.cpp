@@ -85,6 +85,45 @@ TEST_F(X86VectorTest, TransferControlStatus) {
   EXPECT_EQ(store.getSource().getOwner<Load>().getSource(), target->mxcsr);
 }
 
+TEST_F(X86VectorTest, NarrowingMoves) {
+  auto root = lift({0x62, 0x02, 0x7e, 0x0c, 0x32, 0xe8});
+  ASSERT_TRUE(succeeded(root));
+  auto cleared = cast<Store>(*root).getSource().getOwner<ZExt>();
+  auto bits = cleared.getInput().getOwner<Bitcast>();
+  auto merge = bits.getInput().getOwner<Select>();
+  EXPECT_EQ(merge.getCondition().getType(),
+            b.getVectorType({2}, b.getI1Type()));
+  auto trunc = merge.getTrueValue().getOwner<Trunc>();
+  EXPECT_EQ(trunc.getType(), b.getVectorType({2}, b.getI8Type()));
+  EXPECT_EQ(trunc.getInput().getType(), b.getVectorType({2}, b.getI64Type()));
+
+  auto check = [&](uint8_t opcode, int64_t min) {
+    auto root = lift({0x62, 0xf2, 0x7e, 0x09, opcode, 0x0f});
+    ASSERT_TRUE(succeeded(root));
+    auto store = cast<vector::MaskedStore>(*root);
+    EXPECT_EQ(store.getMask().getType(), b.getVectorType({4}, b.getI1Type()));
+    auto trunc = store.getValueToStore().getOwner<Trunc>();
+    auto clamp = trunc.getInput().getOwner<Select>();
+    auto type = b.getVectorType({4}, b.getI32Type());
+    EXPECT_EQ(clamp.getType(), type);
+    if (!min) {
+      EXPECT_TRUE(clamp.getCondition().getOwner<ULt>());
+      EXPECT_EQ(clamp.getTrueValue().getOwner<Constant>().getValue(),
+                b.getI32IntegerAttr(255));
+      return;
+    }
+    auto lower = clamp.getFalseValue().getOwner<Select>();
+    EXPECT_TRUE(lower.getCondition().getOwner<SLt>());
+    EXPECT_EQ(lower.getTrueValue().getOwner<Constant>().getValue(),
+              b.getI32IntegerAttr(min));
+    EXPECT_EQ(clamp.getTrueValue().getOwner<Constant>().getValue(),
+              b.getI32IntegerAttr(127));
+  };
+  check(0x11, 0);
+  check(0x21, -128);
+  check(0x41, -127);
+}
+
 TEST_F(X86VectorTest, MoveMaskBits) {
   auto check = [&](ArrayRef<uint8_t> bytes, unsigned lanes) {
     auto root = lift(bytes);
