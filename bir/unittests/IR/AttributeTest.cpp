@@ -158,7 +158,8 @@ TEST(IntegerAttrTest, Print) {
   os << b.getI32IntegerAttr(4) << ", " << b.getI8IntegerAttr(-1) << ", ";
   b.getI64IntegerAttr(3).print(os, /*elideType=*/true);
   os << ", " << b.getIntegerAttr(b.getI1Type(), 1);
-  EXPECT_EQ(result, "4 : i32, -1 : i8, 3, true");
+  os << ", " << b.getIntegerAttr(b.getI1Type(), 0);
+  EXPECT_EQ(result, "4 : i32, -1 : i8, 3, 1 : i1, 0 : i1");
 }
 
 TEST(StringAttrTest, Print) {

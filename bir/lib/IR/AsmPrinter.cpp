@@ -107,11 +107,8 @@ void AsmPrinter::Impl::printAttribute(Attribute attr, bool elideType) {
   }
   if (auto intAttr = dyn_cast<IntegerAttr>(attr)) {
     type = intAttr.getType();
-    if (intAttr.getValue().getBitWidth() == 1) {
-      os << (intAttr.getValue().getBoolValue() ? "true" : "false");
-      return;
-    }
-    intAttr.getValue().print(os, /*isSigned=*/true);
+    const APInt &bits = intAttr.getValue();
+    bits.print(os, /*isSigned=*/bits.getBitWidth() > 1);
   } else if (auto strAttr = dyn_cast<StringAttr>(attr)) {
     printEscapedString(strAttr.getValue());
     type = strAttr.getType();

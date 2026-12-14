@@ -125,7 +125,7 @@ TEST(InstructionPrintTest, Comparisons) {
   EXPECT_EQ(print(eq), "a + 4 == b");
   EXPECT_EQ(print(b.slt(sum, arch->b)), "a + 4 s< b");
   EXPECT_EQ(print(b.ult(sum, arch->b)), "a + 4 u< b");
-  EXPECT_EQ(print(b.add(eq, 1)), "(a + 4 == b) + true");
+  EXPECT_EQ(print(b.add(eq, 1)), "(a + 4 == b) + 1");
 }
 
 TEST(InstructionPrintTest, Cycle) {
