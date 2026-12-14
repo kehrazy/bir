@@ -101,6 +101,12 @@ private:
 /// Mutable builder state consumed when an instruction is allocated.
 struct InstructionState {
   explicit InstructionState(InstructionName name) : name(name) {}
+  InstructionState(InstructionName name, ValueRange operands,
+                   ArrayRef<Type> types = {})
+      : name(name) {
+    addOperands(operands);
+    addTypes(types);
+  }
 
   void addOperands(ValueRange values) {
     operands.append(values.begin(), values.end());

@@ -37,10 +37,13 @@ TEST(InstructionTest, VerifyTraitsAndCustomInvariants) {
   BIRContext context;
   OpBuilder builder(&context);
   Type type = builder.getIntegerType(32);
-  Instruction *source = builder.create<Split>({type}, {});
-  Instruction *missingResult = builder.create<Join>({}, {});
+  Instruction *source = builder.create(
+      InstructionState(InstructionName::get<Split>(&context), {}, {type}));
+  Instruction *missingResult = builder.create(
+      InstructionState(InstructionName::get<Join>(&context), {}, {}));
   EXPECT_TRUE(failed(missingResult->verifyInvariants()));
-  Instruction *join = builder.create<Join>({type}, {source});
+  Instruction *join = builder.create(
+      InstructionState(InstructionName::get<Join>(&context), {source}, {type}));
   EXPECT_TRUE(failed(join->verifyInvariants()));
   join->insertOperands(1, source->getResult(0));
   EXPECT_TRUE(succeeded(join->verifyInvariants()));
@@ -103,16 +106,19 @@ TEST(InstructionTest, PreserveResultSelection) {
   OpBuilder builder(&context);
   Type low = IntegerType::get(&context, 8);
   Type high = IntegerType::get(&context, 24);
-  Split split = builder.create<Split>({low, high}, {});
+  Instruction *split = builder.create(
+      InstructionState(InstructionName::get<Split>(&context), {}, {low, high}));
   OpResult first = split->getResult(0);
   OpResult second = split->getResult(1);
-  Instruction *join =
-      builder.create<Join>({IntegerType::get(&context, 32)}, {second, first});
+  Instruction *join = builder.create(
+      InstructionState(InstructionName::get<Join>(&context), {second, first},
+                       {IntegerType::get(&context, 32)}));
   for (int i = 0; i != 1024; ++i)
-    builder.create<Split>({low, high}, {});
+    builder.create(InstructionState(InstructionName::get<Split>(&context), {},
+                                    {low, high}));
   ASSERT_TRUE(isa<Join>(join));
   EXPECT_FALSE(dyn_cast<Split>(join));
-  EXPECT_EQ(join->getChild(0), split.getInstruction());
+  EXPECT_EQ(join->getChild(0), split);
   EXPECT_EQ(join->getOperand(0), second);
   EXPECT_EQ(join->getOperand(0).getType(), high);
   EXPECT_EQ(join->getOperand(1), first);
@@ -124,22 +130,25 @@ TEST(InstructionTest, RelinkRepeatedOperands) {
   BIRContext context;
   OpBuilder builder(&context);
   Type type = IntegerType::get(&context, 32);
-  Split split = builder.create<Split>({type, type}, {});
+  Instruction *split = builder.create(InstructionState(
+      InstructionName::get<Split>(&context), {}, {type, type}));
   OpResult first = split->getResult(0);
   OpResult second = split->getResult(1);
-  Join join = builder.create<Join>({type}, {first, first});
+  Instruction *join = builder.create(InstructionState(
+      InstructionName::get<Join>(&context), {first, first}, {type}));
   EXPECT_FALSE(first.hasOneUse());
   EXPECT_TRUE(second.use_empty());
 
   join->setOperand(0, second);
   ASSERT_TRUE(first.hasOneUse());
   EXPECT_EQ(first.use_begin()->getOperandNumber(), 1u);
-  EXPECT_EQ(*second.user_begin(), join.getInstruction());
+  EXPECT_EQ(*second.user_begin(), join);
   second.replaceAllUsesWith(first);
   EXPECT_TRUE(second.use_empty());
   EXPECT_EQ(llvm::range_size(first.getUses()), 2u);
 
-  auto newer = builder.create<Split>({type, type}, {});
+  auto newer = builder.create(InstructionState(
+      InstructionName::get<Split>(&context), {}, {type, type}));
   join->setOperand(1, newer->getResult(1));
   EXPECT_TRUE(first.hasOneUse());
   EXPECT_TRUE(newer->getResult(1).hasOneUse());
@@ -149,10 +158,12 @@ TEST(InstructionTest, GrowAndShrinkOperands) {
   BIRContext context;
   OpBuilder builder(&context);
   Type type = IntegerType::get(&context, 32);
-  auto split = builder.create<Split>({type, type}, {});
+  auto split = builder.create(InstructionState(
+      InstructionName::get<Split>(&context), {}, {type, type}));
   OpResult a = split->getResult(0);
   OpResult b = split->getResult(1);
-  auto join = builder.create<Join>({type}, {a, b});
+  auto join = builder.create(
+      InstructionState(InstructionName::get<Join>(&context), {a, b}, {type}));
   auto *inlineStorage = join->getOpOperands().data();
   OpResult result = join->getResult(0);
 
@@ -176,7 +187,7 @@ TEST(InstructionTest, GrowAndShrinkOperands) {
   EXPECT_EQ(result, join->getResult(0));
   EXPECT_EQ(llvm::range_size(a.getUses()), 129u);
   for (OpOperand &use : a.getUses()) {
-    EXPECT_EQ(use.getOwner(), join.getInstruction());
+    EXPECT_EQ(use.getOwner(), join);
     EXPECT_EQ(&join->getOpOperand(use.getOperandNumber()), &use);
   }
   llvm::BitVector eraseIndices(131, true);
@@ -197,9 +208,11 @@ TEST(InstructionTest, InitiallyEmptyOperands) {
   BIRContext context;
   OpBuilder builder(&context);
   Type type = IntegerType::get(&context, 32);
-  auto split = builder.create<Split>({type, type}, {});
+  auto split = builder.create(InstructionState(
+      InstructionName::get<Split>(&context), {}, {type, type}));
   EXPECT_EQ(split->getOpOperands().data(), nullptr);
-  auto join = builder.create<Join>({type}, {});
+  auto join = builder.create(
+      InstructionState(InstructionName::get<Join>(&context), {}, {type}));
   join->insertOperands(0, split->getResult(1));
   EXPECT_EQ(join->getOperand(0), split->getResult(1));
   join->dropAllReferences();

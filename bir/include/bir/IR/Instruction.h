@@ -29,7 +29,6 @@ public:
   /// Unlink this instruction and release its storage. The instruction must
   /// have no users. The arena retains its address until context destruction.
   void erase();
-  bool isErased() const { return erased; }
 
   BIRContext *getContext() const { return name.getContext(); }
   TypeID getTypeID() const { return name.getTypeID(); }

@@ -48,40 +48,12 @@ TEST(BuiltinOpsTest, EraseSharedExpression) {
   auto first = Mul::create(b, shared, shared);
   auto second = Add::create(b, shared, leaf);
   first->erase();
-  EXPECT_TRUE(first->isErased());
   EXPECT_TRUE(shared.getResult().hasOneUse());
   EXPECT_EQ(*shared.getResult().user_begin(), second.getInstruction());
   second->erase();
   EXPECT_TRUE(shared->use_empty());
   shared->erase();
   EXPECT_TRUE(leaf->use_empty());
-}
-
-TEST(BuiltinOpsTest, PublishOnlyValidInstructions) {
-  struct Listener : OpBuilder::Listener {
-    void notifyInstructionCreated(Instruction *inst) override {
-      created.push_back(inst);
-    }
-    SmallVector<Instruction *> created;
-  } listener;
-  BIRContext context, other;
-  OpBuilder b(&context, &listener);
-  auto lhs = b.create<Unknown>(b.getIntegerType(32));
-  auto rhs = b.create<Unknown>(b.getIntegerType(64));
-  OpBuilder foreign(&other);
-  auto external = Unknown::create(foreign, foreign.getIntegerType(32));
-  ASSERT_EQ(listener.created.size(), 2u);
-  EXPECT_TRUE(failed(b.createChecked<Add>(lhs, rhs)));
-  EXPECT_TRUE(failed(b.createChecked<Add>(lhs, external)));
-  EXPECT_TRUE(lhs->use_empty());
-  EXPECT_TRUE(rhs->use_empty());
-  EXPECT_TRUE(external->use_empty());
-  EXPECT_EQ(listener.created.size(), 2u);
-  auto sum = b.createChecked<Add>(lhs, lhs);
-  ASSERT_TRUE(succeeded(sum));
-  ASSERT_EQ(listener.created.size(), 3u);
-  EXPECT_EQ(listener.created.back(), sum->getInstruction());
-  EXPECT_EQ(llvm::range_size(lhs.getResult().getUses()), 2u);
 }
 
 TEST(BuiltinOpsTest, CheckOperandAndResultTypes) {

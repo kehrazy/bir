@@ -30,7 +30,8 @@ struct RepeatModel : ControlFlowInterface::ExternalModel<RepeatModel, Repeat> {
 
 TEST(ControlFlowInterfaceTest, AttachToExistingInstruction) {
   BIRContext context;
-  Instruction *inst = OpBuilder(&context).create<Repeat>({}, {});
+  Instruction *inst = Instruction::create(
+      InstructionState(InstructionName::get<Repeat>(&context)));
   EXPECT_FALSE(dyn_cast<ControlFlowInterface>(inst));
 
   context.attachInterface<RepeatModel>(0x1000);
@@ -53,7 +54,8 @@ struct Halt : Op<Halt, OpTrait::ZeroOperands, ControlFlowInterface::Trait> {
 
 TEST(ControlFlowInterfaceTest, NativeTrait) {
   BIRContext context;
-  Instruction *inst = OpBuilder(&context).create<Halt>({}, {});
+  Instruction *inst = Instruction::create(
+      InstructionState(InstructionName::get<Halt>(&context)));
   EXPECT_TRUE(inst->hasTrait<ControlFlowInterface::Trait>());
   ASSERT_TRUE(isa<ControlFlowInterface>(inst));
   EXPECT_EQ(cast<ControlFlowInterface>(inst).getControlFlow().getKind(),
