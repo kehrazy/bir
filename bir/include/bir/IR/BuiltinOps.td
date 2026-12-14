@@ -39,19 +39,18 @@ def BIR_Constant : BIR_Op<"constant", [ConstantLike,
   ];
 }
 
-def BIR_Load : BIR_Op<"load", [SameOperandsAndResultType,
-    DeclareOpInterfaceMethods<MemoryEffectsOpInterface>]> {
+def BIR_Load : BIR_Op<"load", [SameOperandsAndResultType]> {
   let hasCustomAssemblyFormat = 1;
   let summary = "Read the current value of the source";
-  let arguments = (ins AnyValue:$source);
+  let arguments = (ins Arg<AnyValue, "source", [MemRead]>:$source);
   let results = (outs AnyValue:$result);
 }
 
-def BIR_Store : BIR_Op<"store", [SameTypeOperands,
-    DeclareOpInterfaceMethods<MemoryEffectsOpInterface>]> {
+def BIR_Store : BIR_Op<"store", [SameTypeOperands]> {
   let hasCustomAssemblyFormat = 1;
   let summary = "Write the source expression to the destination";
-  let arguments = (ins AnyValue:$destination, AnyValue:$source);
+  let arguments = (ins Arg<AnyValue, "destination", [MemWrite]>:$destination,
+                       AnyValue:$source);
 }
 
 class BIR_InfixOp<string mnemonic, string symbol, int precedence,

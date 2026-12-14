@@ -19,16 +19,6 @@ void Constant::print(OpAsmPrinter &printer) {
   printer.printAttributeWithoutType(getValue());
 }
 
-void Load::getEffects(
-    llvm::SmallVectorImpl<MemoryEffects::EffectInstance> &effects) {
-  effects.emplace_back(MemoryEffects::Read::get(), &getSourceMutable());
-}
-
-void Store::getEffects(
-    llvm::SmallVectorImpl<MemoryEffects::EffectInstance> &effects) {
-  effects.emplace_back(MemoryEffects::Write::get(), &getDestinationMutable());
-}
-
 void Load::print(OpAsmPrinter &printer) {
   if (getSource().getOwner())
     printer << "load(" << getSource() << ')';
