@@ -55,6 +55,17 @@ TEST(Type, Casting) {
   EXPECT_EQ(8u, cast<IntegerType>(intTy).getWidth());
 }
 
+TEST(Type, AbstractType) {
+  BIRContext ctx, other;
+  Type i8 = IntegerType::get(&ctx, 8);
+  Type i32 = IntegerType::get(&ctx, 32);
+  Type foreign = IntegerType::get(&other, 8);
+  EXPECT_EQ(&i8.getAbstractType(), &i32.getAbstractType());
+  EXPECT_NE(&i8.getAbstractType(), &foreign.getAbstractType());
+  EXPECT_EQ(i8.getAbstractType().getContext(), &ctx);
+  EXPECT_EQ(i8.getAbstractType().getTypeID(), TypeID::get<IntegerType>());
+}
+
 TEST(TypesTest, BuiltinTypeBuilders) {
   BIRContext ctx;
   Builder builder(&ctx);

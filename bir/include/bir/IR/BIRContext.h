@@ -21,9 +21,11 @@ class StorageUniquer;
 
 namespace bir {
 class AbstractAttribute;
+class AbstractType;
 class Architecture;
 namespace detail {
 struct AttributeUniquer;
+struct TypeUniquer;
 } // namespace detail
 class BIRContextImpl;
 class DiagnosticEngine;
@@ -86,6 +88,7 @@ public:
 
 private:
   friend struct detail::AttributeUniquer;
+  friend struct detail::TypeUniquer;
   friend class Architecture;
   friend class Instruction;
   friend class InstructionName;
@@ -95,6 +98,9 @@ private:
   const AbstractAttribute &
   getOrCreateAbstractAttribute(TypeID id, bool (*hasTrait)(TypeID),
                                mlir::detail::InterfaceMap (*getInterfaces)());
+  const AbstractType &
+  getOrCreateAbstractType(TypeID id, bool (*hasTrait)(TypeID),
+                          mlir::detail::InterfaceMap (*getInterfaces)());
   AbstractObject *getOrCreateAbstractObject(TypeID typeID);
   mlir::detail::InterfaceMap &getInterfaceMap(TypeID typeID);
 

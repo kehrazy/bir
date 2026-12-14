@@ -47,6 +47,7 @@ public:
   mlir::StorageUniquer attributeUniquer;
   llvm::DenseMap<TypeID, std::unique_ptr<Architecture>> loadedArchitectures;
   llvm::DenseMap<TypeID, AbstractAttribute *> registeredAttributes;
+  llvm::DenseMap<TypeID, AbstractType *> registeredTypes;
   llvm::DenseMap<TypeID, AbstractObject *> registeredObjects;
   llvm::StringMap<InstructionName::Impl *> registeredOperationsByName;
   llvm::StringMap<InstructionName::Impl *> unregisteredOperationsByName;
@@ -102,6 +103,15 @@ const AbstractAttribute &BIRContext::getOrCreateAbstractAttribute(
   auto *&info = impl->registeredAttributes[id];
   if (!info)
     info = create<AbstractAttribute>(this, id, hasTrait, getInterfaces());
+  return *info;
+}
+
+const AbstractType &BIRContext::getOrCreateAbstractType(
+    TypeID id, AbstractType::HasTraitFn hasTrait,
+    mlir::detail::InterfaceMap (*getInterfaces)()) {
+  auto *&info = impl->registeredTypes[id];
+  if (!info)
+    info = create<AbstractType>(this, id, hasTrait, getInterfaces());
   return *info;
 }
 

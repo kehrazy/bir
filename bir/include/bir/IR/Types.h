@@ -17,15 +17,42 @@ namespace detail {
 struct TypeUniquer;
 } // namespace detail
 
-using TypeStorageAllocator = mlir::StorageUniquer::StorageAllocator;
-class TypeStorage : public mlir::StorageUniquer::BaseStorage {
+/// Information shared by all instances of a type class in one context.
+class AbstractType {
 public:
+  using HasTraitFn = bool (*)(TypeID);
+
+  AbstractType(BIRContext *context, TypeID typeID, HasTraitFn hasTrait,
+               mlir::detail::InterfaceMap &&interfaceMap)
+      : context(context), typeID(typeID), hasTraitFn(hasTrait),
+        interfaceMap(std::move(interfaceMap)) {}
+  template <typename T>
+  typename T::Concept *getInterface() const {
+    return interfaceMap.lookup<T>();
+  }
+
   TypeID getTypeID() const { return typeID; }
   BIRContext *getContext() const { return context; }
+
+  template <template <typename T> class Trait>
+  bool hasTrait() const {
+    return hasTraitFn(TypeID::get<Trait>());
+  }
 
 private:
   BIRContext *context;
   TypeID typeID;
+  HasTraitFn hasTraitFn;
+  mlir::detail::InterfaceMap interfaceMap;
+};
+
+using TypeStorageAllocator = mlir::StorageUniquer::StorageAllocator;
+class TypeStorage : public mlir::StorageUniquer::BaseStorage {
+public:
+  const AbstractType &getAbstractType() const { return *abstractType; }
+
+private:
+  const AbstractType *abstractType;
   friend struct detail::TypeUniquer;
 };
 
@@ -51,8 +78,16 @@ public:
   explicit operator bool() const { return impl; }
 
   bool operator!() const { return impl == nullptr; }
-  TypeID getTypeID() const { return impl->getTypeID(); }
-  BIRContext *getContext() const { return impl->getContext(); }
+  const AbstractType &getAbstractType() const {
+    return impl->getAbstractType();
+  }
+  TypeID getTypeID() const { return getAbstractType().getTypeID(); }
+  BIRContext *getContext() const { return getAbstractType().getContext(); }
+
+  template <template <typename T> class Trait>
+  bool hasTrait() const {
+    return getAbstractType().hasTrait<Trait>();
+  }
   ImplType *getImpl() const { return impl; }
 
   void print(raw_ostream &os) const;
@@ -87,8 +122,8 @@ struct TypeUniquer {
     auto &uniquer = ctx->getTypeUniquer();
     TypeID id = T::getTypeID();
     auto initialize = [=](Storage *storage) {
-      storage->typeID = id;
-      storage->context = ctx;
+      storage->abstractType = &ctx->getOrCreateAbstractType(
+          id, T::getHasTraitFn(), &T::getInterfaceMap);
     };
     if constexpr (std::is_same_v<Storage, TypeStorage>) {
       static_assert(sizeof...(Args) == 0, "singleton types have no parameters");
