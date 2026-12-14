@@ -42,9 +42,9 @@ static xed_state_t getDecoderState(x86::Mode mode) {
   llvm_unreachable("unknown X86 mode");
 }
 
-X86::X86(BIRContext *context, x86::Mode mode)
+X86::X86(BIRContext *context, x86::Mode mode, x86::Features features)
     : Architecture("x86", context, TypeID::get<X86>()), mode(mode),
-      state(getDecoderState(mode)),
+      features(features), state(getDecoderState(mode)),
       linearAddressType(IntegerType::get(context, is64Bit() ? 64 : 32)) {
   static llvm::once_flag init;
   llvm::call_once(init, xed_tables_init);
@@ -114,6 +114,8 @@ FailureOr<X86::DecodedInstruction>
 X86::decode(ArrayRef<uint8_t> bytes, uint64_t address, Attribute view) const {
   xed_decoded_inst_t inst;
   xed_decoded_inst_zero_set_mode(&inst, &state);
+  xed3_operand_set_lzcnt(&inst, features.lzcnt);
+  xed3_operand_set_tzcnt(&inst, features.tzcnt);
   bytes = bytes.take_front(XED_MAX_INSTRUCTION_BYTES);
   auto error = bytes.empty() ? XED_ERROR_BUFFER_TOO_SHORT
                              : xed_decode(&inst, bytes.data(), bytes.size());
@@ -634,7 +636,9 @@ void x86::FlagsAttr::print(AsmPrinter &printer) const {
 bool x86::FlagsAttr::isConditional() const { return getConditional(); }
 
 bool x86::FlagsAttr::supportsProducer(Instruction *producer) const {
-  if (!producer || !isa<Add, Sub, And, Or, Xor>(producer) ||
+  if (!producer ||
+      !isa<Add, Sub, And, Or, Xor, CtPop, CountLeadingZeros,
+           CountTrailingZeros>(producer) ||
       producer->getNumResults() != 1)
     return false;
   auto type =
@@ -702,8 +706,19 @@ x86::FlagsAttr::materializeCondition(OpBuilder &builder, Instruction *producer,
 
   ImplicitLocOpBuilder b(producer->getLoc(), builder);
   Value result = producer->getResult(0);
-  Value lhs = producer->getOperand(0), rhs = producer->getOperand(1);
   Type type = result.getType();
+  Value lhs = producer->getOperand(0);
+  if (isa<CtPop, CountLeadingZeros, CountTrailingZeros>(producer)) {
+    return buildCondition(b, condition, [&](Attribute flag) -> Value {
+      if (isa<ZFAttr>(flag))
+        return b.eq(result, b.constant(type, 0));
+      if (isa<CFAttr>(flag) && !isa<CtPop>(producer))
+        return b.eq(lhs, b.constant(type, 0));
+      return b.constant(b.getI1Type(), 0);
+    });
+  }
+
+  Value rhs = producer->getOperand(1);
   bool subtract = isa<Sub>(producer);
   bool logical = isa<And, Or, Xor>(producer);
 
@@ -742,9 +757,8 @@ x86::FlagsAttr::materializeCondition(OpBuilder &builder, Instruction *producer,
       Value byte = result;
       if (type != b.getI8Type())
         byte = b.trunc(b.getI8Type(), result);
-      for (unsigned shift : {4, 2, 1})
-        byte = b.bitXor(byte, b.lshr(byte, b.constant(b.getI8Type(), shift)));
-      return b.eq(b.trunc(b.getI1Type(), byte), b.constant(b.getI1Type(), 0));
+      Value odd = b.trunc(b.getI1Type(), b.ctpop(byte));
+      return b.eq(odd, b.constant(b.getI1Type(), 0));
     }
     if (logical)
       return b.constant(b.getI1Type(), 0);

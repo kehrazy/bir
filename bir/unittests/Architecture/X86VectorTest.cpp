@@ -1088,6 +1088,24 @@ TEST_F(X86VectorTest, MMXConversion) {
   EXPECT_EQ(bits.getInput().getType(), b.getVectorType({2}, b.getI32Type()));
 }
 
+TEST_F(X86VectorTest, BitCounts) {
+  auto pop = lift({0x62, 0xa2, 0x7d, 8, 0x54, 0xef});
+  ASSERT_TRUE(succeeded(pop));
+  auto bits = cast<Store>(*pop).getSource().getOwner<Bitcast>();
+  auto count = bits.getInput().getOwner<CtPop>();
+  ASSERT_TRUE(count);
+  EXPECT_EQ(count.getType(), b.getVectorType({16}, b.getI8Type()));
+  EXPECT_FALSE(count.getFlagsAttr());
+
+  auto clz = lift({0x62, 2, 0x7d, 8, 0x44, 0xd2});
+  ASSERT_TRUE(succeeded(clz));
+  bits = cast<Store>(*clz).getSource().getOwner<Bitcast>();
+  auto leading = bits.getInput().getOwner<CountLeadingZeros>();
+  ASSERT_TRUE(leading);
+  EXPECT_EQ(leading.getType(), b.getVectorType({4}, b.getI32Type()));
+  EXPECT_FALSE(leading.getFlagsAttr());
+}
+
 TEST_F(X86VectorTest, Rotate) {
   auto imm = lift({0x62, 0x91, 0x65, 0x40, 0x72, 0xcb, 0x7b});
   ASSERT_TRUE(succeeded(imm));

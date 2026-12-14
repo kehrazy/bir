@@ -1767,6 +1767,18 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VPSUBUSB:
   case XED_ICLASS_VPSUBUSW:
     return liftSaturating(/*isSigned=*/false, /*subtract=*/true);
+  case XED_ICLASS_POPCNT:
+  case XED_ICLASS_VPOPCNTB:
+  case XED_ICLASS_VPOPCNTW:
+  case XED_ICLASS_VPOPCNTD:
+  case XED_ICLASS_VPOPCNTQ:
+    return writeOperand(0, b.ctpop(readOperand(0), flags));
+  case XED_ICLASS_LZCNT:
+  case XED_ICLASS_VPLZCNTD:
+  case XED_ICLASS_VPLZCNTQ:
+    return writeOperand(0, b.ctlz(readOperand(0), flags));
+  case XED_ICLASS_TZCNT:
+    return writeOperand(0, b.cttz(readOperand(0), flags));
   case XED_ICLASS_SHLX:
   case XED_ICLASS_SHRX:
   case XED_ICLASS_SARX: {

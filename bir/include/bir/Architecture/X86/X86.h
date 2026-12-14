@@ -29,14 +29,22 @@ enum class Mode {
   Compat32,
   Long64
 };
+/// Extensions that change the meaning of existing instruction encodings.
+struct Features {
+  bool lzcnt = true;
+  bool tzcnt = true;
+};
 } // namespace x86
 
 class X86 final : public Architecture {
 public:
-  X86(BIRContext *context, x86::Mode mode);
+  X86(BIRContext *context, x86::Mode mode, x86::Features features = {});
 
-  static void profile(llvm::FoldingSetNodeID &id, x86::Mode mode) {
+  static void profile(llvm::FoldingSetNodeID &id, x86::Mode mode,
+                      x86::Features features = {}) {
     id.AddInteger(static_cast<unsigned>(mode));
+    id.AddBoolean(features.lzcnt);
+    id.AddBoolean(features.tzcnt);
   }
   x86::Mode getMode() const { return mode; }
   bool is64Bit() const { return mode == x86::Mode::Long64; }
@@ -112,6 +120,7 @@ private:
   Value getValue(xed_reg_enum_t reg) const;
 
   x86::Mode mode;
+  x86::Features features;
   xed_state_t state;
   IntegerType linearAddressType;
   Value stackPointer, framePointer;

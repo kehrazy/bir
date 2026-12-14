@@ -559,6 +559,53 @@ TEST(X86Test, NearReturn) {
   check(x86::Mode::Legacy16, {0xc3}, 0);
 }
 
+TEST(X86Test, BitCountFeatures) {
+  BIRContext ctx;
+  auto mode = x86::Mode::Long64;
+  auto *target = ctx.getOrLoadArchitecture<X86>(mode);
+  auto *legacy =
+      ctx.getOrLoadArchitecture<X86>(mode, x86::Features{false, false});
+  EXPECT_EQ(target, ctx.getOrLoadArchitecture<X86>(mode, x86::Features{}));
+  EXPECT_NE(target, legacy);
+  auto check = [&](X86 *arch, uint8_t opcode, StringRef expected) {
+    auto inst = arch->decode({0xf3, 0x0f, opcode, 0xc3}, 0);
+    ASSERT_TRUE(succeeded(inst));
+    EXPECT_EQ(inst->getMnemonic(), expected);
+  };
+  check(target, 0xbd, "LZCNT");
+  check(target, 0xbc, "TZCNT");
+  check(legacy, 0xbd, "BSR");
+  check(legacy, 0xbc, "BSF");
+}
+
+TEST(X86Test, BitCountConditions) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  for (uint8_t opcode : {0xbd, 0xbc, 0xb8}) {
+    X86::InstructionStream stream(*target);
+    auto inst = target->decode({0xf3, 0x0f, opcode, 0xc3}, 0);
+    ASSERT_TRUE(succeeded(inst));
+    auto root = stream.lift(*inst, b);
+    ASSERT_TRUE(succeeded(root) && succeeded(verify(*root)));
+    Value count = cast<Store>(*root).getSource();
+    auto zero = stream.getCondition(b, b.getAttr<x86::EqualAttr>());
+    auto carry = stream.getCondition(b, b.getAttr<x86::BelowAttr>());
+    ASSERT_TRUE(succeeded(zero) && succeeded(carry));
+    EXPECT_EQ(zero->getOwner<Eq>().getLhs(), count);
+    if (opcode == 0xb8) {
+      EXPECT_TRUE(count.getOwner<CtPop>());
+      EXPECT_EQ(carry->getOwner<Constant>().getValue(),
+                b.getIntegerAttr(b.getI1Type(), 0));
+    } else {
+      EXPECT_EQ(carry->getOwner<Eq>().getLhs(),
+                count.getOwner()->getOperand(0));
+      EXPECT_TRUE(failed(stream.getCondition(b, b.getAttr<x86::ParityAttr>())));
+    }
+    EXPECT_TRUE(target->rflags.use_empty());
+  }
+}
+
 TEST(X86Test, BMI2Shift) {
   BIRContext ctx;
   OpBuilder b(&ctx);
