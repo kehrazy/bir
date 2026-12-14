@@ -497,8 +497,19 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
     if (xed_operand_written(operand))
       outputs.push_back(storage);
   }
-  // MASKMOV uses a suppressed memory operand based on (E)DI or RDI.
   switch (inst.getIClass()) {
+  case XED_ICLASS_JCXZ:
+  case XED_ICLASS_JECXZ:
+  case XED_ICLASS_JRCXZ:
+  case XED_ICLASS_LOOP:
+  case XED_ICLASS_LOOPE:
+  case XED_ICLASS_LOOPNE:
+    counter =
+        inst.target->getValue(xed_decoded_inst_get_reg(xed, XED_OPERAND_REG0));
+    if (!counter)
+      return emitError(inst.loc, "missing loop counter");
+    break;
+  // MASKMOV uses a suppressed memory operand based on (E)DI or RDI.
   case XED_ICLASS_MASKMOVQ:
   case XED_ICLASS_MASKMOVDQU:
   case XED_ICLASS_VMASKMOVDQU:

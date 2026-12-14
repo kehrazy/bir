@@ -306,6 +306,49 @@ TEST(X86Test, ConditionalFaultingMove) {
   EXPECT_EQ(store.getSource().getOwner<Load>().getSource(), target->eax);
 }
 
+TEST(X86Test, CountedLoop) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  for (uint8_t opcode : {0xe0, 0xe1, 0xe2}) {
+    X86::InstructionStream stream(*target);
+    auto cmp = target->decode({0x39, 0xd8}, 0);
+    auto loop = target->decode({0x67, opcode, 0xfb}, 2);
+    ASSERT_TRUE(succeeded(cmp) && succeeded(loop));
+    auto previous = stream.lift(*cmp, b);
+    auto result = stream.lift(*loop, b);
+    ASSERT_TRUE(succeeded(previous) && succeeded(result));
+    ASSERT_TRUE(succeeded(verify(*result)));
+    auto region = cast<scf::ExecuteRegion>(*result);
+    EXPECT_EQ(region.getControlFlow().getTarget(), 0u);
+    EXPECT_EQ(region.getControlFlow().getKind(),
+              ControlFlow::Kind::ConditionalJump);
+    Value count;
+    for (Instruction &op : region.getRegion().front()) {
+      if (auto store = dyn_cast<Store>(&op)) {
+        EXPECT_EQ(store.getDestination(), target->ecx);
+        count = store.getSource();
+        EXPECT_FALSE(count.getOwner<Sub>().getFlagsAttr());
+      }
+      if (auto branch = dyn_cast<scf::If>(&op)) {
+        Value condition = branch.getCondition();
+        if (opcode != 0xe2) {
+          auto both = condition.getOwner<And>();
+          Value test = both.getRhs();
+          if (opcode == 0xe0)
+            test = test.getOwner<Xor>().getLhs();
+          EXPECT_EQ(test.getOwner<Eq>().getLhs(),
+                    cast<Sub>(*previous).getLhs());
+          condition = both.getLhs();
+        }
+        EXPECT_EQ(condition.getOwner<ULt>().getRhs(), count);
+      }
+    }
+    ASSERT_TRUE(count);
+  }
+  EXPECT_TRUE(target->rflags.use_empty());
+}
+
 TEST(X86Test, CounterJump) {
   BIRContext ctx;
   OpBuilder b(&ctx);

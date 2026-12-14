@@ -52,6 +52,7 @@ struct X86::Operands {
   IntegerAttr roundingMode;
   IntegerType maskType;
   VectorType vectorType;
+  Value counter;
   Value mask;
   bool scalar = false;
   Value upperSource;

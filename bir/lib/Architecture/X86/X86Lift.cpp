@@ -63,6 +63,7 @@ private:
   Instruction *liftDuplicate(unsigned index);
   Instruction *liftLowMove(unsigned width);
   Instruction *liftBranch(Value condition);
+  FailureOr<Instruction *> liftLoop(FlagConditionAttrInterface predicate = {});
   FailureOr<Instruction *>
   liftConditionalFaultingMove(FlagConditionAttrInterface predicate);
   FailureOr<Instruction *>
@@ -775,6 +776,27 @@ X86::Lifter::liftConditionalFaultingMove(FlagConditionAttrInterface predicate) {
           b.create<scf::Yield>(readOperand(0));
       });
   return b.store(dest, value.getResult(0)).getInstruction();
+}
+
+FailureOr<Instruction *>
+X86::Lifter::liftLoop(FlagConditionAttrInterface predicate) {
+  Value test;
+  if (predicate) {
+    auto condition = stream.getCondition(b, predicate);
+    if (failed(condition))
+      return b.emitError("cannot resolve loop condition");
+    test = *condition;
+  }
+  return b
+      .create<scf::ExecuteRegion>([&](OpBuilder &, Location) {
+        Value next = b.sub(b.load(operands.counter), 1);
+        b.store(operands.counter, next);
+        Value active = b.ult(b.constant(next.getType(), 0), next);
+        if (test)
+          active = b.bitAnd(active, test);
+        liftBranch(active);
+      })
+      .getInstruction();
 }
 
 Instruction *X86::Lifter::liftBranch(Value condition) {
@@ -2068,16 +2090,16 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_SETNLE:
   case XED_ICLASS_CMOVNLE:
     return liftConditional(b.getAttr<x86::GreaterAttr>());
-  case XED_ICLASS_JCXZ: {
-    Value count = b.load(inst.target->cx);
-    return liftBranch(b.eq(count, b.constant(count.getType(), 0)));
-  }
-  case XED_ICLASS_JECXZ: {
-    Value count = b.load(inst.target->ecx);
-    return liftBranch(b.eq(count, b.constant(count.getType(), 0)));
-  }
+  case XED_ICLASS_LOOP:
+    return liftLoop();
+  case XED_ICLASS_LOOPE:
+    return liftLoop(b.getAttr<x86::EqualAttr>());
+  case XED_ICLASS_LOOPNE:
+    return liftLoop(b.getAttr<x86::NotEqualAttr>());
+  case XED_ICLASS_JCXZ:
+  case XED_ICLASS_JECXZ:
   case XED_ICLASS_JRCXZ: {
-    Value count = b.load(inst.target->rcx);
+    Value count = b.load(operands.counter);
     return liftBranch(b.eq(count, b.constant(count.getType(), 0)));
   }
   case XED_ICLASS_JMPABS:
