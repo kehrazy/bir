@@ -14,6 +14,7 @@
 #include "mlir/TableGen/GenInfo.h"
 #include "mlir/TableGen/Interfaces.h"
 #include "mlir/TableGen/Operator.h"
+#include "mlir/TableGen/Property.h"
 #include "mlir/TableGen/Trait.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringSet.h"
@@ -25,6 +26,7 @@
 
 using namespace mlir;
 using namespace mlir::tblgen;
+using llvm::formatv;
 using llvm::IfDefEmitter;
 using llvm::NamespaceEmitter;
 using llvm::PrintFatalError;
@@ -52,12 +54,21 @@ class OpEmitter {
 public:
   explicit OpEmitter(const Operator &op);
 
-  void emitDecl(raw_ostream &os) const { opClass.writeDeclTo(os); }
+  void emitDecl(raw_ostream &os) const {
+    {
+      NamespaceEmitter ns(os, "detail");
+      genericAdaptorBase.writeDeclTo(os);
+    }
+    bir::tblgen::emitSummaryAndDescComments(os, op.getSummary(),
+                                            op.getDescription());
+    opClass.writeDeclTo(os);
+  }
   void emitDef(raw_ostream &os) const { opClass.writeDefTo(os); }
 
 private:
   void genTraits();
   void genOpInterfaceMethods(const InterfaceTrait &trait);
+  void genPropertiesSupport();
   void genNamedAccessors();
   void genBuilder();
   void genDefaultBuilder(bool inferTypes);
@@ -65,18 +76,21 @@ private:
   void genVerifier();
 
   const Operator &op;
+  Class genericAdaptorBase;
   OpClass opClass;
 };
 } // namespace
 
 OpEmitter::OpEmitter(const Operator &op)
-    : op(op), opClass(op.getCppClassName()) {
+    : op(op), genericAdaptorBase(op.getGenericAdaptorName() + "Base"),
+      opClass(op.getCppClassName()) {
   if (op.getNumRegions() || op.getNumSuccessors())
     PrintFatalError(op.getLoc(),
                     "instructions cannot have regions or block successors");
-  if (op.getNumAttributes() || op.getNumCoreAttributes())
-    PrintFatalError(op.getLoc(),
-                    "expected operands in the instruction arguments");
+  if (op.getNumAttributes())
+    PrintFatalError(
+        op.getLoc(),
+        "expected operands or properties in the instruction arguments");
   if (op.getNumVariableLengthOperands() || op.getNumVariableLengthResults())
     PrintFatalError(op.getLoc(), "expected fixed-size operands and results");
 
@@ -85,6 +99,7 @@ OpEmitter::OpEmitter(const Operator &op)
       "::llvm::StringLiteral", "getOperationName");
   method->body() << "  return ::llvm::StringLiteral(\"" << op.getOperationName()
                  << "\");";
+  genPropertiesSupport();
   genNamedAccessors();
   genBuilder();
   genVerifier();
@@ -193,6 +208,128 @@ void OpEmitter::genOpInterfaceMethods(const InterfaceTrait &trait) {
 }
 
 //===----------------------------------------------------------------------===//
+// Properties
+//===----------------------------------------------------------------------===//
+
+static void emitProperties(Class &genericAdaptorBase, const Operator &op) {
+  if (!op.getNumCoreAttributes()) {
+    genericAdaptorBase.declare<UsingDeclaration>("Properties",
+                                                 "::bir::EmptyProperties");
+    return;
+  }
+  FmtContext fctx;
+  std::string declarations = "  struct Properties {\n";
+  llvm::raw_string_ostream os(declarations);
+  std::string comparator =
+      "    bool operator==(const Properties &rhs) const {\n"
+      "      return \n";
+  llvm::raw_string_ostream comparatorOs(comparator);
+  for (const NamedProperty &namedProperty : op.getProperties()) {
+    StringRef name = namedProperty.name;
+    if (name.empty())
+      PrintFatalError(op.getLoc(), "missing name for property");
+    std::string camelName =
+        llvm::convertToCamelFromSnakeCase(name, /*capitalizeFirst=*/true);
+    auto &prop = namedProperty.prop;
+    // Generate the data member using the storage type.
+    os << "    using " << name << "Ty = " << prop.getStorageType() << ";\n"
+       << "    " << name << "Ty " << name;
+    if (prop.hasStorageTypeValueOverride())
+      os << " = " << prop.getStorageTypeValueOverride();
+    else if (prop.hasDefaultValue())
+      os << " = "
+         << tgfmtOrFatal(getConstraintFmtOrigin(prop, op, "default value"),
+                         prop.getDefaultValue(), fctx);
+    comparatorOs << "        rhs." << name << " == this->" << name << " &&\n";
+    // Emit accessors using the interface type.
+    const char *accessorFmt = R"decl(;
+    {0} get{1}() const {
+      auto &propStorage = this->{2};
+      return {3};
+    }
+    void set{1}({0} propValue) {
+      auto &propStorage = this->{2};
+      {4};
+    }
+)decl";
+    FmtContext fctx;
+    os << formatv(
+        accessorFmt, prop.getInterfaceType(), camelName, name,
+        tgfmtOrFatal(getConstraintFmtOrigin(prop, op, "property template"),
+                     prop.getConvertFromStorageCall(),
+                     fctx.addSubst("_storage", "propStorage")),
+        tgfmtOrFatal(getConstraintFmtOrigin(prop, op, "property template"),
+                     prop.getAssignToStorageCall(),
+                     fctx.addSubst("_value", "propValue")
+                         .addSubst("_storage", "propStorage")));
+  }
+  comparatorOs << "        true;\n    }\n"
+                  "    bool operator!=(const Properties &rhs) const {\n"
+                  "      return !(*this == rhs);\n"
+                  "    }\n";
+  os << comparator;
+  os << "  };\n";
+  genericAdaptorBase.declare<ExtraClassDeclaration>(std::move(declarations));
+}
+
+void OpEmitter::genPropertiesSupport() {
+  genericAdaptorBase.declare<VisibilityDeclaration>(Visibility::Public);
+  emitProperties(genericAdaptorBase, op);
+  genericAdaptorBase.finalize();
+  opClass.declare<UsingDeclaration>("Properties",
+                                    "detail::" + op.getGenericAdaptorName() +
+                                        "Base::Properties");
+  if (!op.getNumCoreAttributes())
+    return;
+
+  auto &hashMethod =
+      opClass
+          .addStaticMethod("::llvm::hash_code", "computePropertiesHash",
+                           MethodParameter("const Properties &", "prop"))
+          ->body();
+  for (const NamedProperty &namedProperty : op.getProperties()) {
+    const Property &prop = namedProperty.prop;
+    StringRef name = namedProperty.name;
+    auto getter = op.getGetterName(name);
+    auto setter = op.getSetterName(name);
+    auto *get = opClass.addInlineMethod(prop.getInterfaceType(), getter);
+    std::string arg = "new" + llvm::convertToCamelFromSnakeCase(name, true);
+    auto *set = opClass.addInlineMethod(
+        "void", setter, MethodParameter(prop.getInterfaceType(), arg));
+    if (!get || !set)
+      PrintFatalError(op.getLoc(), "duplicate accessor for property " + name);
+    get->body() << formatv("  return getProperties().{0}();", getter);
+    set->body() << formatv("  getProperties().{0}({1});", setter, arg);
+
+    if (prop.getHashPropertyCall().empty())
+      continue;
+    FmtContext ctx;
+    hashMethod << formatv(
+        R"decl(
+  auto hash_{0}_ = [] (const auto &propStorage) -> llvm::hash_code {{
+    using ::llvm::hash_value;
+    return {1};
+  };
+)decl",
+        name,
+        tgfmtOrFatal(getConstraintFmtOrigin(prop, op, "property template"),
+                     prop.getHashPropertyCall(),
+                     ctx.addSubst("_storage", "propStorage")));
+  }
+  hashMethod << "  using llvm::hash_value;\n"
+             << "  return llvm::hash_combine(";
+  llvm::interleaveComma(
+      op.getProperties(), hashMethod, [&](const NamedProperty &prop) {
+        if (!prop.prop.getHashPropertyCall().empty())
+          hashMethod << "\n    hash_" << prop.name << "_(prop." << prop.name
+                     << ")";
+        else
+          hashMethod << "\n    hash_value(prop." << prop.name << ")";
+      });
+  hashMethod << ");";
+}
+
+//===----------------------------------------------------------------------===//
 // Operands and results
 //===----------------------------------------------------------------------===//
 
@@ -238,8 +375,11 @@ void OpEmitter::genCreate(ArrayRef<MethodParameter> params) {
     PrintFatalError(op.getLoc(), "duplicate create signature");
   auto &body = method->body();
   body << "  ::bir::InstructionState odsState(::bir::InstructionName::get<"
-       << op.getCppClassName() << ">(odsBuilder.getContext()));\n"
-       << "  build(odsBuilder, odsState";
+       << op.getCppClassName() << ">(odsBuilder.getContext()));\n";
+  if (op.getNumCoreAttributes())
+    body << "  Properties properties{};\n  "
+            "odsState.useProperties(properties);\n";
+  body << "  build(odsBuilder, odsState";
   for (const auto &param : params.drop_front(2))
     body << ", " << param.getName();
   body << ");\n  return ::llvm::cast<" << op.getCppClassName()
@@ -272,18 +412,44 @@ void OpEmitter::genDefaultBuilder(bool inferTypes) {
     }
   }
 
-  for (auto [index, operand] : llvm::enumerate(op.getOperands())) {
-    auto name = operand.name.empty() ? "odsOperand" + std::to_string(index)
-                                     : operand.name.str();
+  int defaultStart = op.getNumArgs();
+  while (defaultStart) {
+    auto *prop =
+        dyn_cast_if_present<NamedProperty *>(op.getArg(defaultStart - 1));
+    if (!prop || !prop->prop.hasDefaultValue())
+      break;
+    --defaultStart;
+  }
+  SmallVector<std::string> operands;
+  for (auto [index, arg] : llvm::enumerate(op.getArgs())) {
+    if (auto *prop = dyn_cast_if_present<NamedProperty *>(arg)) {
+      StringRef init = index >= unsigned(defaultStart)
+                           ? prop->prop.getDefaultValue()
+                           : StringRef();
+      params.emplace_back(prop->prop.getInterfaceType(), prop->name, init,
+                          prop->prop.hasDefaultValue());
+      continue;
+    }
+    auto &operand = *cast<NamedTypeConstraint *>(arg);
+    auto name = operand.name.empty()
+                    ? "odsOperand" + std::to_string(operands.size())
+                    : operand.name.str();
     params.emplace_back("::bir::Value", name);
+    operands.push_back(std::move(name));
   }
   auto *method = opClass.addStaticMethod("void", "build", params);
   if (!method)
     return;
   auto &body = method->body();
-  for (const auto &param :
-       ArrayRef<MethodParameter>(params).take_back(op.getNumOperands()))
-    body << "  odsState.addOperands(" << param.getName() << ");\n";
+  for (const auto &operand : operands)
+    body << "  odsState.addOperands(" << operand << ");\n";
+  if (op.getNumCoreAttributes()) {
+    body << "  auto &odsProperties = "
+            "odsState.getOrAddProperties<Properties>();\n";
+    for (const auto &namedProp : op.getProperties())
+      body << formatv("  odsProperties.{0}({1});\n",
+                      op.getSetterName(namedProp.name), namedProp.name);
+  }
   for (const std::string &type : types)
     body << "  odsState.addTypes(" << type << ");\n";
   genCreate(params);
@@ -341,6 +507,19 @@ void OpEmitter::genVerifier() {
       ctx.addSubst(result.name,
                    "getInstruction()->getResult(" + Twine(i) + ")");
 
+  for (const NamedProperty &prop : op.getProperties())
+    ctx.addSubst(prop.name, op.getGetterName(prop.name) + "()");
+  for (const NamedProperty &prop : op.getProperties()) {
+    Pred predicate = prop.prop.getPredicate();
+    if (predicate == Pred() || predicate.getCondition() == "true")
+      continue;
+    ctx.withSelf(op.getGetterName(prop.name) + "()");
+    auto condition = tgfmtOrFatal(
+        getConstraintFmtOrigin(prop.prop, op, "property predicate"),
+        predicate.getCondition(), ctx);
+    body << "  if (!(" << condition << "))\n    return ::llvm::failure();\n";
+  }
+
   auto checkTypes = [&](Operator::const_value_range values, StringRef getter) {
     for (auto [i, value] : llvm::enumerate(values)) {
       if (!value.hasPredicate())
@@ -390,10 +569,12 @@ static bool emitOpDecls(const RecordKeeper &records, raw_ostream &os) {
 
     {
       NamespaceEmitter ns(declOs, op.getCppNamespace());
-      bir::tblgen::emitSummaryAndDescComments(declOs, op.getSummary(),
-                                              op.getDescription());
       OpEmitter(op).emitDecl(declOs);
     }
+    if (op.getNumCoreAttributes())
+      declOs << "MLIR_DECLARE_EXPLICIT_TYPE_ID(" << op.getCppNamespace()
+             << "::detail::" << op.getGenericAdaptorName()
+             << "Base::Properties)\n";
     declOs << "MLIR_DECLARE_EXPLICIT_TYPE_ID(" << op.getQualCppClassName()
            << ")\n\n";
   }
@@ -426,6 +607,9 @@ static bool emitOpDefs(const RecordKeeper &records, raw_ostream &os) {
       NamespaceEmitter ns(os, op.getCppNamespace());
       OpEmitter(op).emitDef(os);
     }
+    if (op.getNumCoreAttributes())
+      os << "MLIR_DEFINE_EXPLICIT_TYPE_ID(" << op.getCppNamespace()
+         << "::detail::" << op.getGenericAdaptorName() << "Base::Properties)\n";
     os << "MLIR_DEFINE_EXPLICIT_TYPE_ID(" << op.getQualCppClassName()
        << ")\n\n";
   }
