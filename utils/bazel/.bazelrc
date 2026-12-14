@@ -93,6 +93,22 @@ build --build_runfile_links=false
 build --process_headers_in_dependencies
 
 ###############################################################################
+# Local BIR development.
+###############################################################################
+
+build:bir --cxxopt=-std=c++17 --host_cxxopt=-std=c++17
+build:bir --cxxopt=-fno-rtti --host_cxxopt=-fno-rtti
+build:bir --cxxopt=-fno-exceptions --host_cxxopt=-fno-exceptions
+build:bir --features=-parse_headers --host_features=-parse_headers
+build:bir --@llvm-project//third-party:llvm_enable_zlib=false
+build:bir --@llvm-project//third-party:llvm_enable_zstd=false
+build:bir --@llvm-project//third-party:llvm_enable_lzma=false
+build:bir --experimental_propagate_custom_flag=@llvm-project//third-party:llvm_enable_zlib
+build:bir --experimental_propagate_custom_flag=@llvm-project//third-party:llvm_enable_zstd
+build:bir --experimental_propagate_custom_flag=@llvm-project//third-party:llvm_enable_lzma
+test:bir --test_output=errors
+
+###############################################################################
 # Options for "generic_clang" builds: these options should generally apply to
 # builds using a Clang-based compiler, and default to the `clang` executable on
 # the `PATH`. While these are provided for convenience and may serve as a
