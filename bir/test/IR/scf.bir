@@ -1,0 +1,46 @@
+// RUN: bir-opt --arch=x86 --mode=long64 --verify-roundtrip %s | FileCheck %s
+// RUN: bir-opt --arch=x86 --mode=long64 --verify-roundtrip --bir-print-op-generic %s | FileCheck %s --check-prefix=GENERIC
+
+// CHECK: scf.if (eax == 0) {
+// CHECK-NEXT: eax = ebx
+// CHECK-NEXT: } else {
+// CHECK-NEXT: eax = eax + 4
+// CHECK-NEXT: }
+// GENERIC: "scf.if"("eq"
+// GENERIC: "store"(eax, ebx)
+// GENERIC-NEXT: "scf.yield"() : () -> ()
+// GENERIC-NEXT: }, {
+// GENERIC-NEXT: "store"
+// GENERIC-NEXT: "scf.yield"() : () -> ()
+scf.if (eax == 0) {
+  eax = ebx
+} else {
+  eax = eax + 4
+}
+
+// CHECK: eax = scf.if (ecx == 0) -> i32 {
+// CHECK-NEXT: yield eax
+// CHECK-NEXT: } else {
+// CHECK-NEXT: yield ebx
+// CHECK-NEXT: }
+// GENERIC: "store"(eax, "scf.if"
+// GENERIC: "scf.yield"(eax) : (i32) -> ()
+// GENERIC: "scf.yield"(ebx) : (i32) -> ()
+eax = scf.if (ecx == 0) -> i32 {
+  yield eax
+} else {
+  yield ebx
+}
+
+// CHECK: scf.execute_region {
+// CHECK-NEXT: if (ecx == 0) {
+// CHECK-NEXT: return
+// CHECK-NEXT: }
+// CHECK-NEXT: nop
+// CHECK-NEXT: yield loc(bytes<0x40, 4>)
+// CHECK-NEXT: }
+scf.execute_region {
+  if (ecx == 0) { return }
+  nop
+  yield loc(bytes<0x40, 4>)
+}

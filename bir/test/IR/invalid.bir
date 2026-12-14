@@ -43,3 +43,13 @@ nop {tag = "unterminated
 
 // expected-error @+1 {{expected ',' or ')'}}
 "nop"(eax // Missing closing parenthesis.
+
+// -----
+
+// expected-error @+1 {{'scf.if' op must have an else block if defining values}}
+scf.if (eax == 0) -> i32 { yield eax }
+
+// -----
+
+// expected-error @+1 {{'scf.if' op expected yielded types to match result types}}
+scf.if (eax == 0) -> i32 { yield eax } else { yield al }

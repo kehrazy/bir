@@ -210,7 +210,10 @@ void OpAsmPrinter::printRegion(Region &region, bool printBlockTerminators) {
     }
     for (Instruction &op : block) {
       // Values used by another expression are printed at their use sites.
-      if (!op.use_empty() || (!printBlockTerminators && &op == &block.back()))
+      if (!op.use_empty())
+        continue;
+      if (!printBlockTerminators && &op == &block.back() &&
+          op.getAttrs().empty() && isa<UnknownLoc>(op.getLoc()))
         continue;
       printNewline();
       printCustomOrGenericOp(&op);
