@@ -68,7 +68,9 @@ Value X86::Operands::MemoryOperand::getAddress(OpBuilder &b,
     address = b.add(address, displacement);
 
   // Address-size overrides wrap the offset before it is zero-extended.
-  if (offsetType != addressType)
+  if (offsetType.getWidth() > addressType.getWidth())
+    address = b.trunc(addressType, address);
+  else if (offsetType != addressType)
     address = b.zext(addressType, address);
   if (segmentBase)
     address = b.add(b.load(segmentBase), address);
@@ -955,6 +957,10 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_PMOVZXDQ:
   case XED_ICLASS_VPMOVZXDQ:
     return liftExtension(/*isSigned=*/false, 32);
+  case XED_ICLASS_LEA: {
+    auto type = cast<IntegerType>(getStorage(operands.outputs[0]).getType());
+    return writeOperand(0, operands.memory.getAddress(b, type));
+  }
   case XED_ICLASS_MOVSX:
   case XED_ICLASS_MOVSXD:
   case XED_ICLASS_MOVZX: {

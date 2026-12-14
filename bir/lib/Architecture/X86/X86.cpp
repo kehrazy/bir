@@ -420,7 +420,7 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
         break;
       }
       storage = value;
-    } else if (kind == XED_OPERAND_MEM0) {
+    } else if (kind == XED_OPERAND_MEM0 || kind == XED_OPERAND_AGEN) {
       if (failed(memory.decode(inst, 0)))
         return failure();
       storage = &memory;
@@ -453,15 +453,17 @@ X86::Operands::MemoryOperand::decode(const DecodedInstruction &inst,
                                      unsigned number) {
   Builder b(inst.loc.getContext());
   const auto *xed = &inst.xed;
-  unsigned size = xed_decoded_inst_get_memory_operand_length(xed, number);
-  if (!size)
-    return emitError(inst.loc)
-           << "unknown memory operand size for " << inst.getIFormName();
-  elementType = b.getIntegerType(8 * size);
   offsetType =
       b.getIntegerType(xed_decoded_inst_get_memop_address_width(xed, number));
-  segmentBase =
-      inst.target->getSegmentBase(xed_decoded_inst_get_seg_reg(xed, number));
+  if (inst.getIClass() != XED_ICLASS_LEA) {
+    unsigned size = xed_decoded_inst_get_memory_operand_length(xed, number);
+    if (!size)
+      return emitError(inst.loc)
+             << "unknown memory operand size for " << inst.getIFormName();
+    elementType = b.getIntegerType(8 * size);
+    segmentBase =
+        inst.target->getSegmentBase(xed_decoded_inst_get_seg_reg(xed, number));
+  }
   displacement = xed_decoded_inst_get_memory_displacement(xed, number);
   scale = xed_decoded_inst_get_scale(xed, number);
   auto baseReg = xed_decoded_inst_get_base_reg(xed, number);

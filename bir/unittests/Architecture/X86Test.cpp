@@ -765,6 +765,29 @@ TEST(X86Test, RejectUnrelatedFlags) {
   EXPECT_EQ(errors.size(), 2u);
 }
 
+TEST(X86Test, EffectiveAddress) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  // lea eax, fs:[rbx + 4*rcx - 8]
+  auto inst = target->decode({0x64, 0x8d, 0x44, 0x8b, 0xf8}, 0);
+  ASSERT_TRUE(succeeded(inst));
+  auto result = inst->lift(b);
+  ASSERT_TRUE(succeeded(result));
+  ASSERT_TRUE(succeeded(verify(*result)));
+  auto store = cast<Store>(*result);
+  EXPECT_EQ(store.getDestination(), target->eax);
+  auto offset = store.getSource().getOwner<Trunc>().getInput().getOwner<Sub>();
+  EXPECT_EQ(offset.getType(), b.getI64Type());
+  EXPECT_EQ(offset.getRhs().getOwner<Constant>().getValue(),
+            b.getI64IntegerAttr(8));
+  auto sum = offset.getLhs().getOwner<Add>();
+  EXPECT_EQ(sum.getLhs().getOwner<Load>().getSource(), target->rbx);
+  EXPECT_EQ(sum.getRhs().getOwner<Mul>().getLhs().getOwner<Load>().getSource(),
+            target->rcx);
+  EXPECT_TRUE(target->fsbase.use_empty());
+}
+
 TEST(X86Test, ExtendOnMove) {
   BIRContext ctx;
   OpBuilder b(&ctx);
