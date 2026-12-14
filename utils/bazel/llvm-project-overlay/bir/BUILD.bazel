@@ -149,6 +149,7 @@ gentbl_cc_library(
     tblgen = ":bir-tblgen",
     td_file = "include/bir/IR/BuiltinOps.td",
     deps = [
+        ":ControlFlowInterfacesTdFiles",
         ":FlagInterfacesTdFiles",
         ":OpAsmInterfaceTdFiles",
         ":OpBaseTdFiles",

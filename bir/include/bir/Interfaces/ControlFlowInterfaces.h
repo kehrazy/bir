@@ -21,7 +21,7 @@ public:
   enum class Kind { FallThrough, Jump, Return, Trap };
 
   static ControlFlow getFallThrough() { return ControlFlow(Kind::FallThrough); }
-  static ControlFlow getJump(uint64_t target) {
+  static ControlFlow getJump(std::optional<uint64_t> target = std::nullopt) {
     return ControlFlow(Kind::Jump, target);
   }
   static ControlFlow getReturn() { return ControlFlow(Kind::Return); }

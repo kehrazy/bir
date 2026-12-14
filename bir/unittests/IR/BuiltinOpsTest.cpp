@@ -14,6 +14,29 @@
 using namespace bir;
 
 namespace {
+TEST(BuiltinOpsTest, ControlFlow) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<test::TestArchitecture>();
+  auto jump = b.jump(0xffffffff80000000ULL);
+  ASSERT_TRUE(succeeded(verify(jump)));
+  auto iface = cast<ControlFlowInterface>(jump.getInstruction());
+  EXPECT_EQ(iface.getControlFlow().getTarget(), 0xffffffff80000000ULL);
+  jump.getTargetMutable().set(b.load(target->a));
+  EXPECT_EQ(iface.getControlFlow().getKind(), ControlFlow::Kind::Jump);
+  EXPECT_FALSE(iface.getControlFlow().getTarget());
+  auto ret = b.ret();
+  ASSERT_TRUE(succeeded(verify(ret)));
+  EXPECT_FALSE(ret.getValue());
+  EXPECT_EQ(ret.getControlFlow().getKind(), ControlFlow::Kind::Return);
+  auto value = b.ret(target->a);
+  EXPECT_EQ(value.getValue().getOwner<Load>().getSource(), target->a);
+  std::string text;
+  llvm::raw_string_ostream os(text);
+  os << jump << ", " << ret << ", " << value;
+  EXPECT_EQ(text, "jump a, return, return a");
+}
+
 TEST(BuiltinOpsTest, Location) {
   BIRContext ctx;
   OpBuilder builder(&ctx);

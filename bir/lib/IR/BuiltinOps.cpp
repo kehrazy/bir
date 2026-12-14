@@ -40,6 +40,25 @@ void Store::print(OpAsmPrinter &printer) {
   printer << getDestination() << " = " << getSource();
 }
 
+ControlFlow Jump::getControlFlow() {
+  if (auto constant = getTarget().getOwner<Constant>()) {
+    const APInt &address = constant.getValue().getValue();
+    if (address.getActiveBits() <= 64)
+      return ControlFlow::getJump(address.getZExtValue());
+  }
+  return ControlFlow::getJump();
+}
+
+void Jump::print(OpAsmPrinter &printer) { printer << "jump " << getTarget(); }
+
+ControlFlow Return::getControlFlow() { return ControlFlow::getReturn(); }
+
+void Return::print(OpAsmPrinter &printer) {
+  printer << "return";
+  if (Value value = getValue())
+    printer << ' ' << value;
+}
+
 Unknown OpBuilder::unknown(Type type) { return Unknown::create(*this, type); }
 
 Constant OpBuilder::constant(IntegerAttr value) {
@@ -111,6 +130,18 @@ SLt OpBuilder::slt(Value lhs, Value rhs) {
 
 ULt OpBuilder::ult(Value lhs, Value rhs) {
   return ULt::create(*this, readOperand(*this, lhs), readOperand(*this, rhs));
+}
+
+Jump OpBuilder::jump(uint64_t address) {
+  return jump(constant(getIntegerAttr(getI64Type(), APInt(64, address))));
+}
+
+Jump OpBuilder::jump(Value target) {
+  return Jump::create(*this, readOperand(*this, target));
+}
+
+Return OpBuilder::ret(Value value) {
+  return Return::create(*this, value ? readOperand(*this, value) : Value{});
 }
 
 Value bir::operator+(Value lhs, Value rhs) {

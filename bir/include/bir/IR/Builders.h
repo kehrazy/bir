@@ -20,8 +20,10 @@ namespace bir {
 class Add;
 class Constant;
 class Eq;
+class Jump;
 class Load;
 class Mul;
+class Return;
 class SLt;
 class Store;
 class Sub;
@@ -143,6 +145,10 @@ public:
   Eq eq(Value lhs, Value rhs);
   SLt slt(Value lhs, Value rhs);
   ULt ult(Value lhs, Value rhs);
+
+  Jump jump(uint64_t address);
+  Jump jump(Value target);
+  Return ret(Value value = {});
 
   Instruction *clone(Instruction &op, IRMapping &mapper) {
     return op.clone(mapper);

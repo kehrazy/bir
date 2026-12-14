@@ -11,6 +11,7 @@
 
 include "bir/IR/OpBase.td"
 include "bir/IR/OpAsmInterface.td"
+include "bir/Interfaces/ControlFlowInterfaces.td"
 include "bir/Interfaces/FlagInterfaces.td"
 include "bir/Interfaces/SideEffectInterfaces.td"
 
@@ -111,6 +112,20 @@ def BIR_SLt : BIR_Compare<"slt", "s<"> {
 
 def BIR_ULt : BIR_Compare<"ult", "u<"> {
   let summary = "Compare two unsigned integers";
+}
+
+def BIR_Jump : BIR_Op<"jump", [
+    DeclareOpInterfaceMethods<ControlFlowInterface>]> {
+  let summary = "Transfer control to a target address";
+  let arguments = (ins AnyBits:$target);
+  let hasCustomAssemblyFormat = 1;
+}
+
+def BIR_Return : BIR_Op<"return", [
+    DeclareOpInterfaceMethods<ControlFlowInterface>]> {
+  let summary = "Return to the caller with an optional expression";
+  let arguments = (ins Optional<AnyValue>:$value);
+  let hasCustomAssemblyFormat = 1;
 }
 
 #endif // BIR_IR_BUILTINOPS_TD
