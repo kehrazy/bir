@@ -27,8 +27,8 @@ X86::DecodedInstruction::lift(OpBuilder &builder) const {
   if (builder.getContext() != target->getContext())
     return emitError(loc, "cannot lift into a different context");
 
-  auto opcode = xed_decoded_inst_get_iclass(&xed);
-  switch (opcode) {
+  xed_iclass_enum_t iclass = getIClass();
+  switch (iclass) {
   case XED_ICLASS_JMP: {
     Value destination;
     if (auto address = getControlFlow().getTarget()) {
@@ -74,7 +74,7 @@ X86::DecodedInstruction::lift(OpBuilder &builder) const {
     return emitError(loc) << "invalid destination for " << getMnemonic();
 
   Value rhs;
-  if (opcode == XED_ICLASS_INC || opcode == XED_ICLASS_DEC) {
+  if (iclass == XED_ICLASS_INC || iclass == XED_ICLASS_DEC) {
     rhs = Constant::create(builder, loc, dst.getType(), 1);
   } else if (xed_decoded_inst_get_immediate_width(&xed)) {
     uint64_t bits = xed_decoded_inst_get_immediate_is_signed(&xed)
@@ -88,15 +88,15 @@ X86::DecodedInstruction::lift(OpBuilder &builder) const {
     rhs = Load::create(builder, loc, src);
   }
 
-  if (opcode == XED_ICLASS_MOV)
+  if (iclass == XED_ICLASS_MOV)
     return Store::create(builder, loc, dst, rhs).getInstruction();
 
   Value input = Load::create(builder, loc, lhs);
-  if (opcode == XED_ICLASS_CMP)
+  if (iclass == XED_ICLASS_CMP)
     return Sub::create(builder, loc, input, rhs, getFlags()).getInstruction();
 
   Value result;
-  if (opcode == XED_ICLASS_ADD || opcode == XED_ICLASS_INC)
+  if (iclass == XED_ICLASS_ADD || iclass == XED_ICLASS_INC)
     result = Add::create(builder, loc, input, rhs, getFlags());
   else
     result = Sub::create(builder, loc, input, rhs, getFlags());

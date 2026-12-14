@@ -45,6 +45,21 @@ TEST(X86Test, Decode) {
   EXPECT_EQ(branch->getControlFlow().getTarget(), 0x1002u);
 }
 
+TEST(X86Test, InstructionForms) {
+  BIRContext ctx;
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  auto reg = target->decode({0x01, 0xd8}, 0);
+  auto imm = target->decode({0x83, 0xc0, 1}, 2);
+  auto mem = target->decode({0x03, 0x03}, 5);
+  ASSERT_TRUE(succeeded(reg) && succeeded(imm) && succeeded(mem));
+  EXPECT_EQ(reg->getIClass(), XED_ICLASS_ADD);
+  EXPECT_EQ(imm->getIClass(), XED_ICLASS_ADD);
+  EXPECT_EQ(mem->getIClass(), XED_ICLASS_ADD);
+  EXPECT_EQ(reg->getIForm(), XED_IFORM_ADD_GPRv_GPRv_01);
+  EXPECT_EQ(imm->getIForm(), XED_IFORM_ADD_GPRv_IMMb);
+  EXPECT_EQ(mem->getIForm(), XED_IFORM_ADD_GPRv_MEMv);
+}
+
 TEST(X86Test, LiftJump) {
   BIRContext ctx;
   OpBuilder b(&ctx);

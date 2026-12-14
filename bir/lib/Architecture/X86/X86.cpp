@@ -85,7 +85,7 @@ X86::decode(ArrayRef<uint8_t> bytes, uint64_t address, Attribute view) const {
 }
 
 StringRef X86::DecodedInstruction::getMnemonic() const {
-  return xed_iclass_enum_t2str(xed_decoded_inst_get_iclass(&xed));
+  return xed_iclass_enum_t2str(getIClass());
 }
 
 std::string X86::DecodedInstruction::getText() const {

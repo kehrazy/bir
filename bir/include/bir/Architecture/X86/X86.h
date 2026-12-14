@@ -45,6 +45,12 @@ public:
     StringAttr bytes;
     xed_decoded_inst_t xed;
 
+    xed_iclass_enum_t getIClass() const {
+      return xed_decoded_inst_get_iclass(&xed);
+    }
+    xed_iform_enum_t getIForm() const {
+      return xed_decoded_inst_get_iform_enum(&xed);
+    }
     StringRef getMnemonic() const;
     std::string getText() const;
     unsigned getBranchTargetWidth() const;
