@@ -8,25 +8,35 @@
 
 #include "bir/Parser/Parser.h"
 #include "bir/IR/BuiltinAttributes.h"
+#include "bir/IR/BuiltinOps.h"
 #include "bir/IR/Diagnostics.h"
-#include "bir/IR/InstructionSupport.h"
+#include "bir/IR/Verifier.h"
 #include "llvm/ADT/APFloat.h"
 #include "llvm/ADT/StringExtras.h"
+#include "llvm/ADT/StringMap.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/SaveAndRestore.h"
 
 using namespace bir;
+
+ParserConfig::ParserConfig(BIRContext *context) : context(context) {
+  addOperations<
+#define GET_OP_LIST
+#include "bir/IR/BuiltinOps.cpp.inc"
+      >();
+}
 
 namespace {
 class Parser {
 public:
   Parser(StringRef source, const ParserConfig &config,
          StringRef sourceName = "<string>")
-      : context(config.getContext()), source(source), input(source),
-        view(StringAttr::get(context, sourceName)) {
+      : config(config), context(config.getContext()), source(source),
+        input(source), view(StringAttr::get(context, sourceName)) {
     skipTrivia();
   }
 
+  LogicalResult parseBlock(Block &block);
   LogicalResult parseType(Type &type);
   LogicalResult parseAttribute(Attribute &attr);
   LogicalResult parseEnd() {
@@ -82,6 +92,23 @@ private:
     return expect(end);
   }
 
+  struct Operand {
+    StringRef start;
+    std::string name;
+    Value value;
+  };
+
+  LogicalResult parseTypeList(llvm::SmallVectorImpl<Type> &types);
+  LogicalResult parseOperand(Block &block, Operand &operand);
+  LogicalResult resolveOperands(InstructionState &state,
+                                ArrayRef<Operand> operands);
+  LogicalResult parseOperation(Block &block, Instruction *&op);
+  LogicalResult parseOperation(Block &block, StringRef start, StringRef name,
+                               Instruction *&op);
+
+  const ParserConfig &config;
+  llvm::StringMap<Value> inputs;
+  SmallVector<std::pair<Instruction *, Location>> locations;
   BIRContext *context;
   StringRef source;
   StringRef input;
@@ -384,4 +411,156 @@ Attribute bir::parseAttribute(StringRef text, const ParserConfig &config) {
   if (failed(parser.parseAttribute(attr)) || failed(parser.parseEnd()))
     return {};
   return attr;
+}
+
+//===----------------------------------------------------------------------===//
+// Operations
+//===----------------------------------------------------------------------===//
+
+LogicalResult Parser::parseTypeList(llvm::SmallVectorImpl<Type> &types) {
+  if (failed(expect("(")))
+    return failure();
+  return parseList(")", [&] { return parseType(types.emplace_back()); });
+}
+
+LogicalResult Parser::parseOperand(Block &block, Operand &operand) {
+  operand.start = input;
+  bool quoted = input.starts_with("\"");
+  if (failed(parseName(operand.name)))
+    return failure();
+  if (!quoted || !input.starts_with("("))
+    return success();
+
+  Instruction *owner;
+  if (failed(parseOperation(block, operand.start, operand.name, owner)))
+    return failure();
+  unsigned index = 0;
+  if (consume("#")) {
+    if (input.consumeInteger(10, index))
+      return error("expected result number");
+    skipTrivia();
+  } else if (owner->getNumResults() > 1) {
+    return error("expected '#<index>' to select a result");
+  }
+  if (index >= owner->getNumResults())
+    return emitError(getLoc(operand.start))
+           << "result #" << index << " out of range for '" << owner->getName()
+           << "'";
+  operand.value = owner->getResult(index);
+  return success();
+}
+
+LogicalResult Parser::resolveOperands(InstructionState &state,
+                                      ArrayRef<Operand> operands) {
+  SmallVector<Type> types;
+  if (failed(parseTypeList(types)))
+    return failure();
+  if (types.size() != operands.size())
+    return emitError(state.location) << "expected " << operands.size()
+                                     << " operand types, got " << types.size();
+
+  // Every occurrence of an operation has been built independently. Only the
+  // inputs need the enclosing signature to determine their types.
+  for (auto [operand, type] : llvm::zip_equal(operands, types)) {
+    Value value = operand.value;
+    if (!value) {
+      Value &input = inputs[operand.name];
+      if (!input)
+        input = Value::createInput(operand.name, type);
+      value = input;
+    }
+    if (value.getType() != type)
+      return emitError(getLoc(operand.start))
+             << "operand has type " << value.getType() << ", expected " << type;
+    state.operands.push_back(value);
+  }
+  return success();
+}
+
+LogicalResult Parser::parseOperation(Block &block, Instruction *&op) {
+  StringRef start = input;
+  std::string name;
+  if (failed(parseString(name)))
+    return failure();
+  return parseOperation(block, start, name, op);
+}
+
+LogicalResult Parser::parseOperation(Block &block, StringRef start,
+                                     StringRef name, Instruction *&op) {
+  if (depth == maxDepth)
+    return error("exceeded maximum nesting depth");
+  llvm::SaveAndRestore<unsigned> guard(depth, depth + 1);
+  if (name.empty())
+    return emitError(getLoc(start), "expected non-empty operation name");
+  InstructionState state(getLoc(start), name);
+  if (!state.name.isRegistered() && !config.allowsUnregisteredDialects())
+    return emitError(state.location)
+           << "unregistered operation '" << name << "'";
+
+  SmallVector<Operand, 2> operands;
+  if (failed(expect("(")) || failed(parseList(")", [&] {
+        return parseOperand(block, operands.emplace_back());
+      })))
+    return failure();
+
+  DictionaryAttr properties;
+  if (consume("<")) {
+    if (failed(parseDictionary(properties)) || failed(expect(">")))
+      return failure();
+  }
+  if (input.starts_with("{")) {
+    DictionaryAttr attrs;
+    if (failed(parseDictionary(attrs)))
+      return failure();
+    state.addAttributes(attrs.getValue());
+  }
+  if (failed(expect(":")) || failed(resolveOperands(state, operands)) ||
+      failed(expect("->")))
+    return failure();
+  if (input.starts_with("(")) {
+    if (failed(parseTypeList(state.types)))
+      return failure();
+  } else if (failed(parseType(state.types.emplace_back()))) {
+    return failure();
+  }
+
+  Attribute loc = UnknownLoc::get(context);
+  if (input.starts_with("loc") && failed(parseLocation(loc)))
+    return failure();
+  op = Instruction::create(state);
+  if (!op)
+    return failure();
+  block.push_back(op);
+  if (properties && failed(op->setPropertiesFromAttr(properties)))
+    return failure();
+  locations.emplace_back(op, cast<LocationAttr>(loc));
+  return success();
+}
+
+LogicalResult Parser::parseBlock(Block &block) {
+  while (!input.empty()) {
+    Instruction *root;
+    if (failed(parseOperation(block, root)) || failed(verify(root)))
+      return failure();
+    // Verifier diagnostics refer to the assembly. Preserve the program's
+    // byte ranges, including unknown locations, in the resulting IR.
+    for (auto [op, location] : locations)
+      op->setLoc(location);
+    locations.clear();
+  }
+  return success();
+}
+
+LogicalResult bir::parseSourceString(StringRef source, Block *block,
+                                     const ParserConfig &config,
+                                     StringRef sourceName) {
+  Block parsed;
+  if (failed(Parser(source, config, sourceName).parseBlock(parsed)))
+    return failure();
+  while (!parsed.empty()) {
+    Instruction *op = &parsed.front();
+    op->remove();
+    block->push_back(op);
+  }
+  return success();
 }

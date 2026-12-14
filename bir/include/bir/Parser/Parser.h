@@ -9,18 +9,34 @@
 #ifndef BIR_PARSER_PARSER_H
 #define BIR_PARSER_PARSER_H
 
-#include "bir/IR/Attributes.h"
-#include "bir/IR/Types.h"
+#include "bir/IR/InstructionSupport.h"
 
 namespace bir {
 class ParserConfig {
 public:
-  explicit ParserConfig(BIRContext *context) : context(context) {}
+  explicit ParserConfig(BIRContext *context);
+
+  template <typename... Ops>
+  void addOperations() {
+    (InstructionName::get<Ops>(context), ...);
+  }
+
+  void allowUnregisteredDialects(bool allow = true) {
+    allowUnregistered = allow;
+  }
+  bool allowsUnregisteredDialects() const { return allowUnregistered; }
   BIRContext *getContext() const { return context; }
 
 private:
   BIRContext *context;
+  bool allowUnregistered = false;
 };
+
+/// Append the expressions in a buffer to a block in evaluation order. The
+/// destination is unchanged on failure. Only named inputs are shared.
+LogicalResult parseSourceString(StringRef source, Block *block,
+                                const ParserConfig &config,
+                                StringRef sourceName = "<string>");
 
 /// Parse one complete type or return a null type after emitting a diagnostic.
 Type parseType(StringRef text, const ParserConfig &config);

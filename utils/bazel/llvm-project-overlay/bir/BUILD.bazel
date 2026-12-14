@@ -249,6 +249,7 @@ cc_library(
     hdrs = ["include/bir/Parser/Parser.h"],
     includes = ["include"],
     deps = [
+        ":BuiltinOpsIncGen",
         ":IR",
         "//llvm:Support",
     ],

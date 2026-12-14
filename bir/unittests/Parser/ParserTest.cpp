@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/Parser/Parser.h"
+#include "bir/IR/BuiltinOps.h"
 #include "bir/IR/BuiltinTypes.h"
 #include "bir/IR/Diagnostics.h"
 #include "llvm/Support/raw_ostream.h"
@@ -75,5 +76,39 @@ TEST(ParserTest, InvalidAttributes) {
                          "0x10000 : f16", "1e90 : f32", "1 : vector<2xi8>",
                          R"("\00\Z")", "{a = 1 : i1, a = 0 : i1}"})
     EXPECT_FALSE(parseAttribute(text, config)) << text.str();
+}
+
+TEST(ParserTest, ExpressionOccurrences) {
+  BIRContext ctx;
+  ParserConfig config(&ctx);
+  Block block;
+  ASSERT_TRUE(succeeded(parseSourceString(R"bir(
+    "store"(a, "add"("load"(a) : (i32) -> i32,
+                     "load"(a) : (i32) -> i32) : (i32, i32) -> i32)
+        : (i32, i32) -> () loc(bytes<0x40, 4>)
+  )bir",
+                                          &block, config)));
+  auto store = cast<Store>(block.back());
+  auto add = cast<Add>(store.getSource().getOwner());
+  auto lhs = cast<Load>(add.getLhs().getOwner());
+  auto rhs = cast<Load>(add.getRhs().getOwner());
+  EXPECT_NE(lhs.getInstruction(), rhs.getInstruction());
+  EXPECT_EQ(lhs.getSource(), store.getDestination());
+  EXPECT_EQ(rhs.getSource(), store.getDestination());
+  EXPECT_EQ(store.getLoc(), ByteRangeLoc::get(&ctx, 64, 4));
+  EXPECT_TRUE(isa<UnknownLoc>(lhs.getLoc()));
+}
+
+TEST(ParserTest, FailureDoesNotAppend) {
+  BIRContext ctx;
+  ParserConfig config(&ctx);
+  Block block;
+  ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
+  EXPECT_TRUE(failed(parseSourceString(R"bir(
+    "nop"() : () -> ()
+    "load"("constant"() <{value = 1 : i8}> : () -> i8) : (i8) -> i32
+  )bir",
+                                       &block, config)));
+  EXPECT_TRUE(block.empty());
 }
 } // namespace
