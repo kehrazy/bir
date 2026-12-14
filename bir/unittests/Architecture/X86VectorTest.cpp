@@ -920,6 +920,75 @@ TEST_F(X86VectorTest, AbsoluteValue) {
             select.getFalseValue());
 }
 
+TEST_F(X86VectorTest, ScalarToInteger) {
+  auto legacy = lift({0xf3, 0x0f, 0x2c, 0});
+  ASSERT_TRUE(succeeded(legacy));
+  auto cvt = cast<Store>(*legacy).getSource().getOwner<FPToSI>();
+  ASSERT_TRUE(cvt);
+  EXPECT_EQ(cvt.getType(), b.getI32Type());
+  EXPECT_EQ(cvt.getInput().getType(), b.getF32Type());
+  EXPECT_FALSE(cvt.getRoundingMode());
+
+  auto rounded = lift({0x62, 0x11, 0xff, 0x18, 0x2d, 0xc3});
+  ASSERT_TRUE(succeeded(rounded));
+  cvt = cast<Store>(*rounded).getSource().getOwner<FPToSI>();
+  EXPECT_EQ(cvt.getType(), b.getI64Type());
+  EXPECT_EQ(cvt.getInput().getType(), b.getF64Type());
+  EXPECT_EQ(cvt.getRoundingMode().getOwner<Constant>().getValue(),
+            b.getIntegerAttr(b.getI2Type(), 0));
+
+  auto truncate = lift({0x62, 0x11, 0xfe, 8, 0x78, 0xc3});
+  ASSERT_TRUE(succeeded(truncate));
+  auto unsignedInt = cast<Store>(*truncate).getSource().getOwner<FPToUI>();
+  ASSERT_TRUE(unsignedInt);
+  EXPECT_FALSE(unsignedInt.getRoundingMode());
+}
+
+TEST_F(X86VectorTest, IntegerToScalar) {
+  auto check = [&](ArrayRef<uint8_t> bytes, Type from, Type to, Value upper) {
+    auto root = lift(bytes);
+    ASSERT_TRUE(succeeded(root));
+    auto bits = cast<Store>(*root).getSource().getOwner<Bitcast>();
+    auto merge = bits.getInput().getOwner<vector::Shuffle>();
+    ASSERT_TRUE(merge);
+    EXPECT_EQ(merge.getV2()
+                  .getOwner<Bitcast>()
+                  .getInput()
+                  .getOwner<Load>()
+                  .getSource(),
+              upper);
+    auto cvt = merge.getV1().getOwner<Bitcast>().getInput().getOwner<SIToFP>();
+    ASSERT_TRUE(cvt);
+    EXPECT_EQ(cvt.getInput().getType(), from);
+    EXPECT_EQ(cvt.getType(), to);
+  };
+  check({0xf2, 0x0f, 0x2a, 0xe9}, b.getI32Type(), b.getF64Type(), target->xmm5);
+  check({0x62, 0x45, 0x96, 0, 0x2a, 0xf4}, b.getI64Type(), b.getF16Type(),
+        target->xmm29);
+  check({0xf3, 0x0f, 0x2a, 0x00}, b.getI32Type(), b.getF32Type(), target->xmm0);
+}
+
+TEST_F(X86VectorTest, ScalarFloatConversion) {
+  auto narrow = lift({0xf2, 0x0f, 0x5a, 0x00});
+  ASSERT_TRUE(succeeded(narrow));
+  auto bits = cast<Store>(*narrow).getSource().getOwner<Bitcast>();
+  auto merge = bits.getInput().getOwner<vector::Shuffle>();
+  auto cvt = merge.getV1().getOwner<TruncF>();
+  ASSERT_TRUE(cvt);
+  EXPECT_EQ(cvt.getInput().getType(), b.getVectorType({1}, b.getF64Type()));
+  EXPECT_EQ(cvt.getType(), b.getVectorType({1}, b.getF32Type()));
+  EXPECT_EQ(merge.getMask(), ArrayRef<int64_t>({0, 2, 3, 4}));
+
+  auto wide = lift({0x62, 0x51, 0x06, 0x0a, 0x5a, 0xff});
+  ASSERT_TRUE(succeeded(wide));
+  bits = cast<Store>(*wide).getSource().getOwner<Bitcast>();
+  merge = bits.getInput().getOwner<vector::Shuffle>();
+  auto masked = merge.getV1().getOwner<Select>();
+  ASSERT_TRUE(masked);
+  EXPECT_TRUE(masked.getTrueValue().getOwner<ExtF>());
+  EXPECT_EQ(masked.getType(), b.getVectorType({1}, b.getF64Type()));
+}
+
 TEST_F(X86VectorTest, PackedIntegerConversion) {
   auto legacy = lift({0x0f, 0x5b, 0x00});
   ASSERT_TRUE(succeeded(legacy));

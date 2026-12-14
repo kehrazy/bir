@@ -35,6 +35,9 @@ private:
   Value readOperand(unsigned index, VectorType type = {});
   enum class Conversion { Signed, Unsigned, TruncSigned, TruncUnsigned };
   Value convert(Value input, Type result, Conversion kind);
+  Instruction *liftScalarToInteger(FloatType from, Conversion kind);
+  Instruction *liftIntegerToScalar(FloatType to, Conversion kind);
+  Instruction *liftScalarConversion(FloatType from, FloatType to);
   Instruction *liftPackedConversion(Type from, Type to,
                                     Conversion kind = Conversion::Signed,
                                     unsigned lanes = 0);
@@ -369,6 +372,38 @@ Value X86::Lifter::convert(Value input, Type result, Conversion kind) {
   if (kind == Conversion::Unsigned)
     return b.uitofp(result, input, mode);
   return b.sitofp(result, input, mode);
+}
+
+Instruction *X86::Lifter::liftScalarToInteger(FloatType from, Conversion kind) {
+  Value low = readOperand(0, b.getVectorType({1}, from));
+  Value dest = getStorage(operands.outputs.front());
+  return b.store(dest, convert(b.bitcast(from, low), dest.getType(), kind));
+}
+
+Instruction *X86::Lifter::liftIntegerToScalar(FloatType to, Conversion kind) {
+  // The GPR width is independent of the result precision.
+  if (auto vec = dyn_cast_if_present<VectorType>(operands.memory.elementType))
+    operands.memory.elementType =
+        b.getIntegerType(getElementWidth(vec) * vec.getShape().front());
+  Value input =
+      b.load(getStorage(std::get<Operands::Storage>(operands.inputs.back())));
+  operands.scalar = true;
+  if (!operands.upperSource)
+    operands.upperSource = getStorage(operands.outputs.front());
+  operands.vectorType = b.getVectorType({1}, to);
+  return writeOperand(0,
+                      b.bitcast(operands.vectorType, convert(input, to, kind)));
+}
+
+Instruction *X86::Lifter::liftScalarConversion(FloatType from, FloatType to) {
+  operands.scalar = true;
+  if (!operands.upperSource)
+    operands.upperSource = getStorage(operands.outputs.front());
+  Value input =
+      readOperand(operands.inputs.size() - 1, b.getVectorType({1}, from));
+  operands.vectorType = b.getVectorType({1}, to);
+  return writeOperand(0,
+                      convert(input, operands.vectorType, Conversion::Signed));
 }
 
 Instruction *X86::Lifter::liftPackedConversion(Type from, Type to,
@@ -1204,6 +1239,62 @@ FailureOr<Instruction *> X86::Lifter::lift() {
 
   auto flags = inst.getFlags();
   switch (inst.getIClass()) {
+  case XED_ICLASS_CVTSD2SI:
+  case XED_ICLASS_VCVTSD2SI:
+    return liftScalarToInteger(b.getF64Type(), Conversion::Signed);
+  case XED_ICLASS_CVTSD2SS:
+  case XED_ICLASS_VCVTSD2SS:
+    return liftScalarConversion(b.getF64Type(), b.getF32Type());
+  case XED_ICLASS_CVTSI2SD:
+  case XED_ICLASS_VCVTSI2SD:
+    return liftIntegerToScalar(b.getF64Type(), Conversion::Signed);
+  case XED_ICLASS_CVTSI2SS:
+  case XED_ICLASS_VCVTSI2SS:
+    return liftIntegerToScalar(b.getF32Type(), Conversion::Signed);
+  case XED_ICLASS_CVTSS2SD:
+  case XED_ICLASS_VCVTSS2SD:
+    return liftScalarConversion(b.getF32Type(), b.getF64Type());
+  case XED_ICLASS_CVTSS2SI:
+  case XED_ICLASS_VCVTSS2SI:
+    return liftScalarToInteger(b.getF32Type(), Conversion::Signed);
+  case XED_ICLASS_CVTTSD2SI:
+  case XED_ICLASS_VCVTTSD2SI:
+    return liftScalarToInteger(b.getF64Type(), Conversion::TruncSigned);
+  case XED_ICLASS_CVTTSS2SI:
+  case XED_ICLASS_VCVTTSS2SI:
+    return liftScalarToInteger(b.getF32Type(), Conversion::TruncSigned);
+  case XED_ICLASS_VCVTSD2SH:
+    return liftScalarConversion(b.getF64Type(), b.getF16Type());
+  case XED_ICLASS_VCVTSD2USI:
+    return liftScalarToInteger(b.getF64Type(), Conversion::Unsigned);
+  case XED_ICLASS_VCVTSH2SD:
+    return liftScalarConversion(b.getF16Type(), b.getF64Type());
+  case XED_ICLASS_VCVTSH2SI:
+    return liftScalarToInteger(b.getF16Type(), Conversion::Signed);
+  case XED_ICLASS_VCVTSH2SS:
+    return liftScalarConversion(b.getF16Type(), b.getF32Type());
+  case XED_ICLASS_VCVTSH2USI:
+    return liftScalarToInteger(b.getF16Type(), Conversion::Unsigned);
+  case XED_ICLASS_VCVTSI2SH:
+    return liftIntegerToScalar(b.getF16Type(), Conversion::Signed);
+  case XED_ICLASS_VCVTSS2SH:
+    return liftScalarConversion(b.getF32Type(), b.getF16Type());
+  case XED_ICLASS_VCVTSS2USI:
+    return liftScalarToInteger(b.getF32Type(), Conversion::Unsigned);
+  case XED_ICLASS_VCVTTSD2USI:
+    return liftScalarToInteger(b.getF64Type(), Conversion::TruncUnsigned);
+  case XED_ICLASS_VCVTTSH2SI:
+    return liftScalarToInteger(b.getF16Type(), Conversion::TruncSigned);
+  case XED_ICLASS_VCVTTSH2USI:
+    return liftScalarToInteger(b.getF16Type(), Conversion::TruncUnsigned);
+  case XED_ICLASS_VCVTTSS2USI:
+    return liftScalarToInteger(b.getF32Type(), Conversion::TruncUnsigned);
+  case XED_ICLASS_VCVTUSI2SD:
+    return liftIntegerToScalar(b.getF64Type(), Conversion::Unsigned);
+  case XED_ICLASS_VCVTUSI2SH:
+    return liftIntegerToScalar(b.getF16Type(), Conversion::Unsigned);
+  case XED_ICLASS_VCVTUSI2SS:
+    return liftIntegerToScalar(b.getF32Type(), Conversion::Unsigned);
   case XED_ICLASS_CVTDQ2PD:
   case XED_ICLASS_VCVTDQ2PD:
     return liftPackedConversion(b.getI32Type(), b.getF64Type());
