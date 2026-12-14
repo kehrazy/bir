@@ -1,0 +1,41 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# A byte product fills AX. CF tests its high byte.
+# CHECK-LABEL: ax = zext(mului_extended(load(cl), load(al))
+# CHECK-SAME: #1) : i16 << 8 |
+# CHECK-SAME: #0) : i16
+# CHECK: dl = zext(mului_extended(
+# CHECK-SAME: #1 == 0 ^ 1)
+f6 e1
+0f 92 c2
+
+# The one-operand signed form writes the low and high halves separately.
+# OF tests whether sign extension of the low half reproduces the high half.
+# CHECK-LABEL: rax = mulsi_extended(load(rbx), load(rax))
+# CHECK-SAME: #0
+# CHECK-NEXT: rdx = mulsi_extended(load(rbx), load(rax))
+# CHECK-SAME: #1
+# CHECK: cl = zext(mulsi_extended(
+# CHECK-SAME: #1 == mulsi_extended(
+# CHECK-SAME: #0 s>> 63 ^ 1)
+48 f7 eb
+0f 90 c1
+
+# Two- and three-operand IMUL truncate the product.
+# CHECK: eax = mulsi_extended(load(eax), load(ebx))
+# CHECK-SAME: #0
+# CHECK: eax = mulsi_extended(load(ecx), -2 : i32)
+# CHECK-SAME: #0
+0f af c3
+6b c1 fe
+
+# MULX takes its implicit multiplicand from EDX and preserves flags.
+# CHECK: ecx = mului_extended(load(ebx), load(edx))#0
+# CHECK-NEXT: ebx = mului_extended(load(ebx), load(edx))#1
+c4 e2 73 f6 db
+
+# CHECK: rax = mului_extended(load([load(rbx)] : i64), load(rax))
+# CHECK-SAME: #0
+# CHECK: rdx = mului_extended(load([load(rbx)] : i64), load(rax))
+# CHECK-SAME: #1
+48 f7 23

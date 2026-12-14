@@ -67,8 +67,16 @@ bool x86::FlagsAttr::isConditional() const { return getConditional(); }
 bool x86::FlagsAttr::supportsProducer(Instruction *producer) const {
   if (!producer ||
       !isa<Add, Sub, AddCarry, SubBorrow, Shl, LShr, AShr, And, Or, Xor, CtPop,
-           CountLeadingZeros, CountTrailingZeros>(producer) ||
-      producer->getNumResults() != 1)
+           CountLeadingZeros, CountTrailingZeros, MulSIExtended, MulUIExtended>(
+          producer))
+    return false;
+  bool product = isa<MulSIExtended, MulUIExtended>(producer);
+  if (producer->getNumResults() != (product ? 2u : 1u))
+    return false;
+  if (product && !llvm::all_of(getWrittenFlags(), [&](Attribute flag) {
+        return isa<CFAttr, OFAttr>(flag) ||
+               llvm::is_contained(getUndefinedFlags(), flag);
+      }))
     return false;
   auto type =
       dyn_cast_if_present<IntegerType>(producer->getResult(0).getType());
@@ -174,6 +182,18 @@ x86::FlagsAttr::materializeCondition(OpBuilder &builder, Instruction *producer,
   Value result = producer->getResult(0);
   Type type = result.getType();
   Value lhs = producer->getOperand(0);
+  if (isa<MulSIExtended, MulUIExtended>(producer)) {
+    // Both CF and OF indicate loss of significant bits in the low half.
+    // Signed products fit when the high half repeats the low half's sign.
+    Value high = producer->getResult(1);
+    Value expected = b.constant(type, 0);
+    if (isa<MulSIExtended>(producer))
+      expected = b.ashr(
+          result, b.constant(type, cast<IntegerType>(type).getWidth() - 1));
+    Value overflow =
+        b.bitXor(b.eq(high, expected), b.constant(b.getI1Type(), 1));
+    return buildCondition(b, condition, [&](Attribute) { return overflow; });
+  }
   if (isa<Shl, LShr, AShr>(producer))
     return buildCondition(b, condition, [&](Attribute flag) {
       return getShiftFlag(b, producer, flag);

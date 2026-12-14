@@ -445,12 +445,18 @@ static bool isImplicitDataOperand(const xed_decoded_inst_t *inst,
   switch (xed_decoded_inst_get_iclass(inst)) {
   case XED_ICLASS_MOVDIR64B:
     return xed_operand_name(operand) == XED_OPERAND_MEM1;
+  case XED_ICLASS_IMUL:
+  case XED_ICLASS_MUL:
+  case XED_ICLASS_MULX:
   case XED_ICLASS_PUSHA:
   case XED_ICLASS_PUSHAD:
   case XED_ICLASS_POPA:
-  case XED_ICLASS_POPAD:
-    return xed_operand_name(operand) >= XED_OPERAND_REG1 &&
-           xed_operand_name(operand) <= XED_OPERAND_REG8;
+  case XED_ICLASS_POPAD: {
+    auto kind = xed_operand_name(operand);
+    return kind >= XED_OPERAND_REG0 && kind <= XED_OPERAND_REG8 &&
+           xed_reg_class(xed_decoded_inst_get_reg(inst, kind)) ==
+               XED_REG_CLASS_GPR;
+  }
   default:
     return xed_decoded_inst_get_category(inst) == XED_CATEGORY_RDWRFSGS;
   }

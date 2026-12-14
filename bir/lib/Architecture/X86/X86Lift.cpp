@@ -28,6 +28,7 @@ private:
   void push(Value value);
   Value pop(Value offset);
   Instruction *liftStackTransfer();
+  Instruction *liftMultiply();
   Value getMask();
   Value getPassThru(Value dest);
   Value readVector(Value source, VectorType type);
@@ -229,6 +230,34 @@ Instruction *X86::Lifter::liftStackTransfer() {
       Value value = pop(b.load(inst.arch->getStackPointer()));
       writeOperand(0, value);
     }
+  });
+}
+
+Instruction *X86::Lifter::liftMultiply() {
+  // Both the stores and later flag consumers refer to this product. Build
+  // it in their common scope, before entering the writeback region.
+  Value lhs = readOperand(0), rhs = readOperand(1);
+  Instruction *product;
+  if (inst.getIClass() == XED_ICLASS_IMUL)
+    product = b.mulsiExtended(lhs, rhs, inst.getFlags());
+  else
+    product = b.muluiExtended(lhs, rhs, inst.getFlags());
+  if (operands.outputs.size() == 1) {
+    Value low = product->getResult(0);
+    if (low.getType() != b.getI8Type())
+      return writeOperand(0, low);
+    // A byte multiply writes both halves to AX.
+    Value high = b.zext(b.getI16Type(), product->getResult(1));
+    Value shifted = b.shl(high, b.constant(b.getI16Type(), 8));
+    return writeOperand(0, b.bitOr(shifted, b.zext(b.getI16Type(), low)));
+  }
+
+  return b.create<scf::ExecuteRegion>([&](OpBuilder &, Location) {
+    // MULX lists the high destination first. It wins when the two
+    // destination operands name the same register.
+    unsigned low = inst.getIClass() == XED_ICLASS_MULX ? 1 : 0;
+    writeOperand(low, product->getResult(0));
+    writeOperand(1 - low, product->getResult(1));
   });
 }
 
@@ -1830,6 +1859,10 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VSQRTPD:
     return writeOperand(
         0, b.sqrt(readOperand(operands.inputs.size() - 1), getRoundingMode()));
+  case XED_ICLASS_MUL:
+  case XED_ICLASS_IMUL:
+  case XED_ICLASS_MULX:
+    return liftMultiply();
   case XED_ICLASS_ADC_LOCK:
   case XED_ICLASS_ADC:
   case XED_ICLASS_ADCX:
@@ -3108,6 +3141,19 @@ X86::InstructionStream::lift(const DecodedInstruction &inst,
   if (auto store = dyn_cast<Store>(expression))
     expression = store.getSource().getOwner();
 
+  // A group of unconditional stores can consume multiple results of the
+  // same outer expression. Only expressions in the enclosing scope can
+  // supply a flag to the next instruction.
+  SmallVector<Instruction *, 2> roots;
+  if (auto group = dyn_cast<scf::ExecuteRegion>(*result)) {
+    for (Instruction &op : group.getRegion().front())
+      if (auto store = dyn_cast<Store>(&op))
+        if (Instruction *source = store.getSource().getOwner())
+          if (source->getParentRegion() == group->getParentRegion())
+            roots.push_back(source);
+  } else {
+    roots.push_back(*result);
+  }
   auto record = [&](Attribute flag, bool undefined) {
     auto &state = writers[flag];
     // A runtime shift count may be zero. Preserve the previous writer
@@ -3122,7 +3168,7 @@ X86::InstructionStream::lift(const DecodedInstruction &inst,
       state.writer = nullptr;
       return;
     }
-    auto writer = findReachingFlagWrite({*result}, flag);
+    auto writer = findReachingFlagWrite(roots, flag);
     state.writer = writer ? writer.getInstruction() : nullptr;
   };
   for (Attribute flag : flags.getWrittenFlags())
