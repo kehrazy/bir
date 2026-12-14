@@ -42,8 +42,7 @@ static xed_machine_mode_enum_t getMachineMode(x86::Mode mode) {
 }
 
 X86::X86(BIRContext *context, x86::Mode mode)
-    : Architecture("x86", context, TypeID::get<X86>()),
-      allFlags(x86::AllFlagsAttr::get(context)), mode(mode) {
+    : Architecture("x86", context, TypeID::get<X86>()), mode(mode) {
   static llvm::once_flag init;
   llvm::call_once(init, xed_tables_init);
 
@@ -118,7 +117,81 @@ ControlFlow X86::DecodedInstruction::getControlFlow() const {
   }
 }
 
-bool x86::AllFlagsAttr::supportsProducer(Instruction *producer) const {
+x86::FlagsAttr X86::DecodedInstruction::getFlags() const {
+  const xed_simple_flag_t *info = xed_decoded_inst_get_rflags_info(&xed);
+  if (!info)
+    return {};
+
+  BIRContext *ctx = loc.getContext();
+  auto collect = [ctx](const xed_flag_set_t *flags) {
+    SmallVector<Attribute> attrs;
+    if (flags->s.cf)
+      attrs.push_back(x86::CFAttr::get(ctx));
+    if (flags->s.pf)
+      attrs.push_back(x86::PFAttr::get(ctx));
+    if (flags->s.af)
+      attrs.push_back(x86::AFAttr::get(ctx));
+    if (flags->s.zf)
+      attrs.push_back(x86::ZFAttr::get(ctx));
+    if (flags->s.sf)
+      attrs.push_back(x86::SFAttr::get(ctx));
+    if (flags->s.of)
+      attrs.push_back(x86::OFAttr::get(ctx));
+    if (flags->s.tf)
+      attrs.push_back(x86::TFAttr::get(ctx));
+    if (flags->s._if)
+      attrs.push_back(x86::IFAttr::get(ctx));
+    if (flags->s.df)
+      attrs.push_back(x86::DFAttr::get(ctx));
+    if (flags->s.iopl)
+      attrs.push_back(x86::IOPLAttr::get(ctx));
+    if (flags->s.nt)
+      attrs.push_back(x86::NTAttr::get(ctx));
+    if (flags->s.rf)
+      attrs.push_back(x86::RFAttr::get(ctx));
+    if (flags->s.vm)
+      attrs.push_back(x86::VMAttr::get(ctx));
+    if (flags->s.ac)
+      attrs.push_back(x86::ACAttr::get(ctx));
+    if (flags->s.vif)
+      attrs.push_back(x86::VIFAttr::get(ctx));
+    if (flags->s.vip)
+      attrs.push_back(x86::VIPAttr::get(ctx));
+    if (flags->s.id)
+      attrs.push_back(x86::IDAttr::get(ctx));
+    if (flags->s.fc0)
+      attrs.push_back(x86::FC0Attr::get(ctx));
+    if (flags->s.fc1)
+      attrs.push_back(x86::FC1Attr::get(ctx));
+    if (flags->s.fc2)
+      attrs.push_back(x86::FC2Attr::get(ctx));
+    if (flags->s.fc3)
+      attrs.push_back(x86::FC3Attr::get(ctx));
+    return attrs;
+  };
+  return x86::FlagsAttr::get(
+      ctx, collect(xed_simple_flag_get_read_flag_set(info)),
+      collect(xed_simple_flag_get_written_flag_set(info)),
+      collect(xed_simple_flag_get_undefined_flag_set(info)),
+      xed_simple_flag_get_may_write(info));
+}
+
+void x86::FlagsAttr::print(AsmPrinter &printer) const {
+  printer << '#' << name << "<read = [";
+  llvm::interleaveComma(getReadFlags(), printer);
+  printer << "], written = [";
+  llvm::interleaveComma(getWrittenFlags(), printer);
+  printer << "], undefined = [";
+  llvm::interleaveComma(getUndefinedFlags(), printer);
+  printer << ']';
+  if (isConditional())
+    printer << ", conditional";
+  printer << '>';
+}
+
+bool x86::FlagsAttr::isConditional() const { return getConditional(); }
+
+bool x86::FlagsAttr::supportsProducer(Instruction *producer) const {
   if (!producer || !isa<Add, Sub>(producer) || producer->getNumResults() != 1)
     return false;
   auto type =
@@ -129,12 +202,24 @@ bool x86::AllFlagsAttr::supportsProducer(Instruction *producer) const {
   return width == 8 || width == 16 || width == 32 || width == 64;
 }
 
-FailureOr<Value> x86::AllFlagsAttr::materializeCondition(
-    OpBuilder &builder, Instruction *producer, Attribute condition) const {
+FailureOr<Value>
+x86::FlagsAttr::materializeCondition(OpBuilder &builder, Instruction *producer,
+                                     Attribute condition) const {
   if (!producer || !condition || builder.getContext() != getContext() ||
       producer->getContext() != getContext() ||
       condition.getContext() != getContext() ||
       failed(verify(producer, /*verifyRecursively=*/false)))
+    return failure();
+
+  auto defines = [&](Attribute flag) {
+    return llvm::is_contained(getWrittenFlags(), flag) &&
+           !llvm::is_contained(getUndefinedFlags(), flag);
+  };
+  if (isConditional() ||
+      (isa<BelowAttr>(condition) && !defines(CFAttr::get(getContext()))) ||
+      (isa<EqualAttr>(condition) && !defines(ZFAttr::get(getContext()))) ||
+      (isa<LessAttr>(condition) && (!defines(SFAttr::get(getContext())) ||
+                                    !defines(OFAttr::get(getContext())))))
     return failure();
 
   Location loc = producer->getLoc();

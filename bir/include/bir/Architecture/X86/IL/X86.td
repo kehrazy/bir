@@ -29,12 +29,10 @@ class X86_Flag<string name, string flag> : AttrDef<X86, name> {
   let mnemonic = flag;
 }
 
-def X86_CF : X86_Flag<"CF", "cf">;
-def X86_PF : X86_Flag<"PF", "pf">;
-def X86_AF : X86_Flag<"AF", "af">;
-def X86_ZF : X86_Flag<"ZF", "zf">;
-def X86_SF : X86_Flag<"SF", "sf">;
-def X86_OF : X86_Flag<"OF", "of">;
+foreach flag = ["CF", "PF", "AF", "ZF", "SF", "OF", "TF", "IF", "DF",
+                "IOPL", "NT", "RF", "VM", "AC", "VIF", "VIP", "ID",
+                "FC0", "FC1", "FC2", "FC3"] in
+  def X86_#flag : X86_Flag<flag, !tolower(flag)>;
 
 class X86_Condition<string name, string cc> : AttrDef<X86, name> {
   let mnemonic = cc;
@@ -44,8 +42,18 @@ def X86_Equal : X86_Condition<"Equal", "e">;
 def X86_Below : X86_Condition<"Below", "b">;
 def X86_Less : X86_Condition<"Less", "l">;
 
-def X86_AllFlags : FlagWriteAttr<X86, "AllFlags", "all_flags",
-    [X86_CF, X86_PF, X86_AF, X86_ZF, X86_SF, X86_OF]>;
+def X86_Flags : AttrDef<X86, "Flags", [
+    DeclareAttrInterfaceMethods<FlagWriteAttrInterface,
+        ["getReadFlags", "getUndefinedFlags", "isConditional"]>]> {
+  let mnemonic = "flags";
+  let summary = "Flag effects of one decoded X86 instruction";
+  let parameters = (ins
+      ArrayRefParameter<"::bir::Attribute">:$readFlags,
+      ArrayRefParameter<"::bir::Attribute">:$writtenFlags,
+      ArrayRefParameter<"::bir::Attribute">:$undefinedFlags,
+      "bool":$conditional);
+  let hasCustomAssemblyFormat = 1;
+}
 
 //===----------------------------------------------------------------------===//
 // System instructions

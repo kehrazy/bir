@@ -47,6 +47,7 @@ public:
     StringRef getMnemonic() const;
     std::string getText() const;
     ControlFlow getControlFlow() const;
+    x86::FlagsAttr getFlags() const;
   };
 
   /// Decode the first instruction and retain only the bytes it consumed.
@@ -55,8 +56,6 @@ public:
 
 #define X86_VALUE(name, width) Value name;
 #include "bir/Architecture/X86/X86Values.def"
-
-  x86::AllFlagsAttr allFlags;
 
 private:
   x86::Mode mode;

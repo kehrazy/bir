@@ -99,23 +99,54 @@ TEST(X86Test, CPUID) {
       verify(x86::CPUID::create(b, b.unknown(b.getI64Type()), subleaf))));
 }
 
+TEST(X86Test, DecodedFlags) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  auto inc = target->decode({0xff, 0xc0}, 0);
+  auto adc = target->decode({0x83, 0xd0, 1}, 2);
+  auto branch = target->decode({0x74, 2}, 5);
+  auto logical = target->decode({0x31, 0xc0}, 7);
+  auto nop = target->decode({0x90}, 9);
+  ASSERT_TRUE(succeeded(inc) && succeeded(adc) && succeeded(branch) &&
+              succeeded(logical) && succeeded(nop));
+
+  auto cf = x86::CFAttr::get(&ctx);
+  auto zf = x86::ZFAttr::get(&ctx);
+  auto sum = b.add(target->eax, 1, inc->getFlags());
+  auto flags = cast<FlagsInterface>(sum.getInstruction());
+  EXPECT_FALSE(llvm::is_contained(flags.getWrittenFlags(), cf));
+  EXPECT_TRUE(llvm::is_contained(flags.getWrittenFlags(), zf));
+  EXPECT_TRUE(failed(flags.materializeCondition(b, x86::BelowAttr::get(&ctx))));
+  EXPECT_TRUE(
+      succeeded(flags.materializeCondition(b, x86::EqualAttr::get(&ctx))));
+  EXPECT_TRUE(llvm::is_contained(adc->getFlags().getReadFlags(), cf));
+  EXPECT_TRUE(llvm::is_contained(branch->getFlags().getReadFlags(), zf));
+  EXPECT_TRUE(llvm::is_contained(logical->getFlags().getUndefinedFlags(),
+                                 x86::AFAttr::get(&ctx)));
+  EXPECT_FALSE(nop->getFlags());
+}
+
 TEST(X86Test, WriteFlagsOnArithmeticOnly) {
   BIRContext ctx;
   OpBuilder b(&ctx);
   auto *x86 = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
-  auto sum = b.add(x86->esp, 4, x86->allFlags);
+  auto add = x86->decode({0x83, 0xc4, 4}, 0x1000);
+  ASSERT_TRUE(succeeded(add));
+  auto sum = b.add(x86->esp, 4, add->getFlags());
   auto write = b.store(x86->esp, sum);
   ASSERT_TRUE(succeeded(verify(write)));
-  EXPECT_EQ(write.getSource().getOwner<Add>().getFlagsAttr(), x86->allFlags);
+  EXPECT_EQ(write.getSource().getOwner<Add>().getFlagsAttr(), add->getFlags());
   EXPECT_EQ(sum.getLhs().getOwner<Load>().getSource(), x86->esp);
   EXPECT_FALSE(write->hasAttr("flags"));
-  EXPECT_EQ(b.sub(x86->esp, 4, x86->allFlags).getFlagsAttr(),
+  EXPECT_EQ(b.sub(x86->esp, 4, add->getFlags()).getFlagsAttr(),
             sum.getFlagsAttr());
 
   std::string text;
   llvm::raw_string_ostream os(text);
   write->print(os, OpPrintingFlags().printGenericOpForm());
-  EXPECT_NE(text.find("{flags = #x86.all_flags}"), std::string::npos);
+  EXPECT_NE(text.find("{flags = #x86.flags<read = [], written = [#x86.cf"),
+            std::string::npos);
 }
 
 TEST(X86Test, DeferCompareUntilUse) {
@@ -125,10 +156,12 @@ TEST(X86Test, DeferCompareUntilUse) {
   Value lhs = b.load(target->eax);
   Value rhs = b.constant(b.getI32Type(), 4);
   Location site = ByteRangeLoc::get(&ctx, 0x40, 3);
-  auto cmp = Sub::create(b, site, lhs, rhs, target->allFlags);
+  auto decoded = target->decode({0x83, 0xf8, 4}, 0x40);
+  ASSERT_TRUE(succeeded(decoded));
+  auto cmp = Sub::create(b, site, lhs, rhs, decoded->getFlags());
   ASSERT_TRUE(succeeded(verify(cmp)));
   EXPECT_TRUE(cmp->use_empty());
-  auto flags = cmp.getFlagsAttr();
+  auto flags = dyn_cast<FlagsInterface>(cmp.getInstruction());
   ASSERT_TRUE(flags);
   Attribute expected[] = {x86::CFAttr::get(&ctx), x86::PFAttr::get(&ctx),
                           x86::AFAttr::get(&ctx), x86::ZFAttr::get(&ctx),
@@ -137,7 +170,7 @@ TEST(X86Test, DeferCompareUntilUse) {
   EXPECT_TRUE(lhs.hasOneUse());
   EXPECT_TRUE(rhs.hasOneUse());
 
-  auto less = flags.materializeCondition(b, cmp, x86::LessAttr::get(&ctx));
+  auto less = flags.materializeCondition(b, x86::LessAttr::get(&ctx));
   ASSERT_TRUE(succeeded(less));
   auto slt = less->getOwner<SLt>();
   ASSERT_TRUE(slt);
@@ -146,12 +179,13 @@ TEST(X86Test, DeferCompareUntilUse) {
   EXPECT_EQ(slt.getLoc(), site);
   EXPECT_EQ(slt.getType(), b.getI1Type());
 
-  auto below = flags.materializeCondition(b, cmp, x86::BelowAttr::get(&ctx));
+  auto below = flags.materializeCondition(b, x86::BelowAttr::get(&ctx));
   ASSERT_TRUE(succeeded(below));
   EXPECT_TRUE(below->getOwner<ULt>());
-  auto sub = b.sub(lhs, rhs, target->allFlags);
+  auto sub = b.sub(lhs, rhs, decoded->getFlags());
   EXPECT_EQ(sub.getFlagsAttr(), cmp.getFlagsAttr());
-  auto equal = flags.materializeCondition(b, sub, x86::EqualAttr::get(&ctx));
+  auto equal = cast<FlagsInterface>(sub.getInstruction())
+                   .materializeCondition(b, x86::EqualAttr::get(&ctx));
   ASSERT_TRUE(succeeded(equal));
   EXPECT_TRUE(equal->getOwner<Eq>());
   auto write = b.store(target->eax, sub);
@@ -165,20 +199,21 @@ TEST(X86Test, AdditionFlags) {
   Value lhs = b.constant(b.getI8Type(), 255);
   Value rhs = b.constant(b.getI8Type(), 1);
   auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
-  auto add = b.add(lhs, rhs, target->allFlags);
+  auto decoded = target->decode({0x04, 1}, 0x40);
+  ASSERT_TRUE(succeeded(decoded));
+  auto add = b.add(lhs, rhs, decoded->getFlags());
   ASSERT_TRUE(succeeded(verify(add)));
-  auto flags = add.getFlagsAttr();
-  EXPECT_TRUE(
-      failed(flags.materializeCondition(b, add, x86::LessAttr::get(&ctx))));
+  auto flags = cast<FlagsInterface>(add.getInstruction());
+  EXPECT_TRUE(failed(flags.materializeCondition(b, x86::LessAttr::get(&ctx))));
   EXPECT_TRUE(add->use_empty());
-  auto carry = flags.materializeCondition(b, add, x86::BelowAttr::get(&ctx));
+  auto carry = flags.materializeCondition(b, x86::BelowAttr::get(&ctx));
   ASSERT_TRUE(succeeded(carry));
   auto ult = carry->getOwner<ULt>();
   ASSERT_TRUE(ult);
   EXPECT_EQ(ult.getLhs(), add.getResult());
   EXPECT_EQ(ult.getRhs(), lhs);
 
-  auto zero = flags.materializeCondition(b, add, x86::EqualAttr::get(&ctx));
+  auto zero = flags.materializeCondition(b, x86::EqualAttr::get(&ctx));
   ASSERT_TRUE(succeeded(zero));
   auto eq = zero->getOwner<Eq>();
   ASSERT_TRUE(eq);
@@ -188,15 +223,18 @@ TEST(X86Test, AdditionFlags) {
 
   auto plain = b.add(lhs, rhs);
   EXPECT_FALSE(plain.getFlags());
-  EXPECT_TRUE(
-      failed(flags.materializeCondition(b, plain, x86::EqualAttr::get(&ctx))));
+  EXPECT_TRUE(failed(cast<FlagsInterface>(plain.getInstruction())
+                         .materializeCondition(b, x86::EqualAttr::get(&ctx))));
 }
 
 TEST(X86Test, RejectUnrelatedFlags) {
   BIRContext ctx, other;
   OpBuilder b(&ctx);
   Value x = b.unknown(b.getI32Type());
-  auto cmp = b.sub(x, x, x86::AllFlagsAttr::get(&ctx));
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  auto decoded = target->decode({0x39, 0xc0}, 0);
+  ASSERT_TRUE(succeeded(decoded));
+  auto cmp = b.sub(x, x, decoded->getFlags());
   auto flags = cmp.getFlagsAttr();
   EXPECT_FALSE(flags.supportsProducer(nullptr));
   EXPECT_FALSE(flags.supportsProducer(b.load(x)));

@@ -22,14 +22,16 @@ TEST(ArchitectureTest, SharedArithmetic) {
   auto *x86 = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
   auto *rv = ctx.getOrLoadArchitecture<RISCV>();
   Value esp = x86->esp, sp = rv->getX(2);
-  auto x86Update = b.store(esp, b.add(esp, 4, x86->allFlags));
+  auto add = x86->decode({0x83, 0xc4, 4}, 0x1000);
+  ASSERT_TRUE(succeeded(add));
+  auto x86Update = b.store(esp, b.add(esp, 4, add->getFlags()));
   auto rvUpdate = b.store(sp, sp + 4);
   auto x86Sum = x86Update.getSource().getOwner<Add>();
   auto rvSum = rvUpdate.getSource().getOwner<Add>();
   ASSERT_TRUE(x86Sum);
   ASSERT_TRUE(rvSum);
   EXPECT_EQ(x86Sum->getName(), rvSum->getName());
-  EXPECT_EQ(x86Sum.getFlagsAttr(), x86->allFlags);
+  EXPECT_EQ(x86Sum.getFlagsAttr(), add->getFlags());
   EXPECT_FALSE(rvSum.getFlags());
   for (auto store : {x86Update, rvUpdate}) {
     ASSERT_TRUE(succeeded(verify(store)));
