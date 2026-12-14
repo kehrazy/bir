@@ -35,3 +35,16 @@ def Test_Compare : BIR_Op<"compare"> {
   let results = (outs Bits<1>:$condition);
   let assemblyFormat = "$rhs `,` $lhs attr-dict";
 }
+
+// CHECK-LABEL: ::bir::ParseResult WithOptional::parse(
+// CHECK: result.operands.resize(1);
+// CHECK: if (::llvm::succeeded(parser.parseOptionalComma()))
+// CHECK: parser.parseOperand(result.operands.emplace_back())
+// CHECK-LABEL: void WithOptional::print(
+// CHECK: if (getExtra())
+// CHECK: _odsPrinter << ",";
+// CHECK: _odsPrinter << getExtra();
+def Test_WithOptional : BIR_Op<"with_optional"> {
+  let arguments = (ins AnyBits:$input, Optional<AnyBits>:$extra);
+  let assemblyFormat = "`(` $input (`,` $extra^)? `)` attr-dict";
+}

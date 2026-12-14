@@ -95,6 +95,8 @@ private:
 
 struct OperationFormat {
   void genParser(const Operator &op, Class &opClass);
+  void genElementParser(FormatElement *element, MethodBody &body,
+                        const Operator &op);
   void genPrinter(const Operator &op, Class &opClass);
   void genElementPrinter(FormatElement *element, MethodBody &body,
                          const Operator &op, bool &shouldEmitSpace,
@@ -102,6 +104,7 @@ struct OperationFormat {
 
   std::vector<FormatElement *> elements;
   bool allOperands = false;
+  const NamedTypeConstraint *optionalOperand = nullptr;
   llvm::SmallPtrSet<const NamedTypeConstraint *, 4> seenResultTypes;
 };
 } // namespace
@@ -122,7 +125,6 @@ namespace {
 /// This class implements a parser for an instance of an operation assembly
 /// format.
 class OpFormatParser : public FormatParser {
-
 public:
   OpFormatParser(llvm::SourceMgr &mgr, OperationFormat &format,
                  const Operator &op)
@@ -176,8 +178,11 @@ LogicalResult OpFormatParser::verify(SMLoc loc,
     if (!fmt.allOperands && !seenOperands.contains(&operand))
       return emitError(loc, "operand '" + operand.name +
                                 "' not found in custom assembly format");
-    if (!fmt.allOperands && operand.isVariableLength())
-      return emitError(loc, "expected 'operands' for variable length operands");
+    if (!fmt.allOperands && operand.isVariableLength() &&
+        fmt.optionalOperand != &operand)
+      return emitError(
+          loc, "expected an optional group for variable length operand '" +
+                   operand.name + "'");
   }
   for (const auto &region : op.getRegions())
     if (!seenRegions.contains(&region))
@@ -199,7 +204,8 @@ LogicalResult OpFormatParser::verify(SMLoc loc,
   }
   for (auto *element : elements)
     if (!isa<LiteralElement, WhitespaceElement, OperandVariable, RegionVariable,
-             AttrDictDirective, TypeDirective, OperandsDirective>(element))
+             AttrDictDirective, TypeDirective, OperandsDirective,
+             OptionalElement>(element))
       return emitError(loc, "unsupported format element");
   return success();
 }
@@ -211,7 +217,22 @@ LogicalResult OpFormatParser::verifyCustomDirectiveArguments(
 
 LogicalResult OpFormatParser::verifyOptionalGroupElements(
     SMLoc loc, ArrayRef<FormatElement *> elements, FormatElement *anchor) {
-  return emitError(loc, "unsupported optional group");
+  if (elements.empty())
+    return success();
+  if (anchor && !isa<OperandVariable>(anchor))
+    return emitError(
+        loc, "expected a variable length operand to anchor the optional group");
+  for (auto *element : elements) {
+    if (isa<LiteralElement, WhitespaceElement>(element))
+      continue;
+    auto *operand = dyn_cast<OperandVariable>(element);
+    if (!operand || operand != anchor || !operand->getVar()->isVariableLength())
+      return emitError(
+          loc,
+          "only variable length operands can be used within an optional group");
+    fmt.optionalOperand = operand->getVar();
+  }
+  return success();
 }
 
 LogicalResult OpFormatParser::markQualified(SMLoc loc, FormatElement *element) {
@@ -383,6 +404,80 @@ static void genLiteralParser(StringRef value, MethodBody &body) {
               .Case("...", "Ellipsis()");
 }
 
+void OperationFormat::genElementParser(FormatElement *element, MethodBody &body,
+                                       const Operator &op) {
+  if (auto *optional = dyn_cast<OptionalElement>(element)) {
+    ArrayRef<FormatElement *> thenElements =
+        optional->getThenElements(/*parseable=*/true);
+
+    // Generate a special optional parser for the first element to gate the
+    // parsing of the rest of the elements.
+    FormatElement *firstElement = thenElements.front();
+
+    if (auto *literal = dyn_cast<LiteralElement>(firstElement)) {
+      body << "  if (::llvm::succeeded(parser.parseOptional";
+      genLiteralParser(literal->getSpelling(), body);
+      body << ")) {\n";
+
+      thenElements = thenElements.drop_front();
+    } else {
+      body << "  if (!parser.isEndOfStatement()) {\n";
+    }
+
+    body.indent();
+    for (auto *child : thenElements)
+      genElementParser(child, body, op);
+    auto elseElements = optional->getElseElements();
+    if (!elseElements.empty()) {
+      body.unindent() << "  } else {\n";
+      body.indent();
+      for (auto *child : elseElements)
+        genElementParser(child, body, op);
+    }
+    body.unindent() << "  }\n";
+    return;
+  }
+
+  if (isa<WhitespaceElement>(element))
+    return;
+
+  if (auto *attrDict = dyn_cast<AttrDictDirective>(element)) {
+    if (attrDict->isWithKeyword())
+      body << "  if "
+              "(::llvm::succeeded(parser.parseOptionalKeyword(\"attributes\")"
+              ") &&\n"
+           << "      parser.parseOptionalAttrDict(result.attributes))\n";
+    else
+      body << "  if (parser.parseOptionalAttrDict(result.attributes))\n";
+    body << "    return ::llvm::failure();\n";
+    return;
+  }
+
+  body << "  if (parser.parse";
+  if (auto *literal = dyn_cast<LiteralElement>(element)) {
+    genLiteralParser(literal->getSpelling(), body);
+  } else if (auto *operand = dyn_cast<OperandVariable>(element)) {
+    if (operand->getVar()->isOptional())
+      body << "Operand(result.operands.emplace_back())";
+    else if (operand->getVar()->isVariadic())
+      body << "OperandList(result.operands)";
+    else
+      body << "Operand(result.operands["
+           << operand->getVar() - op.operand_begin() << "])";
+  } else if (auto *region = dyn_cast<RegionVariable>(element)) {
+    body << "Region(*result.regions[" << region->getVar() - op.region_begin()
+         << "])";
+  } else if (isa<OperandsDirective>(element)) {
+    body << "OperandList(result.operands)";
+  } else {
+    auto *type = cast<TypeDirective>(element);
+    auto *result = cast<ResultVariable>(type->getArg());
+    body << "Type(result.types[" << result->getVar() - op.result_begin()
+         << "])";
+  }
+  body << ")\n    return ::llvm::failure();\n";
+}
+
 void OperationFormat::genParser(const Operator &op, Class &opClass) {
   SmallVector<MethodParameter> paramList;
   paramList.emplace_back("::bir::OpAsmParser &", "parser");
@@ -394,48 +489,17 @@ void OperationFormat::genParser(const Operator &op, Class &opClass) {
 
   // BIR operands are nested expressions. Parsing them resolves their types
   // immediately, even when the assembly order differs from the operand order.
-  if (!allOperands && op.getNumOperands())
-    body << "  result.operands.resize(" << op.getNumOperands() << ");\n";
+  unsigned numFixedOperands =
+      op.getNumOperands() - op.getNumVariableLengthOperands();
+  if (!allOperands && numFixedOperands)
+    body << "  result.operands.resize(" << numFixedOperands << ");\n";
   if (op.getNumResults())
     body << "  result.types.resize(" << op.getNumResults() << ");\n";
   for (unsigned i = 0; i < op.getNumRegions(); ++i)
     body << "  result.addRegion();\n";
 
-  for (FormatElement *element : elements) {
-    if (isa<WhitespaceElement>(element))
-      continue;
-
-    if (auto *attrDict = dyn_cast<AttrDictDirective>(element)) {
-      if (attrDict->isWithKeyword())
-        body << "  if "
-                "(::llvm::succeeded(parser.parseOptionalKeyword(\"attributes\")"
-                ") &&\n"
-             << "      parser.parseOptionalAttrDict(result.attributes))\n";
-      else
-        body << "  if (parser.parseOptionalAttrDict(result.attributes))\n";
-      body << "    return ::llvm::failure();\n";
-      continue;
-    }
-
-    body << "  if (parser.parse";
-    if (auto *literal = dyn_cast<LiteralElement>(element)) {
-      genLiteralParser(literal->getSpelling(), body);
-    } else if (auto *operand = dyn_cast<OperandVariable>(element)) {
-      body << "Operand(result.operands["
-           << operand->getVar() - op.operand_begin() << "])";
-    } else if (auto *region = dyn_cast<RegionVariable>(element)) {
-      body << "Region(*result.regions[" << region->getVar() - op.region_begin()
-           << "])";
-    } else if (isa<OperandsDirective>(element)) {
-      body << "OperandList(result.operands)";
-    } else {
-      auto *type = cast<TypeDirective>(element);
-      auto *result = cast<ResultVariable>(type->getArg());
-      body << "Type(result.types[" << result->getVar() - op.result_begin()
-           << "])";
-    }
-    body << ")\n    return ::llvm::failure();\n";
-  }
+  for (FormatElement *element : elements)
+    genElementParser(element, body, op);
 
   FmtContext ctx;
   ctx.withBuilder("parser.getBuilder()");
@@ -488,6 +552,18 @@ static void genSpacePrinter(bool value, MethodBody &body, bool &shouldEmitSpace,
   shouldEmitSpace = false;
 }
 
+static void genOptionalGroupPrinterAnchor(FormatElement *anchor,
+                                          const Operator &op,
+                                          MethodBody &body) {
+  auto *element = cast<OperandVariable>(anchor);
+  const NamedTypeConstraint *var = element->getVar();
+  std::string name = op.getGetterName(var->name);
+  if (var->isOptional())
+    body << name << "()";
+  else if (var->isVariadic())
+    body << "!" << name << "().empty()";
+}
+
 void OperationFormat::genElementPrinter(FormatElement *element,
                                         MethodBody &body, const Operator &op,
                                         bool &shouldEmitSpace,
@@ -504,6 +580,39 @@ void OperationFormat::genElementPrinter(FormatElement *element,
       genSpacePrinter(!space->getValue().empty(), body, shouldEmitSpace,
                       lastWasPunctuation);
     }
+    return;
+  }
+
+  // Emit an optional group.
+  if (OptionalElement *optional = dyn_cast<OptionalElement>(element)) {
+    // Emit the check for the presence of the anchor element.
+    FormatElement *anchor = optional->getAnchor();
+    body << "  if (";
+    if (optional->isInverted())
+      body << "!";
+    genOptionalGroupPrinterAnchor(anchor, op, body);
+    body << ") {\n";
+    body.indent();
+    ArrayRef<FormatElement *> thenElements = optional->getThenElements();
+    ArrayRef<FormatElement *> elseElements = optional->getElseElements();
+    auto genElementPrinters = [&](ArrayRef<FormatElement *> elements) {
+      for (auto *childElement : elements)
+        genElementPrinter(childElement, body, op, shouldEmitSpace,
+                          lastWasPunctuation);
+    };
+
+    // Emit each of the elements.
+    genElementPrinters(thenElements);
+    body << "}";
+
+    // Emit each of the else elements.
+    if (!elseElements.empty()) {
+      body << " else {\n";
+      genElementPrinters(elseElements);
+      body << "}";
+    }
+
+    body.unindent() << "\n";
     return;
   }
 
