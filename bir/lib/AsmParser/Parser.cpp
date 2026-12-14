@@ -102,6 +102,7 @@ private:
   LogicalResult parseOperand(Block &block, Operand &operand);
   LogicalResult resolveOperands(InstructionState &state,
                                 ArrayRef<Operand> operands);
+  LogicalResult parseRegion(Region &region);
   LogicalResult parseOperation(Block &block, Instruction *&op);
   LogicalResult parseOperation(Block &block, StringRef start, StringRef name,
                                Instruction *&op);
@@ -477,6 +478,33 @@ LogicalResult Parser::resolveOperands(InstructionState &state,
   return success();
 }
 
+LogicalResult Parser::parseRegion(Region &region) {
+  if (failed(expect("{")))
+    return failure();
+  if (consume("}"))
+    return success();
+
+  unsigned blockNumber = 0;
+  do {
+    if (consume("^bb")) {
+      unsigned number;
+      if (input.consumeInteger(10, number) || number != blockNumber)
+        return error("expected block number ") << blockNumber;
+      skipTrivia();
+      if (failed(expect(":")))
+        return failure();
+    }
+    Block &block = region.emplaceBlock();
+    ++blockNumber;
+    while (!input.starts_with("^bb") && !input.starts_with("}")) {
+      Instruction *op;
+      if (failed(parseOperation(block, op)))
+        return failure();
+    }
+  } while (!consume("}"));
+  return success();
+}
+
 LogicalResult Parser::parseOperation(Block &block, Instruction *&op) {
   StringRef start = input;
   std::string name;
@@ -506,6 +534,14 @@ LogicalResult Parser::parseOperation(Block &block, StringRef start,
   DictionaryAttr properties;
   if (consume("<")) {
     if (failed(parseDictionary(properties)) || failed(expect(">")))
+      return failure();
+  }
+  if (consume("(")) {
+    do {
+      if (failed(parseRegion(*state.addRegion())))
+        return failure();
+    } while (consume(","));
+    if (failed(expect(")")))
       return failure();
   }
   if (input.starts_with("{")) {

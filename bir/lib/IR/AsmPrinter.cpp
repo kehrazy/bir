@@ -184,7 +184,8 @@ void OpAsmPrinter::printRegion(Region &region, bool printBlockTerminators) {
   getStream() << '{';
   increaseIndent();
   for (auto [i, block] : llvm::enumerate(region)) {
-    if (!llvm::hasSingleElement(region)) {
+    // An empty block needs a label to distinguish it from an absent block.
+    if (!llvm::hasSingleElement(region) || block.empty()) {
       printNewline();
       getStream() << "^bb" << i << ':';
     }

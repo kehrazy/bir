@@ -99,6 +99,35 @@ TEST(ParserTest, ExpressionOccurrences) {
   EXPECT_TRUE(isa<UnknownLoc>(lhs.getLoc()));
 }
 
+TEST(ParserTest, RegionBlocks) {
+  BIRContext ctx;
+  ParserConfig config(&ctx);
+  config.allowUnregisteredDialects();
+  Block block;
+  ASSERT_TRUE(succeeded(parseSourceString(R"bir(
+    "test.regions"() ({}, {^bb0:}, {
+      ^bb0:
+        "nop"() : () -> ()
+      ^bb1:
+        "store"(a, "load"(b) : (i8) -> i8) : (i8, i8) -> ()
+    }) : () -> ()
+  )bir",
+                                          &block, config)));
+  Instruction &op = block.back();
+  EXPECT_TRUE(op.getRegion(0).empty());
+  EXPECT_TRUE(llvm::hasSingleElement(op.getRegion(1)));
+  EXPECT_TRUE(op.getRegion(1).front().empty());
+  EXPECT_EQ(llvm::range_size(op.getRegion(2)), 2);
+  EXPECT_EQ(llvm::range_size(op.getRegion(2).back()), 2);
+
+  std::string text;
+  llvm::raw_string_ostream os(text);
+  op.print(os, OpPrintingFlags().printGenericOpForm());
+  Block copy;
+  ASSERT_TRUE(succeeded(parseSourceString(text, &copy, config)));
+  EXPECT_TRUE(llvm::hasSingleElement(copy.back().getRegion(1)));
+}
+
 TEST(ParserTest, FailureDoesNotAppend) {
   BIRContext ctx;
   ParserConfig config(&ctx);
