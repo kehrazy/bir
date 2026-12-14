@@ -48,6 +48,7 @@ public:
   IntegerType getI32Type();
   IntegerType getI64Type();
   IntegerType getIntegerType(unsigned width);
+  VectorType getVectorType(ArrayRef<int64_t> shape, Type elementType);
   NoneType getNoneType();
 
   /// Get or construct an instance of the type `Ty` with provided arguments.

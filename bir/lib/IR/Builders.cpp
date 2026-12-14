@@ -28,6 +28,10 @@ IntegerType Builder::getIntegerType(unsigned width) {
   return IntegerType::get(context, width);
 }
 
+VectorType Builder::getVectorType(ArrayRef<int64_t> shape, Type elementType) {
+  return VectorType::get(shape, elementType);
+}
+
 NoneType Builder::getNoneType() { return NoneType::get(context); }
 
 IntegerAttr Builder::getIntegerAttr(Type type, int64_t value) {

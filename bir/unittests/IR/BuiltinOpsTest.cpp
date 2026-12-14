@@ -131,9 +131,10 @@ TEST(BuiltinOpsTest, DiagnoseConstraints) {
   ASSERT_EQ(messages.size(), 3u);
   EXPECT_EQ(messages[0], "'constant' op property 'value' failed to satisfy "
                          "constraint: integer value");
-  EXPECT_EQ(messages[1], "'constant' op value must have the result type");
+  EXPECT_EQ(messages[1],
+            "'constant' op value must have the result element type");
   EXPECT_EQ(messages[2],
-            "'add' op operand #0 must be bit string, but got 'none'");
+            "'add' op operand #0 must be bit string or vector, but got 'none'");
 }
 
 TEST(BuiltinOpsTest, BuildExpression) {
@@ -295,6 +296,34 @@ TEST(BuiltinOpsTest, StoreExpression) {
             builder.getI32IntegerAttr(4));
   EXPECT_TRUE(failed(verify(builder.store(a, a + arch->wide))));
   EXPECT_EQ(builder.store(a, b).getSource(), b);
+}
+
+TEST(BuiltinOpsTest, ElementwiseArithmetic) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto type = b.getVectorType({16}, b.getI32Type());
+  auto x = b.unknown(type);
+  auto sum = b.add(x, 4);
+  EXPECT_EQ(sum.getType(), type);
+  EXPECT_EQ(sum.getRhs().getOwner<Constant>().getValue(),
+            b.getI32IntegerAttr(4));
+  EXPECT_TRUE(succeeded(verify(b.mul(sum, b.sub(x, sum)))));
+  auto dynamic = b.getVectorType({-1, -1}, b.getI32Type());
+  auto unknown = b.getVectorType({-1}, b.getNoneType());
+  EXPECT_TRUE(succeeded(verify(b.add(b.unknown(unknown), 4))));
+  auto y = b.unknown(dynamic);
+  auto add = b.add(y, y);
+  EXPECT_EQ(add.getType(), dynamic);
+  std::string text;
+  llvm::raw_string_ostream os(text);
+  os << type << ", " << dynamic << ", "
+     << b.getVectorType({-1}, b.getNoneType());
+  EXPECT_EQ(text, "vector<16xi32>, vector<?x?xi32>, vector<?x?>");
+  ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
+  EXPECT_TRUE(failed(verify(b.add(x, y))));
+  EXPECT_TRUE(failed(
+      verify(b.add(x, b.unknown(b.getVectorType({8}, b.getI64Type()))))));
+  EXPECT_TRUE(failed(verify(b.add(x, b.unknown(b.getI32Type())))));
 }
 
 TEST(BuiltinOpsTest, WideConstantBuilder) {

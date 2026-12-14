@@ -45,3 +45,28 @@ unsigned IntegerType::getWidth() const { return getImpl()->width; }
 void RefType::print(AsmPrinter &printer) const {
   printer << getMnemonic() << '<' << getElementType() << '>';
 }
+
+void VectorType::print(AsmPrinter &printer) const {
+  printer << getMnemonic() << '<';
+  for (int64_t dim : getShape()) {
+    if (dim == -1)
+      printer << '?';
+    else
+      printer << dim;
+    printer << 'x';
+  }
+  if (isa<NoneType>(getElementType()))
+    printer << '?';
+  else
+    printer << getElementType();
+  printer << '>';
+}
+
+Type bir::getLiteralType(Type type) {
+  if (auto vector = dyn_cast<VectorType>(type)) {
+    if (isa<NoneType>(vector.getElementType()))
+      return IntegerType::get(type.getContext(), 64);
+    return vector.getElementType();
+  }
+  return type;
+}

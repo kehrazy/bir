@@ -23,19 +23,19 @@ def BIR_Unknown : BIR_Op<"unknown"> {
 }
 
 def BIR_Constant : BIR_Op<"constant", [ConstantLike, NoMemoryEffect,
-    PredOpTrait<"value must have the result type",
-                CPred<"$value.getType() == $result.getType()">>]> {
+    PredOpTrait<"value must have the result element type",
+      CPred<"$value.getType() == ::bir::getLiteralType($result.getType())">>]> {
   let hasCustomAssemblyFormat = 1;
-  let summary = "An integer constant";
+  let summary = "An integer constant, uniform across vector elements";
   let arguments = (ins ConfinedProp<Property<"::bir::IntegerAttr">,
       CPred<"static_cast<bool>($_self)">, "integer value">:$value);
-  let results = (outs AnyBits:$result);
+  let results = (outs BitsLike:$result);
   let builders = [
     OpBuilder<(ins "::bir::IntegerAttr":$value), [{
       build($_builder, $_state, value.getType(), value);
     }]>,
     OpBuilder<(ins "::bir::Type":$type, "int64_t":$value), [{
-      build($_builder, $_state, type, $_builder.getIntegerAttr(type, value));
+      build($_builder, $_state, type, $_builder.getIntegerAttr(::bir::getLiteralType(type), value));
     }]>
   ];
 }
@@ -102,9 +102,9 @@ class BIR_BinaryOp<string mnemonic, string symbol, int precedence,
     : BIR_InfixOp<mnemonic, symbol, precedence,
                   !listconcat([SameOperandsAndResultType, FlagsInterface,
                                SupportedFlagWrite], traits)> {
-  let arguments = (ins AnyBits:$lhs, AnyBits:$rhs,
+  let arguments = (ins BitsLike:$lhs, BitsLike:$rhs,
                        OptionalAttr<FlagWriteAttrInterface>:$flags);
-  let results = (outs AnyBits:$result);
+  let results = (outs BitsLike:$result);
 }
 
 def BIR_Add : BIR_BinaryOp<"add", "+", 1, [Commutative]> {

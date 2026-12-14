@@ -23,6 +23,10 @@ inline Type getElementTypeOrSelf(Type type) {
   return type;
 }
 
+/// A uniform literal retains its full payload until the target determines
+/// the element width.
+Type getLiteralType(Type type);
+
 namespace detail {
 struct IntegerTypeStorage;
 } // namespace detail
