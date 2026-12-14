@@ -315,6 +315,10 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
       case XED_REG_CLASS_XMM:
       case XED_REG_CLASS_YMM:
       case XED_REG_CLASS_ZMM: {
+        // Widening instructions and broadcasts read a narrower source.
+        // The first vector operand determines the result shape.
+        if (vectorType)
+          break;
         unsigned width = cast<IntegerType>(value.getType()).getWidth();
         unsigned bits = getElementWidth(xed, i);
         if (!bits || width % bits)

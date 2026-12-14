@@ -23,7 +23,8 @@ private:
   Value getStorage(Operands::Storage storage);
   Value getMask();
   Value getPassThru(Value dest);
-  Value readOperand(unsigned index);
+  Value readOperand(unsigned index, VectorType type = {});
+  Instruction *liftExtension(bool isSigned, unsigned sourceWidth);
   Instruction *writeComparison(Value predicate);
   Instruction *liftPackedCompare(bool isSigned);
   Instruction *liftMove();
@@ -92,17 +93,27 @@ Value X86::Lifter::getPassThru(Value dest) {
   return b.bitcast(operands.vectorType, b.load(dest));
 }
 
-Value X86::Lifter::readOperand(unsigned index) {
+Value X86::Lifter::readOperand(unsigned index, VectorType type) {
   auto &operand = operands.inputs[index];
   if (auto *imm = std::get_if<IntegerAttr>(&operand))
     return b.constant(*imm);
-  Value source = getStorage(std::get<Operands::Storage>(operand));
-  VectorType type = operands.vectorType;
+  auto storage = std::get<Operands::Storage>(operand);
+  if (!type)
+    type = operands.vectorType;
+  else if (auto *mem = dyn_cast<Operands::MemoryOperand *>(storage))
+    mem->elementType = type;
+  Value source = getStorage(storage);
   if (!type)
     return b.load(source);
   auto ref = dyn_cast<RefType>(source.getType());
-  if (!ref)
-    return b.bitcast(type, b.load(source));
+  if (!ref) {
+    Value value = b.load(source);
+    if (!haveSameBitWidth(type, value.getType())) {
+      unsigned width = cast<IntegerType>(type.getElementType()).getWidth();
+      value = b.trunc(b.getIntegerType(width * type.getShape().front()), value);
+    }
+    return b.bitcast(type, value);
+  }
 
   Value value;
   if (operands.mask) {
@@ -134,6 +145,16 @@ Instruction *X86::Lifter::writeOperand(unsigned index, Value value) {
   if (operands.mask)
     value = b.select(getMask(), value, getPassThru(dest));
   return b.store(dest, b.bitcast(dest.getType(), value));
+}
+
+Instruction *X86::Lifter::liftExtension(bool isSigned, unsigned sourceWidth) {
+  VectorType type = operands.vectorType;
+  auto sourceType =
+      b.getVectorType(type.getShape(), b.getIntegerType(sourceWidth));
+  Value input = readOperand(0, sourceType);
+  if (isSigned)
+    return writeOperand(0, b.sext(type, input));
+  return writeOperand(0, b.zext(type, input));
 }
 
 Instruction *X86::Lifter::writeComparison(Value predicate) {
@@ -392,6 +413,36 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VPMULLD:
   case XED_ICLASS_VPMULLQ:
     return writeOperand(0, b.mul(readOperand(0), readOperand(1)));
+  case XED_ICLASS_PMOVSXBW:
+  case XED_ICLASS_PMOVSXBD:
+  case XED_ICLASS_PMOVSXBQ:
+  case XED_ICLASS_VPMOVSXBW:
+  case XED_ICLASS_VPMOVSXBD:
+  case XED_ICLASS_VPMOVSXBQ:
+    return liftExtension(/*isSigned=*/true, 8);
+  case XED_ICLASS_PMOVSXWD:
+  case XED_ICLASS_PMOVSXWQ:
+  case XED_ICLASS_VPMOVSXWD:
+  case XED_ICLASS_VPMOVSXWQ:
+    return liftExtension(/*isSigned=*/true, 16);
+  case XED_ICLASS_PMOVSXDQ:
+  case XED_ICLASS_VPMOVSXDQ:
+    return liftExtension(/*isSigned=*/true, 32);
+  case XED_ICLASS_PMOVZXBW:
+  case XED_ICLASS_PMOVZXBD:
+  case XED_ICLASS_PMOVZXBQ:
+  case XED_ICLASS_VPMOVZXBW:
+  case XED_ICLASS_VPMOVZXBD:
+  case XED_ICLASS_VPMOVZXBQ:
+    return liftExtension(/*isSigned=*/false, 8);
+  case XED_ICLASS_PMOVZXWD:
+  case XED_ICLASS_PMOVZXWQ:
+  case XED_ICLASS_VPMOVZXWD:
+  case XED_ICLASS_VPMOVZXWQ:
+    return liftExtension(/*isSigned=*/false, 16);
+  case XED_ICLASS_PMOVZXDQ:
+  case XED_ICLASS_VPMOVZXDQ:
+    return liftExtension(/*isSigned=*/false, 32);
   case XED_ICLASS_MOV:
   case XED_ICLASS_MOVAPD:
   case XED_ICLASS_MOVAPS:

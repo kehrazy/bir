@@ -65,6 +65,29 @@ TEST_F(X86VectorTest, PackedAdd) {
         target->zmm2, 16);
 }
 
+TEST_F(X86VectorTest, Widening) {
+  // pmovsxbd xmm0, xmm1 consumes only four bytes of xmm1.
+  auto packed = lift({0x66, 0x0f, 0x38, 0x21, 0xc1});
+  ASSERT_TRUE(succeeded(packed));
+  auto bits = cast<Store>(*packed).getSource().getOwner<Bitcast>();
+  auto sign = bits.getInput().getOwner<SExt>();
+  EXPECT_EQ(sign.getType(), b.getVectorType({4}, b.getI32Type()));
+  EXPECT_EQ(sign.getInput().getType(), b.getVectorType({4}, b.getI8Type()));
+  EXPECT_EQ(sign.getInput().getOwner<Bitcast>().getInput().getType(),
+            b.getI32Type());
+
+  auto masked = lift({0x62, 0x62, 0x7d, 0x49, 0x30, 0x01});
+  ASSERT_TRUE(succeeded(masked));
+  bits = cast<Store>(*masked).getSource().getOwner<Bitcast>();
+  auto select = bits.getInput().getOwner<Select>();
+  auto zero = select.getTrueValue().getOwner<ZExt>();
+  auto load = zero.getInput().getOwner<vector::MaskedLoad>();
+  ASSERT_TRUE(load);
+  EXPECT_EQ(load.getMask(), select.getCondition());
+  EXPECT_EQ(load.getType(), b.getVectorType({32}, b.getI8Type()));
+  EXPECT_EQ(zero.getType(), b.getVectorType({32}, b.getI16Type()));
+}
+
 TEST_F(X86VectorTest, MinMax) {
   auto min = lift({0x62, 0x92, 0x7d, 0x40, 0x39, 0xd0});
   ASSERT_TRUE(succeeded(min));
