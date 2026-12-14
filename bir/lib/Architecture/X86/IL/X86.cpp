@@ -179,9 +179,12 @@ x86::FlagsAttr::materializeCondition(OpBuilder &builder, Instruction *producer,
       return getShiftFlag(b, producer, flag);
     });
   if (isa<CtPop, CountLeadingZeros, CountTrailingZeros>(producer)) {
+    // BSF and BSR leave CF undefined and test their input for zero.
+    // TZCNT and LZCNT report that test in CF and test the count in ZF.
+    bool scan = llvm::is_contained(getUndefinedFlags(), b.getAttr<CFAttr>());
     return buildCondition(b, condition, [&](Attribute flag) -> Value {
       if (isa<ZFAttr>(flag))
-        return b.eq(result, b.constant(type, 0));
+        return b.eq(scan ? lhs : result, b.constant(type, 0));
       if (isa<CFAttr>(flag) && !isa<CtPop>(producer))
         return b.eq(lhs, b.constant(type, 0));
       return b.constant(b.getI1Type(), 0);

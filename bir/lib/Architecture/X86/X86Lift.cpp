@@ -1929,6 +1929,19 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VPSUBUSB:
   case XED_ICLASS_VPSUBUSW:
     return liftSaturating(/*isSigned=*/false, /*subtract=*/true);
+  case XED_ICLASS_BSF:
+  case XED_ICLASS_BSR: {
+    Value input = readOperand(0);
+    auto type = cast<IntegerType>(input.getType());
+    Value index;
+    if (inst.getIClass() == XED_ICLASS_BSF)
+      index = b.cttz(input, flags);
+    else
+      index = b.sub(type.getWidth() - 1, b.ctlz(input, flags));
+    // Both scans leave the destination undefined for a zero source.
+    Value empty = b.eq(input, b.constant(type, 0));
+    return writeOperand(0, b.select(empty, b.unknown(type), index));
+  }
   case XED_ICLASS_POPCNT:
   case XED_ICLASS_VPOPCNTB:
   case XED_ICLASS_VPOPCNTW:
