@@ -30,6 +30,36 @@ TEST(VectorOpsTest, Broadcast) {
   EXPECT_TRUE(failed(broadcast(b.getVectorType({1, 4, 8}, b.getI32Type()))));
 }
 
+TEST(VectorOpsTest, Shuffle) {
+  BIRContext ctx;
+  ImplicitLocOpBuilder b(UnknownLoc::get(&ctx));
+  auto a = b.unknown(b.getVectorType({2, 8}, b.getI16Type()));
+  auto c = b.unknown(b.getVectorType({1, 8}, b.getI16Type()));
+  auto shuffle =
+      b.create<vector::Shuffle>(a, c, ArrayRef<int64_t>{2, 0, 2, -1});
+  EXPECT_TRUE(succeeded(verify(shuffle)));
+  EXPECT_EQ(shuffle.getType(), b.getVectorType({4, 8}, b.getI16Type()));
+  EXPECT_EQ(shuffle.getMask(), ArrayRef<int64_t>({2, 0, 2, -1}));
+  std::string pretty;
+  llvm::raw_string_ostream(pretty) << shuffle;
+  EXPECT_EQ(pretty, "shuffle(?, ?, [2, 0, 2, -1])");
+  ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
+  auto reject = [&](ArrayRef<int64_t> mask) {
+    shuffle.setMaskAttr(b.getDenseI64ArrayAttr(mask));
+    EXPECT_TRUE(failed(verify(shuffle)));
+  };
+  reject({3, 0, 1, 0});
+  reject({0, -2, 1, 0});
+  reject({1, 0});
+  auto check = [&](VectorType type) {
+    return verify(
+        b.create<vector::Shuffle>(a, b.unknown(type), ArrayRef<int64_t>{0}));
+  };
+  EXPECT_TRUE(failed(check(b.getVectorType({1, 4}, b.getI16Type()))));
+  EXPECT_TRUE(failed(check(b.getVectorType({-1, 8}, b.getI16Type()))));
+  EXPECT_TRUE(failed(check(b.getVectorType({1, 8}, b.getI8Type()))));
+}
+
 TEST(VectorOpsTest, MaskedAccess) {
   BIRContext ctx;
   ImplicitLocOpBuilder b(UnknownLoc::get(&ctx));

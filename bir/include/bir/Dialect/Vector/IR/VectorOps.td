@@ -34,6 +34,29 @@ def Vector_Broadcast : Vector_Op<"broadcast", [NoMemoryEffect]> {
   let hasVerifier = 1;
 }
 
+def Vector_Shuffle : Vector_Op<"shuffle", [NoMemoryEffect]> {
+  let summary = "Select rows from two fixed vectors";
+  let description = [{
+    The mask indexes the leading dimension of v1 followed by that of v2.
+    An index of -1 produces poison. All trailing dimensions and the element
+    type are preserved. The mask length determines the leading result size.
+  }];
+  let arguments = (ins BIR_Vector:$v1, BIR_Vector:$v2, BIR_DenseI64ArrayAttr:$mask);
+  let results = (outs BIR_Vector:$result);
+  let builders = [
+    OpBuilder<(ins "::bir::Value":$v1, "::bir::Value":$v2,
+                   "::llvm::ArrayRef<int64_t>":$mask), [{
+      auto type = ::llvm::cast<::bir::VectorType>(v1.getType());
+      ::llvm::SmallVector<int64_t> shape(type.getShape());
+      shape.front() = mask.size();
+      auto result = $_builder.getVectorType(shape, type.getElementType());
+      build($_builder, $_state, result, v1, v2,
+            $_builder.getDenseI64ArrayAttr(mask));
+    }]>
+  ];
+  let hasVerifier = 1;
+}
+
 def Vector_MaskedLoad : Vector_Op<"maskedload", [
     PredOpTrait<"expected the referenced vector type",
       CPred<"::bir::getElementTypeOrSelf($base.getType()) == $result.getType()">>,
