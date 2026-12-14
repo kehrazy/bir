@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 include "bir/IR/OpBase.td"
+include "mlir/IR/EnumAttr.td"
 
 def Test_Dialect : Dialect {
   let name = "test";
@@ -207,4 +208,53 @@ def FormatSingleBlockOp : TEST_Op<"single_block", [
     SingleBlockImplicitTerminator<"FormatTerminatorOp">]> {
   let regions = (region AnyRegion:$body);
   let assemblyFormat = "$body attr-dict";
+}
+
+def TestEnumCase0 : I32EnumCase<"Case0", 0>;
+def TestEnumCase1 : I32EnumCase<"Case1", 1>;
+
+def TestEnum : I32Enum<"TestEnum", "a test enum", [TestEnumCase0, TestEnumCase1]> {
+  let cppNamespace = "::test";
+}
+
+def TestEnumAttr : EnumAttr<Test_Dialect, TestEnum, "enum">;
+
+def FormatEnumOp : TEST_Op<"format_enum"> {
+  let arguments = (ins TestEnumAttr:$value);
+  let assemblyFormat = "enum($value) attr-dict";
+}
+
+def TestNonKeywordEnumCase : I32EnumCase<"NonKeyword", 0, "non-keyword">;
+def TestNonKeywordEnum
+    : I32Enum<"TestNonKeywordEnum", "a non-keyword enum",
+              [TestNonKeywordEnumCase]> {
+  let cppNamespace = "::test";
+}
+def TestNonKeywordEnumAttr
+    : EnumAttr<Test_Dialect, TestNonKeywordEnum, "non_keyword_enum">;
+
+// Unquoted bit enums use a separator-aware attribute parser instead of the
+// operation-level enum parser, which only accepts one keyword or string.
+
+def TestBitEnumNone : I32BitEnumCaseNone<"None">;
+def TestBitEnumBit0 : I32BitEnumCaseBit<"Bit0", 0>;
+def TestBitEnumBit1 : I32BitEnumCaseBit<"Bit1", 1>;
+
+def TestBitEnum : I32BitEnum<"TestBitEnum", "a test bit enum",
+                             [TestBitEnumNone, TestBitEnumBit0,
+                              TestBitEnumBit1]> {
+  let cppNamespace = "::test";
+  let printBitEnumQuoted = 0;
+}
+
+def TestBitEnumAttr : EnumAttr<Test_Dialect, TestBitEnum, "bit_enum">;
+
+def FormatNonKeywordEnumOp : TEST_Op<"format_non_keyword_enum"> {
+  let arguments = (ins TestNonKeywordEnumAttr:$value);
+  let assemblyFormat = "enum($value) attr-dict";
+}
+
+def FormatBitEnumOp : TEST_Op<"format_bit_enum"> {
+  let arguments = (ins TestBitEnumAttr:$value);
+  let assemblyFormat = "$value attr-dict";
 }

@@ -9,6 +9,7 @@ add_tablegen(bir-tblgen BIR
   AttrOrTypeDefGen.cpp
   AttrOrTypeFormatGen.cpp
   CppGenUtilities.cpp
+  EnumsGen.cpp
   ${MLIR_SOURCE_DIR}/tools/mlir-tblgen/FormatGen.cpp
   InterfaceGen.cpp
   OpDefinitionsGen.cpp

@@ -138,3 +138,8 @@ test.single_block { ^a: test.end ^b: test.end }
 
 // expected-error @+1 {{expects a non-empty block}}
 "test.single_block"() ({^a:}) : () -> ()
+
+// -----
+
+// expected-error @+1 {{expected string or keyword containing one of the following enum values for attribute 'value' [Case0, Case1]}}
+test.format_enum Missing

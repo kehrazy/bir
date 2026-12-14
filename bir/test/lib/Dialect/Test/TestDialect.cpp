@@ -9,6 +9,7 @@
 #include "bir/IR/DialectRegistry.h"
 #include "llvm/ADT/Sequence.h"
 
+#include "TestEnums.h.inc"
 #define GET_TYPEDEF_CLASSES
 #include "TestTypes.h.inc"
 #define GET_ATTRDEF_CLASSES
@@ -93,6 +94,7 @@ static void printCustomTypeB(AsmPrinter &printer, int a, std::optional<int> b) {
   printer << *b;
 }
 
+#include "TestEnums.cpp.inc"
 #define GET_TYPEDEF_CLASSES
 #include "TestTypes.cpp.inc"
 #define GET_ATTRDEF_CLASSES

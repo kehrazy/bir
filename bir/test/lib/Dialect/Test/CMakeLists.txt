@@ -1,4 +1,6 @@
 set(LLVM_TARGET_DEFINITIONS TestOps.td)
+bir_tablegen(TestEnums.h.inc -gen-enum-decls)
+bir_tablegen(TestEnums.cpp.inc -gen-enum-defs)
 bir_tablegen(TestOps.h.inc -gen-op-decls)
 bir_tablegen(TestOps.cpp.inc -gen-op-defs)
 bir_tablegen(TestAttributes.h.inc -gen-attrdef-decls)
