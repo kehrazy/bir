@@ -19,6 +19,7 @@ include "bir/IR/OpBase.td"
 // DEF: odsState.addTypes(odsState.operands.front().getType())
 // DEF-LABEL: ::llvm::LogicalResult Add::verifyInvariantsImpl
 // DEF: ::llvm::isa<::bir::IntegerType>(getInstruction()->getOperand(0).getType())
+// DEF-NEXT: return emitOpError("operand #0 must be bit string, but got ") << getInstruction()->getOperand(0).getType()
 // CHECK-LABEL: def Test_Add
 // CHECK-DAG: string opName = "add"
 // CHECK-DAG: string cppNamespace = "::bir"

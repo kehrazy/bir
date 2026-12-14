@@ -529,7 +529,9 @@ void OpEmitter::genVerifier() {
     auto condition = tgfmtOrFatal(
         getConstraintFmtOrigin(prop.prop, op, "property predicate"),
         predicate.getCondition(), ctx);
-    body << "  if (!(" << condition << "))\n    return ::llvm::failure();\n";
+    body << "  if (!(" << condition << "))\n    return emitOpError(\"property '"
+         << prop.name << "' failed to satisfy constraint: "
+         << escapeString(prop.prop.getSummary()) << "\");\n";
   }
 
   auto checkTypes = [&](Operator::const_value_range values, StringRef getter) {
@@ -542,8 +544,11 @@ void OpEmitter::genVerifier() {
           getConstraintFmtOrigin(value.constraint, op, "type predicate"),
           value.constraint.getConditionTemplate(), ctx);
       if (condition != "true")
-        body << "  if (!(" << condition
-             << "))\n    return ::llvm::failure();\n";
+        body << "  if (!(" << condition << "))\n    return emitOpError(\""
+             << (getter == "getOperand" ? "operand" : "result") << " #" << i
+             << " must be " << escapeString(value.constraint.getSummary())
+             << ", but got \") << getInstruction()->" << getter << "(" << i
+             << ").getType();\n";
     }
   };
   checkTypes(op.getOperands(), "getOperand");
@@ -553,7 +558,8 @@ void OpEmitter::genVerifier() {
       auto condition =
           tgfmtOrFatal(FmtOrigin::at(op.getLoc(), "predicate trait"),
                        pred->getPredTemplate(), ctx);
-      body << "  if (!(" << condition << "))\n    return ::llvm::failure();\n";
+      body << "  if (!(" << condition << "))\n    return emitOpError(\""
+           << escapeString(pred->getSummary()) << "\");\n";
     }
   }
   body << "  return ::llvm::success();";

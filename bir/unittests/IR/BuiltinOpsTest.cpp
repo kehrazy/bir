@@ -55,6 +55,26 @@ TEST(BuiltinOpsTest, DiagnoseMismatchedTypes) {
   EXPECT_EQ(error.getNotes().begin()->getLocation(), input);
 }
 
+TEST(BuiltinOpsTest, DiagnoseConstraints) {
+  BIRContext ctx;
+  OpBuilder builder(&ctx);
+  SmallVector<std::string> messages;
+  ScopedDiagnosticHandler handler(
+      &ctx, [&](Diagnostic &diag) { messages.push_back(diag.str()); });
+  auto op = Constant::create(builder, builder.getI32Type(), IntegerAttr());
+  EXPECT_TRUE(failed(verify(op)));
+  op.setValue(builder.getI8IntegerAttr(1));
+  EXPECT_TRUE(failed(verify(op)));
+  auto val = Unknown::create(builder, builder.getNoneType());
+  EXPECT_TRUE(failed(verify(Add::create(builder, val, val))));
+  ASSERT_EQ(messages.size(), 3u);
+  EXPECT_EQ(messages[0], "'constant' op property 'value' failed to satisfy "
+                         "constraint: integer value");
+  EXPECT_EQ(messages[1], "'constant' op value must have the result type");
+  EXPECT_EQ(messages[2],
+            "'add' op operand #0 must be bit string, but got 'none'");
+}
+
 TEST(BuiltinOpsTest, BuildExpression) {
   BIRContext context;
   OpBuilder b(&context);
