@@ -1,0 +1,14 @@
+cmake_minimum_required(VERSION 3.31.0)
+set(LLVM_SUBPROJECT_TITLE "BIR")
+
+include(TableGen)
+
+set(BIR_SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
+set(BIR_BINARY_DIR ${CMAKE_CURRENT_BINARY_DIR})
+set(BIR_TOOLS_INSTALL_DIR "${CMAKE_INSTALL_BINDIR}" CACHE PATH
+    "Path for BIR tools")
+
+get_target_property(MLIR_SOURCE_DIR mlir-headers SOURCE_DIR)
+include_directories(${MLIR_SOURCE_DIR}/include)
+
+add_subdirectory(tools/bir-tblgen)

@@ -1,0 +1,12 @@
+set(LLVM_LINK_COMPONENTS
+  Support
+  TableGen
+)
+
+add_tablegen(bir-tblgen BIR
+  DESTINATION "${BIR_TOOLS_INSTALL_DIR}"
+  EXPORT BIR
+  bir-tblgen.cpp
+  )
+
+target_link_libraries(bir-tblgen PRIVATE MLIRTblgenLib)
