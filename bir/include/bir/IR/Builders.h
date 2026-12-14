@@ -80,6 +80,7 @@ public:
   IntegerType getI32Type();
   IntegerType getI64Type();
   IntegerType getIntegerType(unsigned width);
+  FunctionType getFunctionType(ArrayRef<Type> inputs, ArrayRef<Type> results);
   VectorType getVectorType(ArrayRef<int64_t> shape, Type elementType);
   NoneType getNoneType();
 

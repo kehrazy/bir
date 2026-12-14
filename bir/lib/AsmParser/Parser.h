@@ -23,6 +23,7 @@ public:
         builder(context) {}
 
   ParseResult parseType(Type &type);
+  Type parseFunctionType();
   ParseResult parseTypeListParens(llvm::SmallVectorImpl<Type> &types);
   ParseResult parseFunctionResultTypes(llvm::SmallVectorImpl<Type> &elements);
   ParseResult parseAttribute(Attribute &attr, Type type = {});

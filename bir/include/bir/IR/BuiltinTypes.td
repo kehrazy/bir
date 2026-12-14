@@ -29,6 +29,21 @@ def BIR_Ref : TypeDef<BIR, "Ref"> {
   let hasCustomAssemblyFormat = 1;
 }
 
+def BIR_Function : TypeDef<BIR, "Function"> {
+  let summary = "Map from a list of inputs to a list of results";
+  let mnemonic = "function";
+  let typeName = "function";
+  let parameters = (ins ArrayRefParameter<"::bir::Type">:$inputs,
+                        ArrayRefParameter<"::bir::Type">:$results);
+  let extraClassDeclaration = [{
+    unsigned getNumInputs() const { return getInputs().size(); }
+    ::bir::Type getInput(unsigned i) const { return getInputs()[i]; }
+    unsigned getNumResults() const { return getResults().size(); }
+    ::bir::Type getResult(unsigned i) const { return getResults()[i]; }
+  }];
+  let hasCustomAssemblyFormat = 1;
+}
+
 def BIR_Float : TypeDef<BIR, "Float"> {
   let summary = "An IEEE binary floating-point type";
   let mnemonic = "f";

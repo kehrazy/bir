@@ -34,6 +34,11 @@ IntegerType Builder::getIntegerType(unsigned width) {
   return IntegerType::get(context, width);
 }
 
+FunctionType Builder::getFunctionType(ArrayRef<Type> inputs,
+                                      ArrayRef<Type> results) {
+  return FunctionType::get(getContext(), inputs, results);
+}
+
 VectorType Builder::getVectorType(ArrayRef<int64_t> shape, Type elementType) {
   return VectorType::get(shape, elementType);
 }

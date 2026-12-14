@@ -104,10 +104,30 @@ ParseResult Parser::parseVectorType(Type &type) {
   return success();
 }
 
+/// Parse a function type.
+///
+///   function-type ::= type-list-parens `->` function-result-type
+///
+Type Parser::parseFunctionType() {
+  assert(getToken().is(Token::l_paren));
+
+  SmallVector<Type, 4> arguments, results;
+  if (parseTypeListParens(arguments) ||
+      parseToken(Token::arrow, "expected '->' in function type") ||
+      parseFunctionResultTypes(results))
+    return {};
+
+  return builder.getFunctionType(arguments, results);
+}
+
 ParseResult Parser::parseType(Type &type) {
   if (depth == maxDepth)
     return emitError("exceeded maximum nesting depth");
   llvm::SaveAndRestore<unsigned> guard(depth, depth + 1);
+  if (getToken().is(Token::l_paren)) {
+    type = parseFunctionType();
+    return success(bool(type));
+  }
   if (getToken().is(Token::exclamation_identifier)) {
     type = parseExtendedType();
     return success(bool(type));

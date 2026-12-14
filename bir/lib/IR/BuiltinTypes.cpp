@@ -44,6 +44,10 @@ IntegerType IntegerType::get(BIRContext *context, unsigned width) {
 
 unsigned IntegerType::getWidth() const { return getImpl()->width; }
 
+void FunctionType::print(AsmPrinter &printer) const {
+  printer.printFunctionalType(getInputs(), getResults());
+}
+
 void RefType::print(AsmPrinter &printer) const {
   printer << getMnemonic() << '<' << getElementType() << '>';
 }

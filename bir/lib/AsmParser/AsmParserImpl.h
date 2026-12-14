@@ -92,10 +92,10 @@ public:
 
   ParseResult parseType(Type &type) override { return parser.parseType(type); }
   OptionalParseResult parseOptionalType(Type &type) override {
-    if (!parser.getToken().isAny(Token::inttype, Token::exclamation_identifier,
-                                 Token::kw_vector, Token::kw_ref,
-                                 Token::kw_none, Token::kw_f16, Token::kw_f32,
-                                 Token::kw_f64))
+    if (!parser.getToken().isAny(
+            Token::l_paren, Token::inttype, Token::exclamation_identifier,
+            Token::kw_vector, Token::kw_ref, Token::kw_none, Token::kw_f16,
+            Token::kw_f32, Token::kw_f64))
       return std::nullopt;
     return parser.parseType(type);
   }
@@ -164,9 +164,10 @@ public:
   /// Parse a list of comma-separated items with an optional delimiter.  If a
   /// delimiter is provided, then an empty list is allowed.  If not, then at
   /// least one element will be parsed.
-  ParseResult parseCommaSeparatedList(Delimiter delimiter,
-                                      llvm::function_ref<ParseResult()> parseElt,
-                                      StringRef contextMessage) override {
+  ParseResult
+  parseCommaSeparatedList(Delimiter delimiter,
+                          llvm::function_ref<ParseResult()> parseElt,
+                          StringRef contextMessage) override {
     return parser.parseCommaSeparatedList(delimiter, parseElt, contextMessage);
   }
 

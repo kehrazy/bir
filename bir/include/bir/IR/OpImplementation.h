@@ -9,6 +9,7 @@
 #ifndef BIR_IR_OPIMPLEMENTATION_H
 #define BIR_IR_OPIMPLEMENTATION_H
 
+#include "bir/IR/BuiltinTypes.h"
 #include "bir/IR/Location.h"
 #include "bir/IR/OpDefinition.h"
 #include "bir/IR/ValueRange.h"
@@ -780,7 +781,8 @@ public:
   void printArrowTypeList(TypeRange &&types) {
     auto &os = getStream() << " -> ";
 
-    bool wrapped = !llvm::hasSingleElement(types);
+    bool wrapped =
+        !llvm::hasSingleElement(types) || isa<FunctionType>(*types.begin());
     if (wrapped)
       os << '(';
     llvm::interleaveComma(types, *this);

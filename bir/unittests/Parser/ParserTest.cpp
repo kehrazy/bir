@@ -19,8 +19,10 @@ namespace {
 TEST(ParserTest, Types) {
   BIRContext ctx;
   ParserConfig config(&ctx);
-  for (StringRef text : {"none", "i1", "i128", "ref<f32>", "vector<4x?xi8>",
-                         "ref<vector<?x?>>", "vector<4x2xf16>"}) {
+  for (StringRef text :
+       {"none", "i1", "i128", "ref<f32>", "vector<4x?xi8>", "() -> ()",
+        "(i32, (i1) -> i8) -> ((i8) -> ())", "(i32) -> (f64, i32)",
+        "ref<vector<?x?>>", "vector<4x2xf16>"}) {
     Type type = parseType(text, config);
     ASSERT_TRUE(type) << text.str();
     std::string result;
@@ -34,7 +36,8 @@ TEST(ParserTest, InvalidTypes) {
   BIRContext ctx;
   ParserConfig config(&ctx);
   ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
-  for (StringRef text : {"", "i0", "i4294967296", "f8", "i8 i8", "ref<i1",
+  for (StringRef text : {"", "i0", "i4294967296", "f8", "i8 i8", "()",
+                         "(i8,) -> i1", "(i1) ->", "() -> () -> ()", "ref<i1",
                          "vector<0xi8>", "vector<2xref<i1>>", "vector<?>"})
     EXPECT_FALSE(parseType(text, config)) << text.str();
 }
