@@ -19,14 +19,18 @@ using namespace bir;
 
 ControlFlow test::Halt::getControlFlow() { return ControlFlow::getTrap(); }
 
-FailureOr<Value>
-test::native::Target::materializeCondition(SubFlagsAttr, OpBuilder &builder,
-                                           Instruction *producer,
-                                           Attribute condition) const {
-  auto sub = dyn_cast<Sub>(producer);
-  if (!sub || !isa<SignedLessAttr>(condition))
+bool test::native::SubFlagsAttr::supportsProducer(Instruction *producer) const {
+  return isa<Sub>(producer);
+}
+
+FailureOr<Value> test::native::SubFlagsAttr::materializeCondition(
+    OpBuilder &builder, Instruction *producer, Attribute condition) const {
+  auto sub = dyn_cast_if_present<Sub>(producer);
+  if (!sub || sub.getFlagsAttr() != *this || !condition ||
+      builder.getContext() != getContext() ||
+      condition.getContext() != getContext() || !isa<SignedLessAttr>(condition))
     return failure();
 
-  return LessThan::create(builder, sub.getLoc(), sub.getLhs(), sub.getRhs())
+  return SLt::create(builder, sub.getLoc(), sub.getLhs(), sub.getRhs())
       .getResult();
 }

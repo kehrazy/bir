@@ -69,10 +69,15 @@ class BIR_InfixOp<string mnemonic, string symbol, int precedence,
   let arguments = (ins AnyBits:$lhs, AnyBits:$rhs);
 }
 
+def SupportedFlagWrite : PredOpTrait<
+    "unsupported flag write for this operation",
+    CPred<"!$flags || $flags.supportsProducer($_raw_insn)">>;
+
 class BIR_BinaryOp<string mnemonic, string symbol, int precedence,
                    list<Trait> traits = []>
     : BIR_InfixOp<mnemonic, symbol, precedence,
-                  !listconcat([SameOperandsAndResultType], traits)> {
+                  !listconcat([SameOperandsAndResultType, SupportedFlagWrite],
+                              traits)> {
   let arguments = (ins AnyBits:$lhs, AnyBits:$rhs,
                        OptionalAttr<FlagWriteAttrInterface>:$flags);
   let results = (outs AnyBits:$result);

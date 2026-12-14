@@ -45,45 +45,8 @@ def X86_Equal : X86_Condition<"Equal", "e">;
 def X86_Below : X86_Condition<"Below", "b">;
 def X86_Less : X86_Condition<"Less", "l">;
 
-class X86_ArithmeticFlags<string name, string mnemonic>
-    : FlagWriteAttr<X86, name, mnemonic,
-                    [X86_CF, X86_PF, X86_AF, X86_ZF, X86_SF, X86_OF],
-                    "::bir::X86">;
-
-def X86_AddFlags : X86_ArithmeticFlags<"AddFlags", "add_flags">;
-def X86_SubFlags : X86_ArithmeticFlags<"SubFlags", "sub_flags">;
-
-//===----------------------------------------------------------------------===//
-// Integer arithmetic
-//===----------------------------------------------------------------------===//
-
-def X86_Int : AnyTypeOf<[Bits<8>, Bits<16>, Bits<32>, Bits<64>],
-                        "8-, 16-, 32- or 64-bit integer", "::bir::IntegerType">;
-
-class X86_ArithmeticOp<string mnemonic, AttrDef flagsAttr, list<Trait> traits>
-    : X86_Op<mnemonic, traits> {
-  let arguments = (ins X86_Int:$lhs, X86_Int:$rhs, flagsAttr:$flags);
-  let builders = [
-    OpBuilder<(ins "::bir::Value":$lhs, "::bir::Value":$rhs), [{
-      build($_builder, $_state, lhs, rhs,
-            }] # flagsAttr.cppType # [{::get($_builder.getContext()));
-    }]>
-  ];
-}
-
-def X86_Add : X86_ArithmeticOp<"add", X86_AddFlags,
-                               [SameOperandsAndResultType, Commutative]> {
-  let results = (outs X86_Int:$result);
-}
-
-def X86_Sub : X86_ArithmeticOp<"sub", X86_SubFlags,
-                               [SameOperandsAndResultType]> {
-  let results = (outs X86_Int:$result);
-}
-
-def X86_Cmp : X86_ArithmeticOp<"cmp", X86_SubFlags, [SameTypeOperands]> {
-  let summary = "Set flags as for subtraction without producing the difference";
-}
+def X86_AllFlags : FlagWriteAttr<X86, "AllFlags", "all_flags",
+    [X86_CF, X86_PF, X86_AF, X86_ZF, X86_SF, X86_OF]>;
 
 //===----------------------------------------------------------------------===//
 // System and control flow

@@ -45,7 +45,7 @@ TEST(FlagWriteAttrInterfaceTest, DeferUntilConditionIsUsed) {
   FailureOr<Value> result =
       flags.materializeCondition(builder, sub, SignedLessAttr::get(&ctx));
   ASSERT_TRUE(succeeded(result));
-  auto less = result->getOwner<LessThan>();
+  auto less = result->getOwner<SLt>();
   ASSERT_TRUE(less);
   EXPECT_TRUE(succeeded(verify(less)));
   EXPECT_EQ(less.getLoc(), sub.getLoc());

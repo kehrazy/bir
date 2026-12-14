@@ -35,10 +35,6 @@ public:
     effects.emplace_back(MemoryEffects::Write::get(), memory, resource);
   }
 
-  FailureOr<Value> materializeCondition(SubFlagsAttr, OpBuilder &builder,
-                                        Instruction *producer,
-                                        Attribute condition) const;
-
   Value memory;
   SideEffects::Resource *resource = SideEffects::DefaultResource::get();
 };

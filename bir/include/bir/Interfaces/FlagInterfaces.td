@@ -25,6 +25,9 @@ def FlagWriteAttrInterface : AttrInterface<"FlagWriteAttrInterface"> {
       Return the flags affected by this write without building expressions.
     }], "::llvm::ArrayRef<::bir::Attribute>", "getWrittenFlags">,
     InterfaceMethod<[{
+      Return whether this flag group is defined for the given operation.
+    }], "bool", "supportsProducer", (ins "::bir::Instruction *":$producer)>,
+    InterfaceMethod<[{
       Build the requested condition from the producer. Return failure if this
       write alone does not determine the condition.
     }], "::bir::FailureOr<::bir::Value>", "materializeCondition",
@@ -36,10 +39,16 @@ def FlagWriteAttrInterface : AttrInterface<"FlagWriteAttrInterface"> {
 // The generated accessor implements getWrittenFlags(). Its backing array is
 // copied into the attribute allocator and shared by producers in this context.
 class FlagWriteAttr<Dialect dialect, string name, string attrMnemonic,
-                    list<AttrDef> flags, string target>
-    : AttrDef<dialect, name, [FlagWriteAttrInterface]> {
+                    list<AttrDef> flags>
+    : AttrDef<dialect, name, [DeclareAttrInterfaceMethods<FlagWriteAttrInterface>]> {
   let mnemonic = attrMnemonic;
   let summary = attrMnemonic # " flag write";
+  let hasCustomAssemblyFormat = 1;
+  let extraClassDefinition = [{
+    void $cppClass::print(::bir::AsmPrinter &printer) const {
+      printer << '#' << name;
+    }
+  }];
   let parameters = (ins ArrayRefParameter<"::bir::Attribute">:$writtenFlags);
   let skipDefaultBuilders = 1;
   let builders = [
@@ -50,28 +59,6 @@ class FlagWriteAttr<Dialect dialect, string name, string attrMnemonic,
       });
     }]>
   ];
-  let hasCustomAssemblyFormat = 1;
-  let extraClassDeclaration = [{
-    ::bir::FailureOr<::bir::Value> materializeCondition(
-        ::bir::OpBuilder &builder, ::bir::Instruction *producer,
-        ::bir::Attribute condition) const;
-  }];
-  let extraClassDefinition = [{
-    void $cppClass::print(::bir::AsmPrinter &printer) const {
-      printer << '#' << name;
-    }
-
-    ::bir::FailureOr<::bir::Value> $cppClass::materializeCondition(
-        ::bir::OpBuilder &builder, ::bir::Instruction *producer,
-        ::bir::Attribute condition) const {
-      if (!producer || !condition || producer->getContext() != getContext() ||
-          builder.getContext() != getContext() ||
-          condition.getContext() != getContext())
-        return ::bir::failure();
-      return getContext()->getOrLoadArchitecture<}] # target # [{>()
-          ->materializeCondition(*this, builder, producer, condition);
-    }
-  }];
 }
 
 #endif // BIR_INTERFACES_FLAGINTERFACES_TD

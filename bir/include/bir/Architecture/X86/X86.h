@@ -20,14 +20,7 @@ public:
 #define X86_VALUE(name, width) Value name;
 #include "bir/Architecture/X86/X86Values.def"
 
-  FailureOr<Value> materializeCondition(x86::SubFlagsAttr flags,
-                                        OpBuilder &builder,
-                                        Instruction *producer,
-                                        Attribute condition) const;
-  FailureOr<Value> materializeCondition(x86::AddFlagsAttr flags,
-                                        OpBuilder &builder,
-                                        Instruction *producer,
-                                        Attribute condition) const;
+  x86::AllFlagsAttr allFlags;
 
   void getEffects(
       x86::CPUID,

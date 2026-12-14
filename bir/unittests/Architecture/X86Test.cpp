@@ -44,6 +44,25 @@ TEST(X86Test, NativeInterfaces) {
             ControlFlow::Kind::Return);
 }
 
+TEST(X86Test, WriteFlagsOnArithmeticOnly) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *x86 = ctx.getOrLoadArchitecture<X86>();
+  auto sum = b.add(x86->esp, 4, x86->allFlags);
+  auto write = b.store(x86->esp, sum);
+  ASSERT_TRUE(succeeded(verify(write)));
+  EXPECT_EQ(write.getSource().getOwner<Add>().getFlagsAttr(), x86->allFlags);
+  EXPECT_EQ(sum.getLhs().getOwner<Load>().getSource(), x86->esp);
+  EXPECT_FALSE(write->hasAttr("flags"));
+  EXPECT_EQ(b.sub(x86->esp, 4, x86->allFlags).getFlagsAttr(),
+            sum.getFlagsAttr());
+
+  std::string text;
+  llvm::raw_string_ostream os(text);
+  write->print(os, OpPrintingFlags().printGenericOpForm());
+  EXPECT_NE(text.find("{flags = #x86.all_flags}"), std::string::npos);
+}
+
 TEST(X86Test, DeferCompareUntilUse) {
   BIRContext ctx;
   OpBuilder b(&ctx);
@@ -51,10 +70,10 @@ TEST(X86Test, DeferCompareUntilUse) {
   Value lhs = b.load(target->eax);
   Value rhs = b.constant(b.getI32Type(), 4);
   Location site = ByteRangeLoc::get(&ctx, 0x40, 3);
-  auto cmp = x86::Cmp::create(b, site, lhs, rhs);
+  auto cmp = Sub::create(b, site, lhs, rhs, target->allFlags);
   ASSERT_TRUE(succeeded(verify(cmp)));
-  EXPECT_EQ(cmp->getNumResults(), 0u);
-  auto flags = cmp->getAttrOfType<FlagWriteAttrInterface>("flags");
+  EXPECT_TRUE(cmp->use_empty());
+  auto flags = cmp.getFlagsAttr();
   ASSERT_TRUE(flags);
   Attribute expected[] = {x86::CFAttr::get(&ctx), x86::PFAttr::get(&ctx),
                           x86::AFAttr::get(&ctx), x86::ZFAttr::get(&ctx),
@@ -75,12 +94,14 @@ TEST(X86Test, DeferCompareUntilUse) {
   auto below = flags.materializeCondition(b, cmp, x86::BelowAttr::get(&ctx));
   ASSERT_TRUE(succeeded(below));
   EXPECT_TRUE(below->getOwner<ULt>());
-  auto sub = x86::Sub::create(b, lhs, rhs);
-  EXPECT_EQ(sub.getFlags(), cmp.getFlags());
+  auto sub = b.sub(lhs, rhs, target->allFlags);
+  EXPECT_EQ(sub.getFlagsAttr(), cmp.getFlagsAttr());
   auto equal = flags.materializeCondition(b, sub, x86::EqualAttr::get(&ctx));
   ASSERT_TRUE(succeeded(equal));
   EXPECT_TRUE(equal->getOwner<Eq>());
-  EXPECT_TRUE(sub->use_empty());
+  auto write = b.store(target->eax, sub);
+  EXPECT_EQ(write.getSource().getOwner(), sub.getInstruction());
+  EXPECT_TRUE(cmp->use_empty());
 }
 
 TEST(X86Test, AdditionFlags) {
@@ -88,9 +109,10 @@ TEST(X86Test, AdditionFlags) {
   OpBuilder b(&ctx);
   Value lhs = b.constant(b.getI8Type(), 255);
   Value rhs = b.constant(b.getI8Type(), 1);
-  auto add = x86::Add::create(b, lhs, rhs);
+  auto *target = ctx.getOrLoadArchitecture<X86>();
+  auto add = b.add(lhs, rhs, target->allFlags);
   ASSERT_TRUE(succeeded(verify(add)));
-  auto flags = cast<FlagWriteAttrInterface>(add->getAttr("flags"));
+  auto flags = add.getFlagsAttr();
   EXPECT_TRUE(
       failed(flags.materializeCondition(b, add, x86::LessAttr::get(&ctx))));
   EXPECT_TRUE(add->use_empty());
@@ -110,17 +132,17 @@ TEST(X86Test, AdditionFlags) {
   EXPECT_TRUE(succeeded(verify(eq)));
 
   auto plain = b.add(lhs, rhs);
-  plain->setAttr("flags", add.getFlags());
-  EXPECT_TRUE(succeeded(
-      flags.materializeCondition(b, plain, x86::EqualAttr::get(&ctx))));
+  EXPECT_FALSE(plain.getFlags());
+  EXPECT_TRUE(
+      failed(flags.materializeCondition(b, plain, x86::EqualAttr::get(&ctx))));
 }
 
 TEST(X86Test, RejectUnrelatedFlags) {
   BIRContext ctx, other;
   OpBuilder b(&ctx);
   Value x = b.unknown(b.getI32Type());
-  auto cmp = x86::Cmp::create(b, x, x);
-  auto flags = cmp.getFlags();
+  auto cmp = b.sub(x, x, x86::AllFlagsAttr::get(&ctx));
+  auto flags = cmp.getFlagsAttr();
   EXPECT_TRUE(
       failed(flags.materializeCondition(b, cmp, x86::EqualAttr::get(&other))));
   EXPECT_TRUE(failed(
@@ -128,10 +150,9 @@ TEST(X86Test, RejectUnrelatedFlags) {
   SmallVector<Diagnostic> errors;
   ScopedDiagnosticHandler handler(
       &ctx, [&](Diagnostic &diag) { errors.push_back(std::move(diag)); });
-  cmp->setAttr("flags", x86::AddFlagsAttr::get(&ctx));
-  EXPECT_TRUE(failed(verify(cmp)));
+  EXPECT_TRUE(failed(verify(b.mul(x, x, flags))));
   Value bit = b.unknown(b.getI1Type());
-  EXPECT_TRUE(failed(verify(x86::Cmp::create(b, bit, bit))));
+  EXPECT_TRUE(failed(verify(b.sub(bit, bit, flags))));
   EXPECT_EQ(errors.size(), 2u);
 }
 
