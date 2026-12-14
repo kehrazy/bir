@@ -1,0 +1,58 @@
+# This file is licensed under the Apache License v2.0 with LLVM Exceptions.
+# See https://llvm.org/LICENSE.txt for license information.
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+load("@rules_cc//cc:defs.bzl", "cc_library")
+load(":xed.bzl", "xed_tables")
+
+licenses(["notice"])
+
+xed_tables(
+    name = "xed_headers",
+    srcs = glob([
+        "mbuild/mbuild/*.py",
+        "xed/*.py",
+        "xed/LICENSE",
+        "xed/README.md",
+        "xed/VERSION",
+        "xed/datafiles/**",
+        "xed/include/**",
+        "xed/misc/legal-header.txt",
+        "xed/pysrc/**",
+        "xed/scripts/**",
+    ]),
+    mfile = "xed/mfile.py",
+)
+
+filegroup(
+    name = "xed_sources",
+    srcs = [":xed_headers"],
+    output_group = "sources",
+)
+
+cc_library(
+    name = "XED",
+    srcs = [
+        "xed/datafiles/avx512f/xed-operand-values-interface-uisa.c",
+        ":xed_sources",
+    ] + glob(
+        [
+            "xed/src/common/*.c",
+            "xed/src/dec/*.c",
+        ],
+        exclude = ["xed/src/common/xed-operand-values-interface-repl.c"],
+    ),
+    hdrs = [":xed_headers"] + glob(["xed/include/**/*.h"]),
+    copts = [
+        "-include",
+        "xed-build-defines.h",
+    ],
+    includes = [
+        "xed-include",
+        "xed-include/include-private",
+        "xed/include/private",
+        "xed/include/public",
+        "xed/include/public/xed",
+    ],
+    visibility = ["//bir:__pkg__"],
+)
