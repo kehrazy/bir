@@ -183,6 +183,12 @@ static Symbol parseExtendedSymbol(Parser &p, SymbolAliasMap &aliases,
       return (p.emitWrongTokenError("undefined symbol alias id '" + identifier +
                                     "'"),
               Symbol());
+    if (auto *asmState = p.state.asmState) {
+      if constexpr (std::is_same_v<Symbol, Type>)
+        asmState->addTypeAliasUses(identifier, tok.getLocRange());
+      else
+        asmState->addAttrAliasUses(identifier, tok.getLocRange());
+    }
     return aliasIt->second;
   }
 

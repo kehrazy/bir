@@ -18,6 +18,7 @@ class SourceMgr;
 } // namespace llvm
 
 namespace bir {
+class AsmParserState;
 class ParserConfig {
 public:
   explicit ParserConfig(BIRContext *context);
@@ -50,7 +51,8 @@ private:
 
 /// Parse the main file in the source manager into the given block.
 LogicalResult parseSourceFile(const llvm::SourceMgr &sourceMgr, Block *block,
-                              const ParserConfig &config);
+                              const ParserConfig &config,
+                              AsmParserState *asmState = nullptr);
 
 /// Append the expressions in a buffer to a block in evaluation order. The
 /// destination is unchanged on failure. Only named inputs are shared.

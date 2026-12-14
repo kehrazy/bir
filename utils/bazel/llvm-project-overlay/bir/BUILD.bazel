@@ -255,6 +255,7 @@ cc_library(
     name = "Parser",
     srcs = [
         "lib/AsmParser/AsmParserImpl.h",
+        "lib/AsmParser/AsmParserState.cpp",
         "lib/AsmParser/AttributeParser.cpp",
         "lib/AsmParser/DialectSymbolParser.cpp",
         "lib/AsmParser/Lexer.cpp",
@@ -267,7 +268,10 @@ cc_library(
         "lib/AsmParser/Token.h",
         "lib/AsmParser/TypeParser.cpp",
     ],
-    hdrs = ["include/bir/Parser/Parser.h"],
+    hdrs = [
+        "include/bir/AsmParser/AsmParserState.h",
+        "include/bir/Parser/Parser.h",
+    ],
     includes = ["include"],
     textual_hdrs = ["lib/AsmParser/TokenKinds.def"],
     deps = [

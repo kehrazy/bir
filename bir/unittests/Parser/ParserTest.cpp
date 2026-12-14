@@ -7,9 +7,11 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/Parser/Parser.h"
+#include "bir/AsmParser/AsmParserState.h"
 #include "bir/IR/BuiltinOps.h"
 #include "bir/IR/BuiltinTypes.h"
 #include "bir/IR/Diagnostics.h"
+#include "llvm/Support/SourceMgr.h"
 #include "llvm/Support/raw_ostream.h"
 #include "gtest/gtest.h"
 
@@ -130,6 +132,53 @@ TEST(ParserTest, RegionBlocks) {
   Block copy;
   ASSERT_TRUE(succeeded(parseSourceString(text, &copy, config)));
   EXPECT_TRUE(llvm::hasSingleElement(copy.back().getRegion(1)));
+}
+
+TEST(ParserTest, AsmParserState) {
+  BIRContext ctx;
+  ParserConfig config(&ctx);
+  config.allowUnregisteredDialects();
+  llvm::SourceMgr sourceMgr;
+  sourceMgr.AddNewSourceBuffer(llvm::MemoryBuffer::getMemBuffer(R"bir(
+    !sig = () -> ()
+    "test.regions"() ({
+      ^entry:
+        "test.br"()[^exit] : !sig
+      ^exit:
+        nop loc(#here)
+    }) : !sig
+    #here = loc(bytes<0x40, 4>)
+  )bir"),
+                               {});
+  AsmParserState state;
+  Block block;
+  ASSERT_TRUE(succeeded(parseSourceFile(sourceMgr, &block, config, &state)));
+  auto text = [](SMRange range) {
+    return StringRef(range.Start.getPointer(),
+                     range.End.getPointer() - range.Start.getPointer());
+  };
+  ASSERT_EQ(llvm::range_size(state.getOpDefs()), 3u);
+  auto *op = state.getOpDef(&block.back());
+  ASSERT_TRUE(op);
+  EXPECT_EQ(text(op->loc), "\"test.regions\"");
+  EXPECT_TRUE(text(op->scopeLoc).ends_with("}) : !sig"));
+
+  Block &exit = block.back().getRegion(0).back();
+  auto *def = state.getBlockDef(&exit);
+  ASSERT_TRUE(def);
+  EXPECT_EQ(text(def->definition.loc), "^exit");
+  ASSERT_EQ(def->definition.uses.size(), 1u);
+  EXPECT_EQ(text(def->definition.uses.front()), "^exit");
+  auto *sig = state.getTypeAliasDef("sig");
+  ASSERT_TRUE(sig);
+  EXPECT_EQ(text(sig->definition.loc), "!sig");
+  EXPECT_EQ(sig->definition.uses.size(), 2u);
+  auto *here = state.getAttributeAliasDef("here");
+  ASSERT_TRUE(here);
+  EXPECT_EQ(text(here->definition.loc), "#here");
+  ASSERT_EQ(here->definition.uses.size(), 1u);
+  EXPECT_EQ(text(here->definition.uses.front()), "#here");
+  EXPECT_EQ(here->value, ByteRangeLoc::get(&ctx, 64, 4));
 }
 
 TEST(ParserTest, FailureDoesNotAppend) {

@@ -621,6 +621,8 @@ ParseResult OperationParser::parseRegionBody(Region &region) {
     }
   });
   Block *block = owningBlock.get();
+  if (state.asmState && getToken().isNot(Token::caret_identifier))
+    state.asmState->addDefinition(block, getLastToken().getLocRange());
 
   if (parseBlock(block))
     return failure();
@@ -695,6 +697,8 @@ ParseResult OperationParser::parseBlock(Block *&block) {
   }
 
   block = blockAndLoc.block;
+  if (state.asmState)
+    state.asmState->addDefinition(block, getLastToken().getLocRange());
 
   if (parseToken(Token::colon, "expected ':' after block name"))
     return failure();
@@ -730,6 +734,8 @@ Block *OperationParser::getBlockNamed(StringRef name, SMLoc loc) {
     insertForwardRef(blockDef.block, blockDef.loc);
   }
 
+  if (state.asmState)
+    state.asmState->addUses(blockDef.block, getToken().getLocRange());
   return blockDef.block;
 }
 
@@ -877,13 +883,19 @@ ParseResult OperationParser::parseGenericOperation(Block &block, SMLoc start,
     return bir::emitError(state.location)
            << "unregistered operation '" << name << "'";
 
+  Token nameTok = getLastToken();
   if (parseGenericOperationAfterOpName(block, state))
     return failure();
 
   op = create(block, state);
   if (!op)
     return failure();
-  return parseTrailingLocationSpecifier(op);
+  if (parseTrailingLocationSpecifier(op))
+    return failure();
+  if (this->state.asmState)
+    this->state.asmState->finalizeOperationDefinition(
+        op, nameTok.getLocRange(), getLastToken().getEndLoc());
+  return success();
 }
 
 //===----------------------------------------------------------------------===//
@@ -1136,6 +1148,7 @@ ParseResult OperationParser::parseCustomOperation(SMLoc nameLoc, Block &block,
   llvm::scope_exit restoreDefaultDialect(
       [&]() { this->state.defaultDialectStack.pop_back(); });
 
+  Token nameTok = nameLoc == getToken().getLoc() ? getToken() : getLastToken();
   CustomOpAsmParser opParser(nameLoc, *this, block, expected, isExpression);
   auto parseAssemblyFn = state.name.getParseAssemblyFn();
   if (!parseAssemblyFn)
@@ -1144,6 +1157,9 @@ ParseResult OperationParser::parseCustomOperation(SMLoc nameLoc, Block &block,
   if (opParser.parseOperation(state) || opParser.didEmitError())
     return failure();
   op = create(block, state);
+  if (op && this->state.asmState)
+    this->state.asmState->finalizeOperationDefinition(
+        op, nameTok.getLocRange(), getLastToken().getEndLoc());
   return success(op != nullptr);
 }
 
@@ -1171,6 +1187,7 @@ ParseResult OperationParser::parsePrimary(Block &block, Value &value,
   if (getToken().is(Token::eof))
     return emitError("expected expression");
   if (getToken().isAny(Token::integer, Token::floatliteral, Token::minus)) {
+    Token nameTok = getToken();
     Attribute attr;
     Type type;
     if (failed(parseNumber(attr, expected, &type)))
@@ -1179,7 +1196,13 @@ ParseResult OperationParser::parsePrimary(Block &block, Value &value,
                            InstructionName::get<Constant>(context));
     state.getOrAddProperties<Constant::Properties>().setValue(attr);
     state.types.push_back(type);
-    value = create(block, state)->getResult(0);
+    Instruction *inst = create(block, state);
+    if (!inst)
+      return failure();
+    if (this->state.asmState)
+      this->state.asmState->finalizeOperationDefinition(
+          inst, nameTok.getLocRange(), getLastToken().getEndLoc());
+    value = inst->getResult(0);
     return success();
   }
 
@@ -1248,6 +1271,7 @@ ParseResult OperationParser::parseExpression(Block &block, Value &value,
     if (!op || OpAsmOpInterface::getAsmPrecedence(*op) < minPrecedence)
       return success();
     unsigned precedence = OpAsmOpInterface::getAsmPrecedence(*op);
+    Token nameTok = getToken();
     InstructionState state(getEncodedSourceLocation(getToken().getLoc()), *op);
     consumeToken();
     Value rhs;
@@ -1256,7 +1280,13 @@ ParseResult OperationParser::parseExpression(Block &block, Value &value,
     state.addOperands({value, rhs});
     state.types.push_back(
         OpAsmOpInterface::getAsmResultType(*op, value.getType()));
-    value = create(block, state)->getResult(0);
+    Instruction *inst = create(block, state);
+    if (!inst)
+      return failure();
+    if (this->state.asmState)
+      this->state.asmState->finalizeOperationDefinition(
+          inst, nameTok.getLocRange(), getLastToken().getEndLoc());
+    value = inst->getResult(0);
   }
 }
 
@@ -1281,6 +1311,9 @@ ParseResult OperationParser::parseLocationAlias(LocationAttr &loc) {
   StringRef identifier = tok.getSpelling().drop_front();
   assert(!identifier.contains('.') &&
          "unexpected dialect attribute token, expected alias");
+
+  if (state.asmState)
+    state.asmState->addAttrAliasUses(identifier, tok.getLocRange());
 
   // If this alias can be resolved, do it now.
   Attribute attr = state.symbols.attributeAliasDefinitions.lookup(identifier);
@@ -1365,7 +1398,7 @@ ParseResult OperationParser::parseStatementImpl(Block &block,
     InstructionState state(getEncodedSourceLocation(start),
                            InstructionName::get<Store>(context));
     state.addOperands(lhs);
-    return parseCustomOperation(start, block, state, op);
+    return parseCustomOperation(getToken().getLoc(), block, state, op);
   }
   op = lhs.getOwner();
   if (!op)
@@ -1432,6 +1465,7 @@ private:
 
 ParseResult TopLevelOperationParser::parseAttributeAliasDef() {
   assert(getToken().is(Token::hash_identifier));
+  SMRange location = getToken().getLocRange();
   StringRef aliasName = getTokenSpelling().drop_front();
 
   // Check for redefinitions.
@@ -1455,12 +1489,15 @@ ParseResult TopLevelOperationParser::parseAttributeAliasDef() {
     return failure();
 
   // Register this alias with the parser state.
+  if (state.asmState)
+    state.asmState->addAttrAliasDefinition(aliasName, location, attr);
   state.symbols.attributeAliasDefinitions[aliasName] = attr;
   return success();
 }
 
 ParseResult TopLevelOperationParser::parseTypeAliasDef() {
   assert(getToken().is(Token::exclamation_identifier));
+  SMRange location = getToken().getLocRange();
   StringRef aliasName = getTokenSpelling().drop_front();
 
   // Check for redefinitions.
@@ -1484,6 +1521,8 @@ ParseResult TopLevelOperationParser::parseTypeAliasDef() {
     return failure();
 
   // Register this alias with the parser state.
+  if (state.asmState)
+    state.asmState->addTypeAliasDefinition(aliasName, location, aliasedType);
   state.symbols.typeAliasDefinitions.try_emplace(aliasName, aliasedType);
   return success();
 }
@@ -1534,9 +1573,10 @@ ParseResult TopLevelOperationParser::parse(Block *topLevelBlock) {
 }
 
 LogicalResult bir::parseSourceFile(const llvm::SourceMgr &sourceMgr,
-                                   Block *block, const ParserConfig &config) {
+                                   Block *block, const ParserConfig &config,
+                                   AsmParserState *asmState) {
   SymbolState aliasState;
-  ParserState state(sourceMgr, config, aliasState);
+  ParserState state(sourceMgr, config, aliasState, asmState);
   return TopLevelOperationParser(state).parse(block);
 }
 

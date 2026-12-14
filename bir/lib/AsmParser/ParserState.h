@@ -10,6 +10,7 @@
 #define BIR_LIB_ASMPARSER_PARSERSTATE_H
 
 #include "Lexer.h"
+#include "bir/AsmParser/AsmParserState.h"
 #include "bir/Parser/Parser.h"
 
 namespace bir::detail {
@@ -30,10 +31,10 @@ struct SymbolState {
 /// such as the current lexer position etc.
 struct ParserState {
   ParserState(const llvm::SourceMgr &sourceMgr, const ParserConfig &config,
-              SymbolState &symbols)
+              SymbolState &symbols, AsmParserState *asmState = nullptr)
       : config(config), lex(sourceMgr, config.getContext()),
-        curToken(lex.lexToken()), lastToken(Token::error, ""),
-        symbols(symbols) {}
+        curToken(lex.lexToken()), lastToken(Token::error, ""), symbols(symbols),
+        asmState(asmState) {}
 
   ParserState(const ParserState &) = delete;
   void operator=(const ParserState &) = delete;
@@ -52,6 +53,9 @@ struct ParserState {
 
   /// The current state for symbol parsing.
   SymbolState &symbols;
+
+  /// Optional source ranges for the definitions and uses in the input.
+  AsmParserState *asmState;
 
   SmallVector<StringRef> defaultDialectStack{""};
 };
