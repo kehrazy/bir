@@ -16,9 +16,40 @@ def BIR_Unknown : BIR_Op<"unknown"> {
   let results = (outs AnyValue:$value);
 }
 
-def BIR_Assign : BIR_Op<"assign", [SameTypeOperands]> {
+def BIR_Place : BIR_Op<"place"> {
+  let summary = "A named location";
+  let arguments = (ins ConfinedProp<Property<"::bir::StringAttr">,
+      CPred<"$_self && $_self.getContext() == $_insn.getContext() && "
+            "!$_self.getValue().empty()">, "non-empty name">:$name);
+  let results = (outs AnyPlace:$result);
+  let builders = [
+    OpBuilder<(ins "::bir::Type":$elementType, "::llvm::StringRef":$name), [{
+      build($_builder, $_state, ::bir::PlaceType::get(elementType),
+            $_builder.getStringAttr(name));
+    }]>
+  ];
+}
+
+def BIR_Read : BIR_Op<"read", [
+    PredOpTrait<"result must have the element type of the location",
+                CPred<"::llvm::cast<::bir::PlaceType>($place.getType())"
+                      ".getElementType() == $result.getType()">>]> {
+  let summary = "Read the current contents of a location";
+  let arguments = (ins AnyPlace:$place);
+  let results = (outs AnyValue:$result);
+  let builders = [
+    OpBuilder<(ins "::bir::TypedValue<::bir::PlaceType>":$place), [{
+      build($_builder, $_state, place.getType().getElementType(), place);
+    }]>
+  ];
+}
+
+def BIR_Assign : BIR_Op<"assign", [
+    PredOpTrait<"source must have the element type of the destination",
+                CPred<"::llvm::cast<::bir::PlaceType>($destination.getType())"
+                      ".getElementType() == $source.getType()">>]> {
   let summary = "Write the source expression to the destination";
-  let arguments = (ins AnyValue:$destination, AnyValue:$source);
+  let arguments = (ins AnyPlace:$destination, AnyValue:$source);
 }
 
 class BIR_BinaryOp<string mnemonic, list<Trait> traits = []>

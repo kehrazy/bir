@@ -49,9 +49,9 @@ TEST(BuiltinOpsTest, AssignmentOwnsTheSumOperand) {
   BIRContext context;
   OpBuilder builder(&context);
   auto type = builder.getIntegerType(32);
-  auto destination = Unknown::create(builder, type);
-  auto a = Unknown::create(builder, type);
-  auto b = Unknown::create(builder, type);
+  auto destination = Place::create(builder, type, "a");
+  auto a = Read::create(builder, destination);
+  auto b = Read::create(builder, Place::create(builder, type, "b"));
   auto sum = Add::create(builder, a, b);
   auto assign = Assign::create(builder, destination, sum);
   ASSERT_TRUE(succeeded(verify(assign)));
@@ -62,8 +62,11 @@ TEST(BuiltinOpsTest, AssignmentOwnsTheSumOperand) {
   EXPECT_EQ(*a.getResult().user_begin(), sum.getInstruction());
   EXPECT_EQ(*b.getResult().user_begin(), sum.getInstruction());
   EXPECT_NE(assign.getDestination(), sum.getLhs());
+  EXPECT_EQ(assign.getDestination(), a.getPlace());
+  EXPECT_EQ(destination.getName().getValue(), "a");
+  EXPECT_TRUE(failed(verify(Assign::create(builder, a, sum))));
   EXPECT_TRUE(failed(verify(Assign::create(
-      builder, Unknown::create(builder, builder.getIntegerType(64)), sum))));
+      builder, Place::create(builder, builder.getIntegerType(64), "a"), sum))));
 }
 
 TEST(BuiltinOpsTest, EraseSharedExpression) {

@@ -23,6 +23,9 @@ class BIR_Op<string mnemonic, list<Trait> traits = []>
 
 def AnyValue : Type<CPred<"true">, "any value", "::bir::Type">;
 
+def AnyPlace : Type<CPred<"::llvm::isa<::bir::PlaceType>($_self)">,
+                    "storage location", "::bir::PlaceType">;
+
 def AnyBits : Type<CPred<"::llvm::isa<::bir::IntegerType>($_self)">,
                    "bit string", "::bir::IntegerType">;
 
