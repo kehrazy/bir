@@ -1,0 +1,6 @@
+# RUN: bir-lift --mode=long64 --hex %s | FileCheck %s
+
+# CHECK: eax = (load([load(rax)] : i32) {x86.cache = #x86.read_shared})
+# CHECK: dl = (load([load(rcx)] : i8) {x86.cache = #x86.read_shared})
+0f 38 8b 00
+0f 38 8a 11

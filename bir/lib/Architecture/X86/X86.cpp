@@ -443,6 +443,8 @@ static IntegerType getMaskOperandType(Builder &b, xed_iclass_enum_t iclass) {
 static bool isImplicitDataOperand(const xed_decoded_inst_t *inst,
                                   const xed_operand_t *operand) {
   switch (xed_decoded_inst_get_iclass(inst)) {
+  case XED_ICLASS_MOVDIR64B:
+    return xed_operand_name(operand) == XED_OPERAND_MEM1;
   case XED_ICLASS_PUSHA:
   case XED_ICLASS_PUSHAD:
   case XED_ICLASS_POPA:
@@ -548,10 +550,13 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
         break;
       }
       storage = value;
-    } else if (kind == XED_OPERAND_MEM0 || kind == XED_OPERAND_AGEN) {
-      if (failed(memory.decode(inst, 0)))
+    } else if (kind == XED_OPERAND_MEM0 || kind == XED_OPERAND_MEM1 ||
+               kind == XED_OPERAND_AGEN) {
+      bool second = kind == XED_OPERAND_MEM1;
+      auto &mem = second ? secondMemory : memory;
+      if (failed(mem.decode(inst, second)))
         return failure();
-      storage = &memory;
+      storage = &mem;
     } else {
       return emitError(inst.loc)
              << "cannot lift operand " << i << " of " << inst.getIFormName();

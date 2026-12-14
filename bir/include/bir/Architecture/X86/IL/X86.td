@@ -40,6 +40,16 @@ def X86_RemoteAtomic : AttrDef<X86, "RemoteAtomic"> {
   let summary = "A weakly ordered atomic update eligible for remote execution";
 }
 
+def X86_DirectStore : AttrDef<X86, "DirectStore"> {
+  let mnemonic = "direct_store";
+  let summary = "Write directly using the write-combining protocol";
+  let description = [{
+    Direct stores bypass the cache hierarchy. A 64-byte direct store
+    requires a 64-byte aligned destination and writes the entire line
+    atomically. This guarantee does not extend to the source load.
+  }];
+}
+
 def X86_NonTemporal : AttrDef<X86, "NonTemporal"> {
   let mnemonic = "nontemporal";
   let summary = "Access data with a non-temporal locality hint";

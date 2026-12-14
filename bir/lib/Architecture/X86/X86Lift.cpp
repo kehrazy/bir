@@ -2877,6 +2877,16 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VMOVSS:
   case XED_ICLASS_VMOVSD:
     return writeOperand(0, readOperand(operands.inputs.size() - 1));
+  case XED_ICLASS_MOVDIR64B: {
+    // The first operand addresses the implicit ES destination. Only the
+    // second operand supplies data.
+    auto *store = writeOperand(0, readOperand(1));
+    store->setAttr("x86.cache", b.getAttr<x86::DirectStoreAttr>());
+    return store;
+  }
+  case XED_ICLASS_MOVDIRI:
+    return liftMove(b.getAttr<x86::DirectStoreAttr>());
+  case XED_ICLASS_MOVRS:
   case XED_ICLASS_VMOVRSB:
   case XED_ICLASS_VMOVRSW:
   case XED_ICLASS_VMOVRSD:
