@@ -12,6 +12,48 @@
 using namespace bir;
 
 namespace {
+struct LeafType;
+
+struct MiddleType : Type::TypeBase<MiddleType, Type, TypeStorage> {
+  using Base::Base;
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(MiddleType)
+
+  static bool classof(Type ty) {
+    return ty.getTypeID() == TypeID::get<LeafType>() || Base::classof(ty);
+  }
+};
+
+struct LeafType : Type::TypeBase<LeafType, MiddleType, TypeStorage> {
+  using Base::Base;
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(LeafType)
+};
+
+TEST(Type, Casting) {
+  BIRContext ctx;
+
+  Type intTy = IntegerType::get(&ctx, 8);
+  Type nullTy;
+  MiddleType middleTy = MiddleType::get(&ctx);
+  MiddleType leafTy = LeafType::get(&ctx);
+  Type leaf2Ty = LeafType::get(&ctx);
+
+  EXPECT_TRUE(isa<IntegerType>(intTy));
+  EXPECT_FALSE(isa<NoneType>(intTy));
+  EXPECT_FALSE(llvm::isa_and_present<IntegerType>(nullTy));
+  EXPECT_TRUE(isa<MiddleType>(middleTy));
+  EXPECT_FALSE(isa<LeafType>(middleTy));
+  EXPECT_TRUE(isa<MiddleType>(leafTy));
+  EXPECT_TRUE(isa<LeafType>(leaf2Ty));
+  EXPECT_TRUE(isa<LeafType>(leafTy));
+
+  EXPECT_TRUE(static_cast<bool>(dyn_cast<IntegerType>(intTy)));
+  EXPECT_FALSE(static_cast<bool>(dyn_cast<NoneType>(intTy)));
+  EXPECT_FALSE(static_cast<bool>(llvm::cast_if_present<NoneType>(nullTy)));
+  EXPECT_FALSE(static_cast<bool>(dyn_cast_if_present<IntegerType>(nullTy)));
+
+  EXPECT_EQ(8u, cast<IntegerType>(intTy).getWidth());
+}
+
 TEST(TypesTest, UniqueIntegerWidthsPerContext) {
   BIRContext first, second;
   Type type = IntegerType::get(&first, 37);

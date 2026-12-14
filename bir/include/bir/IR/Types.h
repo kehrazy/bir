@@ -9,10 +9,14 @@
 #ifndef BIR_IR_TYPES_H
 #define BIR_IR_TYPES_H
 
-#include "bir/IR/BIRContext.h"
-#include "mlir/Support/StorageUniquer.h"
+#include "bir/IR/StorageUniquerSupport.h"
+#include "llvm/ADT/Hashing.h"
 
 namespace bir {
+namespace detail {
+struct TypeUniquer;
+} // namespace detail
+
 using TypeStorageAllocator = mlir::StorageUniquer::StorageAllocator;
 class TypeStorage : public mlir::StorageUniquer::BaseStorage {
 public:
@@ -22,63 +26,84 @@ public:
 private:
   BIRContext *context;
   TypeID typeID;
-  friend class Type;
+  friend struct detail::TypeUniquer;
 };
 
 /// An immutable type uniqued within a BIRContext.
 class Type {
 public:
-  Type() = default;
-  Type(std::nullptr_t) {}
-  explicit Type(TypeStorage *impl) : impl(impl) {}
+  /// Utility class for implementing types.
+  template <typename ConcreteType, typename BaseType, typename StorageType,
+            template <typename T> class... Traits>
+  using TypeBase = detail::StorageUserBase<ConcreteType, BaseType, StorageType,
+                                           detail::TypeUniquer, Traits...>;
 
-  explicit operator bool() const { return impl != nullptr; }
+  using ImplType = TypeStorage;
+  constexpr Type() = default;
+  /* implicit */ Type(const ImplType *impl)
+      : impl(const_cast<ImplType *>(impl)) {}
+
+  Type(const Type &other) = default;
+  Type &operator=(const Type &other) = default;
+
   bool operator==(Type other) const { return impl == other.impl; }
   bool operator!=(Type other) const { return !(*this == other); }
+  explicit operator bool() const { return impl; }
 
+  bool operator!() const { return impl == nullptr; }
   TypeID getTypeID() const { return impl->getTypeID(); }
   BIRContext *getContext() const { return impl->getContext(); }
-  TypeStorage *getImpl() const { return impl; }
-
-  template <typename ConcreteType, typename StorageType>
-  class TypeBase;
-
-private:
-  TypeStorage *impl = nullptr;
-};
-
-template <typename ConcreteType, typename StorageType>
-class Type::TypeBase : public Type {
-public:
-  using Base = TypeBase;
-  using Type::Type;
-
-  static bool classof(Type type) {
-    return type.getTypeID() == TypeID::get<ConcreteType>();
+  ImplType *getImpl() const { return impl; }
+  /// Methods for supporting PointerLikeTypeTraits.
+  const void *getAsOpaquePointer() const {
+    return static_cast<const void *>(impl);
+  }
+  static Type getFromOpaquePointer(const void *pointer) {
+    return Type(reinterpret_cast<ImplType *>(const_cast<void *>(pointer)));
   }
 
 protected:
-  StorageType *getImpl() const {
-    return static_cast<StorageType *>(Type::getImpl());
-  }
+  ImplType *impl = nullptr;
+};
 
-  template <typename... Args>
-  static ConcreteType get(BIRContext *context, Args &&...args) {
-    auto &uniquer = context->getTypeUniquer();
-    TypeID id = TypeID::get<ConcreteType>();
-    if (!uniquer.isParametricStorageInitialized(id))
-      uniquer.registerParametricStorageType<StorageType>(id);
-    auto initialize = [=](StorageType *storage) {
+inline llvm::hash_code hash_value(Type arg) {
+  return llvm::hash_value(arg.getImpl());
+}
+
+namespace detail {
+struct TypeUniquer {
+  template <typename T, typename... Args>
+  static T get(BIRContext *ctx, Args &&...args) {
+    using Storage = typename T::ImplType;
+    auto &uniquer = ctx->getTypeUniquer();
+    TypeID id = T::getTypeID();
+    auto initialize = [=](Storage *storage) {
       storage->typeID = id;
-      storage->context = context;
+      storage->context = ctx;
     };
-    return ConcreteType(
-        uniquer.get<StorageType>(initialize, id, std::forward<Args>(args)...));
+    if constexpr (std::is_same_v<Storage, TypeStorage>) {
+      static_assert(sizeof...(Args) == 0, "singleton types have no parameters");
+      if (!uniquer.isSingletonStorageInitialized(id))
+        uniquer.registerSingletonStorageType<Storage>(id, initialize);
+      return T(uniquer.get<Storage>(id));
+    } else {
+      if (!uniquer.isParametricStorageInitialized(id))
+        uniquer.registerParametricStorageType<Storage>(id);
+      return T(
+          uniquer.get<Storage>(initialize, id, std::forward<Args>(args)...));
+    }
   }
 };
+} // namespace detail
 } // namespace bir
 
 namespace llvm {
+template <>
+struct DenseMapInfo<bir::Type> {
+  static unsigned getHashValue(bir::Type val) { return bir::hash_value(val); }
+  static bool isEqual(bir::Type lhs, bir::Type rhs) { return lhs == rhs; }
+};
+
 template <>
 struct PointerLikeTypeTraits<bir::Type> {
   static void *getAsVoidPointer(bir::Type type) { return type.getImpl(); }

@@ -11,6 +11,7 @@
 using namespace bir;
 
 MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::IntegerType)
+MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::NoneType)
 
 namespace bir::detail {
 struct IntegerTypeStorage : TypeStorage {

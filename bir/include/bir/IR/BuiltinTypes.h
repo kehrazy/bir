@@ -18,14 +18,20 @@ struct IntegerTypeStorage;
 
 /// A fixed-width bit string. Signedness is a property of the operation.
 class IntegerType
-    : public Type::TypeBase<IntegerType, detail::IntegerTypeStorage> {
+    : public Type::TypeBase<IntegerType, Type, detail::IntegerTypeStorage> {
 public:
   using Base::Base;
   static IntegerType get(BIRContext *context, unsigned width);
   unsigned getWidth() const;
 };
+
+class NoneType : public Type::TypeBase<NoneType, Type, TypeStorage> {
+public:
+  using Base::Base;
+};
 } // namespace bir
 
 MLIR_DECLARE_EXPLICIT_TYPE_ID(bir::IntegerType)
+MLIR_DECLARE_EXPLICIT_TYPE_ID(bir::NoneType)
 
 #endif // BIR_IR_BUILTINTYPES_H
