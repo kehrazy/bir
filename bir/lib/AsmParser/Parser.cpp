@@ -632,7 +632,15 @@ Attribute bir::parseAttribute(StringRef text, const ParserConfig &config) {
 // Operations
 //===----------------------------------------------------------------------===//
 
-ParseResult Parser::parseTypeList(llvm::SmallVectorImpl<Type> &types) {
+ParseResult
+Parser::parseFunctionResultTypes(llvm::SmallVectorImpl<Type> &elements) {
+  if (getToken().is(Token::l_paren))
+    return parseTypeListParens(elements);
+
+  return parseType(elements.emplace_back());
+}
+
+ParseResult Parser::parseTypeListParens(llvm::SmallVectorImpl<Type> &types) {
   if (failed(parseToken(Token::l_paren, "expected '('")))
     return failure();
   return parseCommaSeparatedListUntil(
@@ -676,7 +684,7 @@ ParseResult Parser::parseResult(Instruction *owner, SMLoc start,
 ParseResult Parser::resolveOperands(InstructionState &state,
                                     ArrayRef<Operand> operands) {
   SmallVector<Type> types;
-  if (failed(parseTypeList(types)))
+  if (failed(parseTypeListParens(types)))
     return failure();
   if (types.size() != operands.size())
     return bir::emitError(state.location)
@@ -775,12 +783,8 @@ ParseResult Parser::parseOperation(Block &block, SMLoc start, StringRef name,
       failed(resolveOperands(state, operands)) ||
       failed(parseToken(Token::arrow, "expected '->'")))
     return failure();
-  if (getToken().is(Token::l_paren)) {
-    if (failed(parseTypeList(state.types)))
-      return failure();
-  } else if (failed(parseType(state.types.emplace_back()))) {
+  if (parseFunctionResultTypes(state.types))
     return failure();
-  }
 
   Attribute loc = UnknownLoc::get(context);
   if (getToken().is(Token::kw_loc) && failed(parseLocation(loc)))
@@ -895,12 +899,8 @@ ParseResult Parser::parseCustomOperation(SMLoc nameLoc, Block &block,
         opParser.parseRParen())
       return failure();
     if (consumeIf(Token::colon)) {
-      if (getToken().is(Token::l_paren)) {
-        if (failed(parseTypeList(state.types)))
-          return failure();
-      } else if (failed(parseType(state.types.emplace_back()))) {
+      if (parseFunctionResultTypes(state.types))
         return failure();
-      }
     } else if (!state.name.hasTrait<OpTrait::ZeroResults>()) {
       if (state.name.hasTrait<OpTrait::SameOperandsAndResultType>() &&
           !state.operands.empty())

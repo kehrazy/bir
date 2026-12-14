@@ -25,6 +25,10 @@ public:
   virtual ~AsmParser() = default;
   virtual BIRContext *getContext() const = 0;
   virtual Builder &getBuilder() const = 0;
+  virtual ParseResult
+  parseArrowTypeList(llvm::SmallVectorImpl<Type> &result) = 0;
+  virtual ParseResult
+  parseOptionalArrowTypeList(llvm::SmallVectorImpl<Type> &result) = 0;
   virtual ParseResult parseAttribute(Attribute &attr) = 0;
   virtual ParseResult parseType(Type &type) = 0;
 

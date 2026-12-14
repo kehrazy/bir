@@ -24,6 +24,7 @@ public:
 
   ParseResult parseBlock(Block &block);
   ParseResult parseType(Type &type);
+  ParseResult parseFunctionResultTypes(llvm::SmallVectorImpl<Type> &elements);
   ParseResult parseAttribute(Attribute &attr);
   ParseResult parseDictionary(DictionaryAttr &dict);
   ParseResult parseRegion(Region &region);
@@ -150,7 +151,7 @@ private:
     Value value;
   };
 
-  ParseResult parseTypeList(llvm::SmallVectorImpl<Type> &types);
+  ParseResult parseTypeListParens(llvm::SmallVectorImpl<Type> &types);
   ParseResult parseOperand(Block &block, Operand &operand);
   ParseResult resolveOperands(InstructionState &state,
                               ArrayRef<Operand> operands);

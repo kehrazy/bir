@@ -44,6 +44,21 @@ public:
 
   Builder &getBuilder() const override { return parser.builder; }
   BIRContext *getContext() const override { return parser.context; }
+  /// Parse an arrow followed by a type list.
+  ParseResult parseArrowTypeList(llvm::SmallVectorImpl<Type> &result) override {
+    if (parseArrow() || parser.parseFunctionResultTypes(result))
+      return failure();
+    return success();
+  }
+
+  /// Parse an optional arrow followed by a type list.
+  ParseResult
+  parseOptionalArrowTypeList(llvm::SmallVectorImpl<Type> &result) override {
+    if (!parser.consumeIf(Token::arrow))
+      return success();
+    return parser.parseFunctionResultTypes(result);
+  }
+
   ParseResult parseAttribute(Attribute &attr) override {
     return parser.parseAttribute(attr);
   }
