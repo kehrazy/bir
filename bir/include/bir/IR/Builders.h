@@ -14,6 +14,7 @@
 #include "bir/IR/BuiltinTypes.h"
 #include "bir/IR/Instruction.h"
 #include "bir/IR/Location.h"
+#include "bir/Interfaces/FlagInterfaces.h"
 
 namespace bir {
 class Add;
@@ -129,15 +130,15 @@ public:
   Load load(Value source);
   Store store(Value destination, Value source);
 
-  Add add(Value lhs, Value rhs);
-  Add add(Value lhs, int64_t rhs);
-  Add add(int64_t lhs, Value rhs);
-  Sub sub(Value lhs, Value rhs);
-  Sub sub(Value lhs, int64_t rhs);
-  Sub sub(int64_t lhs, Value rhs);
-  Mul mul(Value lhs, Value rhs);
-  Mul mul(Value lhs, int64_t rhs);
-  Mul mul(int64_t lhs, Value rhs);
+  Add add(Value lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
+  Add add(Value lhs, int64_t rhs, FlagWriteAttrInterface flags = nullptr);
+  Add add(int64_t lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
+  Sub sub(Value lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
+  Sub sub(Value lhs, int64_t rhs, FlagWriteAttrInterface flags = nullptr);
+  Sub sub(int64_t lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
+  Mul mul(Value lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
+  Mul mul(Value lhs, int64_t rhs, FlagWriteAttrInterface flags = nullptr);
+  Mul mul(int64_t lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
 
   Eq eq(Value lhs, Value rhs);
   SLt slt(Value lhs, Value rhs);

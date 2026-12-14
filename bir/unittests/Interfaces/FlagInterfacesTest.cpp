@@ -21,14 +21,14 @@ TEST(FlagWriteAttrInterfaceTest, DeferUntilConditionIsUsed) {
   OpBuilder builder(&ctx);
   Value lhs = builder.constant(builder.getI32Type(), 2);
   Value rhs = builder.constant(builder.getI32Type(), 1);
-  auto sub = Sub::create(builder, ByteRangeLoc::get(&ctx, 8, 2), lhs, rhs);
-  sub->setAttr("native.flags", SubFlagsAttr::get(&ctx));
+  auto sub = Sub::create(builder, ByteRangeLoc::get(&ctx, 8, 2), lhs, rhs,
+                         SubFlagsAttr::get(&ctx));
   std::string text;
   llvm::raw_string_ostream os(text);
   sub->print(os, OpPrintingFlags().printGenericOpForm());
-  EXPECT_NE(text.find("{native.flags = #native.sub_flags}"), std::string::npos);
+  EXPECT_NE(text.find("{flags = #native.sub_flags}"), std::string::npos);
 
-  auto flags = dyn_cast<FlagWriteAttrInterface>(sub->getAttr("native.flags"));
+  auto flags = sub.getFlagsAttr();
   ASSERT_TRUE(flags);
   Attribute expected[] = {NegativeAttr::get(&ctx), OverflowAttr::get(&ctx),
                           ZeroAttr::get(&ctx)};
@@ -60,12 +60,19 @@ TEST(FlagWriteAttrInterfaceTest, DeferUntilConditionIsUsed) {
 TEST(FlagWriteAttrInterfaceTest, RejectUnrelatedProducer) {
   BIRContext ctx;
   OpBuilder builder(&ctx);
-  Attribute flags = SubFlagsAttr::get(&ctx);
+  auto flags = SubFlagsAttr::get(&ctx);
   auto input = builder.constant(builder.getI8Type(), 2);
   auto add = builder.add(input, 1);
   EXPECT_FALSE(
       isa<FlagWriteAttrInterface>(Attribute(SignedLessAttr::get(&ctx))));
-  EXPECT_FALSE(add->hasAttr("native.flags"));
+  EXPECT_FALSE(add.getFlags());
+  auto sub = builder.sub(input, 1, flags);
+  EXPECT_EQ(sub.getFlagsAttr(), flags);
+  EXPECT_EQ(sub.removeFlagsAttr(), flags);
+  EXPECT_FALSE(sub.getFlags());
+  sub->setAttr("flags", SignedLessAttr::get(&ctx));
+  ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
+  EXPECT_TRUE(failed(verify(sub)));
   auto writes = cast<FlagWriteAttrInterface>(flags);
   EXPECT_TRUE(failed(
       writes.materializeCondition(builder, add, SignedLessAttr::get(&ctx))));

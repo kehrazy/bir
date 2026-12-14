@@ -11,6 +11,7 @@
 
 include "bir/IR/OpBase.td"
 include "bir/IR/OpAsmInterface.td"
+include "bir/Interfaces/FlagInterfaces.td"
 include "bir/Interfaces/SideEffectInterfaces.td"
 
 def BIR_Unknown : BIR_Op<"unknown"> {
@@ -72,6 +73,8 @@ class BIR_BinaryOp<string mnemonic, string symbol, int precedence,
                    list<Trait> traits = []>
     : BIR_InfixOp<mnemonic, symbol, precedence,
                   !listconcat([SameOperandsAndResultType], traits)> {
+  let arguments = (ins AnyBits:$lhs, AnyBits:$rhs,
+                       OptionalAttr<FlagWriteAttrInterface>:$flags);
   let results = (outs AnyBits:$result);
 }
 

@@ -62,40 +62,43 @@ Store OpBuilder::store(Value destination, Value source) {
   return Store::create(*this, destination, readOperand(*this, source));
 }
 
-Add OpBuilder::add(Value lhs, Value rhs) {
-  return Add::create(*this, readOperand(*this, lhs), readOperand(*this, rhs));
+Add OpBuilder::add(Value lhs, Value rhs, FlagWriteAttrInterface flags) {
+  return Add::create(*this, readOperand(*this, lhs), readOperand(*this, rhs),
+                     flags);
 }
 
-Add OpBuilder::add(Value lhs, int64_t rhs) {
-  return add(lhs, constant(lhs.getType(), rhs));
+Add OpBuilder::add(Value lhs, int64_t rhs, FlagWriteAttrInterface flags) {
+  return add(lhs, constant(lhs.getType(), rhs), flags);
 }
 
-Add OpBuilder::add(int64_t lhs, Value rhs) {
-  return add(constant(rhs.getType(), lhs), rhs);
+Add OpBuilder::add(int64_t lhs, Value rhs, FlagWriteAttrInterface flags) {
+  return add(constant(rhs.getType(), lhs), rhs, flags);
 }
 
-Sub OpBuilder::sub(Value lhs, Value rhs) {
-  return Sub::create(*this, readOperand(*this, lhs), readOperand(*this, rhs));
+Sub OpBuilder::sub(Value lhs, Value rhs, FlagWriteAttrInterface flags) {
+  return Sub::create(*this, readOperand(*this, lhs), readOperand(*this, rhs),
+                     flags);
 }
 
-Sub OpBuilder::sub(Value lhs, int64_t rhs) {
-  return sub(lhs, constant(lhs.getType(), rhs));
+Sub OpBuilder::sub(Value lhs, int64_t rhs, FlagWriteAttrInterface flags) {
+  return sub(lhs, constant(lhs.getType(), rhs), flags);
 }
 
-Sub OpBuilder::sub(int64_t lhs, Value rhs) {
-  return sub(constant(rhs.getType(), lhs), rhs);
+Sub OpBuilder::sub(int64_t lhs, Value rhs, FlagWriteAttrInterface flags) {
+  return sub(constant(rhs.getType(), lhs), rhs, flags);
 }
 
-Mul OpBuilder::mul(Value lhs, Value rhs) {
-  return Mul::create(*this, readOperand(*this, lhs), readOperand(*this, rhs));
+Mul OpBuilder::mul(Value lhs, Value rhs, FlagWriteAttrInterface flags) {
+  return Mul::create(*this, readOperand(*this, lhs), readOperand(*this, rhs),
+                     flags);
 }
 
-Mul OpBuilder::mul(Value lhs, int64_t rhs) {
-  return mul(lhs, constant(lhs.getType(), rhs));
+Mul OpBuilder::mul(Value lhs, int64_t rhs, FlagWriteAttrInterface flags) {
+  return mul(lhs, constant(lhs.getType(), rhs), flags);
 }
 
-Mul OpBuilder::mul(int64_t lhs, Value rhs) {
-  return mul(constant(rhs.getType(), lhs), rhs);
+Mul OpBuilder::mul(int64_t lhs, Value rhs, FlagWriteAttrInterface flags) {
+  return mul(constant(rhs.getType(), lhs), rhs, flags);
 }
 
 Eq OpBuilder::eq(Value lhs, Value rhs) {
