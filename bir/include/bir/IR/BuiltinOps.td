@@ -90,7 +90,6 @@ class BIR_InfixOp<string mnemonic, string symbol, int precedence,
                             getAsmPrecedence());
     }
   }];
-  let arguments = (ins AnyBits:$lhs, AnyBits:$rhs);
 }
 
 def SupportedFlagWrite : PredOpTrait<
@@ -121,8 +120,17 @@ def BIR_Mul : BIR_BinaryOp<"mul", "*", 2, [Commutative]> {
 
 class BIR_Compare<string mnemonic, string symbol, list<Trait> traits = []>
     : BIR_InfixOp<mnemonic, symbol, 0,
-                  !listconcat([SameTypeOperands], traits)> {
-  let results = (outs Bits<1>:$result);
+                  !listconcat([SameTypeOperands, PredOpTrait<
+                    "expected one result bit per element",
+                    CPred<"$result.getType() == ::bir::getMaskType($lhs.getType())">>],
+                    traits)> {
+  let arguments = (ins BitsLike:$lhs, BitsLike:$rhs);
+  let results = (outs BitsLike:$result);
+  let builders = [
+    OpBuilder<(ins "::bir::Value":$lhs, "::bir::Value":$rhs), [{
+      build($_builder, $_state, ::bir::getMaskType(lhs.getType()), lhs, rhs);
+    }]>
+  ];
 }
 
 def BIR_Eq : BIR_Compare<"eq", "==", [Commutative]> {

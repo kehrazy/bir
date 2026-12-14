@@ -326,6 +326,21 @@ TEST(BuiltinOpsTest, ElementwiseArithmetic) {
   EXPECT_TRUE(failed(verify(b.add(x, b.unknown(b.getI32Type())))));
 }
 
+TEST(BuiltinOpsTest, ElementwiseComparison) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto type = b.getVectorType({-1, 4}, b.getI16Type());
+  auto x = b.unknown(type);
+  auto y = b.unknown(type);
+  auto mask = b.getVectorType({-1, 4}, b.getI1Type());
+  EXPECT_EQ(b.eq(x, y).getType(), mask);
+  EXPECT_EQ(b.ult(x, y).getType(), mask);
+  EXPECT_TRUE(succeeded(verify(b.select(b.slt(x, y), x, y))));
+  ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
+  EXPECT_TRUE(failed(verify(Eq::create(b, b.getI1Type(), x, y))));
+  EXPECT_TRUE(failed(verify(b.slt(x, b.unknown(b.getI16Type())))));
+}
+
 TEST(BuiltinOpsTest, VectorSelection) {
   BIRContext ctx;
   OpBuilder b(&ctx);
