@@ -57,7 +57,7 @@ void Select::print(OpAsmPrinter &printer) {
 
 ControlFlow Jump::getControlFlow() {
   if (auto constant = getTarget().getOwner<Constant>()) {
-    const APInt &address = constant.getValue().getValue();
+    const APInt &address = cast<IntegerAttr>(constant.getValue()).getValue();
     if (address.getActiveBits() <= 64)
       return ControlFlow::getJump(address.getZExtValue());
   }
@@ -78,6 +78,18 @@ Unknown OpBuilder::unknown(Type type) { return Unknown::create(*this, type); }
 
 Constant OpBuilder::constant(IntegerAttr value) {
   return Constant::create(*this, value);
+}
+
+Constant OpBuilder::constant(FloatAttr value) {
+  return Constant::create(*this, value);
+}
+
+Constant OpBuilder::constant(double value) {
+  return constant(getF64Type(), value);
+}
+
+Constant OpBuilder::constant(FloatType type, double value) {
+  return constant(getFloatAttr(type, value));
 }
 
 Constant OpBuilder::constant(Type type, int64_t value) {

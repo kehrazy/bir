@@ -626,7 +626,9 @@ TEST(X86Test, LogicalFlags) {
   auto carry = flags.materializeCondition(b, x86::BelowAttr::get(&ctx));
   ASSERT_TRUE(succeeded(zero) && succeeded(carry));
   EXPECT_EQ(zero->getOwner<Eq>().getLhs(), test.getResult());
-  EXPECT_TRUE(carry->getOwner<Constant>().getValue().getValue().isZero());
+  EXPECT_TRUE(cast<IntegerAttr>(carry->getOwner<Constant>().getValue())
+                  .getValue()
+                  .isZero());
 
   auto update = target->decode({0x31, 0x00}, 0);
   ASSERT_TRUE(succeeded(update));

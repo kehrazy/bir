@@ -135,7 +135,8 @@ struct ConstantOnRight : OpTraitRewritePattern<OpTrait::IsCommutative> {
 
 LogicalResult foldAddZero(Add op, PatternRewriter &rewriter) {
   auto rhs = op.getRhs().getOwner<Constant>();
-  if (!rhs || !rhs.getValue().getValue().isZero())
+  if (!rhs || !isa<IntegerAttr>(rhs.getValue()) ||
+      !cast<IntegerAttr>(rhs.getValue()).getValue().isZero())
     return failure();
   rewriter.replaceOp(op, op.getLhs());
   return success();

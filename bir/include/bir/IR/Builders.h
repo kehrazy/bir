@@ -164,6 +164,9 @@ public:
 
   Unknown unknown(Type type);
   Constant constant(IntegerAttr value);
+  Constant constant(FloatAttr value);
+  Constant constant(double value);
+  Constant constant(FloatType type, double value);
   Constant constant(Type type, int64_t value);
   Deref deref(Type elementType, Value address);
   Load load(Value source);

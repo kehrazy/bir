@@ -154,6 +154,14 @@ IntegerType IntegerAttr::getType() const {
 const APInt &IntegerAttr::getValue() const { return getImpl()->value; }
 int64_t IntegerAttr::getInt() const { return getValue().getSExtValue(); }
 
+Type bir::getLiteralType(Attribute value) {
+  if (auto integer = dyn_cast_if_present<IntegerAttr>(value))
+    return integer.getType();
+  if (auto fp = dyn_cast_if_present<FloatAttr>(value))
+    return fp.getType();
+  return {};
+}
+
 StringAttr StringAttr::get(BIRContext *context, const Twine &twine) {
   return get(twine, NoneType::get(context));
 }

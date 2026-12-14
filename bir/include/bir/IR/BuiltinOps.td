@@ -24,18 +24,26 @@ def BIR_Unknown : BIR_Op<"unknown"> {
 
 def BIR_Constant : BIR_Op<"constant", [ConstantLike, NoMemoryEffect,
     PredOpTrait<"value must have the result element type",
-      CPred<"$value.getType() == ::bir::getLiteralType($result.getType())">>]> {
+      CPred<"::bir::getLiteralType($value) == ::bir::getLiteralType($result.getType())">>]> {
   let hasCustomAssemblyFormat = 1;
-  let summary = "An integer constant, uniform across vector elements";
-  let arguments = (ins ConfinedProp<Property<"::bir::IntegerAttr">,
-      CPred<"static_cast<bool>($_self)">, "integer value">:$value);
-  let results = (outs BitsLike:$result);
+  let summary = "A scalar constant, uniform across vector elements";
+  let arguments = (ins ConfinedProp<Property<"::bir::Attribute">,
+      CPred<"static_cast<bool>(::bir::getLiteralType($_self))">,
+      "integer or floating-point value">:$value);
+  let results = (outs BIR_Numeric:$result);
   let builders = [
     OpBuilder<(ins "::bir::IntegerAttr":$value), [{
       build($_builder, $_state, value.getType(), value);
     }]>,
+    OpBuilder<(ins "::bir::FloatAttr":$value), [{
+      build($_builder, $_state, value.getType(), value);
+    }]>,
     OpBuilder<(ins "::bir::Type":$type, "int64_t":$value), [{
-      build($_builder, $_state, type, $_builder.getIntegerAttr(::bir::getLiteralType(type), value));
+      auto element = ::bir::getLiteralType(type);
+      if (auto fp = ::llvm::dyn_cast<::bir::FloatType>(element))
+        build($_builder, $_state, type, $_builder.getFloatAttr(fp, value));
+      else
+        build($_builder, $_state, type, $_builder.getIntegerAttr(element, value));
     }]>
   ];
 }

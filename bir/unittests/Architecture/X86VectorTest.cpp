@@ -289,10 +289,14 @@ TEST_F(X86VectorTest, SaturatingArithmetic) {
   auto bits = cast<Store>(*add).getSource().getOwner<Bitcast>();
   auto select = bits.getInput().getOwner<Select>();
   auto limit = select.getTrueValue().getOwner<Select>();
-  EXPECT_EQ(limit.getTrueValue().getOwner<Constant>().getValue().getInt(),
-            -128);
-  EXPECT_EQ(limit.getFalseValue().getOwner<Constant>().getValue().getInt(),
-            127);
+  EXPECT_EQ(
+      cast<IntegerAttr>(limit.getTrueValue().getOwner<Constant>().getValue())
+          .getInt(),
+      -128);
+  EXPECT_EQ(
+      cast<IntegerAttr>(limit.getFalseValue().getOwner<Constant>().getValue())
+          .getInt(),
+      127);
   EXPECT_TRUE(select.getFalseValue().getOwner<Add>());
 
   auto sub = lift({0x62, 0x21, 0x75, 0x40, 0xd9, 0xcf});
@@ -421,11 +425,10 @@ TEST_F(X86VectorTest, PackedComparison) {
   ASSERT_TRUE(select);
   EXPECT_EQ(select.getCondition().getType(),
             b.getVectorType({4}, b.getI1Type()));
-  EXPECT_TRUE(select.getTrueValue()
-                  .getOwner<Constant>()
-                  .getValue()
-                  .getValue()
-                  .isAllOnes());
+  EXPECT_TRUE(
+      cast<IntegerAttr>(select.getTrueValue().getOwner<Constant>().getValue())
+          .getValue()
+          .isAllOnes());
 
   // vpcmpeqd k5{k4}, zmm8, zmm21
   auto masked = lift({0x62, 0xb1, 0x3d, 0x4c, 0x76, 0xed});

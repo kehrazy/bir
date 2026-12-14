@@ -59,6 +59,9 @@ public:
   int64_t getInt() const;
 };
 
+/// Return the scalar type of an integer or floating-point literal.
+Type getLiteralType(Attribute value);
+
 class StringAttr : public Attribute::AttrBase<StringAttr, Attribute,
                                               detail::StringAttrStorage> {
 public:

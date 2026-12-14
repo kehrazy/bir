@@ -130,7 +130,7 @@ TEST(BuiltinOpsTest, DiagnoseConstraints) {
   EXPECT_TRUE(failed(verify(Add::create(builder, val, val))));
   ASSERT_EQ(messages.size(), 3u);
   EXPECT_EQ(messages[0], "'constant' op property 'value' failed to satisfy "
-                         "constraint: integer value");
+                         "constraint: integer or floating-point value");
   EXPECT_EQ(messages[1],
             "'constant' op value must have the result element type");
   EXPECT_EQ(messages[2],
@@ -324,6 +324,21 @@ TEST(BuiltinOpsTest, ElementwiseArithmetic) {
   EXPECT_TRUE(failed(
       verify(b.add(x, b.unknown(b.getVectorType({8}, b.getI64Type()))))));
   EXPECT_TRUE(failed(verify(b.add(x, b.unknown(b.getI32Type())))));
+}
+
+TEST(BuiltinOpsTest, FloatingPointConstants) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto scalar = b.constant(1.0);
+  EXPECT_EQ(scalar.getType(), b.getF64Type());
+  EXPECT_EQ(scalar.getValue(), b.getFloatAttr(b.getF64Type(), 1.0));
+  auto type = b.getVectorType({8}, b.getF32Type());
+  auto array = Constant::create(b, type, b.getFloatAttr(b.getF32Type(), 2.5));
+  EXPECT_TRUE(succeeded(verify(array)));
+  EXPECT_EQ(b.constant(type, 0).getValue(),
+            b.getFloatAttr(b.getF32Type(), 0.0));
+  ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
+  EXPECT_TRUE(failed(verify(Constant::create(b, type, scalar.getValue()))));
 }
 
 TEST(BuiltinOpsTest, FloatingPoint) {
