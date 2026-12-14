@@ -154,6 +154,74 @@ def BIR_Or : BIR_BinaryOp<"or", "|", 0, [Commutative]> {
   let summary = "Bitwise disjunction";
 }
 
+def IEEEBinary : Type<CPred<"::bir::isIEEEBinary($_self)">,
+    "IEEE binary16, binary32 or binary64 bits per element", "::bir::Type">;
+
+class BIR_FPOp<string mnemonic, PredOpTrait matchingTypes>
+    : BIR_Op<mnemonic, [NoMemoryEffect, matchingTypes]> {
+  let description = [{
+    Interpret each element as an IEEE binary floating-point bit pattern.
+    The two-bit rounding direction selects nearest with ties to even (0),
+    toward negative infinity (1), toward positive infinity (2), or toward
+    zero (3). The expression produces only the rounded value.
+  }];
+  let results = (outs IEEEBinary:$result);
+  let hasCustomAssemblyFormat = 1;
+  let extraClassDefinition = [{
+    void $_cppClass::print(::bir::OpAsmPrinter &printer) {
+      printer << "}] # mnemonic # [{(";
+      ::llvm::interleaveComma(getInstruction()->getOperands(), printer);
+      printer << ')';
+    }
+  }];
+}
+
+class BIR_FPBinaryOp<string mnemonic, string action> : BIR_FPOp<mnemonic,
+    PredOpTrait<"expected matching data operands and result",
+      CPred<"$lhs.getType() == $rhs.getType() && $lhs.getType() == $result.getType()">>> {
+  let summary = action # " floating-point elements";
+  let arguments = (ins IEEEBinary:$lhs, IEEEBinary:$rhs, Bits<2>:$roundingMode);
+  let builders = [
+    OpBuilder<(ins "::bir::Value":$lhs, "::bir::Value":$rhs,
+                   "::bir::Value":$roundingMode), [{
+      build($_builder, $_state, lhs.getType(), lhs, rhs, roundingMode);
+    }]>
+  ];
+}
+
+def BIR_FAdd : BIR_FPBinaryOp<"fadd", "Add">;
+def BIR_FSub : BIR_FPBinaryOp<"fsub", "Subtract">;
+def BIR_FMul : BIR_FPBinaryOp<"fmul", "Multiply">;
+def BIR_FDiv : BIR_FPBinaryOp<"fdiv", "Divide">;
+
+def BIR_FSqrt : BIR_FPOp<"fsqrt",
+    PredOpTrait<"expected matching input and result types",
+      CPred<"$input.getType() == $result.getType()">>> {
+  let summary = "Compute the square root of each floating-point element";
+  let arguments = (ins IEEEBinary:$input, Bits<2>:$roundingMode);
+  let builders = [
+    OpBuilder<(ins "::bir::Value":$input, "::bir::Value":$roundingMode), [{
+      build($_builder, $_state, input.getType(), input, roundingMode);
+    }]>
+  ];
+}
+
+def BIR_FMA : BIR_FPOp<"fma",
+    PredOpTrait<"expected matching data operands and result",
+      CPred<"$lhs.getType() == $rhs.getType() && "
+            "$lhs.getType() == $addend.getType() && "
+            "$lhs.getType() == $result.getType()">>> {
+  let summary = "Multiply and add floating-point elements with a single rounding";
+  let arguments = (ins IEEEBinary:$lhs, IEEEBinary:$rhs, IEEEBinary:$addend,
+                       Bits<2>:$roundingMode);
+  let builders = [
+    OpBuilder<(ins "::bir::Value":$lhs, "::bir::Value":$rhs,
+                   "::bir::Value":$addend, "::bir::Value":$roundingMode), [{
+      build($_builder, $_state, lhs.getType(), lhs, rhs, addend, roundingMode);
+    }]>
+  ];
+}
+
 class BIR_Compare<string mnemonic, string symbol, list<Trait> traits = []>
     : BIR_InfixOp<mnemonic, symbol, 3,
                   !listconcat([SameTypeOperands, PredOpTrait<

@@ -326,6 +326,30 @@ TEST(BuiltinOpsTest, ElementwiseArithmetic) {
   EXPECT_TRUE(failed(verify(b.add(x, b.unknown(b.getI32Type())))));
 }
 
+TEST(BuiltinOpsTest, FloatingPoint) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto mode = b.unknown(b.getI2Type());
+  for (auto element : {b.getI16Type(), b.getI32Type(), b.getI64Type()}) {
+    auto x = b.unknown(element);
+    EXPECT_TRUE(succeeded(verify(b.fsqrt(b.fadd(x, x, mode), mode))));
+    auto type = b.getVectorType({4}, element);
+    auto v = b.unknown(type);
+    auto fused = b.fma(v, v, v, mode);
+    EXPECT_TRUE(succeeded(verify(fused)));
+    EXPECT_EQ(fused.getType(), type);
+    EXPECT_EQ(fused.getRoundingMode(), mode.getResult());
+  }
+  ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
+  auto bytes = b.unknown(b.getVectorType({4}, b.getI8Type()));
+  auto x = b.unknown(b.getI32Type());
+  EXPECT_TRUE(failed(verify(b.fadd(bytes, bytes, mode))));
+  EXPECT_TRUE(failed(verify(b.fmul(x, x, x))));
+  EXPECT_TRUE(failed(verify(b.fdiv(x, b.unknown(b.getI64Type()), mode))));
+  EXPECT_TRUE(failed(verify(
+      b.fma(x, x, b.unknown(b.getVectorType({1}, b.getI32Type())), mode))));
+}
+
 TEST(BuiltinOpsTest, ElementwiseShifts) {
   BIRContext ctx;
   OpBuilder b(&ctx);

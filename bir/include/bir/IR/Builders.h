@@ -24,6 +24,12 @@ class Bitcast;
 class Constant;
 class Deref;
 class Eq;
+class FAdd;
+class FDiv;
+class FMA;
+class FMul;
+class FSqrt;
+class FSub;
 class Jump;
 class LShr;
 class Load;
@@ -180,6 +186,13 @@ public:
   Shl shl(Value lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
   LShr lshr(Value lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
   AShr ashr(Value lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
+
+  FAdd fadd(Value lhs, Value rhs, Value roundingMode);
+  FSub fsub(Value lhs, Value rhs, Value roundingMode);
+  FMul fmul(Value lhs, Value rhs, Value roundingMode);
+  FDiv fdiv(Value lhs, Value rhs, Value roundingMode);
+  FSqrt fsqrt(Value input, Value roundingMode);
+  FMA fma(Value lhs, Value rhs, Value addend, Value roundingMode);
 
   Jump jump(uint64_t address);
   Jump jump(Value target);

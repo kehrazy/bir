@@ -184,6 +184,30 @@ AShr OpBuilder::ashr(Value lhs, Value rhs, FlagWriteAttrInterface flags) {
   return AShr::create(*this, lhs, rhs, flags);
 }
 
+FAdd OpBuilder::fadd(Value lhs, Value rhs, Value roundingMode) {
+  return FAdd::create(*this, lhs, rhs, roundingMode);
+}
+
+FSub OpBuilder::fsub(Value lhs, Value rhs, Value roundingMode) {
+  return FSub::create(*this, lhs, rhs, roundingMode);
+}
+
+FMul OpBuilder::fmul(Value lhs, Value rhs, Value roundingMode) {
+  return FMul::create(*this, lhs, rhs, roundingMode);
+}
+
+FDiv OpBuilder::fdiv(Value lhs, Value rhs, Value roundingMode) {
+  return FDiv::create(*this, lhs, rhs, roundingMode);
+}
+
+FSqrt OpBuilder::fsqrt(Value input, Value roundingMode) {
+  return FSqrt::create(*this, input, roundingMode);
+}
+
+FMA OpBuilder::fma(Value lhs, Value rhs, Value addend, Value roundingMode) {
+  return FMA::create(*this, lhs, rhs, addend, roundingMode);
+}
+
 Jump OpBuilder::jump(uint64_t address) {
   return jump(constant(getIntegerAttr(getI64Type(), APInt(64, address))));
 }
