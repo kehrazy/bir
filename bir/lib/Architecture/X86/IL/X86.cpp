@@ -251,6 +251,7 @@ x86::FlagsAttr::materializeCondition(OpBuilder &builder, Instruction *producer,
 }
 
 void bir::registerX86Dialect(DialectRegistry &registry) {
+  registry.addFlagAssembly<x86::FlagsAttr>("x86");
   registry.addOperations<
 #define GET_OP_LIST
 #include "bir/Architecture/X86/IL/X86Ops.cpp.inc"

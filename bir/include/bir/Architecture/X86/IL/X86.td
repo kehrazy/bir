@@ -43,14 +43,15 @@ class X86_Flag<string name, string flag> : AttrDef<X86, name> {
   let mnemonic = flag;
 }
 
-foreach flag = ["CF", "PF", "AF", "ZF", "SF", "OF", "TF", "IF", "DF",
-                "IOPL", "NT", "RF", "VM", "AC", "VIF", "VIP", "ID",
-                "FC0", "FC1", "FC2", "FC3"] in
+defvar X86Flags = ["CF", "PF", "AF", "ZF", "SF", "OF", "TF", "IF", "DF",
+                   "IOPL", "NT", "RF", "VM", "AC", "VIF", "VIP", "ID",
+                   "FC0", "FC1", "FC2", "FC3"];
+foreach flag = X86Flags in
   def X86_#flag : X86_Flag<flag, !tolower(flag)>;
 
 def X86_Flags : AttrDef<X86, "Flags", [
     DeclareAttrInterfaceMethods<FlagWriteAttrInterface,
-        ["getReadFlags", "getUndefinedFlags", "isConditional"]>]> {
+        ["getReadFlags", "getUndefinedFlags", "isConditional", "getFlagName"]>]> {
   let mnemonic = "flags";
   let summary = "Flag effects of one decoded X86 instruction";
   let parameters = (ins
@@ -59,6 +60,22 @@ def X86_Flags : AttrDef<X86, "Flags", [
       ArrayRefParameter<"::bir::Attribute">:$undefinedFlags,
       "bool":$conditional);
   let hasCustomAssemblyFormat = 1;
+  let extraClassDeclaration = [{
+    static ::bir::Attribute lookupFlag(::bir::BIRContext *ctx, ::llvm::StringRef name);
+  }];
+  let extraClassDefinition = [{
+    ::bir::Attribute $cppClass::lookupFlag(::bir::BIRContext *ctx, ::llvm::StringRef name) {
+    }] # !interleave(!foreach(f, X86Flags,
+        "  if (name == " # f # "Attr::getMnemonic()) return " # f # "Attr::get(ctx);"), "\n") # [{
+      return {};
+    }
+
+    ::llvm::StringRef $cppClass::getFlagName(::bir::Attribute flag) const {
+    }] # !interleave(!foreach(f, X86Flags,
+        "  if (::llvm::isa<" # f # "Attr>(flag)) return " # f # "Attr::getMnemonic();"), "\n") # [{
+      return {};
+    }
+  }];
 }
 
 class X86_Condition<string name, string cc, list<AttrDef> reads>

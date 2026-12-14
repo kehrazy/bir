@@ -56,6 +56,25 @@ public:
     (types.try_emplace(Ts::name, &parse<Ts, Type>), ...);
   }
 
+  /// Hooks for the flag lists in a custom operation dictionary. Each dialect
+  /// maps its bare names to the same attributes used by generic assembly.
+  struct FlagAssembly {
+    Attribute (*lookup)(BIRContext *, StringRef);
+    Attribute (*build)(BIRContext *, ArrayRef<Attribute>, ArrayRef<Attribute>,
+                       ArrayRef<Attribute>, bool);
+  };
+  template <typename T>
+  void addFlagAssembly(StringRef name) {
+    flagAssembly.try_emplace(
+        name, FlagAssembly{
+                  &T::lookupFlag,
+                  [](BIRContext *ctx, ArrayRef<Attribute> read,
+                     ArrayRef<Attribute> written, ArrayRef<Attribute> undefined,
+                     bool conditional) -> Attribute {
+                    return T::get(ctx, read, written, undefined, conditional);
+                  }});
+  }
+
   using AttributeParser = Attribute (*)(AsmParser &, Type);
   using TypeParser = Type (*)(AsmParser &);
   AttributeParser getAttributeParser(StringRef name) const {
@@ -77,6 +96,7 @@ private:
       return T::get(parser.getContext());
   }
 
+  llvm::StringMap<FlagAssembly> flagAssembly;
   llvm::StringMap<AttributeParser> attributes;
   llvm::StringMap<TypeParser> types;
 

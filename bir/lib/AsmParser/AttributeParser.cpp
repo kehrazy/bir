@@ -153,9 +153,28 @@ ParseResult Parser::parseNumber(Attribute &attr, Type type, Type *resultType) {
   return success();
 }
 
-ParseResult Parser::parseAttributeDict(NamedAttrList &attributes) {
+ParseResult Parser::parseAttributeDict(NamedAttrList &attributes,
+                                       bool allowFlagNames) {
+  const auto *flags = allowFlagNames ? config.getFlagAssembly() : nullptr;
+  SmallVector<Attribute> read, written, undefined;
+  bool hasFlags = false;
+  bool conditional = false;
+  auto parseFlags = [&](llvm::SmallVectorImpl<Attribute> &list) {
+    hasFlags = true;
+    return parseCommaSeparatedList(Delimiter::Square, [&]() -> ParseResult {
+      Attribute bit = flags->lookup(context, getTokenSpelling());
+      if (!bit)
+        return emitError("unknown flag '") << getTokenSpelling() << "'";
+      if (llvm::is_contained(list, bit))
+        return emitError("duplicate flag '") << getTokenSpelling() << "'";
+      list.push_back(bit);
+      consumeToken();
+      return success();
+    });
+  };
   llvm::SmallDenseSet<Attribute> seenKeys;
   auto parseElt = [&]() -> ParseResult {
+    bool quoted = getToken().is(Token::string);
     // The name of an attribute can either be a bare identifier, or a string.
     std::optional<StringAttr> nameId;
     if (getToken().is(Token::string))
@@ -177,8 +196,20 @@ ParseResult Parser::parseAttributeDict(NamedAttrList &attributes) {
     // Try to parse the '=' for the attribute value.
     if (!consumeIf(Token::equal)) {
       // If there is no '=', we treat this as a unit attribute.
+      if (flags && !quoted && nameId->getValue() == "conditional")
+        conditional = true;
       attributes.append(*nameId, builder.getUnitAttr());
       return success();
+    }
+
+    if (flags && !quoted && getToken().is(Token::l_square)) {
+      StringRef key = nameId->getValue();
+      if (key == "read")
+        return parseFlags(read);
+      if (key == "written")
+        return parseFlags(written);
+      if (key == "undefined")
+        return parseFlags(undefined);
     }
 
     Attribute attr;
@@ -188,8 +219,18 @@ ParseResult Parser::parseAttributeDict(NamedAttrList &attributes) {
     return success();
   };
 
-  return parseCommaSeparatedList(Delimiter::Braces, parseElt,
-                                 " in attribute dictionary");
+  if (parseCommaSeparatedList(Delimiter::Braces, parseElt,
+                              " in attribute dictionary"))
+    return failure();
+  if (hasFlags) {
+    if (attributes.get("flags"))
+      return emitError("cannot combine flag lists with a 'flags' attribute");
+    if (conditional)
+      attributes.erase("conditional");
+    attributes.append(
+        "flags", flags->build(context, read, written, undefined, conditional));
+  }
+  return success();
 }
 
 ParseResult Parser::parseDictionary(DictionaryAttr &dict) {

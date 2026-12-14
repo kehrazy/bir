@@ -12,6 +12,7 @@
 #include "bir/IR/Location.h"
 #include "bir/IR/OpImplementation.h"
 #include "bir/IR/Verifier.h"
+#include "bir/Interfaces/FlagInterfaces.h"
 #include "llvm/ADT/APFloat.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallString.h"
@@ -505,6 +506,35 @@ void OpAsmPrinter::printOptionalAttrDictWithKeyword(
   }
 }
 
+/// An empty flag group or a flag from a different architecture needs the
+/// explicit, typed spelling to survive a round trip.
+static bool printFlagLists(raw_ostream &os, FlagWriteAttrInterface flags) {
+  auto read = flags.getReadFlags();
+  auto written = flags.getWrittenFlags();
+  auto undefined = flags.getUndefinedFlags();
+  if (read.empty() && written.empty() && undefined.empty())
+    return false;
+  for (auto list : {read, written, undefined})
+    for (Attribute bit : list)
+      if (flags.getFlagName(bit).empty())
+        return false;
+  llvm::ListSeparator sep;
+  auto print = [&](StringRef name, ArrayRef<Attribute> bits) {
+    if (bits.empty())
+      return;
+    os << sep << name << " = [";
+    llvm::interleaveComma(bits, os,
+                          [&](Attribute bit) { os << flags.getFlagName(bit); });
+    os << ']';
+  };
+  print("read", read);
+  print("written", written);
+  print("undefined", undefined);
+  if (flags.isConditional())
+    os << sep << "conditional";
+  return true;
+}
+
 void OpAsmPrinter::printOptionalAttrDict(ArrayRef<NamedAttribute> attrs,
                                          ArrayRef<StringRef> elidedAttrs) {
   auto shouldPrint = [&](NamedAttribute attr) {
@@ -515,8 +545,24 @@ void OpAsmPrinter::printOptionalAttrDict(ArrayRef<NamedAttribute> attrs,
     return;
   auto &os = getStream();
   os << " {";
+  auto reserved = [](StringRef name) {
+    return name == "read" || name == "written" || name == "undefined" ||
+           name == "conditional";
+  };
+  bool canExpand =
+      printFlagNames && llvm::none_of(toPrint, [&](NamedAttribute attr) {
+        return reserved(attr.getName().getValue());
+      });
   llvm::interleaveComma(toPrint, os, [&](NamedAttribute attr) {
-    printKeywordOrString(attr.getName().getValue());
+    StringRef name = attr.getName().getValue();
+    if (canExpand && name == "flags")
+      if (auto effects = dyn_cast<FlagWriteAttrInterface>(attr.getValue()))
+        if (printFlagLists(os, effects))
+          return;
+    if (printFlagNames && reserved(name))
+      printString(name);
+    else
+      printKeywordOrString(name);
     if (!isa<UnitAttr>(attr.getValue())) {
       os << " = ";
       printAttribute(attr.getValue());
@@ -599,6 +645,7 @@ public:
            (flags.shouldPrintDebugInfo() && !isa<UnknownLoc>(op->getLoc())));
       if (grouped)
         os << '(';
+      llvm::SaveAndRestore<bool> guard(printFlagNames, isa<FlagsInterface>(op));
       print(op, *this, defaultDialectStack.back());
       printOptionalLocationSpecifier(op->getLoc());
       if (grouped)
@@ -615,6 +662,7 @@ public:
     if (op->getNumRegions() && numbered.insert(op).second)
       numberBlocks(*op, /*printGenericOpForm=*/true);
     llvm::SaveAndRestore<OpPrintingFlags> guard(flags);
+    llvm::SaveAndRestore<bool> names(printFlagNames, false);
     flags.printGenericOpForm();
     if (printOpName)
       printString(op->getName().getStringRef());

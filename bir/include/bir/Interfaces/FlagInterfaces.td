@@ -21,6 +21,11 @@ def FlagWriteAttrInterface : AttrInterface<"FlagWriteAttrInterface"> {
     producer when it needs a condition.
   }];
   let methods = [
+    InterfaceMethod<[{
+      Return the bare name of a flag in the architecture's assembly scope.
+      An empty name keeps the typed attribute in the dictionary.
+    }], "::llvm::StringRef", "getFlagName", (ins "::bir::Attribute":$flag),
+        [{}], [{ return {}; }]>,
     InterfaceMethod<"Return flags read by this expression.",
         "::llvm::ArrayRef<::bir::Attribute>", "getReadFlags",
         (ins), [{}], [{ return {}; }]>,

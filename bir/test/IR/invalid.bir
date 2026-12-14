@@ -64,3 +64,18 @@ scf.if (eax == 0) -> i32 { yield eax } else { yield al }
 
 // expected-error @+1 {{floating-point literal out of range}}
 1.0e+99 : f32
+
+// -----
+
+// expected-error @+1 {{unknown flag 'carry'}}
+eax = (eax + 1 {written = [carry]})
+
+// -----
+
+// expected-error @+1 {{duplicate flag 'cf'}}
+eax = (eax + 1 {written = [cf, cf]})
+
+// -----
+
+// expected-error @+1 {{cannot combine flag lists with a 'flags' attribute}}
+eax = (eax + 1 {written = [cf], flags = #x86.flags<read = [], written = [#x86.cf], undefined = []>})

@@ -14,6 +14,7 @@ llvm_add_library(BIRParser
 
   DEPENDS
   BIRBuiltinOpsIncGen
+  BIRFlagInterfacesIncGen
 
   LINK_COMPONENTS
   Support

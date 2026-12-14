@@ -440,6 +440,7 @@ public:
   }
   const DialectRegistry *getRegistry() const { return registry; }
   bool hasInputResolver() const { return !architectures.empty(); }
+  const DialectRegistry::FlagAssembly *getFlagAssembly() const;
   Value lookupInput(StringRef name) const;
 
   void allowUnregisteredDialects(bool allow = true) {

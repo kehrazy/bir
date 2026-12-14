@@ -52,6 +52,18 @@ ParserConfig::ParserConfig(BIRContext *context, const DialectRegistry &registry,
     architectures.push_back(create(context));
 }
 
+const DialectRegistry::FlagAssembly *ParserConfig::getFlagAssembly() const {
+  if (!registry)
+    return nullptr;
+  const auto &formats = registry->flagAssembly;
+  if (architectures.empty() && formats.size() == 1)
+    return &formats.begin()->second;
+  if (architectures.size() != 1)
+    return nullptr;
+  auto it = formats.find(architectures.front()->getName());
+  return it == formats.end() ? nullptr : &it->second;
+}
+
 Value ParserConfig::lookupInput(StringRef name) const {
   for (auto *arch : architectures)
     if (Value value = arch->lookupInput(name))
@@ -1068,6 +1080,7 @@ public:
   /// Parse an instance of the operation described by 'opDefinition' into the
   /// provided operation state.
   ParseResult parseOperation(InstructionState &opState) {
+    allowFlagNames = opState.name.hasInterface<FlagsInterface>();
     if (opState.name.getParseAssemblyFn()(*this, opState))
       return failure();
     // Verify that the parsed attributes does not have duplicate attributes.
@@ -1237,7 +1250,7 @@ public:
     // owns the trailing dictionary. Parse it with the location in parseSuffix.
     if ((isExpression && isTrailing) || parser.getToken().isNot(Token::l_brace))
       return success();
-    return parser.parseAttributeDict(result);
+    return parser.parseAttributeDict(result, allowFlagNames);
   }
 
   bool isEndOfStatement() const override {
@@ -1255,6 +1268,7 @@ private:
   Block &block;
   Type expected;
   bool isExpression;
+  bool allowFlagNames = false;
 };
 } // namespace
 
@@ -1446,8 +1460,8 @@ ParseResult OperationParser::parseExpression(Block &block, Value &value,
 
 ParseResult OperationParser::parseSuffix(Instruction *op) {
   if (getToken().is(Token::l_brace)) {
-    DictionaryAttr attrs;
-    if (failed(parseDictionary(attrs)))
+    NamedAttrList attrs;
+    if (failed(parseAttributeDict(attrs, isa<FlagsInterface>(op))))
       return failure();
     for (NamedAttribute attr : attrs) {
       if (op->getAttr(attr.getName()))

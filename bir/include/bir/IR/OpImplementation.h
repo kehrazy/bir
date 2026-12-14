@@ -1278,6 +1278,8 @@ public:
   using AsmPrinter::printFunctionalType;
 
 protected:
+  /// Only custom assembly of flag producers admits bare flag names.
+  bool printFlagNames = false;
   void numberBlocks(Instruction &op, bool printGenericOpForm);
   void printBlockName(Block *block);
   SmallVector<StringRef> defaultDialectStack{""};

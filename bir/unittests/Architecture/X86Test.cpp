@@ -15,9 +15,7 @@
 using namespace bir;
 
 namespace {
-constexpr StringRef arithmeticFlags =
-    " {flags = #x86.flags<read = [], written = [#x86.cf, #x86.pf, #x86.af, "
-    "#x86.zf, #x86.sf, #x86.of], undefined = []>}";
+constexpr StringRef arithmeticFlags = " {written = [cf, pf, af, zf, sf, of]}";
 
 TEST(X86Test, Decode) {
   BIRContext ctx;
@@ -1147,10 +1145,8 @@ TEST(X86Test, LiftMemoryOperands) {
             .str());
   check({0x83, 0x3b, 4},
         ("(load([load(rbx)] : i32) - 4" + arithmeticFlags + ")").str());
-  check({0xff, 0x03},
-        "[load(rbx)] : i32 = (load([load(rbx)] : i32) + 1 "
-        "{flags = #x86.flags<read = [], written = [#x86.pf, #x86.af, #x86.zf, "
-        "#x86.sf, #x86.of], undefined = []>})");
+  check({0xff, 0x03}, "[load(rbx)] : i32 = (load([load(rbx)] : i32) + 1 "
+                      "{written = [pf, af, zf, sf, of]})");
   check({0x62, 0xd4, 0x74, 0x18, 0x83, 0x84, 0x80, 0x23, 1, 0, 0, 0x7b},
         ("ecx = (load([load(r8) + load(rax) * 4 + 291] : i32) + 123" +
          arithmeticFlags + ")")

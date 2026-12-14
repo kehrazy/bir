@@ -54,7 +54,8 @@ public:
     return failure();
   }
 
-  ParseResult parseAttributeDict(NamedAttrList &attributes);
+  ParseResult parseAttributeDict(NamedAttrList &attributes,
+                                 bool allowFlagNames = false);
   ParseResult parseDictionary(DictionaryAttr &dict);
   /// Parse the body of a dialect symbol, which starts and ends with <>'s, and
   /// may be recursive. Return with the 'body' StringRef encompassing the entire
