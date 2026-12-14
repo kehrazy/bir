@@ -27,6 +27,22 @@ using TestDialectResourceBlobHandle =
 
 using namespace bir;
 
+static ParseResult parseOptionalLoc(OpAsmParser &p, Attribute &loc) {
+  std::optional<Location> result;
+  SMLoc sourceLoc = p.getCurrentLocation();
+  if (p.parseOptionalLocationSpecifier(result))
+    return failure();
+  if (result)
+    loc = *result;
+  else
+    loc = p.getEncodedSourceLoc(sourceLoc);
+  return success();
+}
+
+static void printOptionalLoc(OpAsmPrinter &p, Instruction *op, Attribute loc) {
+  p.printOptionalLocationSpecifier(cast<LocationAttr>(loc));
+}
+
 static ParseResult parseCustomDirectiveAttributes(OpAsmParser &parser,
                                                   IntegerAttr &attr,
                                                   IntegerAttr &optAttr) {

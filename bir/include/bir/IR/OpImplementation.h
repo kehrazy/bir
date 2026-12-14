@@ -839,6 +839,10 @@ public:
 /// Custom operation parsers receive the input immediately after the mnemonic.
 class OpAsmParser : public AsmParser {
 public:
+  /// Parse a loc(...) specifier if present, filling in result if so.
+  virtual ParseResult
+  parseOptionalLocationSpecifier(std::optional<Location> &result) = 0;
+
   /// Parse an operation in its generic form.
   /// The parsed operation is parsed in the current context and inserted in the
   /// provided block and insertion point. The results produced by this operation

@@ -278,3 +278,11 @@ def TestBlobAttr : AttrDef<Test_Dialect, "Blob"> {
   );
   let assemblyFormat = "`<` $handle `>`";
 }
+
+def TestAnyAttr : BIR_Attr<"::bir::Attribute", "any attribute">;
+
+def TestAttrWithLoc : TEST_Op<"attr_with_loc"> {
+  let summary = "op's attribute has a location";
+  let arguments = (ins TestAnyAttr:$loc, TestAnyAttr:$value);
+  let assemblyFormat = "`(` $value `` custom<OptionalLoc>($loc) `)` attr-dict";
+}

@@ -642,7 +642,7 @@ ParseResult OperationParser::parseResult(Instruction *owner, SMLoc start,
     return failure();
 
   unsigned index = 0;
-  if (getToken().is(Token::hash_identifier)) {
+  if (getToken().is(Token::hash_identifier) && !isAtStartOfLine()) {
     auto number = getToken().getHashIdentifierNumber();
     if (!number)
       return emitError("expected result number");
@@ -1080,6 +1080,17 @@ public:
       return emitError(getNameLoc(), "attribute '")
              << duplicate->getName().getValue()
              << "' occurs more than once in the attribute list";
+    return success();
+  }
+
+  ParseResult
+  parseOptionalLocationSpecifier(std::optional<Location> &result) override {
+    if (!parser.getToken().is(Token::kw_loc))
+      return success();
+    Attribute loc;
+    if (parser.parseAttribute(loc))
+      return failure();
+    result = cast<LocationAttr>(loc);
     return success();
   }
 

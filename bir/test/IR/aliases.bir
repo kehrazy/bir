@@ -32,3 +32,11 @@ test.format_functional_type(x) : !signature
 !void = () -> ()
 // CHECK: nop
 "nop"() : !void
+
+// CHECK: test.format_types a : i8 to i32
+test.format_types a : i8 to i32
+#ref = loc(bytes<0x40, 4>)
+// CHECK: test.attr_with_loc("x" loc(bytes<0x40, 4>))
+test.attr_with_loc("x" loc(#ref))
+// CHECK: test.attr_with_loc("y" loc(bytes<0x80, 8>))
+test.attr_with_loc("y" loc(bytes<0x80, 8>))
