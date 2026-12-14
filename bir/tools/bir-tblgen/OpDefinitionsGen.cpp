@@ -712,6 +712,8 @@ static bool emitOpDecls(const RecordKeeper &records, raw_ostream &os) {
   for (StringRef &include : includes) {
     if (include == "mlir/IR/OpDefinition.h")
       include = "bir/IR/OpDefinition.h";
+    else if (include == "mlir/IR/Attributes.h")
+      include = "bir/IR/Attributes.h";
     else if (include == "mlir/IR/Types.h")
       include = "bir/IR/Types.h";
   }

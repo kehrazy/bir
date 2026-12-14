@@ -1,6 +1,7 @@
 // RUN: bir-tblgen -gen-attrdef-decls %s | FileCheck %s --check-prefix=DECL
 // RUN: bir-tblgen -gen-attrdef-defs %s | FileCheck %s --check-prefix=DEF
 // RUN: bir-tblgen -gen-typedef-decls %s | FileCheck %s --check-prefix=TYPE
+// RUN: bir-tblgen -gen-op-decls %s | FileCheck %s --check-prefix=OP --implicit-check-not=mlir/IR
 
 include "bir/IR/OpBase.td"
 
@@ -44,4 +45,11 @@ def Test_Unit : TestAttr<"Unit"> {
 // TYPE-SAME: ObjectType, ::bir::Type, ::bir::TypeStorage
 def Test_Object : TypeDef<Test_Dialect, "Object"> {
   let mnemonic = "object";
+}
+
+// OP: #include "bir/IR/Attributes.h"
+// OP-LABEL: class Annotated : public ::bir::Op<Annotated,
+// OP: ::test::UnitAttr getMarkerAttr() const
+def Test_Annotated : Op<Test_Dialect, "annotated"> {
+  let arguments = (ins Test_Unit:$marker);
 }
