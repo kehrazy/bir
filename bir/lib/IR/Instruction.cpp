@@ -41,9 +41,9 @@ Instruction *Instruction::create(const InstructionState &state) {
     new (inst->getOutOfLineOpResult(i)) detail::OutOfLineOpResult(*type, i);
 
   assert(llvm::all_of(state.operands,
-                      [&](OpResult operand) {
+                      [&](Value operand) {
                         return operand &&
-                               operand.getOwner()->getContext() == context;
+                               operand.getDefiningOp()->getContext() == context;
                       }) &&
          "expected operands in this context");
   if (needsOperands)
@@ -55,41 +55,40 @@ Instruction *Instruction::create(const InstructionState &state) {
   return inst;
 }
 
-void Instruction::erase() {
-  assert(!erased && use_empty() && "expected a live instruction with no users");
+void Instruction::erase() { destroy(); }
+
+Instruction::~Instruction() {
+  if (erased)
+    return;
+  // A rewrite can make an older instruction refer to a younger one.
+  for (OpResult result : getResults())
+    result.dropAllUses();
   destroy();
 }
 
-Instruction::~Instruction() {
-  if (!erased)
-    destroy();
-}
-
 void Instruction::destroy() {
-  // A rewrite can make an older instruction refer to a younger one. Unlink
-  // any such uses before reclaiming this instruction's result storage.
+  assert(!erased && use_empty() && "expected a live instruction with no users");
   if (hasOperandStorage)
     getOperandStorage().~OperandStorage();
   for (OpResult result : getResults()) {
-    result.impl->dropAllUses();
-    if (auto *slot = dyn_cast<detail::InlineOpResult>(result.impl))
+    if (auto *slot = dyn_cast<detail::InlineOpResult>(result.getImpl()))
       slot->~InlineOpResult();
     else
-      cast<detail::OutOfLineOpResult>(result.impl)->~OutOfLineOpResult();
+      cast<detail::OutOfLineOpResult>(result.getImpl())->~OutOfLineOpResult();
   }
   hasOperandStorage = false;
   numResults = 0;
   erased = true;
 }
 
-void Instruction::setOperands(ArrayRef<OpResult> operands) {
+void Instruction::setOperands(ValueRange operands) {
   if (LLVM_LIKELY(hasOperandStorage))
     return getOperandStorage().setOperands(this, operands);
   assert(operands.empty() && "setting operands without an operand storage");
 }
 
 void Instruction::setOperands(unsigned start, unsigned length,
-                              ArrayRef<OpResult> operands) {
+                              ValueRange operands) {
   assert(start <= getNumOperands() && length <= getNumOperands() - start &&
          "invalid operand range specified");
   if (LLVM_LIKELY(hasOperandStorage))

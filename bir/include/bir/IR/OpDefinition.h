@@ -51,11 +51,9 @@ struct MultiOperandTraitBase : public TraitBase<ConcreteType, TraitType> {
 
   unsigned getNumOperands() { return this->getInstruction()->getNumOperands(); }
 
-  OpResult getOperand(unsigned i) {
-    return this->getInstruction()->getOperand(i);
-  }
+  Value getOperand(unsigned i) { return this->getInstruction()->getOperand(i); }
 
-  void setOperand(unsigned i, OpResult value) {
+  void setOperand(unsigned i, Value value) {
     this->getInstruction()->setOperand(i, value);
   }
 
@@ -92,11 +90,9 @@ public:
 template <typename ConcreteType>
 class OneOperand : public TraitBase<ConcreteType, OneOperand> {
 public:
-  OpResult getOperand() { return this->getInstruction()->getOperand(0); }
+  Value getOperand() { return this->getInstruction()->getOperand(0); }
 
-  void setOperand(OpResult value) {
-    this->getInstruction()->setOperand(0, value);
-  }
+  void setOperand(Value value) { this->getInstruction()->setOperand(0, value); }
 
   static LogicalResult verifyTrait(Instruction *op) {
     return success(op->getNumOperands() == 1);
@@ -174,7 +170,7 @@ struct MultiResultTraitBase : public TraitBase<ConcreteType, TraitType> {
 template <typename ConcreteType>
 class OneResult : public TraitBase<ConcreteType, OneResult> {
 public:
-  void replaceAllUsesWith(OpResult newValue) {
+  void replaceAllUsesWith(Value newValue) {
     this->getInstruction()->getResult(0).replaceAllUsesWith(newValue);
   }
 
@@ -245,7 +241,7 @@ public:
     if (!inst->getNumOperands() || !inst->getNumResults())
       return failure();
     Type type = inst->getOperand(0).getType();
-    auto matches = [type](OpResult value) { return value.getType() == type; };
+    auto matches = [type](Value value) { return value.getType() == type; };
     return success(llvm::all_of(inst->getOperands(), matches) &&
                    llvm::all_of(inst->getResults(), matches));
   }

@@ -116,7 +116,7 @@ struct InstructionState {
   }
 
   InstructionName name;
-  SmallVector<OpResult, 4> operands;
+  SmallVector<Value, 4> operands;
   SmallVector<Type, 2> types;
 };
 
@@ -126,18 +126,18 @@ namespace detail {
 class alignas(8) OperandStorage {
 public:
   OperandStorage(Instruction *owner, OpOperand *trailingOperands,
-                 ArrayRef<OpResult> values);
+                 ValueRange values);
   ~OperandStorage();
 
   /// Replace the operands contained in the storage with the ones provided in
   /// 'values'.
-  void setOperands(Instruction *owner, ArrayRef<OpResult> values);
+  void setOperands(Instruction *owner, ValueRange values);
 
   /// Replace the operands beginning at 'start' and ending at 'start' + 'length'
   /// with the ones provided in 'operands'. 'operands' may be smaller or larger
   /// than the range pointed to by 'start'+'length'.
   void setOperands(Instruction *owner, unsigned start, unsigned length,
-                   ArrayRef<OpResult> operands);
+                   ValueRange operands);
 
   /// Erase the operands held by the storage within the given range.
   void eraseOperands(unsigned start, unsigned length);

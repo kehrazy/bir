@@ -10,7 +10,7 @@ include "bir/IR/OpBase.td"
 // DECL: ::bir::TypedValue<::bir::IntegerType> getLhs() const
 // DECL: ::bir::OpOperand &getLhsMutable()
 // DECL: ::bir::TypedValue<::bir::IntegerType> getSum() const
-// DECL: static Add create(::bir::OpBuilder &odsBuilder, ::bir::OpResult lhs, ::bir::OpResult rhs)
+// DECL: static Add create(::bir::OpBuilder &odsBuilder, ::bir::Value lhs, ::bir::Value rhs)
 // DEF-LABEL: Add Add::create
 // DEF: build(odsBuilder, odsState, sum, lhs, rhs)
 // DEF-LABEL: void Add::build

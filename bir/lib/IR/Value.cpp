@@ -44,33 +44,69 @@ OpResultImpl *OpResultImpl::getNextResultAtOffset(intptr_t offset) {
   return reinterpret_cast<OutOfLineOpResult *>(result) - offset;
 }
 
-OpResult::OpResult(Instruction *instruction) {
+Value::Value(Instruction *instruction) {
   assert(instruction && instruction->getNumResults() == 1 &&
          "expected a single result");
   impl = instruction->getResult(0).impl;
 }
 
-void OpResult::replaceAllUsesWith(OpResult replacement) const {
-  assert(replacement && replacement.getType() == getType() &&
-         "expected a replacement of the same type");
-  impl->replaceAllUsesWith(replacement);
+unsigned Value::getNumUses() const {
+  return (unsigned)std::distance(use_begin(), use_end());
+}
+
+bool Value::hasNUses(unsigned n) const {
+  return llvm::hasNItems(use_begin(), use_end(), n);
+}
+
+bool Value::hasNUsesOrMore(unsigned n) const {
+  return llvm::hasNItemsOrMore(use_begin(), use_end(), n);
+}
+
+//===----------------------------------------------------------------------===//
+// Value::UseLists
+//===----------------------------------------------------------------------===//
+
+void Value::replaceAllUsesExcept(
+    Value newValue, const llvm::SmallPtrSetImpl<Instruction *> &exceptions) {
+  for (OpOperand &use : llvm::make_early_inc_range(getUses())) {
+    if (exceptions.count(use.getOwner()) == 0)
+      use.set(newValue);
+  }
+}
+
+void Value::replaceAllUsesExcept(Value newValue, Instruction *exceptedUser) {
+  for (OpOperand &use : llvm::make_early_inc_range(getUses())) {
+    if (use.getOwner() != exceptedUser)
+      use.set(newValue);
+  }
+}
+
+bool Value::replaceUsesWithIf(
+    Value newValue, llvm::function_ref<bool(OpOperand &)> shouldReplace) {
+  bool replaced = false;
+  for (OpOperand &use : llvm::make_early_inc_range(getUses())) {
+    if (shouldReplace(use)) {
+      use.set(newValue);
+      replaced = true;
+    }
+  }
+  return replaced;
+}
+
+/// Shuffles the use-list order according to the provided indices.
+void Value::shuffleUseList(ArrayRef<unsigned> indices) {
+  getImpl()->shuffleUseList(indices);
 }
 
 unsigned OpOperand::getOperandNumber() const {
   return this - getOwner()->getOpOperands().data();
 }
 
-void OpOperand::set(OpResult value) {
-  assert(value && value.getOwner()->getContext() == getOwner()->getContext() &&
-         "expected a result from the same context");
-  IROperand::set(value);
-}
-
 //===----------------------------------------------------------------------===//
 // ValueRange
 //===----------------------------------------------------------------------===//
 
-ValueRange::ValueRange(ArrayRef<OpResult> values)
+ValueRange::ValueRange(ArrayRef<Value> values)
     : ValueRange(values.data(), values.size()) {}
 ValueRange::ValueRange(OperandRange values)
     : ValueRange(values.begin().getBase(), values.size()) {}
@@ -82,19 +118,18 @@ ValueRange::OwnerT ValueRange::offset_base(const OwnerT &owner,
                                            ptrdiff_t index) {
   if (!index)
     return owner;
-  if (const auto *value = llvm::dyn_cast_if_present<const OpResult *>(owner))
+  if (const auto *value = llvm::dyn_cast_if_present<const Value *>(owner))
     return {value + index};
   if (auto *operand = llvm::dyn_cast_if_present<OpOperand *>(owner))
     return {operand + index};
   return cast<detail::OpResultImpl *>(owner)->getNextResultAtOffset(index);
 }
 /// See `llvm::detail::indexed_accessor_range_base` for details.
-OpResult ValueRange::dereference_iterator(const OwnerT &owner,
-                                          ptrdiff_t index) {
-  if (const auto *value = llvm::dyn_cast_if_present<const OpResult *>(owner))
+Value ValueRange::dereference_iterator(const OwnerT &owner, ptrdiff_t index) {
+  if (const auto *value = llvm::dyn_cast_if_present<const Value *>(owner))
     return value[index];
   if (auto *operand = llvm::dyn_cast_if_present<OpOperand *>(owner))
     return operand[index].get();
-  return OpResult(
+  return Value(
       cast<detail::OpResultImpl *>(owner)->getNextResultAtOffset(index));
 }

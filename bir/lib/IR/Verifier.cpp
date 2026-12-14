@@ -18,7 +18,7 @@ static LogicalResult verifyOnEntrance(Instruction &inst) {
   for (OpResult result : inst.getResults())
     if (result.getType().getContext() != context)
       return failure();
-  for (OpResult operand : inst.getOperands())
+  for (Value operand : inst.getOperands())
     if (!operand || operand.getType().getContext() != context)
       return failure();
   return inst.getName().verifyInvariants(&inst);
@@ -49,8 +49,8 @@ LogicalResult bir::verify(Instruction *inst, bool verifyRecursively) {
     if (!active.insert(current).second || failed(verifyOnEntrance(*current)))
       return failure();
     top.setInt(true);
-    for (OpResult operand : llvm::reverse(current->getOperands()))
-      worklist.emplace_back(operand.getOwner(), false);
+    for (Value operand : llvm::reverse(current->getOperands()))
+      worklist.emplace_back(operand.getDefiningOp(), false);
   }
   return success();
 }

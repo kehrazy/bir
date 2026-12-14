@@ -21,7 +21,7 @@ using namespace bir;
 
 detail::OperandStorage::OperandStorage(Instruction *owner,
                                        OpOperand *trailingOperands,
-                                       ArrayRef<OpResult> values)
+                                       ValueRange values)
     : isStorageDynamic(false), operandStorage(trailingOperands) {
   numOperands = capacity = values.size();
   for (unsigned i = 0; i < numOperands; ++i)
@@ -37,15 +37,14 @@ detail::OperandStorage::~OperandStorage() {
 }
 
 void detail::OperandStorage::setOperands(Instruction *owner,
-                                         ArrayRef<OpResult> values) {
+                                         ValueRange values) {
   MutableArrayRef<OpOperand> storageOperands = resize(owner, values.size());
   for (unsigned i = 0, e = values.size(); i != e; ++i)
     storageOperands[i].set(values[i]);
 }
 
 void detail::OperandStorage::setOperands(Instruction *owner, unsigned start,
-                                         unsigned length,
-                                         ArrayRef<OpResult> operands) {
+                                         unsigned length, ValueRange operands) {
   // If the new size is the same, we can update in place.
   size_t newSize = operands.size();
   if (newSize == length) {

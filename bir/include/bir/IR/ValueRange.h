@@ -15,15 +15,14 @@
 namespace bir {
 /// A view into an instruction's operands. Resizing the operands may
 /// invalidate this range.
-class OperandRange final
-    : public llvm::detail::indexed_accessor_range_base<
-          OperandRange, OpOperand *, OpResult, OpResult, OpResult> {
+class OperandRange final : public llvm::detail::indexed_accessor_range_base<
+                               OperandRange, OpOperand *, Value, Value, Value> {
 public:
   using RangeBaseT::RangeBaseT;
 
   auto getTypes() const {
     return llvm::map_range(*this,
-                           [](OpResult result) { return result.getType(); });
+                           [](Value result) { return result.getType(); });
   }
 
   /// Return the operand index of the first element of this range. The range
@@ -39,7 +38,7 @@ private:
     return object + index;
   }
   /// See `llvm::detail::indexed_accessor_range_base` for details.
-  static OpResult dereference_iterator(OpOperand *object, ptrdiff_t index) {
+  static Value dereference_iterator(OpOperand *object, ptrdiff_t index) {
     return object[index].get();
   }
 
@@ -53,7 +52,7 @@ class ResultRange final
           ResultRange, detail::OpResultImpl *, OpResult, OpResult, OpResult> {
 public:
   using RangeBaseT::RangeBaseT;
-  ResultRange(OpResult result) : ResultRange(result.impl, 1) {}
+  ResultRange(OpResult result) : ResultRange(result.getImpl(), 1) {}
 
   auto getTypes() const {
     return llvm::map_range(*this,
@@ -84,44 +83,44 @@ private:
 /// A non-owning range over operands, results, or an array of result handles.
 class ValueRange final : public llvm::detail::indexed_accessor_range_base<
                              ValueRange,
-                             llvm::PointerUnion<const OpResult *, OpOperand *,
+                             llvm::PointerUnion<const Value *, OpOperand *,
                                                 detail::OpResultImpl *>,
-                             OpResult, OpResult, OpResult> {
+                             Value, Value, Value> {
 public:
   /// The type representing the owner of a ValueRange. This is either a list of
   /// results, operands, or handles in a contiguous array.
   using OwnerT =
-      llvm::PointerUnion<const OpResult *, OpOperand *, detail::OpResultImpl *>;
+      llvm::PointerUnion<const Value *, OpOperand *, detail::OpResultImpl *>;
 
   using RangeBaseT::RangeBaseT;
 
   template <typename Arg,
             typename = std::enable_if_t<
-                std::is_constructible<ArrayRef<OpResult>, Arg>::value &&
-                !std::is_convertible<Arg, OpResult>::value>>
+                std::is_constructible<ArrayRef<Value>, Arg>::value &&
+                !std::is_convertible<Arg, Value>::value>>
   ValueRange(Arg &&arg LLVM_LIFETIME_BOUND)
-      : ValueRange(ArrayRef<OpResult>(std::forward<Arg>(arg))) {}
-  ValueRange(const OpResult &value LLVM_LIFETIME_BOUND)
+      : ValueRange(ArrayRef<Value>(std::forward<Arg>(arg))) {}
+  ValueRange(const Value &value LLVM_LIFETIME_BOUND)
       : ValueRange(&value, /*count=*/1) {}
-  ValueRange(const std::initializer_list<OpResult> &values LLVM_LIFETIME_BOUND)
-      : ValueRange(ArrayRef<OpResult>(values)) {}
+  ValueRange(const std::initializer_list<Value> &values LLVM_LIFETIME_BOUND)
+      : ValueRange(ArrayRef<Value>(values)) {}
   ValueRange(llvm::iterator_range<OperandRange::iterator> values)
       : ValueRange(OperandRange(values)) {}
   ValueRange(llvm::iterator_range<ResultRange::iterator> values)
       : ValueRange(ResultRange(values)) {}
-  ValueRange(ArrayRef<OpResult> values = {});
+  ValueRange(ArrayRef<Value> values = {});
   ValueRange(OperandRange values);
   ValueRange(ResultRange values);
   auto getTypes() const {
     return llvm::map_range(*this,
-                           [](OpResult result) { return result.getType(); });
+                           [](Value result) { return result.getType(); });
   }
 
 private:
   /// See `llvm::detail::indexed_accessor_range_base` for details.
   static OwnerT offset_base(const OwnerT &owner, ptrdiff_t index);
   /// See `llvm::detail::indexed_accessor_range_base` for details.
-  static OpResult dereference_iterator(const OwnerT &owner, ptrdiff_t index);
+  static Value dereference_iterator(const OwnerT &owner, ptrdiff_t index);
 
   /// Allow access to `offset_base` and `dereference_iterator`.
   friend RangeBaseT;

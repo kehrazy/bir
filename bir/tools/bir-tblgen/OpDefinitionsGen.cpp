@@ -275,7 +275,7 @@ void OpEmitter::genDefaultBuilder(bool inferTypes) {
   for (auto [index, operand] : llvm::enumerate(op.getOperands())) {
     auto name = operand.name.empty() ? "odsOperand" + std::to_string(index)
                                      : operand.name.str();
-    params.emplace_back("::bir::OpResult", name);
+    params.emplace_back("::bir::Value", name);
   }
   auto *method = opClass.addStaticMethod("void", "build", params);
   if (!method)

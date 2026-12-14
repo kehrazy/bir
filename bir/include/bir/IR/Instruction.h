@@ -29,6 +29,7 @@ public:
   /// Unlink this instruction and release its storage. The instruction must
   /// have no users. The arena retains its address until context destruction.
   void erase();
+  void destroy();
 
   BIRContext *getContext() const { return name.getContext(); }
   TypeID getTypeID() const { return name.getTypeID(); }
@@ -48,7 +49,7 @@ public:
     return {};
   }
   OpOperand &getOpOperand(unsigned index) { return getOpOperands()[index]; }
-  OpResult getOperand(unsigned index) { return getOpOperand(index).get(); }
+  Value getOperand(unsigned index) { return getOpOperand(index).get(); }
   using operand_range = OperandRange;
   using operand_iterator = operand_range::iterator;
   operand_range getOperands() {
@@ -58,13 +59,12 @@ public:
   operand_iterator operand_begin() { return getOperands().begin(); }
   operand_iterator operand_end() { return getOperands().end(); }
   auto getOperandTypes() { return getOperands().getTypes(); }
-  void setOperand(unsigned index, OpResult value) {
+  void setOperand(unsigned index, Value value) {
     getOpOperand(index).set(value);
   }
-  void setOperands(ArrayRef<OpResult> operands);
-  void setOperands(unsigned start, unsigned length,
-                   ArrayRef<OpResult> operands);
-  void insertOperands(unsigned index, ArrayRef<OpResult> operands) {
+  void setOperands(ValueRange operands);
+  void setOperands(unsigned start, unsigned length, ValueRange operands);
+  void insertOperands(unsigned index, ValueRange operands) {
     setOperands(index, /*length=*/0, operands);
   }
   void eraseOperand(unsigned index) { eraseOperands(index, 1); }
@@ -105,7 +105,6 @@ private:
         hasOperandStorage(hasOperandStorage), erased(false) {}
 
   ~Instruction();
-  void destroy();
 
   static size_t prefixAllocSize(unsigned numOutOfLine, unsigned numInline) {
     return sizeof(detail::OutOfLineOpResult) * numOutOfLine +
