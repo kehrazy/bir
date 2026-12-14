@@ -90,9 +90,10 @@ private:
 OpEmitter::OpEmitter(const Operator &op)
     : op(op), genericAdaptorBase(op.getGenericAdaptorName() + "Base"),
       opClass(op.getCppClassName()) {
-  if (op.getNumRegions() || op.getNumSuccessors())
-    PrintFatalError(op.getLoc(),
-                    "instructions cannot have regions or block successors");
+  if (op.getNumSuccessors())
+    PrintFatalError(op.getLoc(), "instructions cannot have block successors");
+  if (op.getNumVariadicRegions())
+    PrintFatalError(op.getLoc(), "expected a fixed number of regions");
   if (op.getNumNativeAttributes() != op.getNumAttributes())
     PrintFatalError(op.getLoc(), "derived attributes are not supported");
   // A single trailing group needs no segment size attribute.
@@ -558,6 +559,16 @@ void OpEmitter::genNamedAccessors() {
   };
   genAccessors(op.getOperands(), /*isOperand=*/true);
   genAccessors(op.getResults(), /*isOperand=*/false);
+  for (auto [i, region] : llvm::enumerate(op.getRegions())) {
+    if (region.name.empty())
+      continue;
+    std::string getter = op.getGetterName(region.name);
+    auto *method =
+        opClass.addMethod("::bir::Region &", getter, Method::ConstInline);
+    if (!method)
+      PrintFatalError(op.getLoc(), "duplicate getter " + getter);
+    method->body() << "  return getInstruction()->getRegion(" << i << ");";
+  }
 }
 
 //===----------------------------------------------------------------------===//
@@ -699,6 +710,8 @@ void OpEmitter::genDefaultBuilder(bool inferTypes) {
       body << "  if (" << type << ")\n  ";
     body << "  odsState.addTypes(" << type << ");\n";
   }
+  for (unsigned i = 0; i != op.getNumRegions(); ++i)
+    body << "  odsState.addRegion();\n";
   genCreate(params);
 }
 
@@ -758,6 +771,23 @@ void OpEmitter::genVerifier() {
   };
   bindValues(op.getOperands(), "getOperand");
   bindValues(op.getResults(), "getResult");
+
+  body << "  if (getInstruction()->getNumRegions() != " << op.getNumRegions()
+       << ")\n    return emitOpError(\"expected " << op.getNumRegions()
+       << " region(s)\");\n";
+  for (auto [i, region] : llvm::enumerate(op.getRegions())) {
+    std::string expr = "getInstruction()->getRegion(" + std::to_string(i) + ")";
+    if (!region.name.empty())
+      ctx.addSubst(region.name, expr);
+    ctx.withSelf(expr);
+    auto condition = tgfmtOrFatal(
+        getConstraintFmtOrigin(region.constraint, op, "region predicate"),
+        region.constraint.getConditionTemplate(), ctx);
+    if (condition != "true")
+      body << "  if (!(" << condition << "))\n    return emitOpError(\"region #"
+           << i << " must be " << escapeString(region.constraint.getSummary())
+           << "\");\n";
+  }
 
   for (const auto &attr : op.getAttributes())
     ctx.addSubst(attr.name, op.getGetterName(attr.name) + "Attr()");
