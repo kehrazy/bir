@@ -30,6 +30,7 @@ cc_library(
     srcs = [
         "lib/IR/BIRContext.cpp",
         "lib/IR/Builders.cpp",
+        "lib/IR/BuiltinAttributes.cpp",
         "lib/IR/BuiltinOps.cpp",
         "lib/IR/BuiltinTypes.cpp",
         "lib/IR/Instruction.cpp",
@@ -38,8 +39,10 @@ cc_library(
         "lib/IR/Verifier.cpp",
     ],
     hdrs = [
+        "include/bir/IR/Attributes.h",
         "include/bir/IR/BIRContext.h",
         "include/bir/IR/Builders.h",
+        "include/bir/IR/BuiltinAttributes.h",
         "include/bir/IR/BuiltinOps.h",
         "include/bir/IR/BuiltinTypes.h",
         "include/bir/IR/Instruction.h",

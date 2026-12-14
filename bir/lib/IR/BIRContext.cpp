@@ -41,6 +41,7 @@ public:
 
   llvm::BumpPtrAllocator allocator;
   mlir::StorageUniquer typeUniquer;
+  mlir::StorageUniquer attributeUniquer;
   llvm::DenseMap<TypeID, AbstractObject *> registeredObjects;
   llvm::StringMap<InstructionName::Impl *> registeredOperationsByName;
   llvm::StringMap<InstructionName::Impl *> unregisteredOperationsByName;
@@ -59,6 +60,10 @@ BIRContext::BIRContext() : impl(std::make_unique<BIRContextImpl>()) {}
 BIRContext::~BIRContext() {
   for (auto &entry : llvm::reverse(impl->destructors))
     entry.destroy(entry.object);
+}
+
+mlir::StorageUniquer &BIRContext::getAttributeUniquer() {
+  return impl->attributeUniquer;
 }
 
 mlir::StorageUniquer &BIRContext::getTypeUniquer() { return impl->typeUniquer; }

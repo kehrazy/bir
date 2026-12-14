@@ -10,6 +10,7 @@
 #define BIR_IR_BUILDERS_H
 
 #include "bir/IR/BIRContext.h"
+#include "bir/IR/BuiltinAttributes.h"
 #include "bir/IR/BuiltinTypes.h"
 #include "bir/IR/Instruction.h"
 
@@ -35,6 +36,22 @@ public:
   Ty getType(Args &&...args) {
     return Ty::get(context, std::forward<Args>(args)...);
   }
+
+  /// Get or construct an instance of the attribute `Attr` with provided
+  /// arguments.
+  template <typename Attr, typename... Args>
+  Attr getAttr(Args &&...args) {
+    return Attr::get(context, std::forward<Args>(args)...);
+  }
+
+  IntegerAttr getIntegerAttr(Type type, int64_t value);
+  IntegerAttr getIntegerAttr(Type type, const APInt &value);
+  StringAttr getStringAttr(const Twine &bytes);
+
+  IntegerAttr getI8IntegerAttr(int8_t value);
+  IntegerAttr getI16IntegerAttr(int16_t value);
+  IntegerAttr getI32IntegerAttr(int32_t value);
+  IntegerAttr getI64IntegerAttr(int64_t value);
 
 private:
   BIRContext *context;

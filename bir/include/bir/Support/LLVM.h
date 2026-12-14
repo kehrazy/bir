@@ -13,7 +13,13 @@
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/LogicalResult.h"
 
+namespace llvm {
+class APInt;
+class Twine;
+} // namespace llvm
+
 namespace bir {
+using llvm::APInt;
 using llvm::ArrayRef;
 using llvm::cast;
 using llvm::dyn_cast;
@@ -28,6 +34,7 @@ using llvm::SmallVector;
 using llvm::StringRef;
 using llvm::succeeded;
 using llvm::success;
+using llvm::Twine;
 using mlir::TypeID;
 } // namespace bir
 

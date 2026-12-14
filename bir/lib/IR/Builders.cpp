@@ -29,3 +29,31 @@ IntegerType Builder::getIntegerType(unsigned width) {
 }
 
 NoneType Builder::getNoneType() { return NoneType::get(context); }
+
+IntegerAttr Builder::getIntegerAttr(Type type, int64_t value) {
+  return IntegerAttr::get(type, value);
+}
+
+IntegerAttr Builder::getIntegerAttr(Type type, const APInt &value) {
+  return IntegerAttr::get(type, value);
+}
+
+StringAttr Builder::getStringAttr(const Twine &bytes) {
+  return StringAttr::get(context, bytes);
+}
+
+IntegerAttr Builder::getI8IntegerAttr(int8_t value) {
+  return IntegerAttr::get(getI8Type(), APInt(8, value, /*isSigned=*/true));
+}
+
+IntegerAttr Builder::getI16IntegerAttr(int16_t value) {
+  return IntegerAttr::get(getI16Type(), APInt(16, value, /*isSigned=*/true));
+}
+
+IntegerAttr Builder::getI32IntegerAttr(int32_t value) {
+  return IntegerAttr::get(getI32Type(), APInt(32, value, /*isSigned=*/true));
+}
+
+IntegerAttr Builder::getI64IntegerAttr(int64_t value) {
+  return IntegerAttr::get(getI64Type(), APInt(64, value, /*isSigned=*/true));
+}

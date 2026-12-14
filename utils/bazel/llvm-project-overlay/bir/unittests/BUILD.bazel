@@ -37,6 +37,7 @@ cc_test(
     name = "ir_tests",
     size = "small",
     srcs = [
+        "IR/AttributeTest.cpp",
         "IR/BuiltinOpsTest.cpp",
         "IR/InstructionTest.cpp",
         "IR/InterfaceTest.cpp",

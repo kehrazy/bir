@@ -28,6 +28,7 @@ public:
   BIRContext();
   ~BIRContext();
 
+  mlir::StorageUniquer &getAttributeUniquer();
   mlir::StorageUniquer &getTypeUniquer();
 
   /// Bind a caller-owned value without copying it or extending its lifetime.
