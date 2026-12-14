@@ -91,4 +91,39 @@ TEST(StringAttrTest, Uniquing) {
   EXPECT_NE(name, StringAttr::get("esp", b.getI32Type()));
   EXPECT_NE(name, StringAttr::get(&other, "esp"));
 }
+
+class TestLoc
+    : public Attribute::AttrBase<TestLoc, LocationAttr, AttributeStorage,
+                                 AttributeTrait::IsLocation> {
+public:
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(TestLoc)
+  using Base::Base;
+};
+
+TEST(LocationTest, LocationTrait) {
+  BIRContext ctx;
+  Builder b(&ctx);
+  Attribute loc = TestLoc::get(&ctx);
+  EXPECT_TRUE(isa<LocationAttr>(loc));
+  EXPECT_TRUE(isa<TestLoc>(cast<Location>(loc)));
+  EXPECT_FALSE(isa<LocationAttr>(Attribute(b.getStringAttr("input"))));
+  EXPECT_TRUE(isa<UnknownLoc>(b.getUnknownLoc()));
+}
+
+TEST(LocationTest, ByteRange) {
+  BIRContext ctx;
+  Builder b(&ctx);
+  auto view = b.getStringAttr("payload");
+  Location loc = ByteRangeLoc::get(&ctx, 64, 4, view);
+  EXPECT_EQ(loc, ByteRangeLoc::get(&ctx, 64, 4, view));
+  EXPECT_NE(loc, ByteRangeLoc::get(&ctx, 64, 4, b.getStringAttr("image")));
+  EXPECT_NE(loc, ByteRangeLoc::get(&ctx, 64, 8, view));
+  auto bytes = cast<ByteRangeLoc>(loc);
+  EXPECT_EQ(bytes.getOffset(), 64u);
+  EXPECT_EQ(bytes.getLength(), 4u);
+  EXPECT_EQ(bytes.getView(), view);
+  std::string result;
+  llvm::raw_string_ostream(result) << loc;
+  EXPECT_EQ(result, R"(loc(bytes<"payload", 0x40, 4>))");
+}
 } // namespace

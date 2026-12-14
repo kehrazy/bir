@@ -13,6 +13,7 @@
 #include "bir/IR/BuiltinAttributes.h"
 #include "bir/IR/BuiltinTypes.h"
 #include "bir/IR/Instruction.h"
+#include "bir/IR/Location.h"
 
 namespace bir {
 class Load;
@@ -23,6 +24,8 @@ public:
   explicit Builder(BIRContext *context) : context(context) {}
 
   BIRContext *getContext() const { return context; }
+
+  Location getUnknownLoc() { return UnknownLoc::get(context); }
 
   IntegerType getI1Type();
   IntegerType getI2Type();

@@ -8,6 +8,7 @@ llvm_add_library(BIRIR
   BuiltinTypes.cpp
   Instruction.cpp
   InstructionSupport.cpp
+  Location.cpp
   Value.cpp
   Verifier.cpp
 

@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/IR/BuiltinAttributes.h"
+#include "bir/IR/Location.h"
 #include "bir/IR/OpImplementation.h"
 #include "llvm/ADT/StringExtras.h"
 
@@ -67,6 +68,20 @@ void AsmPrinter::Impl::printAttribute(Attribute attr, bool elideType) {
   Type type;
   if (!attr) {
     os << "<<NULL ATTRIBUTE>>";
+    return;
+  }
+  if (isa<UnknownLoc>(attr)) {
+    os << "loc(unknown)";
+    return;
+  }
+  if (auto range = dyn_cast<ByteRangeLoc>(attr)) {
+    os << "loc(bytes<";
+    if (Attribute view = range.getView()) {
+      printAttribute(view);
+      os << ", ";
+    }
+    os << "0x" << llvm::utohexstr(range.getOffset()) << ", "
+       << range.getLength() << ">)";
     return;
   }
   if (auto intAttr = dyn_cast<IntegerAttr>(attr)) {
