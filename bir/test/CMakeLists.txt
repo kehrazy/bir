@@ -13,7 +13,19 @@ configure_lit_site_cfg(
   "MLIR_SOURCE_DIR"
   )
 
+configure_lit_site_cfg(
+  ${CMAKE_CURRENT_SOURCE_DIR}/Unit/lit.site.cfg.py.in
+  ${CMAKE_CURRENT_BINARY_DIR}/Unit/lit.site.cfg.py
+  MAIN_CONFIG
+  ${CMAKE_CURRENT_SOURCE_DIR}/Unit/lit.cfg.py
+  PATHS
+  "LLVM_TOOLS_DIR"
+  "BIR_BINARY_DIR"
+  "BIR_SOURCE_DIR"
+  )
+
 set(BIR_TEST_DEPENDS
+  BIRUnitTests
   FileCheck count not
   bir-tblgen
   )
