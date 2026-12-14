@@ -59,9 +59,37 @@ public:
     return parser.parseFunctionResultTypes(result);
   }
 
-  ParseResult parseAttribute(Attribute &attr) override {
-    return parser.parseAttribute(attr);
+  ParseResult parseAttribute(Attribute &attr, Type type = {}) override {
+    return parser.parseAttribute(attr, type);
   }
+  OptionalParseResult parseOptionalAttribute(Attribute &attr,
+                                             Type type) override {
+    if (!parser.getToken().isAny(Token::string, Token::integer, Token::minus,
+                                 Token::floatliteral, Token::kw_array,
+                                 Token::l_brace, Token::hash_identifier,
+                                 Token::kw_loc))
+      return std::nullopt;
+    return parser.parseAttribute(attr, type);
+  }
+  ParseResult parseCustomAttributeWithFallback(
+      Attribute &result, Type type,
+      llvm::function_ref<ParseResult(Attribute &result, Type type)>
+          parseAttribute) override {
+    if (parser.getToken().isNot(Token::hash_identifier))
+      return parseAttribute(result, type);
+    return parser.parseAttribute(result, type);
+  }
+
+  /// Parse a custom attribute with the provided callback, unless the next
+  /// token is `#`, in which case the generic parser is invoked.
+  ParseResult parseCustomTypeWithFallback(
+      Type &result,
+      llvm::function_ref<ParseResult(Type &result)> parseType) override {
+    if (parser.getToken().isNot(Token::exclamation_identifier))
+      return parseType(result);
+    return parser.parseType(result);
+  }
+
   ParseResult parseType(Type &type) override { return parser.parseType(type); }
   OptionalParseResult parseOptionalType(Type &type) override {
     if (!parser.getToken().isAny(Token::inttype, Token::exclamation_identifier,

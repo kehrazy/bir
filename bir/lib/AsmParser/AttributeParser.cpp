@@ -261,16 +261,18 @@ ParseResult Parser::parseLocation(Attribute &attr) {
   return success();
 }
 
-ParseResult Parser::parseAttribute(Attribute &attr) {
+ParseResult Parser::parseAttribute(Attribute &attr, Type type) {
   if (depth == maxDepth)
     return emitError("exceeded maximum nesting depth");
   llvm::SaveAndRestore<unsigned> guard(depth, depth + 1);
   if (getToken().is(Token::string)) {
     std::string value = getToken().getStringValue();
     consumeToken();
-    Type type = NoneType::get(context);
-    if (consumeIf(Token::colon) && failed(parseType(type)))
-      return failure();
+    if (!type) {
+      type = NoneType::get(context);
+      if (consumeIf(Token::colon) && failed(parseType(type)))
+        return failure();
+    }
     attr = StringAttr::get(value, type);
     return success();
   }
@@ -298,7 +300,7 @@ ParseResult Parser::parseAttribute(Attribute &attr) {
     return parseLocation(attr);
   if (consumeIf(Token::kw_array))
     return parseArray(attr);
-  return parseNumber(attr);
+  return parseNumber(attr, type);
 }
 
 Attribute bir::parseAttribute(StringRef text, const ParserConfig &config) {

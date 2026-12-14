@@ -26,7 +26,7 @@ public:
   ParseResult parseType(Type &type);
   ParseResult parseTypeListParens(llvm::SmallVectorImpl<Type> &types);
   ParseResult parseFunctionResultTypes(llvm::SmallVectorImpl<Type> &elements);
-  ParseResult parseAttribute(Attribute &attr);
+  ParseResult parseAttribute(Attribute &attr, Type type = {});
   ParseResult parseDictionary(DictionaryAttr &dict);
   ParseResult parseRegion(Region &region);
   ParseResult parseExpression(Block &block, Value &value, Type expected = {},
