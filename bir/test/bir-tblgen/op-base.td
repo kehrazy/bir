@@ -1,7 +1,22 @@
 // RUN: bir-tblgen -print-records %s | FileCheck %s
+// RUN: bir-tblgen -gen-op-decls %s | FileCheck %s --check-prefix=DECL --implicit-check-not=mlir/IR
+// RUN: bir-tblgen -gen-op-defs %s | FileCheck %s --check-prefix=DEF
 
 include "bir/IR/OpBase.td"
 
+// DECL-LABEL: class Add : public ::bir::Op<Add,
+// DECL-SAME: ::bir::OpTrait::NOperands<2>::Impl
+// DECL-SAME: ::bir::OpTrait::IsCommutative
+// DECL: ::bir::TypedValue<::bir::IntegerType> getLhs() const
+// DECL: ::bir::OpOperand &getLhsMutable()
+// DECL: ::bir::TypedValue<::bir::IntegerType> getSum() const
+// DECL: static Add create(::bir::OpBuilder &odsBuilder, ::bir::OpResult lhs, ::bir::OpResult rhs)
+// DEF-LABEL: Add Add::create
+// DEF: build(odsBuilder, odsState, sum, lhs, rhs)
+// DEF-LABEL: void Add::build
+// DEF: odsState.addTypes(odsState.operands.front().getType())
+// DEF-LABEL: ::llvm::LogicalResult Add::verifyInvariantsImpl
+// DEF: ::llvm::isa<::bir::IntegerType>(getInstruction()->getOperand(0).getType())
 // CHECK-LABEL: def Test_Add
 // CHECK-DAG: string opName = "add"
 // CHECK-DAG: string cppNamespace = "::bir"

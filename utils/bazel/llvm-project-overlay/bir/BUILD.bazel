@@ -61,6 +61,7 @@ cc_binary(
         "tools/bir-tblgen/CppGenUtilities.cpp",
         "tools/bir-tblgen/CppGenUtilities.h",
         "tools/bir-tblgen/InterfaceGen.cpp",
+        "tools/bir-tblgen/OpDefinitionsGen.cpp",
         "tools/bir-tblgen/OpInterfacesGen.cpp",
         "tools/bir-tblgen/bir-tblgen.cpp",
     ],

@@ -8,6 +8,7 @@ add_tablegen(bir-tblgen BIR
   EXPORT BIR
   CppGenUtilities.cpp
   InterfaceGen.cpp
+  OpDefinitionsGen.cpp
   OpInterfacesGen.cpp
   bir-tblgen.cpp
   )
