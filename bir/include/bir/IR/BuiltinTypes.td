@@ -71,6 +71,9 @@ def BIR_Vector : TypeDef<BIR, "Vector"> {
   }];
   let mnemonic = "vector";
   let typeName = "vector";
+  let extraClassDeclaration = [{
+    static constexpr int64_t kDynamic = -1;
+  }];
   let parameters = (ins ArrayRefParameter<"int64_t">:$shape,
                         "::bir::Type":$elementType);
   let skipDefaultBuilders = 1;
@@ -79,7 +82,7 @@ def BIR_Vector : TypeDef<BIR, "Vector"> {
                                       "::bir::Type":$elementType), [{
       assert(!shape.empty() && "expected a vector shape");
       assert(::llvm::all_of(shape, [](int64_t size) {
-        return size > 0 || size == -1;
+        return size > 0 || size == kDynamic;
       }) && "invalid vector dimension");
       assert((::llvm::isa<::bir::IntegerType, ::bir::FloatType, ::bir::NoneType>(elementType)) &&
              "expected numeric elements or unknown element width");

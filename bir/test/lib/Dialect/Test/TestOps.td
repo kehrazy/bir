@@ -40,7 +40,8 @@ def FormatVariadicOp : TEST_Op<"format_variadic"> {
   let arguments = (ins Variadic<AnyValue>:$inputs);
   let results = (outs Variadic<AnyValue>:$outputs);
   let assemblyFormat = [{
-    `(` $inputs `)` `:` `(` type($inputs) `)` `->` `(` type($outputs) `)` attr-dict
+    `(` $inputs `)` (`:` `(` type($inputs)^ `)`)?
+    (`->` `(` type($outputs)^ `)`)? attr-dict
   }];
 }
 
@@ -181,7 +182,7 @@ def FormatSegmentsOp : TEST_Op<"format_segments",
   let results = (outs Variadic<AnyValue>:$left, Variadic<AnyValue>:$right);
   let assemblyFormat = [{
     `(` $lhs `)` $middle `(` $rhs `)` attr-dict `:` `(` type(operands) `)`
-    `->` `(` type($left) `)` `(` type($right) `)`
+    `->` (`left` `(` type($left)^ `)`)? (`right` `(` type($right)^ `)`)?
   }];
 }
 

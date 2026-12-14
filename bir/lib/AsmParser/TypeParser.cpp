@@ -22,11 +22,76 @@ Parser::parseFunctionResultTypes(llvm::SmallVectorImpl<Type> &elements) {
   return parseType(elements.emplace_back());
 }
 
+/// Parse a list of types without an enclosing parenthesis.  The list must have
+/// at least one member.
+///
+///   type-list-no-parens ::=  type (`,` type)*
+///
+ParseResult
+Parser::parseTypeListNoParens(llvm::SmallVectorImpl<Type> &elements) {
+  auto parseElt = [&]() -> ParseResult {
+    return parseType(elements.emplace_back());
+  };
+
+  return parseCommaSeparatedList(parseElt);
+}
+
 ParseResult Parser::parseTypeListParens(llvm::SmallVectorImpl<Type> &types) {
   if (failed(parseToken(Token::l_paren, "expected '('")))
     return failure();
   return parseCommaSeparatedListUntil(
       Token::r_paren, [&] { return parseType(types.emplace_back()); });
+}
+
+/// Parse a dimension list of a shaped type.  This populates the
+/// dimension list, using VectorType::kDynamic for the `?` dimensions if
+/// `allowDynamic` is set and errors out on `?` otherwise. Parsing the trailing
+/// `x` is configurable.
+///
+///   dimension-list ::= eps | dimension (`x` dimension)*
+///   dimension-list-with-trailing-x ::= (dimension `x`)*
+///   dimension ::= `?` | decimal-literal
+///
+/// When `allowDynamic` is not set, this is used to parse:
+///
+///   static-dimension-list ::= eps | decimal-literal (`x` decimal-literal)*
+///   static-dimension-list-with-trailing-x ::= (dimension `x`)*
+ParseResult
+Parser::parseDimensionListRanked(llvm::SmallVectorImpl<int64_t> &dimensions,
+                                 bool allowDynamic, bool withTrailingX) {
+  auto parseDim = [&]() -> LogicalResult {
+    auto loc = getToken().getLoc();
+    if (consumeIf(Token::question)) {
+      if (!allowDynamic)
+        return emitError(loc, "expected static shape");
+      dimensions.push_back(VectorType::kDynamic);
+    } else {
+      int64_t value;
+      if (failed(parseIntegerInDimensionList(value)))
+        return failure();
+      dimensions.push_back(value);
+    }
+    return success();
+  };
+
+  if (withTrailingX) {
+    while (getToken().isAny(Token::integer, Token::question)) {
+      if (failed(parseDim()) || failed(parseXInDimensionList()))
+        return failure();
+    }
+    return success();
+  }
+
+  if (getToken().isAny(Token::integer, Token::question)) {
+    if (failed(parseDim()))
+      return failure();
+    while (getToken().is(Token::bare_identifier) &&
+           getTokenSpelling()[0] == 'x') {
+      if (failed(parseXInDimensionList()) || failed(parseDim()))
+        return failure();
+    }
+  }
+  return success();
 }
 
 ParseResult Parser::parseIntegerInDimensionList(int64_t &value) {
@@ -77,7 +142,7 @@ ParseResult Parser::parseVectorType(Type &type) {
   SmallVector<int64_t> shape;
   Type element;
   do {
-    int64_t size = -1;
+    int64_t size = VectorType::kDynamic;
     if (consumeIf(Token::question)) {
       if (!getTokenSpelling().starts_with("x") && !shape.empty()) {
         element = NoneType::get(context);

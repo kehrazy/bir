@@ -22,6 +22,13 @@
 using namespace bir;
 using llvm::SmallString;
 
+/// This is out-of-line to work-around
+/// https://github.com/llvm/llvm-project/issues/62918
+ParseResult AsmParser::parseTypeList(llvm::SmallVectorImpl<Type> &result) {
+  return parseCommaSeparatedList(
+      [&]() { return parseType(result.emplace_back()); });
+}
+
 class AsmPrinter::Impl {
 public:
   explicit Impl(raw_ostream &os) : os(os) {}

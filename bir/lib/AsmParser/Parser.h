@@ -189,16 +189,21 @@ public:
   BIRContext *context;
   Builder builder;
 
-protected:
-  ParseResult parseIntegerInDimensionList(int64_t &value);
+  ParseResult parseTypeListNoParens(llvm::SmallVectorImpl<Type> &elements);
+  ParseResult
+  parseDimensionListRanked(llvm::SmallVectorImpl<int64_t> &dimensions,
+                           bool allowDynamic, bool withTrailingX);
   ParseResult parseXInDimensionList();
-  ParseResult parseVectorType(Type &type);
-  ParseResult parseName(std::string &name);
+
   /// Parse a floating point value from a literal.
   ParseResult parseFloatFromLiteral(std::optional<APFloat> &result,
                                     const Token &tok, bool isNegative,
                                     const llvm::fltSemantics &semantics);
 
+protected:
+  ParseResult parseIntegerInDimensionList(int64_t &value);
+  ParseResult parseVectorType(Type &type);
+  ParseResult parseName(std::string &name);
   /// Parse a floating point value from an integer literal token.
   ParseResult parseFloatFromIntegerLiteral(std::optional<APFloat> &result,
                                            const Token &tok, bool isNegative,

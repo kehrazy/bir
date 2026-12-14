@@ -11,6 +11,8 @@
 
 #include "Parser.h"
 #include "bir/IR/Diagnostics.h"
+#include "llvm/ADT/APFloat.h"
+#include "llvm/Support/Base64.h"
 
 namespace bir::detail {
 //===----------------------------------------------------------------------===//
@@ -111,18 +113,37 @@ public:
       return std::nullopt;
     return parser.parseType(type);
   }
-  ParseResult parseTypeList(llvm::SmallVectorImpl<Type> &types) override {
-    Type first;
-    OptionalParseResult result = parseOptionalType(first);
-    if (!result.has_value())
-      return success();
-    if (failed(*result))
+  /// Parse a colon followed by a type.
+  ParseResult parseColonType(Type &result) override {
+    return failure(parser.parseToken(Token::colon, "expected ':'") ||
+                   parser.parseType(result));
+  }
+
+  /// Parse a colon followed by a type list, which must have at least one type.
+  ParseResult parseColonTypeList(llvm::SmallVectorImpl<Type> &result) override {
+    if (parser.parseToken(Token::colon, "expected ':'"))
       return failure();
-    types.push_back(first);
-    while (parser.consumeIf(Token::comma))
-      if (parser.parseType(types.emplace_back()))
-        return failure();
-    return success();
+    return parser.parseTypeListNoParens(result);
+  }
+
+  /// Parse an optional colon followed by a type list, which if present must
+  /// have at least one type.
+  ParseResult
+  parseOptionalColonTypeList(llvm::SmallVectorImpl<Type> &result) override {
+    if (!parser.consumeIf(Token::colon))
+      return success();
+    return parser.parseTypeListNoParens(result);
+  }
+
+  ParseResult parseDimensionList(llvm::SmallVectorImpl<int64_t> &dimensions,
+                                 bool allowDynamic,
+                                 bool withTrailingX) override {
+    return parser.parseDimensionListRanked(dimensions, allowDynamic,
+                                           withTrailingX);
+  }
+
+  ParseResult parseXInDimensionList() override {
+    return parser.parseXInDimensionList();
   }
   ParseResult parseTypeListParens(llvm::SmallVectorImpl<Type> &types) override {
     return parser.parseTypeListParens(types);
@@ -409,6 +430,54 @@ public:
   }
 
   /// Parses a quoted string token if present.
+  /// Parses a Base64 encoded string of bytes.
+  ParseResult parseBase64Bytes(std::vector<char> *bytes) override {
+    auto loc = getCurrentLocation();
+    if (!parser.getToken().is(Token::string))
+      return emitError(loc, "expected string");
+
+    if (bytes) {
+      // decodeBase64 doesn't modify its input so we can use the token spelling
+      // and just slice off the quotes/whitespaces if there are any. Whitespace
+      // and quotes cannot appear as part of a (standard) base64 encoded string,
+      // so this is safe to do.
+      StringRef b64QuotedString = parser.getTokenSpelling();
+      StringRef b64String =
+          b64QuotedString.ltrim("\"  \t\n\v\f\r").rtrim("\" \t\n\v\f\r");
+      if (auto err = llvm::decodeBase64(b64String, *bytes))
+        return emitError(loc, toString(std::move(err)));
+    }
+
+    parser.consumeToken();
+    return success();
+  }
+
+  /// Parse a floating point value with given semantics from the stream. The
+  /// literal is parsed directly using the requested semantics, avoiding range
+  /// or precision loss from an intermediate double conversion.
+  ParseResult parseFloat(const llvm::fltSemantics &semantics,
+                         APFloat &result) override {
+    bool isNegative = parser.consumeIf(Token::minus);
+    Token curTok = parser.getToken();
+    std::optional<APFloat> apResult;
+    if (failed(parser.parseFloatFromLiteral(apResult, curTok, isNegative,
+                                            semantics)))
+      return failure();
+    parser.consumeToken();
+    result = *apResult;
+    return success();
+  }
+
+  /// Parse a floating point value from the stream.
+  ParseResult parseFloat(double &result) override {
+    llvm::APFloat apResult(0.0);
+    if (parseFloat(APFloat::IEEEdouble(), apResult))
+      return failure();
+
+    result = apResult.convertToDouble();
+    return success();
+  }
+
   ParseResult parseOptionalString(std::string *string) override {
     return parser.parseOptionalString(string);
   }

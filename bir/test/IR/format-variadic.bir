@@ -7,8 +7,8 @@ test.format_variadic_operands(a, b) mid(c, d) : (i8, i16, i32, i16, i8) -> (i8, 
 // CHECK: test.format_variadic_operands() mid() : (i32) -> ()
 test.format_variadic_operands() mid() : (i32) -> ()
 
-// CHECK: test.format_segments(a) mid(b, c) : (i8, i32, i16, i16) -> () (i8, i32)
-test.format_segments(a) mid(b, c) : (i8, i32, i16, i16) -> () (i8, i32)
+// CHECK: test.format_segments(a) mid(b, c) : (i8, i32, i16, i16) -> right(i8, i32)
+test.format_segments(a) mid(b, c) : (i8, i32, i16, i16) -> right(i8, i32)
 
 // CHECK: test.format_explicit_segments(a, b) <operandSegmentSizes = [2, 0], resultSegmentSizes = [0, 1]> : (i8, i16) -> i32
 test.format_explicit_segments(a, b) <operandSegmentSizes = [2, 0], resultSegmentSizes = [0, 1]> : (i8, i16) -> i32
