@@ -154,6 +154,9 @@ TEST(X86Test, RejectUnrelatedFlags) {
   Value x = b.unknown(b.getI32Type());
   auto cmp = b.sub(x, x, x86::AllFlagsAttr::get(&ctx));
   auto flags = cmp.getFlagsAttr();
+  EXPECT_FALSE(flags.supportsProducer(nullptr));
+  EXPECT_FALSE(flags.supportsProducer(b.load(x)));
+  EXPECT_TRUE(flags.supportsProducer(cmp));
   EXPECT_TRUE(
       failed(flags.materializeCondition(b, cmp, x86::EqualAttr::get(&other))));
   EXPECT_TRUE(failed(
@@ -164,6 +167,9 @@ TEST(X86Test, RejectUnrelatedFlags) {
   EXPECT_TRUE(failed(verify(b.mul(x, x, flags))));
   Value bit = b.unknown(b.getI1Type());
   EXPECT_TRUE(failed(verify(b.sub(bit, bit, flags))));
+  cmp.removeFlagsAttr();
+  EXPECT_TRUE(
+      failed(flags.materializeCondition(b, cmp, x86::EqualAttr::get(&ctx))));
   EXPECT_EQ(errors.size(), 2u);
 }
 

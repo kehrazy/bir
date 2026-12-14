@@ -29,10 +29,13 @@ X86::X86(BIRContext *context)
 }
 
 bool x86::AllFlagsAttr::supportsProducer(Instruction *producer) const {
-  if (!isa<Add, Sub>(producer))
+  if (!producer || !isa<Add, Sub>(producer) || producer->getNumResults() != 1)
     return false;
-  unsigned width =
-      cast<IntegerType>(producer->getResult(0).getType()).getWidth();
+  auto type =
+      dyn_cast_if_present<IntegerType>(producer->getResult(0).getType());
+  if (!type)
+    return false;
+  unsigned width = type.getWidth();
   return width == 8 || width == 16 || width == 32 || width == 64;
 }
 
@@ -41,12 +44,13 @@ FailureOr<Value> x86::AllFlagsAttr::materializeCondition(
   if (!producer || !condition || builder.getContext() != getContext() ||
       producer->getContext() != getContext() ||
       condition.getContext() != getContext() ||
-      producer->getAttr("flags") != *this ||
       failed(verify(producer, /*verifyRecursively=*/false)))
     return failure();
 
   Location loc = producer->getLoc();
   if (auto sub = dyn_cast<Sub>(producer)) {
+    if (sub.getFlagsAttr() != *this)
+      return failure();
     // CMP and SUB compare the original operands even if the difference wraps.
     Value lhs = sub.getLhs(), rhs = sub.getRhs();
     if (isa<EqualAttr>(condition))
@@ -59,7 +63,7 @@ FailureOr<Value> x86::AllFlagsAttr::materializeCondition(
   }
 
   auto add = dyn_cast<Add>(producer);
-  if (!add)
+  if (!add || add.getFlagsAttr() != *this)
     return failure();
   Value sum = add.getResult();
   if (isa<EqualAttr>(condition)) {
