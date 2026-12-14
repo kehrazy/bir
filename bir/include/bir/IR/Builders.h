@@ -54,6 +54,13 @@ public:
     return Attr::get(context, std::forward<Args>(args)...);
   }
 
+  NamedAttribute getNamedAttr(StringRef name, Attribute value) {
+    return NamedAttribute(name, value);
+  }
+  DictionaryAttr getDictionaryAttr(ArrayRef<NamedAttribute> value) {
+    return DictionaryAttr::get(context, value);
+  }
+
   IntegerAttr getIntegerAttr(Type type, int64_t value);
   IntegerAttr getIntegerAttr(Type type, const APInt &value);
   StringAttr getStringAttr(const Twine &bytes);

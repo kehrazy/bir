@@ -16,6 +16,141 @@
 using namespace bir;
 
 //===----------------------------------------------------------------------===//
+// NamedAttrList
+//===----------------------------------------------------------------------===//
+
+NamedAttrList::NamedAttrList(ArrayRef<NamedAttribute> attributes) {
+  assign(attributes.begin(), attributes.end());
+}
+
+NamedAttrList::NamedAttrList(DictionaryAttr attributes)
+    : NamedAttrList(attributes ? attributes.getValue()
+                               : ArrayRef<NamedAttribute>()) {
+  dictionarySorted.setPointerAndInt(attributes, true);
+}
+
+NamedAttrList::NamedAttrList(const_iterator inStart, const_iterator inEnd) {
+  assign(inStart, inEnd);
+}
+
+ArrayRef<NamedAttribute> NamedAttrList::getAttrs() const { return attrs; }
+
+std::optional<NamedAttribute> NamedAttrList::findDuplicate() const {
+  std::optional<NamedAttribute> duplicate =
+      DictionaryAttr::findDuplicate(attrs, isSorted());
+  // DictionaryAttr::findDuplicate will sort the list, so reset the sorted
+  // state.
+  if (!isSorted())
+    dictionarySorted.setPointerAndInt(nullptr, true);
+  return duplicate;
+}
+
+DictionaryAttr NamedAttrList::getDictionary(BIRContext *context) const {
+  if (!isSorted()) {
+    DictionaryAttr::sortInPlace(attrs);
+    dictionarySorted.setPointerAndInt(nullptr, true);
+  }
+  if (!dictionarySorted.getPointer())
+    dictionarySorted.setPointer(DictionaryAttr::getWithSorted(context, attrs));
+  return llvm::cast<DictionaryAttr>(dictionarySorted.getPointer());
+}
+
+/// Replaces the attributes with new list of attributes.
+void NamedAttrList::assign(const_iterator inStart, const_iterator inEnd) {
+  DictionaryAttr::sort(ArrayRef<NamedAttribute>{inStart, inEnd}, attrs);
+  dictionarySorted.setPointerAndInt(nullptr, true);
+}
+
+void NamedAttrList::push_back(NamedAttribute newAttribute) {
+  if (isSorted())
+    dictionarySorted.setInt(attrs.empty() || attrs.back() < newAttribute);
+  dictionarySorted.setPointer(nullptr);
+  attrs.push_back(newAttribute);
+}
+
+/// Return the specified attribute if present, null otherwise.
+Attribute NamedAttrList::get(StringRef name) const {
+  auto it = findAttr(*this, name);
+  return it.second ? it.first->getValue() : Attribute();
+}
+Attribute NamedAttrList::get(StringAttr name) const {
+  auto it = findAttr(*this, name);
+  return it.second ? it.first->getValue() : Attribute();
+}
+
+/// Return the specified named attribute if present, std::nullopt otherwise.
+std::optional<NamedAttribute> NamedAttrList::getNamed(StringRef name) const {
+  auto it = findAttr(*this, name);
+  return it.second ? *it.first : std::optional<NamedAttribute>();
+}
+std::optional<NamedAttribute> NamedAttrList::getNamed(StringAttr name) const {
+  auto it = findAttr(*this, name);
+  return it.second ? *it.first : std::optional<NamedAttribute>();
+}
+
+/// If an attribute exists with the specified name, change it to the new
+/// value.  Otherwise, add a new attribute with the specified name/value.
+Attribute NamedAttrList::set(StringAttr name, Attribute value) {
+  assert(value && "attributes may never be null");
+
+  // Look for an existing attribute with the given name, and set its value
+  // in-place. Return the previous value of the attribute, if there was one.
+  auto it = findAttr(*this, name);
+  if (it.second) {
+    // Update the existing attribute by swapping out the old value for the new
+    // value. Return the old value.
+    Attribute oldValue = it.first->getValue();
+    if (it.first->getValue() != value) {
+      it.first->setValue(value);
+
+      // If the attributes have changed, the dictionary is invalidated.
+      dictionarySorted.setPointer(nullptr);
+    }
+    return oldValue;
+  }
+  // Perform a string lookup to insert the new attribute into its sorted
+  // position.
+  if (isSorted())
+    it = findAttr(*this, name.getValue());
+  attrs.insert(it.first, {name, value});
+  // Invalidate the dictionary. Return null as there was no previous value.
+  dictionarySorted.setPointer(nullptr);
+  return Attribute();
+}
+
+Attribute NamedAttrList::set(StringRef name, Attribute value) {
+  assert(value && "attributes may never be null");
+  return set(bir::StringAttr::get(value.getContext(), name), value);
+}
+
+Attribute
+NamedAttrList::eraseImpl(llvm::SmallVectorImpl<NamedAttribute>::iterator it) {
+  // Erasing does not affect the sorted property.
+  Attribute attr = it->getValue();
+  attrs.erase(it);
+  dictionarySorted.setPointer(nullptr);
+  return attr;
+}
+
+Attribute NamedAttrList::erase(StringAttr name) {
+  auto it = findAttr(*this, name);
+  return it.second ? eraseImpl(it.first) : Attribute();
+}
+
+Attribute NamedAttrList::erase(StringRef name) {
+  auto it = findAttr(*this, name);
+  return it.second ? eraseImpl(it.first) : Attribute();
+}
+
+NamedAttrList &
+NamedAttrList::operator=(const llvm::SmallVectorImpl<NamedAttribute> &rhs) {
+  assign(rhs.begin(), rhs.end());
+  return *this;
+}
+
+NamedAttrList::operator ArrayRef<NamedAttribute>() const { return attrs; }
+
+//===----------------------------------------------------------------------===//
 // InstructionState
 //===----------------------------------------------------------------------===//
 

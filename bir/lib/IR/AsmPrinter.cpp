@@ -70,6 +70,20 @@ void AsmPrinter::Impl::printAttribute(Attribute attr, bool elideType) {
     os << "<<NULL ATTRIBUTE>>";
     return;
   }
+  if (auto dict = dyn_cast<DictionaryAttr>(attr)) {
+    os << '{';
+    llvm::interleaveComma(dict, os, [&](NamedAttribute named) {
+      StringRef name = named.getName().getValue();
+      if (isBareIdentifier(name))
+        os << name;
+      else
+        printEscapedString(name);
+      os << " = ";
+      printAttribute(named.getValue());
+    });
+    os << '}';
+    return;
+  }
   if (isa<UnknownLoc>(attr)) {
     os << "loc(unknown)";
     return;

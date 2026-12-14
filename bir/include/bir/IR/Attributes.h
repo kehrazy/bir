@@ -13,6 +13,7 @@
 #include "llvm/ADT/Hashing.h"
 
 namespace bir {
+class StringAttr;
 namespace detail {
 struct AttributeUniquer;
 } // namespace detail
@@ -109,6 +110,55 @@ inline raw_ostream &operator<<(raw_ostream &os, Attribute attr) {
 
 inline llvm::hash_code hash_value(Attribute arg) {
   return llvm::hash_value(arg.getImpl());
+}
+
+//===----------------------------------------------------------------------===//
+// NamedAttribute
+//===----------------------------------------------------------------------===//
+
+/// NamedAttribute represents a combination of a name and an Attribute value.
+class NamedAttribute {
+public:
+  NamedAttribute(StringAttr name, Attribute value);
+  NamedAttribute(StringRef name, Attribute value);
+
+  /// Return the name of the attribute.
+  StringAttr getName() const;
+
+  /// Return the value of the attribute.
+  Attribute getValue() const { return value; }
+
+  /// Set the name of this attribute.
+  void setName(StringAttr newName);
+
+  /// Set the value of this attribute.
+  void setValue(Attribute newValue) {
+    assert(newValue && "expected valid attribute value");
+    value = newValue;
+  }
+
+  /// Compare this attribute to the provided attribute, ordering by name.
+  bool operator<(const NamedAttribute &rhs) const;
+  /// Compare this attribute to the provided string, ordering by name.
+  bool operator<(StringRef rhs) const;
+
+  bool operator==(const NamedAttribute &rhs) const {
+    return name == rhs.name && value == rhs.value;
+  }
+  bool operator!=(const NamedAttribute &rhs) const { return !(*this == rhs); }
+
+private:
+  /// Allow access to internals to enable hashing.
+  friend ::llvm::hash_code hash_value(const NamedAttribute &arg);
+  /// The name of the attribute. This is represented as a StringAttr, but
+  /// type-erased to Attribute in the field.
+  Attribute name;
+  /// The value of the attribute.
+  Attribute value;
+};
+
+inline ::llvm::hash_code hash_value(const NamedAttribute &arg) {
+  return llvm::hash_combine(arg.name, arg.value);
 }
 
 namespace detail {

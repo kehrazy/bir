@@ -13,9 +13,11 @@
 #include "bir/IR/BuiltinTypes.h"
 #include "llvm/ADT/APInt.h"
 #include "llvm/ADT/Twine.h"
+#include <optional>
 
 namespace bir {
 namespace detail {
+struct DictionaryAttrStorage;
 struct IntegerAttrStorage;
 struct StringAttrStorage;
 } // namespace detail
@@ -43,9 +45,44 @@ public:
 
   Type getType() const;
   StringRef getValue() const;
+  bool empty() const { return getValue().empty(); }
   operator StringRef() const { return getValue(); }
 };
+/// An immutable, sorted set of named attributes.
+class DictionaryAttr
+    : public Attribute::AttrBase<DictionaryAttr, Attribute,
+                                 detail::DictionaryAttrStorage> {
+public:
+  using Base::Base;
+  using ValueType = ArrayRef<NamedAttribute>;
+  using iterator = ValueType::iterator;
+
+  static DictionaryAttr get(BIRContext *context,
+                            ArrayRef<NamedAttribute> value = {});
+  static DictionaryAttr getWithSorted(BIRContext *context,
+                                      ArrayRef<NamedAttribute> value);
+  static bool sort(ArrayRef<NamedAttribute> value,
+                   llvm::SmallVectorImpl<NamedAttribute> &storage);
+  static bool sortInPlace(llvm::SmallVectorImpl<NamedAttribute> &array);
+  static std::optional<NamedAttribute>
+  findDuplicate(llvm::SmallVectorImpl<NamedAttribute> &array,
+                bool sorted = false);
+
+  ArrayRef<NamedAttribute> getValue() const;
+  Attribute get(StringRef name) const;
+  Attribute get(StringAttr name) const;
+  std::optional<NamedAttribute> getNamed(StringRef name) const;
+  std::optional<NamedAttribute> getNamed(StringAttr name) const;
+  bool contains(StringRef name) const;
+  bool contains(StringAttr name) const;
+  iterator begin() const;
+  iterator end() const;
+  size_t size() const;
+  bool empty() const { return getValue().empty(); }
+};
 } // namespace bir
+
+MLIR_DECLARE_EXPLICIT_TYPE_ID(bir::DictionaryAttr)
 
 MLIR_DECLARE_EXPLICIT_TYPE_ID(bir::IntegerAttr)
 MLIR_DECLARE_EXPLICIT_TYPE_ID(bir::StringAttr)

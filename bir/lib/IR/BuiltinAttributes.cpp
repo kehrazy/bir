@@ -7,13 +7,30 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/IR/BuiltinAttributes.h"
+#include "bir/IR/InstructionSupport.h"
 
 using namespace bir;
 
+MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::DictionaryAttr)
 MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::IntegerAttr)
 MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::StringAttr)
 
 namespace bir::detail {
+struct DictionaryAttrStorage : AttributeStorage {
+  using KeyTy = ArrayRef<NamedAttribute>;
+  explicit DictionaryAttrStorage(KeyTy value) : value(value) {}
+  bool operator==(KeyTy other) const { return value == other; }
+  static llvm::hash_code hashKey(KeyTy key) {
+    return llvm::hash_combine_range(key.begin(), key.end());
+  }
+  static DictionaryAttrStorage *construct(AttributeStorageAllocator &allocator,
+                                          KeyTy key) {
+    return new (allocator.allocate<DictionaryAttrStorage>())
+        DictionaryAttrStorage(allocator.copyInto(key));
+  }
+  KeyTy value;
+};
+
 struct IntegerAttrStorage : AttributeStorage {
   using KeyTy = std::pair<Type, APInt>;
 
@@ -85,3 +102,189 @@ StringAttr StringAttr::get(const Twine &twine, Type type) {
 
 StringRef StringAttr::getValue() const { return getImpl()->value; }
 Type StringAttr::getType() const { return getImpl()->type; }
+
+NamedAttribute::NamedAttribute(StringAttr name, Attribute value)
+    : name(name), value(value) {
+  assert(name && value && "expected valid attribute name and value");
+  assert(!name.empty() && "expected valid attribute name");
+}
+
+NamedAttribute::NamedAttribute(StringRef name, Attribute value) : value(value) {
+  assert(value && "expected valid attribute value");
+  assert(!name.empty() && "expected valid attribute name");
+  this->name = StringAttr::get(value.getContext(), name);
+}
+
+StringAttr NamedAttribute::getName() const {
+  return llvm::cast<StringAttr>(name);
+}
+
+void NamedAttribute::setName(StringAttr newName) {
+  assert(newName && "expected valid attribute name");
+  name = newName;
+}
+
+bool NamedAttribute::operator<(const NamedAttribute &rhs) const {
+  return getName().getValue().compare(rhs.getName().getValue()) < 0;
+}
+
+bool NamedAttribute::operator<(StringRef rhs) const {
+  return getName().getValue().compare(rhs) < 0;
+}
+
+//===----------------------------------------------------------------------===//
+// DictionaryAttr
+//===----------------------------------------------------------------------===//
+
+/// Helper function that does either an in place sort or sorts from source array
+/// into destination. If inPlace then storage is both the source and the
+/// destination, else value is the source and storage destination. Returns
+/// whether the order changed.
+template <bool inPlace>
+static bool dictionaryAttrSort(ArrayRef<NamedAttribute> value,
+                               llvm::SmallVectorImpl<NamedAttribute> &storage) {
+  // Specialize for the common case.
+  switch (value.size()) {
+  case 0:
+    // Zero already sorted.
+    if (!inPlace)
+      storage.clear();
+    break;
+  case 1:
+    // One already sorted but may need to be copied.
+    if (!inPlace)
+      storage.assign({value[0]});
+    break;
+  case 2: {
+    bool isSorted = value[0] < value[1];
+    if (inPlace) {
+      if (!isSorted)
+        std::swap(storage[0], storage[1]);
+    } else if (isSorted) {
+      storage.assign({value[0], value[1]});
+    } else {
+      storage.assign({value[1], value[0]});
+    }
+    return !isSorted;
+  }
+  default:
+    if (!inPlace)
+      storage.assign(value.begin(), value.end());
+    // Check to see they are sorted already.
+    bool isSorted = llvm::is_sorted(value);
+    // If not, do a general sort.
+    if (!isSorted)
+      llvm::array_pod_sort(storage.begin(), storage.end());
+    return !isSorted;
+  }
+  return false;
+}
+
+/// Returns an entry with a duplicate name from the given sorted array of named
+/// attributes. Returns std::nullopt if all elements have unique names.
+static std::optional<NamedAttribute>
+findDuplicateElement(ArrayRef<NamedAttribute> value) {
+  const std::optional<NamedAttribute> none{std::nullopt};
+  if (value.size() < 2)
+    return none;
+
+  if (value.size() == 2)
+    return value[0].getName() == value[1].getName() ? value[0] : none;
+
+  const auto *it = std::adjacent_find(value.begin(), value.end(),
+                                      [](NamedAttribute l, NamedAttribute r) {
+                                        return l.getName() == r.getName();
+                                      });
+  return it != value.end() ? *it : none;
+}
+
+bool DictionaryAttr::sort(ArrayRef<NamedAttribute> value,
+                          llvm::SmallVectorImpl<NamedAttribute> &storage) {
+  bool isSorted = dictionaryAttrSort</*inPlace=*/false>(value, storage);
+  assert(!findDuplicateElement(storage) &&
+         "DictionaryAttr element names must be unique");
+  return isSorted;
+}
+
+bool DictionaryAttr::sortInPlace(llvm::SmallVectorImpl<NamedAttribute> &array) {
+  bool isSorted = dictionaryAttrSort</*inPlace=*/true>(array, array);
+  assert(!findDuplicateElement(array) &&
+         "DictionaryAttr element names must be unique");
+  return isSorted;
+}
+
+std::optional<NamedAttribute>
+DictionaryAttr::findDuplicate(llvm::SmallVectorImpl<NamedAttribute> &array,
+                              bool isSorted) {
+  if (!isSorted)
+    dictionaryAttrSort</*inPlace=*/true>(array, array);
+  return findDuplicateElement(array);
+}
+
+DictionaryAttr DictionaryAttr::get(BIRContext *context,
+                                   ArrayRef<NamedAttribute> value) {
+  if (value.empty())
+    return Base::get(context, ArrayRef<NamedAttribute>());
+
+  // We need to sort the element list to canonicalize it.
+  SmallVector<NamedAttribute, 8> storage;
+  if (dictionaryAttrSort</*inPlace=*/false>(value, storage))
+    value = storage;
+  assert(!findDuplicateElement(value) &&
+         "DictionaryAttr element names must be unique");
+  return Base::get(context, value);
+}
+/// Construct a dictionary with an array of values that is known to already be
+/// sorted by name and uniqued.
+DictionaryAttr DictionaryAttr::getWithSorted(BIRContext *context,
+                                             ArrayRef<NamedAttribute> value) {
+  if (value.empty())
+    return Base::get(context, ArrayRef<NamedAttribute>());
+  // Ensure that the attribute elements are unique and sorted.
+  assert(llvm::is_sorted(
+             value, [](NamedAttribute l, NamedAttribute r) { return l < r; }) &&
+         "expected attribute values to be sorted");
+  assert(!findDuplicateElement(value) &&
+         "DictionaryAttr element names must be unique");
+  return Base::get(context, value);
+}
+
+/// Return the specified attribute if present, null otherwise.
+Attribute DictionaryAttr::get(StringRef name) const {
+  auto it = impl::findAttrSorted(begin(), end(), name);
+  return it.second ? it.first->getValue() : Attribute();
+}
+Attribute DictionaryAttr::get(StringAttr name) const {
+  auto it = impl::findAttrSorted(begin(), end(), name);
+  return it.second ? it.first->getValue() : Attribute();
+}
+
+/// Return the specified named attribute if present, std::nullopt otherwise.
+std::optional<NamedAttribute> DictionaryAttr::getNamed(StringRef name) const {
+  auto it = impl::findAttrSorted(begin(), end(), name);
+  return it.second ? *it.first : std::optional<NamedAttribute>();
+}
+std::optional<NamedAttribute> DictionaryAttr::getNamed(StringAttr name) const {
+  auto it = impl::findAttrSorted(begin(), end(), name);
+  return it.second ? *it.first : std::optional<NamedAttribute>();
+}
+
+/// Return whether the specified attribute is present.
+bool DictionaryAttr::contains(StringRef name) const {
+  return impl::findAttrSorted(begin(), end(), name).second;
+}
+bool DictionaryAttr::contains(StringAttr name) const {
+  return impl::findAttrSorted(begin(), end(), name).second;
+}
+
+DictionaryAttr::iterator DictionaryAttr::begin() const {
+  return getValue().begin();
+}
+DictionaryAttr::iterator DictionaryAttr::end() const {
+  return getValue().end();
+}
+size_t DictionaryAttr::size() const { return getValue().size(); }
+
+ArrayRef<NamedAttribute> DictionaryAttr::getValue() const {
+  return getImpl()->value;
+}

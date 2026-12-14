@@ -9,6 +9,7 @@
 #ifndef BIR_IR_INSTRUCTIONSUPPORT_H
 #define BIR_IR_INSTRUCTIONSUPPORT_H
 
+#include "bir/IR/BuiltinAttributes.h"
 #include "bir/IR/Location.h"
 #include "bir/IR/ValueRange.h"
 #include "llvm/ADT/Hashing.h"
@@ -221,6 +222,212 @@ private:
 
   friend class AbstractObject;
   friend class BIRContextImpl;
+};
+
+//===----------------------------------------------------------------------===//
+// Attribute Dictionary-Like Interface
+//===----------------------------------------------------------------------===//
+
+/// Attribute collections provide a dictionary-like interface. Define common
+/// lookup functions.
+namespace impl {
+/// Unsorted string search or identifier lookups are linear scans.
+template <typename IteratorT, typename NameT>
+std::pair<IteratorT, bool> findAttrUnsorted(IteratorT first, IteratorT last,
+                                            NameT name) {
+  for (auto it = first; it != last; ++it)
+    if (it->getName() == name)
+      return {it, true};
+  return {last, false};
+}
+
+/// Using llvm::lower_bound requires an extra string comparison to check whether
+/// the returned iterator points to the found element or whether it indicates
+/// the lower bound. Skip this redundant comparison by checking if `compare ==
+/// 0` during the binary search.
+template <typename IteratorT>
+std::pair<IteratorT, bool> findAttrSorted(IteratorT first, IteratorT last,
+                                          StringRef name) {
+  ptrdiff_t length = std::distance(first, last);
+
+  while (length > 0) {
+    ptrdiff_t half = length / 2;
+    IteratorT mid = first + half;
+    int compare = mid->getName().getValue().compare(name);
+    if (compare < 0) {
+      first = mid + 1;
+      length = length - half - 1;
+    } else if (compare > 0) {
+      length = half;
+    } else {
+      return {mid, true};
+    }
+  }
+  return {first, false};
+}
+
+/// StringAttr lookups on large attribute lists will switch to string binary
+/// search. String binary searches become significantly faster than linear scans
+/// with the identifier when the attribute list becomes very large.
+template <typename IteratorT>
+std::pair<IteratorT, bool> findAttrSorted(IteratorT first, IteratorT last,
+                                          StringAttr name) {
+  constexpr size_t kSmallAttributeList = 16;
+  if (static_cast<size_t>(std::distance(first, last)) > kSmallAttributeList)
+    return findAttrSorted(first, last, name.getValue());
+  return findAttrUnsorted(first, last, name);
+}
+} // namespace impl
+
+//===----------------------------------------------------------------------===//
+// NamedAttrList
+//===----------------------------------------------------------------------===//
+
+/// NamedAttrList is an array of NamedAttributes that tracks whether it is
+/// sorted and does some basic work to remain sorted.
+class NamedAttrList {
+public:
+  using iterator = llvm::SmallVectorImpl<NamedAttribute>::iterator;
+  using const_iterator = llvm::SmallVectorImpl<NamedAttribute>::const_iterator;
+  using reference = NamedAttribute &;
+  using const_reference = const NamedAttribute &;
+  using size_type = size_t;
+
+  NamedAttrList() : dictionarySorted({}, true) {}
+  NamedAttrList(ArrayRef<NamedAttribute> attributes);
+  NamedAttrList(DictionaryAttr attributes);
+  NamedAttrList(const_iterator inStart, const_iterator inEnd);
+
+  template <typename Container>
+  NamedAttrList(const Container &vec)
+      : NamedAttrList(ArrayRef<NamedAttribute>(vec)) {}
+
+  bool operator!=(const NamedAttrList &other) const {
+    return !(*this == other);
+  }
+  bool operator==(const NamedAttrList &other) const {
+    return attrs == other.attrs;
+  }
+
+  /// Add an attribute with the specified name.
+  void append(StringRef name, Attribute attr) {
+    append(NamedAttribute(name, attr));
+  }
+
+  /// Add an attribute with the specified name.
+  void append(StringAttr name, Attribute attr) {
+    append(NamedAttribute(name, attr));
+  }
+
+  /// Append the given named attribute.
+  void append(NamedAttribute attr) { push_back(attr); }
+
+  /// Add an array of named attributes.
+  template <typename RangeT>
+  void append(RangeT &&newAttributes) {
+    append(std::begin(newAttributes), std::end(newAttributes));
+  }
+
+  /// Add a range of named attributes.
+  template <typename IteratorT,
+            typename = std::enable_if_t<std::is_convertible<
+                typename std::iterator_traits<IteratorT>::iterator_category,
+                std::input_iterator_tag>::value>>
+  void append(IteratorT inStart, IteratorT inEnd) {
+    // TODO: expand to handle case where values appended are in order & after
+    // end of current list.
+    dictionarySorted.setPointerAndInt(nullptr, false);
+    attrs.append(inStart, inEnd);
+  }
+
+  /// Replaces the attributes with new list of attributes.
+  void assign(const_iterator inStart, const_iterator inEnd);
+
+  /// Replaces the attributes with new list of attributes.
+  void assign(ArrayRef<NamedAttribute> range) {
+    assign(range.begin(), range.end());
+  }
+
+  void clear() {
+    attrs.clear();
+    dictionarySorted.setPointerAndInt(nullptr, false);
+  }
+
+  bool empty() const { return attrs.empty(); }
+
+  void reserve(size_type N) { attrs.reserve(N); }
+
+  /// Add an attribute with the specified name.
+  void push_back(NamedAttribute newAttribute);
+
+  /// Pop last element from list.
+  void pop_back() {
+    attrs.pop_back();
+    dictionarySorted.setPointer(nullptr);
+  }
+
+  /// Returns an entry with a duplicate name the list, if it exists, else
+  /// returns std::nullopt.
+  std::optional<NamedAttribute> findDuplicate() const;
+
+  /// Return a dictionary attribute for the underlying dictionary. This will
+  /// return an empty dictionary attribute if empty rather than null.
+  DictionaryAttr getDictionary(BIRContext *context) const;
+
+  /// Return all of the attributes on this operation.
+  ArrayRef<NamedAttribute> getAttrs() const;
+
+  /// Return the specified attribute if present, null otherwise.
+  Attribute get(StringAttr name) const;
+  Attribute get(StringRef name) const;
+
+  /// Return the specified named attribute if present, std::nullopt otherwise.
+  std::optional<NamedAttribute> getNamed(StringRef name) const;
+  std::optional<NamedAttribute> getNamed(StringAttr name) const;
+
+  /// If the an attribute exists with the specified name, change it to the new
+  /// value. Otherwise, add a new attribute with the specified name/value.
+  /// Returns the previous attribute value of `name`, or null if no
+  /// attribute previously existed with `name`.
+  Attribute set(StringAttr name, Attribute value);
+  Attribute set(StringRef name, Attribute value);
+
+  /// Erase the attribute with the given name from the list. Return the
+  /// attribute that was erased, or nullptr if there was no attribute with such
+  /// name.
+  Attribute erase(StringAttr name);
+  Attribute erase(StringRef name);
+
+  iterator begin() { return attrs.begin(); }
+  iterator end() { return attrs.end(); }
+  const_iterator begin() const { return attrs.begin(); }
+  const_iterator end() const { return attrs.end(); }
+
+  NamedAttrList &operator=(const llvm::SmallVectorImpl<NamedAttribute> &rhs);
+  operator ArrayRef<NamedAttribute>() const;
+
+private:
+  /// Return whether the attributes are sorted.
+  bool isSorted() const { return dictionarySorted.getInt(); }
+
+  /// Erase the attribute at the given iterator position.
+  Attribute eraseImpl(llvm::SmallVectorImpl<NamedAttribute>::iterator it);
+
+  /// Lookup an attribute in the list.
+  template <typename AttrListT, typename NameT>
+  static auto findAttr(AttrListT &attrs, NameT name) {
+    return attrs.isSorted()
+               ? impl::findAttrSorted(attrs.begin(), attrs.end(), name)
+               : impl::findAttrUnsorted(attrs.begin(), attrs.end(), name);
+  }
+
+  // These are marked mutable as they may be modified (e.g., sorted)
+  mutable SmallVector<NamedAttribute, 4> attrs;
+  // Pair with cached DictionaryAttr and status of whether attrs is sorted.
+  // Note: just because sorted does not mean a DictionaryAttr has been created
+  // but the case where there is a DictionaryAttr but attrs isn't sorted should
+  // not occur.
+  mutable llvm::PointerIntPair<Attribute, 1, bool> dictionarySorted;
 };
 
 /// Mutable builder state consumed when an instruction is allocated.

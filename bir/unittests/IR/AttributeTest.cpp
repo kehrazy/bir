@@ -14,6 +14,73 @@
 using namespace bir;
 
 namespace {
+TEST(NamedAttrListTest, TestAppendAssign) {
+  BIRContext ctx;
+  NamedAttrList attrs;
+  Builder b(&ctx);
+
+  attrs.append(b.getStringAttr("foo"), b.getStringAttr("bar"));
+  attrs.append("baz", b.getStringAttr("boo"));
+
+  {
+    auto *it = attrs.begin();
+    EXPECT_EQ(it->getName(), b.getStringAttr("foo"));
+    EXPECT_EQ(it->getValue(), b.getStringAttr("bar"));
+    ++it;
+    EXPECT_EQ(it->getName(), b.getStringAttr("baz"));
+    EXPECT_EQ(it->getValue(), b.getStringAttr("boo"));
+  }
+
+  attrs.append("foo", b.getStringAttr("zoo"));
+  {
+    auto dup = attrs.findDuplicate();
+    ASSERT_TRUE(dup.has_value());
+  }
+
+  SmallVector<NamedAttribute> newAttrs = {
+      b.getNamedAttr("foo", b.getStringAttr("f")),
+      b.getNamedAttr("zoo", b.getStringAttr("z")),
+  };
+  attrs.assign(newAttrs);
+
+  auto dup = attrs.findDuplicate();
+  ASSERT_FALSE(dup.has_value());
+
+  {
+    auto *it = attrs.begin();
+    EXPECT_EQ(it->getName(), b.getStringAttr("foo"));
+    EXPECT_EQ(it->getValue(), b.getStringAttr("f"));
+    ++it;
+    EXPECT_EQ(it->getName(), b.getStringAttr("zoo"));
+    EXPECT_EQ(it->getValue(), b.getStringAttr("z"));
+  }
+
+  attrs.assign({});
+  ASSERT_TRUE(attrs.empty());
+}
+
+TEST(NamedAttrListTest, DictionaryUniquing) {
+  BIRContext ctx;
+  Builder b(&ctx);
+  auto a = b.getNamedAttr("a", b.getI8IntegerAttr(1));
+  auto z = b.getNamedAttr("z", b.getStringAttr("last"));
+  auto dict = b.getDictionaryAttr({z, a});
+  EXPECT_EQ(dict, b.getDictionaryAttr({a, z}));
+  std::string result;
+  llvm::raw_string_ostream(result) << dict;
+  EXPECT_EQ(result, R"({a = 1 : i8, z = "last"})");
+  EXPECT_EQ(dict.get("a"), a.getValue());
+  EXPECT_EQ(dict.get(z.getName()), z.getValue());
+  NamedAttrList list(dict);
+  EXPECT_EQ(list.erase("a"), a.getValue());
+  EXPECT_FALSE(list.getDictionary(&ctx).contains("a"));
+  EXPECT_TRUE(dict.contains("a"));
+  list.set("a", a.getValue());
+  EXPECT_EQ(list.getDictionary(&ctx), dict);
+  list.pop_back();
+  EXPECT_FALSE(list.getDictionary(&ctx).contains("z"));
+}
+
 TEST(IntegerAttrTest, CorrectBitWidths) {
   BIRContext context;
 
