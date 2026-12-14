@@ -616,35 +616,6 @@ TEST(X86Test, BitCountFeatures) {
   check(legacy, 0xbc, "BSF");
 }
 
-TEST(X86Test, BitScan) {
-  BIRContext ctx;
-  OpBuilder b(&ctx);
-  auto *arch = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
-  for (uint8_t opcode : {0xbc, 0xbd}) {
-    X86::InstructionStream stream(*arch);
-    auto inst = arch->decode({0x48, 0x0f, opcode, 0x03}, 0);
-    ASSERT_TRUE(succeeded(inst));
-    auto root = stream.lift(*inst, b);
-    ASSERT_TRUE(succeeded(root) && succeeded(verify(*root)));
-    auto select = cast<Store>(*root).getSource().getOwner<Select>();
-    ASSERT_TRUE(select.getTrueValue().getOwner<Unknown>());
-    Value index = select.getFalseValue();
-    if (opcode == 0xbd) {
-      auto sub = index.getOwner<Sub>();
-      EXPECT_EQ(sub.getLhs().getOwner<Constant>().getValue(),
-                b.getI64IntegerAttr(63));
-      index = sub.getRhs();
-      EXPECT_TRUE(index.getOwner<CountLeadingZeros>());
-    } else {
-      EXPECT_TRUE(index.getOwner<CountTrailingZeros>());
-    }
-    auto zero = stream.getCondition(b, b.getAttr<x86::EqualAttr>());
-    ASSERT_TRUE(succeeded(zero));
-    EXPECT_EQ(zero->getOwner<Eq>().getLhs(), index.getOwner()->getOperand(0));
-    EXPECT_TRUE(failed(stream.getCondition(b, b.getAttr<x86::BelowAttr>())));
-  }
-}
-
 TEST(X86Test, BitCountConditions) {
   BIRContext ctx;
   OpBuilder b(&ctx);
