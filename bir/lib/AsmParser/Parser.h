@@ -158,7 +158,8 @@ private:
   std::optional<InstructionName> parseCustomOperationName(StringRef name);
   ParseResult parseCustomOperation(SMLoc nameLoc, Block &block,
                                    InstructionState &state, Instruction *&op,
-                                   Type expected = {});
+                                   Type expected = {},
+                                   bool isExpression = false);
   ParseResult parseResult(Instruction *op, SMLoc start, Value &result);
   ParseResult parsePrimary(Block &block, Value &value, Type expected);
   ParseResult parseStatement(Block &block, Instruction *&op);

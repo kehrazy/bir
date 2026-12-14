@@ -332,7 +332,7 @@ public:
     auto print = op->getName().getPrintAssemblyFn();
     if (print && !flags.shouldPrintGenericOpForm()) {
       bool grouped =
-          op->getNumResults() &&
+          op->getNumResults() == 1 &&
           (!op->getAttrs().empty() ||
            (flags.shouldPrintDebugInfo() && !isa<UnknownLoc>(op->getLoc())));
       if (grouped)

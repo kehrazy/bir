@@ -663,6 +663,9 @@ ParseResult Parser::parseOperand(Block &block, Operand &operand) {
 
 ParseResult Parser::parseResult(Instruction *owner, SMLoc start,
                                 Value &result) {
+  if (owner->getNumResults() > 1 && parseSuffix(owner))
+    return failure();
+
   unsigned index = 0;
   if (getToken().is(Token::hash_identifier)) {
     auto number = getToken().getHashIdentifierNumber();
@@ -815,9 +818,10 @@ Instruction *Parser::create(Block &block, InstructionState &state) {
 namespace {
 class CustomOpAsmParser : public AsmParserImpl<OpAsmParser> {
 public:
-  CustomOpAsmParser(SMLoc nameLoc, Parser &parser, Block &block, Type expected)
+  CustomOpAsmParser(SMLoc nameLoc, Parser &parser, Block &block, Type expected,
+                    bool isExpression)
       : AsmParserImpl<OpAsmParser>(nameLoc, parser), block(block),
-        expected(expected) {}
+        expected(expected), isExpression(isExpression) {}
 
   ParseResult parseOperand(Value &value, Type type = {}) override {
     return parser.parseExpression(block, value, type);
@@ -836,7 +840,9 @@ public:
   }
 
   ParseResult parseOptionalAttrDict(NamedAttrList &result) override {
-    if (parser.getToken().isNot(Token::l_brace))
+    // In an expression the enclosing parentheses delimit the operation that
+    // owns the trailing dictionary. Parse it with the location in parseSuffix.
+    if (isExpression || parser.getToken().isNot(Token::l_brace))
       return success();
     DictionaryAttr attrs;
     if (parser.parseDictionary(attrs))
@@ -860,6 +866,7 @@ public:
 private:
   Block &block;
   Type expected;
+  bool isExpression;
 };
 } // namespace
 
@@ -878,7 +885,8 @@ Parser::parseCustomOperationName(StringRef opName) {
 
 ParseResult Parser::parseCustomOperation(SMLoc nameLoc, Block &block,
                                          InstructionState &state,
-                                         Instruction *&op, Type expected) {
+                                         Instruction *&op, Type expected,
+                                         bool isExpression) {
   StringRef defaultDialect;
   if (auto *iface = state.name.getInterface<OpAsmOpInterface>())
     defaultDialect = iface->getDefaultDialect();
@@ -886,7 +894,7 @@ ParseResult Parser::parseCustomOperation(SMLoc nameLoc, Block &block,
   llvm::scope_exit restoreDefaultDialect(
       [&]() { this->state.defaultDialectStack.pop_back(); });
 
-  CustomOpAsmParser opParser(nameLoc, *this, block, expected);
+  CustomOpAsmParser opParser(nameLoc, *this, block, expected, isExpression);
   auto parseAssemblyFn = state.name.getParseAssemblyFn();
   if (!parseAssemblyFn)
     return emitError(nameLoc, "operation '")
@@ -912,7 +920,8 @@ ParseResult Parser::parsePrimary(Block &block, Value &value, Type expected) {
                                : InstructionName::get<Deref>(context);
     InstructionState state(getEncodedSourceLocation(start), name);
     Instruction *owner;
-    if (parseCustomOperation(start, block, state, owner, expected))
+    if (parseCustomOperation(start, block, state, owner, expected,
+                             /*isExpression=*/true))
       return failure();
     return parseResult(owner, start, value);
   }
@@ -948,7 +957,8 @@ ParseResult Parser::parsePrimary(Block &block, Value &value, Type expected) {
              << operand.name << "'";
     InstructionState state(getEncodedSourceLocation(start), *opName);
     Instruction *owner;
-    if (failed(parseCustomOperation(start, block, state, owner, expected)))
+    if (failed(parseCustomOperation(start, block, state, owner, expected,
+                                    /*isExpression=*/true)))
       return failure();
     return parseResult(owner, start, value);
   }
