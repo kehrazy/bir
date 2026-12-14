@@ -50,6 +50,36 @@ TEST(ArchitectureTest, IdentityIsIndependentOfSpelling) {
   EXPECT_EQ(ctx.getLoadedArchitecture<StackMachine>(), stack);
 }
 
+class ConfiguredTarget final : public Architecture {
+public:
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(ConfiguredTarget)
+
+  ConfiguredTarget(BIRContext *ctx, StringRef cpu, unsigned width)
+      : Architecture(cpu, ctx, TypeID::get<ConfiguredTarget>()),
+        input(addValue("input", IntegerType::get(ctx, width))) {}
+
+  static void profile(llvm::FoldingSetNodeID &id, StringRef cpu,
+                      unsigned width) {
+    id.AddString(cpu);
+    id.AddInteger(width);
+  }
+
+  Value input;
+};
+
+TEST(ArchitectureTest, ConstructorArguments) {
+  BIRContext ctx;
+  std::string cpu = "v1";
+  auto *target = ctx.getOrLoadArchitecture<ConfiguredTarget>(cpu, 32);
+  cpu = "v2";
+  EXPECT_EQ(target, ctx.getLoadedArchitecture<ConfiguredTarget>("v1", 32));
+  EXPECT_EQ(target, ctx.getOrLoadArchitecture<ConfiguredTarget>("v1", 32));
+  EXPECT_EQ(ctx.getLoadedArchitecture<ConfiguredTarget>(cpu, 32), nullptr);
+  EXPECT_NE(target, ctx.getOrLoadArchitecture<ConfiguredTarget>(cpu, 32));
+  EXPECT_NE(target->input,
+            ctx.getOrLoadArchitecture<ConfiguredTarget>("v1", 64)->input);
+}
+
 class RecursiveTarget : public Architecture {
 public:
   MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(RecursiveTarget)

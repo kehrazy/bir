@@ -20,6 +20,9 @@ public:
   Architecture(const Architecture &) = delete;
   Architecture &operator=(const Architecture &) = delete;
 
+  /// Targets with constructor arguments profile their configuration here.
+  static void profile(llvm::FoldingSetNodeID &) {}
+
   BIRContext *getContext() const { return context; }
   StringRef getName() const { return name; }
   TypeID getTypeID() const { return typeID; }

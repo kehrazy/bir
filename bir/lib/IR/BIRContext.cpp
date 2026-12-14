@@ -45,7 +45,9 @@ public:
   DiagnosticEngine diagEngine;
   mlir::StorageUniquer typeUniquer;
   mlir::StorageUniquer attributeUniquer;
-  llvm::DenseMap<TypeID, std::unique_ptr<Architecture>> loadedArchitectures;
+  using ArchitectureKey = std::pair<TypeID, ArrayRef<unsigned>>;
+  llvm::DenseMap<ArchitectureKey, std::unique_ptr<Architecture>>
+      loadedArchitectures;
   llvm::DenseMap<TypeID, AbstractAttribute *> registeredAttributes;
   llvm::DenseMap<TypeID, AbstractType *> registeredTypes;
   llvm::DenseMap<TypeID, AbstractObject *> registeredObjects;
@@ -76,25 +78,30 @@ mlir::StorageUniquer &BIRContext::getAttributeUniquer() {
 
 mlir::StorageUniquer &BIRContext::getTypeUniquer() { return impl->typeUniquer; }
 
-Architecture *BIRContext::getLoadedArchitecture(TypeID typeID) const {
-  auto it = impl->loadedArchitectures.find(typeID);
+Architecture *
+BIRContext::getLoadedArchitecture(TypeID typeID,
+                                  const llvm::FoldingSetNodeID &id) const {
+  auto it = impl->loadedArchitectures.find({typeID, id.getRef()});
   return it == impl->loadedArchitectures.end() ? nullptr : it->second.get();
 }
 
 Architecture *BIRContext::getOrLoadArchitecture(
-    TypeID typeID, llvm::function_ref<std::unique_ptr<Architecture>()> ctor) {
-  auto [it, inserted] = impl->loadedArchitectures.try_emplace(typeID);
-  if (!inserted) {
+    TypeID typeID, const llvm::FoldingSetNodeID &id,
+    llvm::function_ref<std::unique_ptr<Architecture>()> ctor) {
+  auto &loaded = impl->loadedArchitectures;
+  if (auto it = loaded.find({typeID, id.getRef()}); it != loaded.end()) {
     if (!it->second)
       emitError(UnknownLoc::get(this), "recursive architecture initialization");
     return it->second.get();
   }
 
   // The constructor may load other architectures and rehash the table.
+  BIRContextImpl::ArchitectureKey key{typeID, id.Intern(impl->allocator)};
+  loaded.try_emplace(key);
   auto arch = ctor();
   assert(arch->getTypeID() == typeID && arch->getContext() == this &&
          "invalid architecture registration");
-  return (impl->loadedArchitectures[typeID] = std::move(arch)).get();
+  return (loaded[key] = std::move(arch)).get();
 }
 
 const AbstractAttribute &BIRContext::getOrCreateAbstractAttribute(

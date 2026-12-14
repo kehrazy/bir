@@ -10,6 +10,7 @@
 #define BIR_IR_BIRCONTEXT_H
 
 #include "bir/IR/Object.h"
+#include "llvm/ADT/FoldingSet.h"
 #include "llvm/ADT/STLFunctionalExtras.h"
 #include <memory>
 #include <new>
@@ -41,17 +42,22 @@ public:
   mlir::StorageUniquer &getAttributeUniquer();
   mlir::StorageUniquer &getTypeUniquer();
 
-  Architecture *getLoadedArchitecture(TypeID typeID) const;
-  template <typename T>
-  T *getLoadedArchitecture() const {
-    return static_cast<T *>(getLoadedArchitecture(TypeID::get<T>()));
+  /// Look up the exact target configuration without constructing it.
+  template <typename T, typename... Args>
+  T *getLoadedArchitecture(const Args &...args) const {
+    llvm::FoldingSetNodeID id;
+    T::profile(id, args...);
+    return static_cast<T *>(getLoadedArchitecture(TypeID::get<T>(), id));
   }
 
-  /// Load a target once per context, preserving the identity of its values.
-  template <typename T>
-  T *getOrLoadArchitecture() {
-    return static_cast<T *>(getOrLoadArchitecture(
-        TypeID::get<T>(), [this]() { return std::make_unique<T>(this); }));
+  /// Each target configuration has its own state and values in this context.
+  template <typename T, typename... Args>
+  T *getOrLoadArchitecture(Args &&...args) {
+    llvm::FoldingSetNodeID id;
+    T::profile(id, args...);
+    return static_cast<T *>(getOrLoadArchitecture(TypeID::get<T>(), id, [&] {
+      return std::make_unique<T>(this, std::forward<Args>(args)...);
+    }));
   }
 
   /// Bind a caller-owned value without copying it or extending its lifetime.
@@ -93,8 +99,11 @@ private:
   friend class Instruction;
   friend class InstructionName;
 
+  Architecture *getLoadedArchitecture(TypeID typeID,
+                                      const llvm::FoldingSetNodeID &id) const;
   Architecture *getOrLoadArchitecture(
-      TypeID typeID, llvm::function_ref<std::unique_ptr<Architecture>()> ctor);
+      TypeID typeID, const llvm::FoldingSetNodeID &id,
+      llvm::function_ref<std::unique_ptr<Architecture>()> ctor);
   const AbstractAttribute &
   getOrCreateAbstractAttribute(TypeID id,
                                llvm::function_ref<AbstractAttribute()> ctor);
