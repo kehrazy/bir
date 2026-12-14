@@ -107,6 +107,7 @@ cc_binary(
     deps = [
         "//llvm:Support",
         "//llvm:TableGen",
+        "//mlir:FormatGen",
         "//mlir:MlirTableGenMain",
         "//mlir:Support",
         "//mlir:TableGen",

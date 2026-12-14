@@ -8,10 +8,12 @@ add_tablegen(bir-tblgen BIR
   EXPORT BIR
   AttrOrTypeDefGen.cpp
   CppGenUtilities.cpp
+  ${MLIR_SOURCE_DIR}/tools/mlir-tblgen/FormatGen.cpp
   InterfaceGen.cpp
   OpDefinitionsGen.cpp
   OpInterfacesGen.cpp
   bir-tblgen.cpp
   )
 
+target_include_directories(bir-tblgen PRIVATE ${MLIR_SOURCE_DIR}/tools/mlir-tblgen)
 target_link_libraries(bir-tblgen PRIVATE MLIRTblgenLib)

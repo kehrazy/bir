@@ -11100,13 +11100,32 @@ cc_library(
     ],
 )
 
+cc_library(
+    name = "FormatGen",
+    srcs = ["tools/mlir-tblgen/FormatGen.cpp"],
+    hdrs = ["tools/mlir-tblgen/FormatGen.h"],
+    includes = ["tools/mlir-tblgen"],
+    deps = [
+        ":Support",
+        "//llvm:Support",
+        "//llvm:TableGen",
+    ],
+)
+
 cc_binary(
     name = "mlir-tblgen",
-    srcs = glob([
-        "tools/mlir-tblgen/*.h",
-        "tools/mlir-tblgen/*.cpp",
-    ]),
+    srcs = glob(
+        [
+            "tools/mlir-tblgen/*.h",
+            "tools/mlir-tblgen/*.cpp",
+        ],
+        exclude = [
+            "tools/mlir-tblgen/FormatGen.cpp",
+            "tools/mlir-tblgen/FormatGen.h",
+        ],
+    ),
     deps = [
+        ":FormatGen",
         ":MlirTableGenMain",
         ":Support",
         ":TableGen",
