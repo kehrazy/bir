@@ -99,6 +99,22 @@ TEST(X86Test, CPUID) {
       verify(x86::CPUID::create(b, b.unknown(b.getI64Type()), subleaf))));
 }
 
+TEST(X86Test, LiftCPUID) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  auto decoded = target->decode({0x0f, 0xa2}, 0x1000);
+  ASSERT_TRUE(succeeded(decoded));
+  auto lifted = decoded->lift(b);
+  ASSERT_TRUE(succeeded(lifted));
+  ASSERT_TRUE(succeeded(verify(*lifted)));
+  auto cpuid = cast<x86::CPUID>(*lifted);
+  EXPECT_EQ(cpuid.getLeaf().getOwner<Load>().getSource(), target->eax);
+  EXPECT_EQ(cpuid.getSubleaf().getOwner<Load>().getSource(), target->ecx);
+  EXPECT_TRUE(cast<MemoryEffectOpInterface>(*lifted).hasNoEffect());
+  EXPECT_EQ(cpuid.getLoc(), decoded->loc);
+}
+
 TEST(X86Test, DecodedFlags) {
   BIRContext ctx;
   OpBuilder b(&ctx);

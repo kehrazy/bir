@@ -29,6 +29,11 @@ X86::DecodedInstruction::lift(OpBuilder &builder) const {
 
   auto opcode = xed_decoded_inst_get_iclass(&xed);
   switch (opcode) {
+  case XED_ICLASS_CPUID: {
+    Value leaf = Load::create(builder, loc, target->eax);
+    Value subleaf = Load::create(builder, loc, target->ecx);
+    return x86::CPUID::create(builder, loc, leaf, subleaf).getInstruction();
+  }
   case XED_ICLASS_ADD:
   case XED_ICLASS_SUB:
   case XED_ICLASS_CMP:
