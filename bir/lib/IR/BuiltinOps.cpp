@@ -95,18 +95,12 @@ ControlFlow Jump::getControlFlow() {
 
 void Jump::print(OpAsmPrinter &printer) { printer << "jump " << getTarget(); }
 
-ControlFlow Return::getControlFlow() {
-  if (Value target = getTarget())
-    return ControlFlow::getReturn(getConstantTarget(target));
-  return ControlFlow::getReturn();
-}
+ControlFlow Return::getControlFlow() { return ControlFlow::getReturn(); }
 
 void Return::print(OpAsmPrinter &printer) {
   printer << "return";
   if (Value value = getValue())
     printer << ' ' << value;
-  if (Value target = getTarget())
-    printer << " to " << target;
 }
 
 Unknown OpBuilder::unknown(Type type) { return Unknown::create(*this, type); }
@@ -287,9 +281,7 @@ Jump OpBuilder::jump(uint64_t address) {
 
 Jump OpBuilder::jump(Value target) { return Jump::create(*this, target); }
 
-Return OpBuilder::ret(Value value, Value target) {
-  return Return::create(*this, value, target);
-}
+Return OpBuilder::ret(Value value) { return Return::create(*this, value); }
 
 Value bir::operator+(Value lhs, Value rhs) {
   return OpBuilder(lhs.getContext()).add(lhs, rhs);

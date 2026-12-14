@@ -159,41 +159,6 @@ TEST(BuiltinOpsTest, NumericCasts) {
       failed(verify(b.fptosi(b.getVectorType({8}, b.getI32Type()), y))));
 }
 
-TEST(BuiltinOpsTest, ReturnTarget) {
-  BIRContext ctx;
-  OpBuilder b(&ctx);
-  Value address = b.constant(b.getI64Type(), 42);
-  Value value = b.unknown(b.getI64Type());
-  auto ret = b.ret({}, address);
-  ASSERT_TRUE(succeeded(verify(ret)));
-  EXPECT_FALSE(ret.getValue());
-  EXPECT_EQ(ret.getTarget(), address);
-  EXPECT_EQ(ret.getControlFlow().getTarget(), 42u);
-  std::string text;
-  llvm::raw_string_ostream os(text);
-  os << ret;
-  EXPECT_EQ(text, "return to 42");
-
-  auto both = b.ret(value, address);
-  ASSERT_TRUE(succeeded(verify(both)));
-  EXPECT_EQ(both.getValue(), value);
-  EXPECT_EQ(both.getTarget(), address);
-  ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
-  EXPECT_TRUE(failed(verify(b.ret({}, b.unknown(b.getF32Type())))));
-  auto check = [&](ArrayRef<int32_t> sizes) {
-    both->setAttr(Return::getOperandSegmentSizeAttr(),
-                  b.getDenseI32ArrayAttr(sizes));
-    EXPECT_TRUE(failed(verify(both)));
-  };
-  check({2, 0});
-  check({0, 2});
-  check({-1, 3});
-  check({1, 0});
-  check({1, 1, 0});
-  both->removeAttr(Return::getOperandSegmentSizeAttr());
-  EXPECT_TRUE(failed(verify(both)));
-}
-
 TEST(BuiltinOpsTest, Location) {
   BIRContext ctx;
   OpBuilder builder(&ctx);

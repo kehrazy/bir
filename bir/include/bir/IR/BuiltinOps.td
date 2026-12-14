@@ -476,15 +476,10 @@ def BIR_Jump : BIR_Op<"jump", [
   let hasCustomAssemblyFormat = 1;
 }
 
-def BIR_Return : BIR_Op<"return", [AttrSizedOperandSegments,
+def BIR_Return : BIR_Op<"return", [
     DeclareOpInterfaceMethods<ControlFlowInterface>]> {
   let summary = "Return to the caller with an optional expression";
-  let description = [{
-    The value is the result supplied to the caller. The target is the
-    address where the caller resumes execution. Each can be omitted
-    independently, for example when only the return address is known.
-  }];
-  let arguments = (ins Optional<AnyValue>:$value, Optional<AnyBits>:$target);
+  let arguments = (ins Optional<AnyValue>:$value);
   let hasCustomAssemblyFormat = 1;
 }
 
