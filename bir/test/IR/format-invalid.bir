@@ -153,3 +153,39 @@ test.parse_b64 "***"
 
 // expected-error @+1 {{expected type}}
 test.format_variadic() : ()
+
+// -----
+
+// Verify literal must be hex or float
+
+// expected-error @+2 {{unexpected decimal integer literal for a floating point value}}
+// expected-note @+1 {{add a trailing dot to make the literal a float}}
+nop {attr = #test.custom_float<"float" : 42>}
+
+// -----
+
+// Integer value must be in the width of the floating point type
+
+// expected-error @+1 {{hexadecimal float constant out of range for type}}
+nop {attr = #test.custom_float<"float" : 0x7FC000000>}
+
+// -----
+
+// Integer value must be in the width of the floating point type
+
+// expected-error @+1 {{hexadecimal float constant out of range for type}}
+nop {attr = #test.custom_float<"double" : 0x7FC000007FC0000000>}
+
+// -----
+
+// Integer value must be in the width of the floating point type
+
+// expected-error @+1 {{hexadecimal float constant out of range for type}}
+nop {attr = #test.custom_float<"fp80" : 0x7FC0000007FC0000007FC000000>}
+
+// -----
+
+// Value must be a floating point literal or integer literal
+
+// expected-error @+1 {{expected floating point literal}}
+nop {attr = #test.custom_float<"float" : "blabla">}

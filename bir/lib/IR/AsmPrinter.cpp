@@ -207,6 +207,64 @@ raw_ostream &AsmPrinter::getStream() const { return impl->getStream(); }
 void AsmPrinter::printNewline() { impl->printNewline(); }
 void AsmPrinter::increaseIndent() { impl->increaseIndent(); }
 void AsmPrinter::decreaseIndent() { impl->decreaseIndent(); }
+/// Print a floating point value in a way that the parser will be able to
+/// round-trip losslessly.
+static void printFloatValue(const APFloat &apValue, raw_ostream &os,
+                            bool *printedHex = nullptr) {
+  // We would like to output the FP constant value in exponential notation,
+  // but we cannot do this if doing so will lose precision.  Check here to
+  // make sure that we only output it in exponential format if we can parse
+  // the value back and get the same value.
+  bool isInf = apValue.isInfinity();
+  bool isNaN = apValue.isNaN();
+  if (!isInf && !isNaN) {
+    SmallString<128> strValue;
+    bool isLossless = apValue.toStringRoundTrip(strValue,
+                                                /*FormatPrecision=*/6,
+                                                /*FormatMaxPadding=*/0,
+                                                /*TruncateZero=*/false);
+
+    // Check to make sure that the stringized number is not some string like
+    // "Inf" or NaN, that atof will accept, but the lexer will not.  Check
+    // that the string matches the "[-+]?[0-9]" regex.
+    assert(((strValue[0] >= '0' && strValue[0] <= '9') ||
+            ((strValue[0] == '-' || strValue[0] == '+') &&
+             (strValue[1] >= '0' && strValue[1] <= '9'))) &&
+           "[-+]?[0-9] regex does not match!");
+
+    // Lossless if it parses back to the same value.
+    if (isLossless) {
+      os << strValue;
+      return;
+    }
+
+    // If it is not, use the default format of APFloat instead of the
+    // exponential notation.
+    strValue.clear();
+    apValue.toString(strValue);
+
+    // Make sure that we can parse the default form as a float.
+    if (strValue.str().contains('.')) {
+      os << strValue;
+      return;
+    }
+  }
+
+  // Print special values in hexadecimal format. The sign bit should be included
+  // in the literal.
+  if (printedHex)
+    *printedHex = true;
+  SmallVector<char, 16> str;
+  APInt apInt = apValue.bitcastToAPInt();
+  apInt.toString(str, /*Radix=*/16, /*Signed=*/false,
+                 /*formatAsCLiteral=*/true);
+  os << str;
+}
+
+void AsmPrinter::printFloat(const APFloat &value) {
+  printFloatValue(value, getStream());
+}
+
 void AsmPrinter::printResourceHandle(const AsmDialectResourceHandle &resource) {
   auto *interface = resource.getDialect();
   printKeywordOrString(interface->getResourceKey(resource));

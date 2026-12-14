@@ -286,3 +286,11 @@ def TestAttrWithLoc : TEST_Op<"attr_with_loc"> {
   let arguments = (ins TestAnyAttr:$loc, TestAnyAttr:$value);
   let assemblyFormat = "`(` $value `` custom<OptionalLoc>($loc) `)` attr-dict";
 }
+
+def TestCustomFloatAttr : AttrDef<Test_Dialect, "TestCustomFloat"> {
+  let mnemonic = "custom_float";
+  let parameters = (ins "::bir::StringAttr":$type_str, APFloatParameter<"">:$value);
+  let assemblyFormat = [{
+    `<` custom<CustomFloatAttr>($type_str, $value) `>`
+  }];
+}

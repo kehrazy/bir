@@ -13,6 +13,7 @@
 #include "bir/IR/Location.h"
 #include "bir/IR/OpDefinition.h"
 #include "bir/IR/ValueRange.h"
+#include "llvm/ADT/APFloat.h"
 #include "llvm/ADT/SetVector.h"
 #include "llvm/Support/Allocator.h"
 #include "llvm/Support/SMLoc.h"
@@ -1011,6 +1012,7 @@ public:
     }
   }
 
+  virtual void printFloat(const APFloat &value);
   virtual void printResourceHandle(const AsmDialectResourceHandle &resource);
   virtual void printType(Type type);
   void printDimensionList(ArrayRef<int64_t> shape);
@@ -1173,16 +1175,37 @@ inline AsmPrinterT &operator<<(AsmPrinterT &p, uint8_t value) {
   return p;
 }
 
-template <
-    typename AsmPrinterT, typename T,
-    std::enable_if_t<!std::is_convertible<T &, Value &>::value &&
-                         !std::is_convertible<T &, Type &>::value &&
-                         !std::is_convertible<T &, Attribute &>::value &&
-                         !std::is_convertible<T &, ValueRange>::value &&
-                         !llvm::is_one_of<T, bool, int8_t, uint8_t>::value,
-                     T> * = nullptr,
-    typename =
-        std::enable_if_t<std::is_base_of<AsmPrinter, AsmPrinterT>::value>>
+template <typename AsmPrinterT,
+          typename =
+              std::enable_if_t<std::is_base_of<AsmPrinter, AsmPrinterT>::value>>
+inline AsmPrinterT &operator<<(AsmPrinterT &p, const APFloat &value) {
+  p.printFloat(value);
+  return p;
+}
+template <typename AsmPrinterT,
+          typename =
+              std::enable_if_t<std::is_base_of<AsmPrinter, AsmPrinterT>::value>>
+inline AsmPrinterT &operator<<(AsmPrinterT &p, float value) {
+  return p << APFloat(value);
+}
+template <typename AsmPrinterT,
+          typename =
+              std::enable_if_t<std::is_base_of<AsmPrinter, AsmPrinterT>::value>>
+inline AsmPrinterT &operator<<(AsmPrinterT &p, double value) {
+  return p << APFloat(value);
+}
+
+template <typename AsmPrinterT, typename T,
+          std::enable_if_t<!std::is_convertible<T &, Value &>::value &&
+                               !std::is_convertible<T &, APFloat &>::value &&
+                               !std::is_convertible<T &, Type &>::value &&
+                               !std::is_convertible<T &, Attribute &>::value &&
+                               !std::is_convertible<T &, ValueRange>::value &&
+                               !llvm::is_one_of<T, bool, int8_t, uint8_t, float,
+                                                double>::value,
+                           T> * = nullptr,
+          typename =
+              std::enable_if_t<std::is_base_of<AsmPrinter, AsmPrinterT>::value>>
 inline AsmPrinterT &operator<<(AsmPrinterT &p, const T &other) {
   p.getStream() << other;
   return p;
