@@ -294,6 +294,46 @@ TEST(X86Test, LiftOperands) {
   EXPECT_TRUE(succeeded(verify(*decrement)));
 }
 
+TEST(X86Test, LiftIndependentDestination) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  // APX add edx, ecx, 123 with and without flag writes.
+  for (uint8_t control : {0x18, 0x1c}) {
+    auto add = target->decode({0x62, 0xf4, 0x6c, control, 0x83, 0xc1, 0x7b}, 0);
+    ASSERT_TRUE(succeeded(add));
+    auto lifted = add->lift(b);
+    ASSERT_TRUE(succeeded(lifted));
+    ASSERT_TRUE(succeeded(verify(*lifted)));
+    auto store = cast<Store>(*lifted);
+    EXPECT_EQ(store.getDestination(), target->edx);
+    auto sum = store.getSource().getOwner<Add>();
+    ASSERT_TRUE(sum);
+    EXPECT_EQ(sum.getLhs().getOwner<Load>().getSource(), target->ecx);
+    EXPECT_EQ(sum.getRhs().getOwner<Constant>().getValue(),
+              b.getI32IntegerAttr(123));
+    auto flags = cast<FlagsInterface>(sum.getInstruction());
+    EXPECT_EQ(flags.getWrittenFlags().empty(), control == 0x1c);
+  }
+}
+
+TEST(X86Test, LiftImplicitAccumulator) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  auto add = target->decode({0x04, 0xff}, 0x200);
+  ASSERT_TRUE(succeeded(add));
+  auto lifted = add->lift(b);
+  ASSERT_TRUE(succeeded(lifted));
+  ASSERT_TRUE(succeeded(verify(*lifted)));
+  auto store = cast<Store>(*lifted);
+  EXPECT_EQ(store.getDestination(), target->al);
+  auto sum = store.getSource().getOwner<Add>();
+  EXPECT_EQ(sum.getLhs().getOwner<Load>().getSource(), target->al);
+  EXPECT_EQ(sum.getRhs().getOwner<Constant>().getValue(),
+            b.getI8IntegerAttr(-1));
+}
+
 TEST(X86Test, LiftFailure) {
   BIRContext ctx, other;
   OpBuilder b(&ctx), foreign(&other);

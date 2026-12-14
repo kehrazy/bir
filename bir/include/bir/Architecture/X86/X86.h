@@ -69,6 +69,7 @@ public:
 #include "bir/Architecture/X86/X86Values.def"
 
 private:
+  class Lifter;
   Value getValue(xed_reg_enum_t reg) const;
 
   x86::Mode mode;
