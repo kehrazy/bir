@@ -9,7 +9,7 @@ from lit.llvm.subst import ToolSubst
 config.name = "BIR"
 config.test_format = lit.formats.ShTest()
 config.suffixes = [".bir", ".td"]
-config.excludes = ["Inputs"]
+config.excludes = ["Inputs", "lib"]
 config.test_source_root = os.path.dirname(__file__)
 config.test_exec_root = os.path.join(config.bir_obj_root, "test")
 

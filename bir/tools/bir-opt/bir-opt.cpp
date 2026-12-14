@@ -19,6 +19,10 @@
 using namespace bir;
 namespace cl = llvm::cl;
 
+namespace test {
+void registerTestDialect(DialectRegistry &);
+} // namespace test
+
 namespace {
 enum class Arch { None, X86, RISCV, Python };
 cl::opt<Arch>
@@ -39,6 +43,9 @@ cl::opt<x86::Mode> mode(
 } // namespace
 
 static LogicalResult configure(DialectRegistry &registry) {
+#ifdef BIR_INCLUDE_TESTS
+  ::test::registerTestDialect(registry);
+#endif
   registerSCFDialect(registry);
   registerVectorDialect(registry);
   registerX86Dialect(registry);

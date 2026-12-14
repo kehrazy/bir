@@ -18,3 +18,8 @@ target_link_libraries(bir-opt PRIVATE
   BIRSCF
   BIRVector
   )
+
+if(LLVM_INCLUDE_TESTS)
+  target_compile_definitions(bir-opt PRIVATE BIR_INCLUDE_TESTS)
+  target_link_libraries(bir-opt PRIVATE BIRTestDialect)
+endif()

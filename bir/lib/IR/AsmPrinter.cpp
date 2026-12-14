@@ -343,16 +343,8 @@ public:
         os << ')';
       active.erase(op);
       return;
-    } else if (!flags.shouldPrintGenericOpForm() &&
-               !op->getName().isRegistered() &&
-               isBareIdentifier(op->getName().getStringRef()) &&
-               op->getNumRegions() == 1 && !op->getNumOperands() &&
-               !op->getNumResults() && op->getAttrs().empty()) {
-      os << op->getName().getStringRef() << ' ';
-      printRegion(op->getRegion(0));
-    } else {
-      printGenericOp(op);
     }
+    printGenericOp(op);
     printOptionalLocationSpecifier(op->getLoc());
     active.erase(op);
   }

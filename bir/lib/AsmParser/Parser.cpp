@@ -1058,19 +1058,6 @@ ParseResult Parser::parseStatementImpl(Block &block, Instruction *&op) {
       InstructionState state(getEncodedSourceLocation(start), *opName);
       return parseCustomOperation(start, block, state, op);
     }
-    if (!opName && config.allowsUnregisteredDialects()) {
-      consumeToken();
-      if (getToken().is(Token::l_brace)) {
-        InstructionState state(getEncodedSourceLocation(start), name);
-        if (parseRegion(*state.addRegion()))
-          return failure();
-        op = create(block, state);
-        return success(op != nullptr);
-      }
-      if (getToken().is(Token::error))
-        return failure();
-      resetToken(start.getPointer());
-    }
   }
 
   Value lhs;

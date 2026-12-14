@@ -502,6 +502,7 @@ cc_library(
 cc_binary(
     name = "bir-opt",
     srcs = ["tools/bir-opt/bir-opt.cpp"],
+    local_defines = ["BIR_INCLUDE_TESTS"],
     deps = [
         ":BirOptLib",
         ":IR",
@@ -511,6 +512,7 @@ cc_binary(
         ":Vector",
         ":X86Architecture",
         ":X86IL",
+        "//bir/test:TestDialect",
         "//llvm:Support",
     ],
 )
