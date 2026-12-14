@@ -8,6 +8,7 @@
 
 #include "bir/IR/BIRContext.h"
 #include "bir/IR/Expression.h"
+#include "mlir/Support/StorageUniquer.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
@@ -34,6 +35,7 @@ public:
   };
 
   llvm::BumpPtrAllocator allocator;
+  mlir::StorageUniquer typeUniquer;
   llvm::DenseMap<TypeID, AbstractObject *> registeredObjects;
   llvm::SmallVector<Object, 0> expressions;
   llvm::SmallVector<Destructor, 0> destructors;
@@ -52,6 +54,8 @@ BIRContext::~BIRContext() {
   for (auto &entry : llvm::reverse(impl->destructors))
     entry.destroy(entry.object);
 }
+
+mlir::StorageUniquer &BIRContext::getTypeUniquer() { return impl->typeUniquer; }
 
 AbstractObject *BIRContext::getOrCreateAbstractObject(TypeID typeID) {
   auto &info = impl->registeredObjects[typeID];

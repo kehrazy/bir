@@ -27,13 +27,17 @@ cc_library(
 
 cc_library(
     name = "IR",
-    srcs = ["lib/IR/BIRContext.cpp"],
+    srcs = [
+        "lib/IR/BIRContext.cpp",
+        "lib/IR/Types.cpp",
+    ],
     hdrs = [
         "include/bir/IR/BIRContext.h",
         "include/bir/IR/Builders.h",
         "include/bir/IR/Expression.h",
         "include/bir/IR/Interface.h",
         "include/bir/IR/Object.h",
+        "include/bir/IR/Types.h",
     ],
     includes = ["include"],
     deps = [

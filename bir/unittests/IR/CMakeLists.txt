@@ -6,6 +6,7 @@ add_bir_unittest(BIRIRTests
   ExpressionTest.cpp
   InterfaceTest.cpp
   ObjectTest.cpp
+  TypesTest.cpp
 
   DEPENDS
   BIRTestInterfacesIncGen

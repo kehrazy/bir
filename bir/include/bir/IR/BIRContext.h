@@ -14,6 +14,10 @@
 #include <new>
 #include <utility>
 
+namespace mlir {
+class StorageUniquer;
+} // namespace mlir
+
 namespace bir {
 class BIRContextImpl;
 class Builder;
@@ -24,6 +28,8 @@ class BIRContext {
 public:
   BIRContext();
   ~BIRContext();
+
+  mlir::StorageUniquer &getTypeUniquer();
 
   /// Bind a caller-owned value without copying it or extending its lifetime.
   template <typename T>
