@@ -15,8 +15,6 @@
 
 using namespace bir;
 
-MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::X86)
-
 static xed_state_t getDecoderState(x86::Mode mode) {
   switch (mode) {
   case x86::Mode::Real16:
@@ -37,69 +35,31 @@ static xed_state_t getDecoderState(x86::Mode mode) {
   llvm_unreachable("unknown X86 mode");
 }
 
-X86::X86(BIRContext *context, x86::Mode mode, x86::Features features)
-    : Architecture("x86", context, TypeID::get<X86>()), mode(mode),
-      features(features), state(getDecoderState(mode)),
-      linearAddressType(IntegerType::get(context, is64Bit() ? 64 : 32)) {
-  static llvm::once_flag init;
-  llvm::call_once(init, xed_tables_init);
-
-#define X86_VALUE(name, reg, width)                                            \
-  name = addValue(#name, IntegerType::get(context, width));
-#include "bir/Architecture/X86/X86Values.def"
-
-  switch (xed_state_get_stack_address_width(&state)) {
-  case XED_ADDRESS_WIDTH_16b:
-    stackPointer = sp;
-    framePointer = bp;
-    break;
-  case XED_ADDRESS_WIDTH_32b:
-    stackPointer = esp;
-    framePointer = ebp;
-    break;
-  case XED_ADDRESS_WIDTH_64b:
-    stackPointer = rsp;
-    framePointer = rbp;
-    break;
-  default:
-    llvm_unreachable("unknown X86 stack width");
-  }
-
-  if (!is64Bit()) {
-    csbase = addValue("csbase", linearAddressType);
-    dsbase = addValue("dsbase", linearAddressType);
-    esbase = addValue("esbase", linearAddressType);
-    ssbase = addValue("ssbase", linearAddressType);
-  }
-  fsbase = addValue("fsbase", linearAddressType);
-  gsbase = addValue("gsbase", linearAddressType);
-}
-
-Value X86::getValue(xed_reg_enum_t reg) const {
+static Value getInput(const X86 *target, xed_reg_enum_t reg) {
   switch (reg) {
 #define X86_VALUE(name, id, width)                                             \
   case id:                                                                     \
-    return name;
+    return target->name;
 #include "bir/Architecture/X86/X86Values.def"
   default:
     return {};
   }
 }
 
-Value X86::getSegmentBase(xed_reg_enum_t segment) const {
+static Value getSegmentBase(const X86 *target, xed_reg_enum_t segment) {
   switch (segment) {
   case XED_REG_CS:
-    return csbase;
+    return target->csbase;
   case XED_REG_DS:
-    return dsbase;
+    return target->dsbase;
   case XED_REG_ES:
-    return esbase;
+    return target->esbase;
   case XED_REG_SS:
-    return ssbase;
+    return target->ssbase;
   case XED_REG_FS:
-    return fsbase;
+    return target->fsbase;
   case XED_REG_GS:
-    return gsbase;
+    return target->gsbase;
   default:
     return {};
   }
@@ -107,6 +67,9 @@ Value X86::getSegmentBase(xed_reg_enum_t segment) const {
 
 FailureOr<X86::DecodedInstruction>
 X86::decode(ArrayRef<uint8_t> bytes, uint64_t address, Attribute view) const {
+  static llvm::once_flag init;
+  llvm::call_once(init, xed_tables_init);
+  xed_state_t state = getDecoderState(mode);
   xed_decoded_inst_t inst;
   xed_decoded_inst_zero_set_mode(&inst, &state);
   xed3_operand_set_lzcnt(&inst, features.lzcnt);
@@ -512,7 +475,7 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
       if (xed_decoded_inst_get_category(xed) == XED_CATEGORY_SETCC &&
           xed_decoded_inst_is_apx_zu(xed))
         reg = xed_get_largest_enclosing_register(reg);
-      Value value = inst.target->getValue(reg);
+      Value value = getInput(inst.target, reg);
       if (!value)
         return emitError(inst.loc)
                << "cannot lift register " << StringRef(xed_reg_enum_t2str(reg));
@@ -583,7 +546,7 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
   case XED_ICLASS_LOOPE:
   case XED_ICLASS_LOOPNE:
     counter =
-        inst.target->getValue(xed_decoded_inst_get_reg(xed, XED_OPERAND_REG0));
+        getInput(inst.target, xed_decoded_inst_get_reg(xed, XED_OPERAND_REG0));
     if (!counter)
       return emitError(inst.loc, "missing loop counter");
     break;
@@ -633,7 +596,7 @@ X86::Operands::MemoryOperand::decode(const DecodedInstruction &inst,
              << "unknown memory operand size for " << inst.getIFormName();
     elementType = b.getIntegerType(8 * size);
     segmentBase =
-        inst.target->getSegmentBase(xed_decoded_inst_get_seg_reg(xed, number));
+        getSegmentBase(inst.target, xed_decoded_inst_get_seg_reg(xed, number));
   }
   displacement = xed_decoded_inst_get_memory_displacement(xed, number);
   scale = xed_decoded_inst_get_scale(xed, number);
@@ -641,14 +604,14 @@ X86::Operands::MemoryOperand::decode(const DecodedInstruction &inst,
   if (baseReg == XED_REG_RIP || baseReg == XED_REG_EIP)
     displacement += inst.loc.getOffset() + inst.loc.getLength();
   else if (baseReg != XED_REG_INVALID) {
-    base = inst.target->getValue(baseReg);
+    base = getInput(inst.target, baseReg);
     if (!base)
       return emitError(inst.loc) << "cannot lift address base "
                                  << StringRef(xed_reg_enum_t2str(baseReg));
   }
   auto indexReg = xed_decoded_inst_get_index_reg(xed, number);
   if (indexReg != XED_REG_INVALID) {
-    index = inst.target->getValue(indexReg);
+    index = getInput(inst.target, indexReg);
     if (!index)
       return emitError(inst.loc) << "cannot lift address index "
                                  << StringRef(xed_reg_enum_t2str(indexReg));

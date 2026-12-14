@@ -1,5 +1,20 @@
 add_subdirectory(IL)
 
+llvm_add_library(BIRX86Target
+  X86Target.cpp
+
+  ADDITIONAL_HEADER_DIRS
+  ${BIR_SOURCE_DIR}/include/bir/Architecture/X86
+
+  DEPENDS
+  BIRX86IncGen
+  BIRControlFlowInterfacesIncGen
+
+  LINK_LIBS PUBLIC
+  BIRIR
+  BIRX86IL
+  )
+
 llvm_add_library(BIRX86
   X86.cpp
   X86Lift.cpp
@@ -21,5 +36,6 @@ llvm_add_library(BIRX86
   BIRSCF
   BIRVector
   BIRX86IL
+  BIRX86Target
   BIRXED
   )

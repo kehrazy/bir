@@ -1,0 +1,101 @@
+//===- X86Target.h - X86 architecture ---------------------------*- C++ -*-===//
+//
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+
+#ifndef BIR_ARCHITECTURE_X86_X86TARGET_H
+#define BIR_ARCHITECTURE_X86_X86TARGET_H
+
+#include "bir/Architecture/X86/IL/X86.h"
+#include "bir/IR/Architecture.h"
+#include "bir/Interfaces/ControlFlowInterfaces.h"
+#include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/SmallVector.h"
+
+namespace bir {
+namespace x86 {
+enum class Mode {
+  Real16,
+  Real32,
+  Legacy16,
+  Legacy32,
+  Compat16,
+  Compat32,
+  Long64
+};
+/// Extensions that change the meaning of existing instruction encodings.
+struct Features {
+  bool lzcnt = true;
+  bool tzcnt = true;
+};
+} // namespace x86
+
+class X86 final : public Architecture {
+public:
+  X86(BIRContext *context, x86::Mode mode, x86::Features features = {});
+
+  static void profile(llvm::FoldingSetNodeID &id, x86::Mode mode,
+                      x86::Features features = {}) {
+    id.AddInteger(static_cast<unsigned>(mode));
+    id.AddBoolean(features.lzcnt);
+    id.AddBoolean(features.tzcnt);
+  }
+  x86::Mode getMode() const { return mode; }
+  bool is64Bit() const { return mode == x86::Mode::Long64; }
+
+  Value getStackPointer() const { return stackPointer; }
+  Value getFramePointer() const { return framePointer; }
+
+  /// Type of a linear address after applying the segment base.
+  IntegerType getLinearAddressType() const { return linearAddressType; }
+
+  struct DecodedInstruction;
+
+  /// Reaching flag writes for one straight-line instruction stream. A new
+  /// stream starts with the architecture's incoming flags.
+  class InstructionStream {
+  public:
+    explicit InstructionStream(const X86 &target) : target(target) {}
+    FailureOr<Instruction *> lift(const DecodedInstruction &inst,
+                                  OpBuilder &builder);
+    FailureOr<Value> getCondition(OpBuilder &builder,
+                                  FlagConditionAttrInterface predicate);
+
+  private:
+    const X86 &target;
+    struct FlagState {
+      // An absent writer denotes a live-in. A null writer kills the flag.
+      std::optional<Instruction *> writer;
+      SmallVector<Instruction *, 1> conditional;
+    };
+    llvm::SmallDenseMap<Attribute, FlagState, 8> writers;
+    llvm::SmallDenseMap<Attribute, Value, 4> conditions;
+  };
+
+  /// Decode the first instruction and retain only the bytes it consumed.
+  FailureOr<DecodedInstruction>
+  decode(ArrayRef<uint8_t> bytes, uint64_t address, Attribute view = {}) const;
+
+#define X86_VALUE(name, reg, width) Value name;
+#include "bir/Architecture/X86/X86Values.def"
+
+  /// Segment bases contributing to linear addresses in this mode.
+  Value csbase, dsbase, esbase, ssbase, fsbase, gsbase;
+
+private:
+  class Lifter;
+  struct Operands;
+
+  x86::Mode mode;
+  x86::Features features;
+  IntegerType linearAddressType;
+  Value stackPointer, framePointer;
+};
+} // namespace bir
+
+MLIR_DECLARE_EXPLICIT_TYPE_ID(bir::X86)
+
+#endif // BIR_ARCHITECTURE_X86_X86TARGET_H

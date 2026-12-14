@@ -390,6 +390,19 @@ cc_library(
 )
 
 cc_library(
+    name = "X86Target",
+    srcs = ["lib/Architecture/X86/X86Target.cpp"],
+    hdrs = ["include/bir/Architecture/X86/X86Target.h"],
+    includes = ["include"],
+    textual_hdrs = ["include/bir/Architecture/X86/X86Values.def"],
+    deps = [
+        ":IR",
+        ":X86IL",
+        "//llvm:Support",
+    ],
+)
+
+cc_library(
     name = "X86",
     srcs = [
         "lib/Architecture/X86/X86.cpp",
@@ -398,12 +411,12 @@ cc_library(
     ],
     hdrs = ["include/bir/Architecture/X86/X86.h"],
     includes = ["include"],
-    textual_hdrs = ["include/bir/Architecture/X86/X86Values.def"],
     deps = [
         ":IR",
         ":SCF",
         ":Vector",
         ":X86IL",
+        ":X86Target",
         "//bir/third-party:XED",
         "//llvm:Support",
     ],
