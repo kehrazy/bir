@@ -17,15 +17,37 @@ namespace detail {
 struct AttributeUniquer;
 } // namespace detail
 
-using AttributeStorageAllocator = mlir::StorageUniquer::StorageAllocator;
-class AttributeStorage : public mlir::StorageUniquer::BaseStorage {
+/// Information shared by all instances of an attribute class in one context.
+class AbstractAttribute {
 public:
+  using HasTraitFn = bool (*)(TypeID);
+
+  AbstractAttribute(BIRContext *context, TypeID typeID, HasTraitFn hasTrait)
+      : context(context), typeID(typeID), hasTraitFn(hasTrait) {}
+
   TypeID getTypeID() const { return typeID; }
   BIRContext *getContext() const { return context; }
+
+  template <template <typename T> class Trait>
+  bool hasTrait() const {
+    return hasTraitFn(TypeID::get<Trait>());
+  }
 
 private:
   BIRContext *context;
   TypeID typeID;
+  HasTraitFn hasTraitFn;
+};
+
+using AttributeStorageAllocator = mlir::StorageUniquer::StorageAllocator;
+class AttributeStorage : public mlir::StorageUniquer::BaseStorage {
+public:
+  const AbstractAttribute &getAbstractAttribute() const {
+    return *abstractAttribute;
+  }
+
+private:
+  const AbstractAttribute *abstractAttribute;
   friend struct detail::AttributeUniquer;
 };
 
@@ -53,8 +75,16 @@ public:
   explicit operator bool() const { return impl; }
 
   bool operator!() const { return impl == nullptr; }
-  TypeID getTypeID() const { return impl->getTypeID(); }
-  BIRContext *getContext() const { return impl->getContext(); }
+  const AbstractAttribute &getAbstractAttribute() const {
+    return impl->getAbstractAttribute();
+  }
+  TypeID getTypeID() const { return getAbstractAttribute().getTypeID(); }
+  BIRContext *getContext() const { return getAbstractAttribute().getContext(); }
+
+  template <template <typename T> class Trait>
+  bool hasTrait() const {
+    return getAbstractAttribute().hasTrait<Trait>();
+  }
   ImplType *getImpl() const { return impl; }
 
   void print(raw_ostream &os, bool elideType = false) const;
@@ -89,8 +119,8 @@ struct AttributeUniquer {
     auto &uniquer = ctx->getAttributeUniquer();
     TypeID id = T::getTypeID();
     auto initialize = [=](Storage *storage) {
-      storage->typeID = id;
-      storage->context = ctx;
+      storage->abstractAttribute =
+          &ctx->getOrCreateAbstractAttribute(id, T::getHasTraitFn());
     };
     if constexpr (std::is_same_v<Storage, AttributeStorage>) {
       static_assert(sizeof...(Args) == 0,

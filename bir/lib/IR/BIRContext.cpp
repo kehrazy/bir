@@ -8,6 +8,7 @@
 
 #include "bir/IR/BIRContext.h"
 #include "bir/IR/Architecture.h"
+#include "bir/IR/Attributes.h"
 #include "bir/IR/Instruction.h"
 #include "mlir/Support/StorageUniquer.h"
 #include "llvm/ADT/DenseMap.h"
@@ -44,6 +45,7 @@ public:
   mlir::StorageUniquer typeUniquer;
   mlir::StorageUniquer attributeUniquer;
   llvm::DenseMap<TypeID, std::unique_ptr<Architecture>> loadedArchitectures;
+  llvm::DenseMap<TypeID, AbstractAttribute *> registeredAttributes;
   llvm::DenseMap<TypeID, AbstractObject *> registeredObjects;
   llvm::StringMap<InstructionName::Impl *> registeredOperationsByName;
   llvm::StringMap<InstructionName::Impl *> unregisteredOperationsByName;
@@ -89,6 +91,14 @@ Architecture *BIRContext::getOrLoadArchitecture(
   assert(arch->getTypeID() == typeID && arch->getContext() == this &&
          "invalid architecture registration");
   return (impl->loadedArchitectures[typeID] = std::move(arch)).get();
+}
+
+const AbstractAttribute &BIRContext::getOrCreateAbstractAttribute(
+    TypeID id, AbstractAttribute::HasTraitFn hasTrait) {
+  auto *&info = impl->registeredAttributes[id];
+  if (!info)
+    info = create<AbstractAttribute>(this, id, hasTrait);
+  return *info;
 }
 
 AbstractObject *BIRContext::getOrCreateAbstractObject(TypeID typeID) {

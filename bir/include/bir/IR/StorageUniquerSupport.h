@@ -39,6 +39,10 @@ public:
     return val.getTypeID() == getTypeID();
   }
 
+  static HasTraitFn getHasTraitFn() {
+    return [](TypeID id) { return ((id == TypeID::get<Traits>()) || ...); };
+  }
+
   static mlir::detail::InterfaceMap getInterfaceMap() {
     return mlir::detail::InterfaceMap::get<Traits<ConcreteT>...>();
   }

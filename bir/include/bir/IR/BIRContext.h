@@ -20,7 +20,11 @@ class StorageUniquer;
 } // namespace mlir
 
 namespace bir {
+class AbstractAttribute;
 class Architecture;
+namespace detail {
+struct AttributeUniquer;
+} // namespace detail
 class BIRContextImpl;
 class Instruction;
 
@@ -79,12 +83,15 @@ public:
   }
 
 private:
+  friend struct detail::AttributeUniquer;
   friend class Architecture;
   friend class Instruction;
   friend class InstructionName;
 
   Architecture *getOrLoadArchitecture(
       TypeID typeID, llvm::function_ref<std::unique_ptr<Architecture>()> ctor);
+  const AbstractAttribute &
+  getOrCreateAbstractAttribute(TypeID id, bool (*hasTrait)(TypeID));
   AbstractObject *getOrCreateAbstractObject(TypeID typeID);
   mlir::detail::InterfaceMap &getInterfaceMap(TypeID typeID);
 
