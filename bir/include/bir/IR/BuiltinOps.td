@@ -76,8 +76,8 @@ def SupportedFlagWrite : PredOpTrait<
 class BIR_BinaryOp<string mnemonic, string symbol, int precedence,
                    list<Trait> traits = []>
     : BIR_InfixOp<mnemonic, symbol, precedence,
-                  !listconcat([SameOperandsAndResultType, SupportedFlagWrite],
-                              traits)> {
+                  !listconcat([SameOperandsAndResultType, FlagsInterface,
+                               SupportedFlagWrite], traits)> {
   let arguments = (ins AnyBits:$lhs, AnyBits:$rhs,
                        OptionalAttr<FlagWriteAttrInterface>:$flags);
   let results = (outs AnyBits:$result);

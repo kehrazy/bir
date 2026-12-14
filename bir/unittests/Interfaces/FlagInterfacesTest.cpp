@@ -28,22 +28,22 @@ TEST(FlagWriteAttrInterfaceTest, DeferUntilConditionIsUsed) {
   sub->print(os, OpPrintingFlags().printGenericOpForm());
   EXPECT_NE(text.find("{flags = #native.sub_flags}"), std::string::npos);
 
-  auto flags = sub.getFlagsAttr();
+  auto flags = dyn_cast<FlagsInterface>(sub.getInstruction());
   ASSERT_TRUE(flags);
   Attribute expected[] = {NegativeAttr::get(&ctx), OverflowAttr::get(&ctx),
                           ZeroAttr::get(&ctx)};
   EXPECT_EQ(flags.getWrittenFlags(), ArrayRef<Attribute>(expected));
   EXPECT_EQ(flags.getWrittenFlags().data(),
             SubFlagsAttr::get(&ctx).getWrittenFlags().data());
-  EXPECT_TRUE(failed(flags.materializeCondition(
-      builder, sub, builder.getStringAttr("unknown"))));
+  EXPECT_TRUE(failed(
+      flags.materializeCondition(builder, builder.getStringAttr("unknown"))));
   EXPECT_TRUE(lhs.hasOneUse());
   EXPECT_TRUE(rhs.hasOneUse());
   EXPECT_TRUE(sub->use_empty());
   EXPECT_EQ(sub->getNumResults(), 1u);
 
   FailureOr<Value> result =
-      flags.materializeCondition(builder, sub, SignedLessAttr::get(&ctx));
+      flags.materializeCondition(builder, SignedLessAttr::get(&ctx));
   ASSERT_TRUE(succeeded(result));
   auto less = result->getOwner<SLt>();
   ASSERT_TRUE(less);
@@ -65,7 +65,13 @@ TEST(FlagWriteAttrInterfaceTest, RejectUnrelatedProducer) {
   auto add = builder.add(input, 1);
   EXPECT_FALSE(
       isa<FlagWriteAttrInterface>(Attribute(SignedLessAttr::get(&ctx))));
-  EXPECT_FALSE(add.getFlags());
+  auto effects = cast<FlagsInterface>(add.getInstruction());
+  EXPECT_TRUE(effects.getReadFlags().empty());
+  EXPECT_TRUE(effects.getWrittenFlags().empty());
+  EXPECT_TRUE(effects.getUndefinedFlags().empty());
+  EXPECT_FALSE(effects.isConditional());
+  EXPECT_TRUE(
+      failed(effects.materializeCondition(builder, SignedLessAttr::get(&ctx))));
   auto sub = builder.sub(input, 1, flags);
   EXPECT_EQ(sub.getFlagsAttr(), flags);
   EXPECT_EQ(sub.removeFlagsAttr(), flags);

@@ -6,6 +6,8 @@ add_public_tablegen_target(BIRControlFlowInterfacesIncGen)
 set(LLVM_TARGET_DEFINITIONS FlagInterfaces.td)
 bir_tablegen(FlagInterfaces.h.inc -gen-attr-interface-decls)
 bir_tablegen(FlagInterfaces.cpp.inc -gen-attr-interface-defs)
+bir_tablegen(FlagOpInterfaces.h.inc -gen-op-interface-decls)
+bir_tablegen(FlagOpInterfaces.cpp.inc -gen-op-interface-defs)
 add_public_tablegen_target(BIRFlagInterfacesIncGen)
 
 set(LLVM_TARGET_DEFINITIONS SideEffectInterfaces.td)

@@ -21,6 +21,14 @@ def FlagWriteAttrInterface : AttrInterface<"FlagWriteAttrInterface"> {
     producer when it needs a condition.
   }];
   let methods = [
+    InterfaceMethod<"Return flags read by this expression.",
+        "::llvm::ArrayRef<::bir::Attribute>", "getReadFlags",
+        (ins), [{}], [{ return {}; }]>,
+    InterfaceMethod<"Return flags left undefined by this expression.",
+        "::llvm::ArrayRef<::bir::Attribute>", "getUndefinedFlags",
+        (ins), [{}], [{ return {}; }]>,
+    InterfaceMethod<"Return whether the writes depend on runtime operands.",
+        "bool", "isConditional", (ins), [{}], [{ return false; }]>,
     InterfaceMethod<[{
       Return the flags affected by this write without building expressions.
     }], "::llvm::ArrayRef<::bir::Attribute>", "getWrittenFlags">,
@@ -34,6 +42,29 @@ def FlagWriteAttrInterface : AttrInterface<"FlagWriteAttrInterface"> {
         (ins "::bir::OpBuilder &":$builder,
              "::bir::Instruction *":$producer, "::bir::Attribute":$condition)>
   ];
+}
+
+def FlagsInterface : OpInterface<"FlagsInterface"> {
+  let cppNamespace = "::bir";
+  let cppIncludes = ["bir/Interfaces/FlagInterfaces.h"];
+  let description = [{
+    Flag effects local to this expression. The same operation may have
+    different effects at different sites, including no flag access at all.
+  }];
+  let methods = [
+    InterfaceMethod<"Return the target's effects, if present.",
+        "::bir::FlagWriteAttrInterface", "getFlagsAttr">
+  ];
+  let extraClassDeclaration = [{
+    ::llvm::ArrayRef<::bir::Attribute> getReadFlags();
+    ::llvm::ArrayRef<::bir::Attribute> getWrittenFlags();
+    ::llvm::ArrayRef<::bir::Attribute> getUndefinedFlags();
+    bool isConditional();
+
+    /// Build a condition from this exact producer and its current operands.
+    ::bir::FailureOr<::bir::Value> materializeCondition(
+        ::bir::OpBuilder &builder, ::bir::Attribute condition);
+  }];
 }
 
 // The generated accessor implements getWrittenFlags(). Its backing array is

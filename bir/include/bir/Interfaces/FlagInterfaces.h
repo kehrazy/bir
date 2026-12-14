@@ -9,13 +9,13 @@
 #ifndef BIR_INTERFACES_FLAGINTERFACES_H
 #define BIR_INTERFACES_FLAGINTERFACES_H
 
-#include "bir/IR/Value.h"
+#include "bir/IR/OpDefinition.h"
 
 namespace bir {
-class Instruction;
 class OpBuilder;
 } // namespace bir
 
 #include "bir/Interfaces/FlagInterfaces.h.inc"
+#include "bir/Interfaces/FlagOpInterfaces.h.inc"
 
 #endif // BIR_INTERFACES_FLAGINTERFACES_H

@@ -187,6 +187,8 @@ gentbl_cc_library(
     tbl_outs = {
         "include/bir/Interfaces/FlagInterfaces.h.inc": ["-gen-attr-interface-decls"],
         "include/bir/Interfaces/FlagInterfaces.cpp.inc": ["-gen-attr-interface-defs"],
+        "include/bir/Interfaces/FlagOpInterfaces.h.inc": ["-gen-op-interface-decls"],
+        "include/bir/Interfaces/FlagOpInterfaces.cpp.inc": ["-gen-op-interface-defs"],
     },
     tblgen = ":bir-tblgen",
     td_file = "include/bir/Interfaces/FlagInterfaces.td",
