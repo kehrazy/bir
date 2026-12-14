@@ -49,6 +49,42 @@ TEST_F(X86VectorTest, ReverseBytes) {
   check({0x66, 0x0f, 0x38, 0xf1, 0x00}, {1, 0});
 }
 
+TEST_F(X86VectorTest, TransferLowBits) {
+  auto check = [&](ArrayRef<uint8_t> bytes, Value dest, Value src) {
+    auto root = lift(bytes);
+    ASSERT_TRUE(succeeded(root));
+    auto store = cast<Store>(*root);
+    EXPECT_EQ(store.getDestination(), dest);
+    Value value = store.getSource();
+    if (auto ext = value.getOwner<ZExt>())
+      value = ext.getInput();
+    if (auto low = value.getOwner<Trunc>())
+      value = low.getInput();
+    EXPECT_EQ(value.getOwner<Load>().getSource(), src);
+  };
+  check({0x66, 0x0f, 0x6e, 0xc3}, target->xmm0, target->ebx);
+  check({0x66, 0x48, 0x0f, 0x7e, 0xc3}, target->rbx, target->xmm0);
+  check({0xf2, 0x0f, 0xd6, 0xc0}, target->mm0, target->xmm0);
+  check({0xf3, 0x0f, 0xd6, 0xc0}, target->xmm0, target->mm0);
+  auto word = lift({0x62, 0x45, 0x7d, 0x08, 0x6e, 0x31});
+  ASSERT_TRUE(succeeded(word));
+  auto ext = cast<Store>(*word).getSource().getOwner<ZExt>();
+  EXPECT_EQ(ext.getInput().getType(), b.getI16Type());
+}
+
+TEST_F(X86VectorTest, TransferControlStatus) {
+  auto read = lift({0x0f, 0xae, 0x10});
+  ASSERT_TRUE(succeeded(read));
+  auto store = cast<Store>(*read);
+  EXPECT_EQ(store.getDestination(), target->mxcsr);
+  EXPECT_TRUE(store.getSource().getOwner<Load>().getSource().getOwner<Deref>());
+  auto write = lift({0xc5, 0xf8, 0xae, 0x18});
+  ASSERT_TRUE(succeeded(write));
+  store = cast<Store>(*write);
+  EXPECT_TRUE(store.getDestination().getOwner<Deref>());
+  EXPECT_EQ(store.getSource().getOwner<Load>().getSource(), target->mxcsr);
+}
+
 TEST_F(X86VectorTest, ScalarMove) {
   auto reg = lift({0xf3, 0x0f, 0x10, 0xc1});
   ASSERT_TRUE(succeeded(reg));

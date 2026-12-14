@@ -37,6 +37,7 @@ private:
   Instruction *writeComparison(Value predicate);
   Instruction *liftPackedCompare(bool isSigned);
   Instruction *liftMove();
+  Instruction *liftLowMove(unsigned width);
   Instruction *liftBranch(Value condition);
   FailureOr<Instruction *>
   liftConditionalFaultingMove(FlagConditionAttrInterface predicate);
@@ -518,6 +519,20 @@ X86::Lifter::liftConditional(FlagConditionAttrInterface predicate) {
   Value previous =
       operands.inputs.size() == 1 ? Value(b.load(dest)) : readOperand(0);
   return b.store(dest, b.select(condition, source, previous)).getInstruction();
+}
+
+Instruction *X86::Lifter::liftLowMove(unsigned width) {
+  Value source =
+      getStorage(std::get<Operands::Storage>(operands.inputs.front()));
+  Value dest = getStorage(operands.outputs.front());
+  Value value = b.load(source);
+  auto type = b.getIntegerType(width);
+  if (value.getType() != type)
+    value = b.trunc(type, value);
+  Type result = getElementTypeOrSelf(dest.getType());
+  if (type != result)
+    value = b.zext(result, value);
+  return b.store(dest, value);
 }
 
 Instruction *X86::Lifter::liftMove() {
@@ -1188,6 +1203,22 @@ FailureOr<Instruction *> X86::Lifter::lift() {
       return writeOperand(0, b.zext(dest, value));
     return writeOperand(0, b.sext(dest, value));
   }
+  case XED_ICLASS_VMOVW:
+    return liftLowMove(16);
+  case XED_ICLASS_MOVD:
+  case XED_ICLASS_VMOVD:
+    return liftLowMove(32);
+  case XED_ICLASS_MOVQ:
+  case XED_ICLASS_VMOVQ:
+  case XED_ICLASS_MOVDQ2Q:
+  case XED_ICLASS_MOVQ2DQ:
+    return liftLowMove(64);
+  case XED_ICLASS_LDMXCSR:
+  case XED_ICLASS_VLDMXCSR:
+    return b.store(inst.target->mxcsr, readOperand(0)).getInstruction();
+  case XED_ICLASS_STMXCSR:
+  case XED_ICLASS_VSTMXCSR:
+    return writeOperand(0, b.load(inst.target->mxcsr));
   case XED_ICLASS_MOVSS:
   case XED_ICLASS_MOVSD_XMM:
     if (!operands.memory.elementType)
