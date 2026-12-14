@@ -6,7 +6,9 @@ set(LLVM_LINK_COMPONENTS
 add_tablegen(bir-tblgen BIR
   DESTINATION "${BIR_TOOLS_INSTALL_DIR}"
   EXPORT BIR
+  CppGenUtilities.cpp
   InterfaceGen.cpp
+  OpInterfacesGen.cpp
   bir-tblgen.cpp
   )
 

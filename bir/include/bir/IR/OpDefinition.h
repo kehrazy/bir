@@ -77,6 +77,45 @@ public:
     return llvm::is_one_of<Trait<ConcreteType>, Traits<ConcreteType>...>::value;
   }
 };
+
+/// This class represents the base of an instruction interface. See
+/// `mlir::detail::Interface` for requirements on the `Traits` type.
+template <typename ConcreteType, typename Traits>
+class OpInterface
+    : public mlir::detail::Interface<ConcreteType, Instruction *, Traits,
+                                     Op<ConcreteType>, OpTrait::TraitBase> {
+public:
+  using Base = OpInterface<ConcreteType, Traits>;
+  using InterfaceBase =
+      mlir::detail::Interface<ConcreteType, Instruction *, Traits,
+                              Op<ConcreteType>, OpTrait::TraitBase>;
+
+  /// Inherit the base class constructor.
+  using InterfaceBase::InterfaceBase;
+
+protected:
+  /// Returns the impl interface instance for the given instruction.
+  static typename InterfaceBase::Concept *getInterfaceFor(Instruction *op) {
+    return getInterfaceFor(op->getName());
+  }
+
+  /// A static interface method requires the named instruction to provide a
+  /// model.
+  static const typename InterfaceBase::Concept *
+  getInterfaceForStaticMethod(InstructionName name) {
+    auto *model = getInterfaceFor(name);
+    assert(model && "expected instruction to implement the interface");
+    return model;
+  }
+
+  static typename InterfaceBase::Concept *
+  getInterfaceFor(InstructionName name) {
+    return name.getInterface<ConcreteType>();
+  }
+
+  /// Allow access to `getInterfaceFor`.
+  friend InterfaceBase;
+};
 } // namespace bir
 
 #endif // BIR_IR_OPDEFINITION_H

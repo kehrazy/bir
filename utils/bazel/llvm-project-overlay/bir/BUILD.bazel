@@ -58,7 +58,10 @@ cc_library(
 cc_binary(
     name = "bir-tblgen",
     srcs = [
+        "tools/bir-tblgen/CppGenUtilities.cpp",
+        "tools/bir-tblgen/CppGenUtilities.h",
         "tools/bir-tblgen/InterfaceGen.cpp",
+        "tools/bir-tblgen/OpInterfacesGen.cpp",
         "tools/bir-tblgen/bir-tblgen.cpp",
     ],
     deps = [
@@ -66,7 +69,7 @@ cc_binary(
         "//llvm:TableGen",
         "//mlir:MlirTableGenMain",
         "//mlir:Support",
-        "//mlir:TableGenSupport",
+        "//mlir:TableGen",
     ],
 )
 
