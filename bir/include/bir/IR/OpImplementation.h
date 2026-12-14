@@ -370,8 +370,46 @@ public:
   virtual ParseResult
   parseOptionalKeyword(StringRef *keyword,
                        ArrayRef<StringRef> allowedKeywords) = 0;
+  /// These are the supported delimiters around operand lists and region
+  /// argument lists, used by parseOperandList.
+  enum class Delimiter {
+    /// Zero or more operands with no delimiters.
+    None,
+    /// Parens surrounding zero or more operands.
+    Paren,
+    /// Square brackets surrounding zero or more operands.
+    Square,
+    /// <> brackets surrounding zero or more operands.
+    LessGreater,
+    /// {} brackets surrounding zero or more operands.
+    Braces,
+    /// Parens supporting zero or more operands, or nothing.
+    OptionalParen,
+    /// Square brackets supporting zero or more ops, or nothing.
+    OptionalSquare,
+    /// <> brackets supporting zero or more ops, or nothing.
+    OptionalLessGreater,
+    /// {} brackets surrounding zero or more operands, or nothing.
+    OptionalBraces,
+  };
+
+  /// Parse a list of comma-separated items with an optional delimiter.  If a
+  /// delimiter is provided, then an empty list is allowed.  If not, then at
+  /// least one element will be parsed.
+  ///
+  /// contextMessage is an optional message appended to "expected '('" sorts of
+  /// diagnostics when parsing the delimeters.
   virtual ParseResult
-  parseCommaSeparatedList(llvm::function_ref<ParseResult()> parseElement) = 0;
+  parseCommaSeparatedList(Delimiter delimiter,
+                          llvm::function_ref<ParseResult()> parseElementFn,
+                          StringRef contextMessage = StringRef()) = 0;
+
+  /// Parse a comma separated list of elements that must have at least one entry
+  /// in it.
+  ParseResult
+  parseCommaSeparatedList(llvm::function_ref<ParseResult()> parseElementFn) {
+    return parseCommaSeparatedList(Delimiter::None, parseElementFn);
+  }
 
   /// Parse a '->' token.
   virtual ParseResult parseArrow() = 0;
@@ -532,9 +570,33 @@ public:
 
   virtual ParseResult parseOperand(UnresolvedOperand &operand,
                                    bool allowType = false) = 0;
+  /// Parse zero or more comma-separated operand references with a specified
+  /// surrounding delimiter, and an optional required operand count.
   virtual ParseResult
-  parseOperandList(llvm::SmallVectorImpl<UnresolvedOperand> &operands,
-                   bool allowType = false) = 0;
+  parseOperandList(llvm::SmallVectorImpl<UnresolvedOperand> &result,
+                   Delimiter delimiter = Delimiter::None,
+                   bool allowType = false, int requiredOperandCount = -1) = 0;
+
+  /// Parse a specified number of comma separated operands.
+  ParseResult parseOperandList(llvm::SmallVectorImpl<UnresolvedOperand> &result,
+                               int requiredOperandCount,
+                               Delimiter delimiter = Delimiter::None) {
+    return parseOperandList(result, delimiter,
+                            /*allowType=*/false, requiredOperandCount);
+  }
+
+  /// Parse zero or more trailing comma-separated trailing operand
+  /// references with a specified surrounding delimiter, and an optional
+  /// required operand count. A leading comma is expected before the
+  /// operands.
+  ParseResult
+  parseTrailingOperandList(llvm::SmallVectorImpl<UnresolvedOperand> &result,
+                           Delimiter delimiter = Delimiter::None) {
+    if (failed(parseOptionalComma()))
+      return success(); // The comma is optional.
+    return parseOperandList(result, delimiter);
+  }
+
   virtual OptionalParseResult parseOptionalOperand(UnresolvedOperand &operand,
                                                    bool allowType = false) = 0;
   virtual ParseResult resolveOperand(const UnresolvedOperand &operand,

@@ -1952,7 +1952,12 @@ void OperationFormat::genElementParser(FormatElement *element, MethodBody &body,
   } else if (auto *operand = dyn_cast<OperandVariable>(element)) {
     ArgumentLengthKind lengthKind = getArgumentLengthKind(operand->getVar());
     StringRef name = operand->getVar()->name;
-    StringRef allowType = hasOperandType(name) ? "" : ", /*allowType=*/true";
+    StringRef allowType =
+        hasOperandType(name)
+            ? ""
+            : (operand->getVar()->isVariadic()
+                   ? ", ::bir::AsmParser::Delimiter::None, /*allowType=*/true"
+                   : ", /*allowType=*/true");
     if (lengthKind == ArgumentLengthKind::VariadicOfVariadic)
       body << formatv(variadicOfVariadicOperandParserCode, name, allowType);
     else if (lengthKind == ArgumentLengthKind::Variadic)
@@ -2017,8 +2022,9 @@ void OperationFormat::genElementParser(FormatElement *element, MethodBody &body,
     body << "  [[maybe_unused]] ::llvm::SMLoc allOperandLoc ="
          << " parser.getCurrentLocation();\n"
          << "  if (parser.parseOperandList(allOperands"
-         << (allOperandTypes || !typedOperands.empty() ? ""
-                                                       : ", /*allowType=*/true")
+         << (allOperandTypes || !typedOperands.empty()
+                 ? ""
+                 : ", ::bir::AsmParser::Delimiter::None, /*allowType=*/true")
          << "))\n"
          << "    return ::bir::failure();\n";
 

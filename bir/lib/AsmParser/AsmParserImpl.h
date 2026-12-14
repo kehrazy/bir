@@ -160,9 +160,14 @@ public:
   ParseResult parseOptionalKeywordOrString(std::string *result) override {
     return parser.parseOptionalKeywordOrString(result);
   }
-  ParseResult parseCommaSeparatedList(
-      llvm::function_ref<ParseResult()> parseElement) override {
-    return parser.parseCommaSeparatedList(parseElement);
+  using Delimiter = AsmParser::Delimiter;
+  /// Parse a list of comma-separated items with an optional delimiter.  If a
+  /// delimiter is provided, then an empty list is allowed.  If not, then at
+  /// least one element will be parsed.
+  ParseResult parseCommaSeparatedList(Delimiter delimiter,
+                                      llvm::function_ref<ParseResult()> parseElt,
+                                      StringRef contextMessage) override {
+    return parser.parseCommaSeparatedList(delimiter, parseElt, contextMessage);
   }
 
   ParseResult parseArrow() override {

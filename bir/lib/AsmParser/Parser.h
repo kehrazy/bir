@@ -140,8 +140,22 @@ public:
   /// Parse an optional keyword or string and set instance into 'result'.`
   ParseResult parseOptionalKeywordOrString(std::string *result);
 
+  using Delimiter = AsmParser::Delimiter;
+  /// Parse a list of comma-separated items with an optional delimiter.  If a
+  /// delimiter is provided, then an empty list is allowed.  If not, then at
+  /// least one element will be parsed.
   ParseResult
-  parseCommaSeparatedList(llvm::function_ref<ParseResult()> parseElementFn);
+  parseCommaSeparatedList(Delimiter delimiter,
+                          llvm::function_ref<ParseResult()> parseElementFn,
+                          StringRef contextMessage = StringRef());
+
+  /// Parse a comma separated list of elements that must have at least one entry
+  /// in it.
+  ParseResult
+  parseCommaSeparatedList(llvm::function_ref<ParseResult()> parseElementFn) {
+    return parseCommaSeparatedList(Delimiter::None, parseElementFn);
+  }
+
   ParseResult
   parseCommaSeparatedListUntil(Token::Kind rightToken,
                                llvm::function_ref<ParseResult()> parseElement,

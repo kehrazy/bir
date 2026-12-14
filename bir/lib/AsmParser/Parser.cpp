@@ -55,8 +55,63 @@ void ParserConfig::addOperation(InstructionName name) {
       infixOperators.try_emplace(syntax->getAsmOperator(), name);
 }
 
+/// Parse a list of comma-separated items with an optional delimiter.  If a
+/// delimiter is provided, then an empty list is allowed.  If not, then at
+/// least one element will be parsed.
 ParseResult
-Parser::parseCommaSeparatedList(function_ref<ParseResult()> parseElementFn) {
+Parser::parseCommaSeparatedList(Delimiter delimiter,
+                                function_ref<ParseResult()> parseElementFn,
+                                StringRef contextMessage) {
+  switch (delimiter) {
+  case Delimiter::None:
+    break;
+  case Delimiter::OptionalParen:
+    if (getToken().isNot(Token::l_paren))
+      return success();
+    [[fallthrough]];
+  case Delimiter::Paren:
+    if (parseToken(Token::l_paren, "expected '('" + contextMessage))
+      return failure();
+    // Check for empty list.
+    if (consumeIf(Token::r_paren))
+      return success();
+    break;
+  case Delimiter::OptionalLessGreater:
+    // Check for absent list.
+    if (getToken().isNot(Token::less))
+      return success();
+    [[fallthrough]];
+  case Delimiter::LessGreater:
+    if (parseToken(Token::less, "expected '<'" + contextMessage))
+      return failure();
+    // Check for empty list.
+    if (consumeIf(Token::greater))
+      return success();
+    break;
+  case Delimiter::OptionalSquare:
+    if (getToken().isNot(Token::l_square))
+      return success();
+    [[fallthrough]];
+  case Delimiter::Square:
+    if (parseToken(Token::l_square, "expected '['" + contextMessage))
+      return failure();
+    // Check for empty list.
+    if (consumeIf(Token::r_square))
+      return success();
+    break;
+  case Delimiter::OptionalBraces:
+    if (getToken().isNot(Token::l_brace))
+      return success();
+    [[fallthrough]];
+  case Delimiter::Braces:
+    if (parseToken(Token::l_brace, "expected '{'" + contextMessage))
+      return failure();
+    // Check for empty list.
+    if (consumeIf(Token::r_brace))
+      return success();
+    break;
+  }
+
   // Non-empty case starts with an element.
   if (parseElementFn())
     return failure();
@@ -66,7 +121,24 @@ Parser::parseCommaSeparatedList(function_ref<ParseResult()> parseElementFn) {
     if (parseElementFn())
       return failure();
   }
-  return success();
+
+  switch (delimiter) {
+  case Delimiter::None:
+    return success();
+  case Delimiter::OptionalParen:
+  case Delimiter::Paren:
+    return parseToken(Token::r_paren, "expected ')'" + contextMessage);
+  case Delimiter::OptionalLessGreater:
+  case Delimiter::LessGreater:
+    return parseToken(Token::greater, "expected '>'" + contextMessage);
+  case Delimiter::OptionalSquare:
+  case Delimiter::Square:
+    return parseToken(Token::r_square, "expected ']'" + contextMessage);
+  case Delimiter::OptionalBraces:
+  case Delimiter::Braces:
+    return parseToken(Token::r_brace, "expected '}'" + contextMessage);
+  }
+  llvm_unreachable("Unknown delimiter");
 }
 
 /// Parse a comma-separated list of elements, terminated with an arbitrary
@@ -599,30 +671,59 @@ public:
     return parser.resolveOperand(operand, type, result);
   }
 
+  bool isOperandStart() const {
+    return (!isEndOfStatement() ||
+            parser.getLastToken().isAny(Token::l_paren, Token::l_square,
+                                        Token::less)) &&
+           (parser.isCurrentTokenAKeyword() ||
+            parser.getToken().isAny(
+                Token::l_paren, Token::l_square, Token::question, Token::string,
+                Token::integer, Token::floatliteral, Token::minus));
+  }
+
   OptionalParseResult parseOptionalOperand(UnresolvedOperand &operand,
                                            bool allowType) override {
-    if (isEndOfStatement() ||
-        (!parser.isCurrentTokenAKeyword() &&
-         !parser.getToken().isAny(
-             Token::l_paren, Token::l_square, Token::question, Token::string,
-             Token::integer, Token::floatliteral, Token::minus)))
+    if (!isOperandStart())
       return std::nullopt;
     return parseOperand(operand, allowType);
   }
 
-  ParseResult
-  parseOperandList(llvm::SmallVectorImpl<UnresolvedOperand> &operands,
-                   bool allowType) override {
-    UnresolvedOperand operand;
-    auto first = parseOptionalOperand(operand, allowType);
-    if (!first.has_value())
-      return success();
-    if (failed(*first))
+  ParseResult parseOperandList(llvm::SmallVectorImpl<UnresolvedOperand> &result,
+                               Delimiter delimiter = Delimiter::None,
+                               bool allowType = false,
+                               int requiredOperandCount = -1) override {
+    // The no-delimiter case has some special handling for better diagnostics.
+    if (delimiter == Delimiter::None) {
+      // parseCommaSeparatedList doesn't handle the missing case for "none",
+      // so we handle it custom here.
+      Token tok = parser.getToken();
+      if (!isOperandStart()) {
+        // If we didn't require any operands or required exactly zero (weird)
+        // then this is success.
+        if (requiredOperandCount == -1 || requiredOperandCount == 0)
+          return success();
+
+        // Otherwise, try to produce a nice error message.
+        if (tok.isAny(Token::l_paren, Token::l_square))
+          return parser.emitError("unexpected delimiter");
+        return parser.emitWrongTokenError("expected operand");
+      }
+    }
+
+    auto parseOneOperand = [&]() -> ParseResult {
+      return parseOperand(result.emplace_back(), allowType);
+    };
+
+    auto startLoc = parser.getToken().getLoc();
+    if (parser.parseCommaSeparatedList(delimiter, parseOneOperand,
+                                       " in operand list"))
       return failure();
-    operands.push_back(std::move(operand));
-    while (parser.consumeIf(Token::comma))
-      if (parseOperand(operands.emplace_back(), allowType))
-        return failure();
+
+    // Check that we got the expected # of elements.
+    if (requiredOperandCount != -1 &&
+        result.size() != static_cast<size_t>(requiredOperandCount))
+      return emitError(startLoc, "expected ")
+             << requiredOperandCount << " operands";
     return success();
   }
 
