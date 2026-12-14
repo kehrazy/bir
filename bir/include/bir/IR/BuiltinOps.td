@@ -272,13 +272,14 @@ def BIR_FMA : BIR_Op<"fma", [NoMemoryEffect,
   ];
 }
 
-class BIR_Compare<string mnemonic, string symbol, list<Trait> traits = []>
+class BIR_Compare<string mnemonic, string symbol, list<Trait> traits = [],
+                  Type dataType = BitsLike>
     : BIR_InfixOp<mnemonic, symbol, 3,
                   !listconcat([SameTypeOperands, PredOpTrait<
                     "expected one result bit per element",
                     CPred<"$result.getType() == ::bir::getMaskType($lhs.getType())">>],
                     traits)> {
-  let arguments = (ins BitsLike:$lhs, BitsLike:$rhs);
+  let arguments = (ins dataType:$lhs, dataType:$rhs);
   let results = (outs BitsLike:$result);
   let builders = [
     OpBuilder<(ins "::bir::Value":$lhs, "::bir::Value":$rhs), [{
@@ -287,8 +288,17 @@ class BIR_Compare<string mnemonic, string symbol, list<Trait> traits = []>
   ];
 }
 
-def BIR_Eq : BIR_Compare<"eq", "==", [Commutative]> {
-  let summary = "Compare two bit strings for equality";
+def BIR_Eq : BIR_Compare<"eq", "==", [Commutative], BIR_Numeric> {
+  let summary = "Compare two numeric values for equality";
+  let description = [{
+    Floating-point equality is ordered. The two signed zeros compare equal.
+    A NaN compares unequal even to itself.
+  }];
+}
+
+def BIR_Lt : BIR_Compare<"lt", "<", [], BIR_FloatLike> {
+  let summary = "Test whether the left floating-point operand is smaller";
+  let description = [{ The result is false when either operand is a NaN. }];
 }
 
 def BIR_SLt : BIR_Compare<"slt", "s<"> {

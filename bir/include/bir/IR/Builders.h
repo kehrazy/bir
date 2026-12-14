@@ -37,6 +37,7 @@ class FPToUI;
 class Jump;
 class LShr;
 class Load;
+class Lt;
 class Mul;
 class Nop;
 class Or;
@@ -261,6 +262,7 @@ public:
   mul(T lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
 
   Eq eq(Value lhs, Value rhs);
+  Lt lt(Value lhs, Value rhs);
   SLt slt(Value lhs, Value rhs);
   ULt ult(Value lhs, Value rhs);
   ExtF extf(Type type, Value input);

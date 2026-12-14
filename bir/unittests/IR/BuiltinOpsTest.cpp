@@ -96,6 +96,26 @@ TEST(BuiltinOpsTest, BitCounts) {
   EXPECT_TRUE(failed(verify(CtPop::create(b, b.getI16Type(), x))));
 }
 
+TEST(BuiltinOpsTest, OrderedComparisons) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  Value x = b.constant(1.0);
+  Value y = b.constant(2.0);
+  EXPECT_TRUE(succeeded(verify(b.eq(x, y))));
+  auto less = b.lt(x, y);
+  EXPECT_TRUE(succeeded(verify(less)));
+  EXPECT_EQ(less.getType(), b.getI1Type());
+  auto vec = b.getVectorType({4}, b.getF32Type());
+  Value lhs = b.unknown(vec);
+  Value rhs = b.unknown(vec);
+  EXPECT_EQ(b.lt(lhs, rhs).getType(), b.getVectorType({4}, b.getI1Type()));
+  EXPECT_TRUE(succeeded(verify(b.eq(lhs, lhs))));
+  ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
+  EXPECT_TRUE(failed(verify(b.lt(x, lhs))));
+  EXPECT_TRUE(failed(verify(b.lt(less, less))));
+  EXPECT_TRUE(failed(verify(b.eq(x, less))));
+}
+
 TEST(BuiltinOpsTest, NumericCasts) {
   BIRContext ctx;
   OpBuilder b(&ctx);

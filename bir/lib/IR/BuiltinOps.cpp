@@ -269,6 +269,8 @@ CtPop OpBuilder::ctpop(Value input, FlagWriteAttrInterface flags) {
   return CtPop::create(*this, input, flags);
 }
 
+Lt OpBuilder::lt(Value lhs, Value rhs) { return Lt::create(*this, lhs, rhs); }
+
 Jump OpBuilder::jump(uint64_t address) {
   return jump(constant(getIntegerAttr(getI64Type(), APInt(64, address))));
 }
