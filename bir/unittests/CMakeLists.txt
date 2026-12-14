@@ -7,3 +7,4 @@ endfunction()
 
 add_subdirectory(Interfaces)
 add_subdirectory(IR)
+add_subdirectory(Rewrite)

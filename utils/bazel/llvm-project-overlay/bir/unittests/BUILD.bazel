@@ -89,3 +89,16 @@ cc_test(
         "//third-party/unittest:gtest_main",
     ],
 )
+
+cc_test(
+    name = "rewrite_tests",
+    size = "small",
+    srcs = ["Rewrite/PatternBenefit.cpp"],
+    deps = [
+        "//bir:IR",
+        "//bir:Rewrite",
+        "//llvm:Support",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)

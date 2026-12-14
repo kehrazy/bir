@@ -594,4 +594,16 @@ private:
 } // namespace detail
 } // namespace bir
 
+namespace llvm {
+template <>
+struct DenseMapInfo<bir::InstructionName> {
+  static unsigned getHashValue(bir::InstructionName name) {
+    return DenseMapInfo<const void *>::getHashValue(name.getAsOpaquePointer());
+  }
+  static bool isEqual(bir::InstructionName lhs, bir::InstructionName rhs) {
+    return lhs == rhs;
+  }
+};
+} // namespace llvm
+
 #endif // BIR_IR_INSTRUCTIONSUPPORT_H

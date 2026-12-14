@@ -223,3 +223,20 @@ cc_library(
         "//llvm:Support",
     ],
 )
+
+cc_library(
+    name = "Rewrite",
+    srcs = [
+        "lib/Rewrite/FrozenRewritePatternSet.cpp",
+        "lib/Rewrite/PatternApplicator.cpp",
+    ],
+    hdrs = [
+        "include/bir/Rewrite/FrozenRewritePatternSet.h",
+        "include/bir/Rewrite/PatternApplicator.h",
+    ],
+    includes = ["include"],
+    deps = [
+        ":IR",
+        "//llvm:Support",
+    ],
+)
