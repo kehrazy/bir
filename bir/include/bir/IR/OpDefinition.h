@@ -12,6 +12,31 @@
 #include "bir/IR/Instruction.h"
 
 namespace bir {
+/// This class implements `Optional` functionality for ParseResult. We don't
+/// directly use Optional here, because it provides an implicit conversion
+/// to 'bool' which we want to avoid. This class is used to implement tri-state
+/// 'parseOptional' functions that may have a failure mode when parsing that
+/// shouldn't be attributed to "not present".
+class OptionalParseResult {
+public:
+  OptionalParseResult() = default;
+  OptionalParseResult(LogicalResult result) : impl(result) {}
+  OptionalParseResult(ParseResult result) : impl(result) {}
+  OptionalParseResult(const InFlightDiagnostic &)
+      : OptionalParseResult(failure()) {}
+  OptionalParseResult(std::nullopt_t) : impl(std::nullopt) {}
+
+  /// Returns true if we contain a valid ParseResult value.
+  bool has_value() const { return impl.has_value(); }
+
+  /// Access the internal ParseResult value.
+  ParseResult value() const { return *impl; }
+  ParseResult operator*() const { return value(); }
+
+private:
+  std::optional<ParseResult> impl;
+};
+
 /// Default storage for operations without properties.
 struct EmptyProperties {
   bool operator==(const EmptyProperties &) const { return true; }

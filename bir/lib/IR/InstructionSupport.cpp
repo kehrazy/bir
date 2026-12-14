@@ -8,12 +8,39 @@
 
 #include "bir/IR/InstructionSupport.h"
 #include "bir/IR/Instruction.h"
+#include "bir/IR/OpImplementation.h"
 #include "llvm/ADT/BitVector.h"
 #include "llvm/Support/MemAlloc.h"
 #include <algorithm>
 #include <memory>
 
 using namespace bir;
+
+ParseResult
+bir::detail::parseOptionalOperandInto(OpAsmParser &parser,
+                                      llvm::SmallVectorImpl<Value> &operands) {
+  Value operand;
+  OptionalParseResult result = parser.parseOptionalOperand(operand);
+  if (!result.has_value())
+    return success();
+  if (failed(*result))
+    return failure();
+  operands.push_back(operand);
+  return success();
+}
+
+ParseResult
+bir::detail::parseOptionalTypeInto(AsmParser &parser,
+                                   llvm::SmallVectorImpl<Type> &types) {
+  Type type;
+  OptionalParseResult result = parser.parseOptionalType(type);
+  if (!result.has_value())
+    return success();
+  if (failed(*result))
+    return failure();
+  types.push_back(type);
+  return success();
+}
 
 LogicalResult
 InstructionName::Impl::setPropertiesFromAttr(Instruction *inst,

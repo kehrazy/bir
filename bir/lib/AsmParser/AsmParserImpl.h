@@ -63,6 +63,31 @@ public:
     return parser.parseAttribute(attr);
   }
   ParseResult parseType(Type &type) override { return parser.parseType(type); }
+  OptionalParseResult parseOptionalType(Type &type) override {
+    if (!parser.getToken().isAny(Token::inttype, Token::exclamation_identifier,
+                                 Token::kw_vector, Token::kw_ref,
+                                 Token::kw_none, Token::kw_f16, Token::kw_f32,
+                                 Token::kw_f64))
+      return std::nullopt;
+    return parser.parseType(type);
+  }
+  ParseResult parseTypeList(llvm::SmallVectorImpl<Type> &types) override {
+    Type first;
+    OptionalParseResult result = parseOptionalType(first);
+    if (!result.has_value())
+      return success();
+    if (failed(*result))
+      return failure();
+    types.push_back(first);
+    while (parser.consumeIf(Token::comma))
+      if (parser.parseType(types.emplace_back()))
+        return failure();
+    return success();
+  }
+  ParseResult parseTypeListParens(llvm::SmallVectorImpl<Type> &types) override {
+    return parser.parseTypeListParens(types);
+  }
+
   /// Get the location of the next token and store it into the argument.  This
   /// always succeeds.
   SMLoc getCurrentLocation() override { return parser.getToken().getLoc(); }

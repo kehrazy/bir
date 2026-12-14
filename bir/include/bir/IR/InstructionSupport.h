@@ -565,9 +565,14 @@ struct InstructionState {
     types.append(resultTypes.begin(), resultTypes.end());
   }
 
-  Region *addRegion() {
-    regions.push_back(std::make_unique<Region>());
+  Region *addRegion() { return addRegion(std::make_unique<Region>()); }
+  Region *addRegion(std::unique_ptr<Region> region) {
+    regions.push_back(std::move(region));
     return regions.back().get();
+  }
+  void addRegions(MutableArrayRef<std::unique_ptr<Region>> newRegions) {
+    for (auto &region : newRegions)
+      addRegion(std::move(region));
   }
 
   Location location;

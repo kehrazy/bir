@@ -31,6 +31,10 @@ public:
   parseOptionalArrowTypeList(llvm::SmallVectorImpl<Type> &result) = 0;
   virtual ParseResult parseAttribute(Attribute &attr) = 0;
   virtual ParseResult parseType(Type &type) = 0;
+  virtual OptionalParseResult parseOptionalType(Type &type) = 0;
+  virtual ParseResult parseTypeList(llvm::SmallVectorImpl<Type> &types) = 0;
+  virtual ParseResult
+  parseTypeListParens(llvm::SmallVectorImpl<Type> &types) = 0;
 
   /// Return the location of the original name token.
   virtual SMLoc getNameLoc() const = 0;
@@ -216,11 +220,22 @@ public:
   virtual ParseResult parseOperand(Value &value, Type expected = {}) = 0;
   virtual ParseResult
   parseOperandList(llvm::SmallVectorImpl<Value> &operands) = 0;
+  virtual OptionalParseResult parseOptionalOperand(Value &operand) = 0;
   virtual ParseResult parseRegion(Region &region) = 0;
+  virtual OptionalParseResult parseOptionalRegion(Region &region) = 0;
+  virtual OptionalParseResult
+  parseOptionalRegion(std::unique_ptr<Region> &region) = 0;
   virtual ParseResult parseOptionalAttrDict(NamedAttrList &result) = 0;
   virtual bool isEndOfStatement() const = 0;
   virtual Type getExpectedType() const = 0;
 };
+
+namespace detail {
+ParseResult parseOptionalOperandInto(OpAsmParser &parser,
+                                     llvm::SmallVectorImpl<Value> &operands);
+ParseResult parseOptionalTypeInto(AsmParser &parser,
+                                  llvm::SmallVectorImpl<Type> &types);
+} // namespace detail
 
 class AsmPrinter {
 public:

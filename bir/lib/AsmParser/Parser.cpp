@@ -436,9 +436,20 @@ public:
     return parser.parseExpression(block, value, type);
   }
 
+  OptionalParseResult parseOptionalOperand(Value &operand) override {
+    if (isEndOfStatement() ||
+        (!parser.isCurrentTokenAKeyword() &&
+         !parser.getToken().isAny(Token::l_paren, Token::string, Token::integer,
+                                  Token::floatliteral, Token::minus)))
+      return std::nullopt;
+    return parseOperand(operand);
+  }
+
   ParseResult
   parseOperandList(llvm::SmallVectorImpl<Value> &operands) override {
-    if (parser.getToken().is(Token::r_paren))
+    if (parser.getToken().isAny(Token::r_paren, Token::r_square, Token::greater,
+                                Token::colon, Token::arrow) ||
+        isEndOfStatement())
       return success();
     return parser.parseCommaSeparatedList(
         [&] { return parseOperand(operands.emplace_back()); });
@@ -446,6 +457,19 @@ public:
 
   ParseResult parseRegion(Region &region) override {
     return parser.parseRegion(region);
+  }
+
+  OptionalParseResult parseOptionalRegion(Region &region) override {
+    if (parser.getToken().isNot(Token::l_brace))
+      return std::nullopt;
+    return parseRegion(region);
+  }
+  OptionalParseResult
+  parseOptionalRegion(std::unique_ptr<Region> &region) override {
+    if (parser.getToken().isNot(Token::l_brace))
+      return std::nullopt;
+    region = std::make_unique<Region>();
+    return parseRegion(*region);
   }
 
   ParseResult parseOptionalAttrDict(NamedAttrList &result) override {
