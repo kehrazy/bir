@@ -1,4 +1,6 @@
 set(LLVM_TARGET_DEFINITIONS TestOps.td)
+bir_tablegen(TestAttributes.h.inc -gen-attrdef-decls)
+bir_tablegen(TestAttributes.cpp.inc -gen-attrdef-defs)
 bir_tablegen(TestOps.h.inc -gen-op-decls)
 bir_tablegen(TestOps.cpp.inc -gen-op-defs)
 add_private_tablegen_target(BIRTestOpsIncGen)

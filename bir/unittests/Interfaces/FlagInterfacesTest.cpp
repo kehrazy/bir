@@ -16,31 +16,9 @@ using namespace bir;
 using namespace bir::test::native;
 
 namespace {
-class SubFlagsAttr
-    : public Attribute::AttrBase<SubFlagsAttr, Attribute, AttributeStorage,
-                                 FlagWriteAttrInterface::Trait> {
-public:
-  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(SubFlagsAttr)
-  using Base::Base;
-
-  void print(AsmPrinter &printer) const { printer << "#native.sub_flags"; }
-
-  ArrayRef<Attribute> getWrittenFlags() const {
-    return getContext()->getOrLoadArchitecture<Target>()->flags;
-  }
-
-  FailureOr<Value> materializeCondition(OpBuilder &builder,
-                                        Instruction *producer,
-                                        Attribute condition) const {
-    return getContext()->getOrLoadArchitecture<Target>()->materializeCondition(
-        builder, producer, condition);
-  }
-};
-
 TEST(FlagWriteAttrInterfaceTest, DeferUntilConditionIsUsed) {
   BIRContext ctx;
   OpBuilder builder(&ctx);
-  auto *target = ctx.getOrLoadArchitecture<Target>();
   Value lhs = builder.constant(builder.getI32Type(), 2);
   Value rhs = builder.constant(builder.getI32Type(), 1);
   auto sub = Sub::create(builder, ByteRangeLoc::get(&ctx, 8, 2), lhs, rhs);
@@ -52,7 +30,11 @@ TEST(FlagWriteAttrInterfaceTest, DeferUntilConditionIsUsed) {
 
   auto flags = dyn_cast<FlagWriteAttrInterface>(sub->getAttr("native.flags"));
   ASSERT_TRUE(flags);
-  EXPECT_EQ(flags.getWrittenFlags(), ArrayRef<Attribute>(target->flags));
+  Attribute expected[] = {NegativeAttr::get(&ctx), OverflowAttr::get(&ctx),
+                          ZeroAttr::get(&ctx)};
+  EXPECT_EQ(flags.getWrittenFlags(), ArrayRef<Attribute>(expected));
+  EXPECT_EQ(flags.getWrittenFlags().data(),
+            SubFlagsAttr::get(&ctx).getWrittenFlags().data());
   EXPECT_TRUE(failed(flags.materializeCondition(
       builder, sub, builder.getStringAttr("unknown"))));
   EXPECT_TRUE(lhs.hasOneUse());
@@ -61,7 +43,7 @@ TEST(FlagWriteAttrInterfaceTest, DeferUntilConditionIsUsed) {
   EXPECT_EQ(sub->getNumResults(), 1u);
 
   FailureOr<Value> result =
-      flags.materializeCondition(builder, sub, target->signedLess);
+      flags.materializeCondition(builder, sub, SignedLessAttr::get(&ctx));
   ASSERT_TRUE(succeeded(result));
   auto less = result->getOwner<LessThan>();
   ASSERT_TRUE(less);
@@ -78,14 +60,14 @@ TEST(FlagWriteAttrInterfaceTest, DeferUntilConditionIsUsed) {
 TEST(FlagWriteAttrInterfaceTest, RejectUnrelatedProducer) {
   BIRContext ctx;
   OpBuilder builder(&ctx);
-  auto *target = ctx.getOrLoadArchitecture<Target>();
   Attribute flags = SubFlagsAttr::get(&ctx);
   auto input = builder.constant(builder.getI8Type(), 2);
   auto add = builder.add(input, 1);
-  EXPECT_FALSE(isa<FlagWriteAttrInterface>(Attribute(target->signedLess)));
+  EXPECT_FALSE(
+      isa<FlagWriteAttrInterface>(Attribute(SignedLessAttr::get(&ctx))));
   EXPECT_FALSE(add->hasAttr("native.flags"));
   auto writes = cast<FlagWriteAttrInterface>(flags);
-  EXPECT_TRUE(
-      failed(writes.materializeCondition(builder, add, target->signedLess)));
+  EXPECT_TRUE(failed(
+      writes.materializeCondition(builder, add, SignedLessAttr::get(&ctx))));
 }
 } // namespace

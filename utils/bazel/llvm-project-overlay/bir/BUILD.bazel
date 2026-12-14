@@ -174,6 +174,13 @@ cc_library(
     ],
 )
 
+td_library(
+    name = "FlagInterfacesTdFiles",
+    srcs = ["include/bir/Interfaces/FlagInterfaces.td"],
+    includes = ["include"],
+    deps = [":InterfaceTdFiles"],
+)
+
 gentbl_cc_library(
     name = "FlagInterfacesIncGen",
     tbl_outs = {

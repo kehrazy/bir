@@ -9,6 +9,23 @@
 include "bir/IR/OpBase.td"
 include "bir/Interfaces/ControlFlowInterfaces.td"
 include "bir/Interfaces/SideEffectInterfaces.td"
+include "bir/Interfaces/FlagInterfaces.td"
+
+def Native : Dialect {
+  let name = "native";
+  let cppNamespace = "::bir::test::native";
+}
+
+class Native_Attr<string name, string attrMnemonic> : AttrDef<Native, name> {
+  let mnemonic = attrMnemonic;
+}
+
+def Native_Negative : Native_Attr<"Negative", "negative">;
+def Native_Overflow : Native_Attr<"Overflow", "overflow">;
+def Native_Zero : Native_Attr<"Zero", "zero">;
+def Native_SignedLess : Native_Attr<"SignedLess", "signed_less">;
+def Native_SubFlags : FlagWriteAttr<Native, "SubFlags", "sub_flags",
+    [Native_Negative, Native_Overflow, Native_Zero], "Target">;
 
 let cppNamespace = "::bir::test" in {
   def Test_Halt : BIR_Op<"test.halt", [

@@ -16,6 +16,8 @@ gentbl_cc_library(
     name = "TestOpsIncGen",
     testonly = True,
     tbl_outs = {
+        "Interfaces/TestAttributes.h.inc": ["-gen-attrdef-decls"],
+        "Interfaces/TestAttributes.cpp.inc": ["-gen-attrdef-defs"],
         "Interfaces/TestOps.h.inc": ["-gen-op-decls"],
         "Interfaces/TestOps.cpp.inc": ["-gen-op-defs"],
     },
@@ -23,6 +25,7 @@ gentbl_cc_library(
     td_file = "Interfaces/TestOps.td",
     deps = [
         "//bir:ControlFlowInterfacesTdFiles",
+        "//bir:FlagInterfacesTdFiles",
         "//bir:OpBaseTdFiles",
         "//bir:SideEffectInterfacesTdFiles",
     ],
