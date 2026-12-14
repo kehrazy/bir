@@ -148,6 +148,28 @@ cc_library(
     ],
 )
 
+gentbl_cc_library(
+    name = "FlagInterfacesIncGen",
+    tbl_outs = {
+        "include/bir/Interfaces/FlagInterfaces.h.inc": ["-gen-attr-interface-decls"],
+        "include/bir/Interfaces/FlagInterfaces.cpp.inc": ["-gen-attr-interface-defs"],
+    },
+    tblgen = ":bir-tblgen",
+    td_file = "include/bir/Interfaces/FlagInterfaces.td",
+    deps = [":InterfaceTdFiles"],
+)
+
+cc_library(
+    name = "FlagInterfaces",
+    srcs = ["lib/Interfaces/FlagInterfaces.cpp"],
+    hdrs = ["include/bir/Interfaces/FlagInterfaces.h"],
+    includes = ["include"],
+    deps = [
+        ":FlagInterfacesIncGen",
+        ":IR",
+    ],
+)
+
 td_library(
     name = "SideEffectInterfacesTdFiles",
     srcs = ["include/bir/Interfaces/SideEffectInterfaces.td"],
