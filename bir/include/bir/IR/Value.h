@@ -81,6 +81,7 @@ public:
   Instruction *getOwner() const { return impl->getOwner(); }
   unsigned getResultNumber() const { return impl->getResultNumber(); }
   Type getType() const { return impl->getType(); }
+  BIRContext *getContext() const { return getType().getContext(); }
 
   using use_iterator = ValueUseIterator<OpOperand>;
   using use_range = llvm::iterator_range<use_iterator>;
@@ -113,6 +114,27 @@ private:
   friend class OpOperand;
 };
 
+namespace detail {
+template <typename Ty>
+struct TypedValue : OpResult {
+  using ValueType = Ty;
+  TypedValue() = default;
+  TypedValue(std::nullptr_t) {}
+  explicit TypedValue(OpResult value) : OpResult(value) {
+    assert((!value || classof(value)) && "incompatible result type");
+  }
+
+  static bool classof(OpResult value) { return isa<Ty>(value.getType()); }
+  Ty getType() const { return cast<Ty>(OpResult::getType()); }
+};
+} // namespace detail
+
+/// A result with a statically known type class. The selected slot and its
+/// use list are shared with the untyped handle.
+template <typename Ty>
+using TypedValue = std::conditional_t<std::is_same_v<Ty, Type>, OpResult,
+                                      detail::TypedValue<Ty>>;
+
 /// A single operand occurrence. Repeated children have distinct uses.
 class OpOperand : public IROperand<OpOperand, OpResult> {
 public:
@@ -129,5 +151,22 @@ private:
   friend class detail::OperandStorage;
 };
 } // namespace bir
+
+namespace llvm {
+template <typename To, typename From>
+struct CastInfo<To, From,
+                std::enable_if_t<std::is_base_of_v<bir::OpResult, From> &&
+                                 std::is_base_of_v<bir::OpResult, To>>>
+    : NullableValueCastFailed<To>,
+      DefaultDoCastIfPossible<To, From, CastInfo<To, From>> {
+  static bool isPossible(bir::OpResult value) {
+    if constexpr (std::is_base_of_v<To, From>)
+      return true;
+    else
+      return To::classof(value);
+  }
+  static To doCast(bir::OpResult value) { return To(value); }
+};
+} // namespace llvm
 
 #endif // BIR_IR_VALUE_H

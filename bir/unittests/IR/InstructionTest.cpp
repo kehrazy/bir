@@ -27,6 +27,7 @@ struct Join : Op<Join> {
   static StringRef getOperationName() { return "join"; }
 };
 
+static_assert(sizeof(TypedValue<IntegerType>) == sizeof(OpResult));
 static_assert(sizeof(OpResult) == sizeof(void *));
 static_assert(sizeof(Split) == sizeof(Instruction *));
 
@@ -50,6 +51,9 @@ TEST(InstructionTest, OutOfLineResults) {
     EXPECT_EQ(result.getOwner(), inst);
     EXPECT_EQ(result.getResultNumber(), index);
     EXPECT_EQ(result.getType(), state.types[index]);
+    auto bits = cast<TypedValue<IntegerType>>(result);
+    EXPECT_EQ(bits.getType().getWidth(), index + 1);
+    EXPECT_EQ(bits, result);
     ++index;
   }
   EXPECT_EQ(index, 13u);
