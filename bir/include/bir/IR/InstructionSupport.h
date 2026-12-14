@@ -103,6 +103,14 @@ public:
   TypeID getTypeID() const;
   StringRef getStringRef() const;
 
+  const void *getAsOpaquePointer() const { return impl; }
+  static InstructionName getFromOpaquePointer(const void *p) {
+    return InstructionName(static_cast<Impl *>(const_cast<void *>(p)));
+  }
+  bool hasInterface(TypeID id) const {
+    return impl->interfaceMap.contains(id) || getExtensions().contains(id);
+  }
+
   bool isRegistered() const { return getTypeID() != TypeID::get<void>(); }
 
   bool operator==(InstructionName other) const { return impl == other.impl; }

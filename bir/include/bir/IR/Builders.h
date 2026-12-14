@@ -76,7 +76,48 @@ private:
 
 class OpBuilder : public Builder {
 public:
-  using Builder::Builder;
+  /// Base class for listeners.
+  struct ListenerBase {
+    /// The kind of listener.
+    enum class Kind {
+      /// OpBuilder::Listener or user-derived class.
+      OpBuilderListener = 0,
+
+      /// RewriterBase::Listener or user-derived class.
+      RewriterBaseListener = 1
+    };
+
+    Kind getKind() const { return kind; }
+
+  protected:
+    ListenerBase(Kind kind) : kind(kind) {}
+
+  private:
+    const Kind kind;
+  };
+
+  /// This class represents a listener that may be used to hook into various
+  /// actions within an OpBuilder.
+  struct Listener : public ListenerBase {
+    Listener() : ListenerBase(ListenerBase::Kind::OpBuilderListener) {}
+
+    virtual ~Listener() = default;
+
+  protected:
+    Listener(Kind kind) : ListenerBase(kind) {}
+  };
+
+  /// Sets the listener of this builder to the one provided.
+  void setListener(Listener *newListener) { listener = newListener; }
+
+  /// Returns the current listener of this builder, or nullptr if this builder
+  /// doesn't have a listener.
+  Listener *getListener() const { return listener; }
+
+  explicit OpBuilder(BIRContext *ctx, Listener *listener = nullptr)
+      : Builder(ctx), listener(listener) {}
+  explicit OpBuilder(Instruction *op, Listener *listener = nullptr)
+      : OpBuilder(op->getContext(), listener) {}
 
   Constant constant(Type type, int64_t value);
   Load load(Value source);
@@ -96,6 +137,9 @@ public:
     assert(state.name.getContext() == getContext() && "foreign instruction");
     return Instruction::create(state);
   }
+
+protected:
+  Listener *listener;
 };
 } // namespace bir
 

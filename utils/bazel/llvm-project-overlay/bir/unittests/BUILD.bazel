@@ -75,6 +75,7 @@ cc_test(
         "IR/InterfaceTest.cpp",
         "IR/ObjectTest.cpp",
         "IR/OpPropertiesTest.cpp",
+        "IR/PatternMatchTest.cpp",
         "IR/TestArchitecture.h",
         "IR/TypesTest.cpp",
         "IR/ValueTest.cpp",
