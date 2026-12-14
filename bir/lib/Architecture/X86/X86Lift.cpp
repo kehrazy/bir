@@ -51,7 +51,8 @@ private:
   Instruction *liftExtension(bool isSigned, unsigned sourceWidth);
   Instruction *writeComparison(Value predicate);
   Instruction *writeMask(Value predicate);
-  Instruction *liftPackedCompare(bool isSigned);
+  Instruction *liftPackedCompare(bool isSigned, bool xop = false);
+  Instruction *liftTernaryLogic();
   Instruction *liftMove();
   Instruction *liftLowMove(unsigned width);
   Instruction *liftBranch(Value condition);
@@ -501,9 +502,37 @@ Instruction *X86::Lifter::writeMask(Value predicate) {
   return b.store(dest, packed);
 }
 
-Instruction *X86::Lifter::liftPackedCompare(bool isSigned) {
+Instruction *X86::Lifter::liftTernaryLogic() {
+  auto type = operands.vectorType;
+  auto bits = b.getVectorType({type.getShape().front() * getElementWidth(type)},
+                              b.getI1Type());
+  Value dest = readOperand(0);
+  Value x = b.bitcast(bits, dest);
+  Value y = b.bitcast(bits, readOperand(1));
+  Value z = b.bitcast(bits, readOperand(2));
+  unsigned table = *operands.getControlByte();
+  // Each bit position indexes the same truth table with (x, y, z).
+  Value zero = b.constant(bits, 0), one = b.constant(bits, 1);
+  Value entries[8];
+  for (unsigned i = 0; i != 8; ++i)
+    entries[i] = (table & (1u << i)) ? one : zero;
+  unsigned size = 8;
+  for (Value input : {z, y, x}) {
+    size /= 2;
+    for (unsigned i = 0; i != size; ++i)
+      entries[i] = b.select(input, entries[2 * i + 1], entries[2 * i]);
+  }
+  return writeOperand(0, b.bitcast(type, entries[0]), dest);
+}
+
+Instruction *X86::Lifter::liftPackedCompare(bool isSigned, bool xop) {
   Value lhs = readOperand(0), rhs = readOperand(1);
   unsigned predicate = *operands.getControlByte() & 7;
+  if (xop) {
+    // XOP orders the predicates as LT, LE, GT, GE, EQ, NE, false, true.
+    static constexpr uint8_t xopPredicates[] = {1, 2, 6, 5, 0, 4, 3, 7};
+    predicate = xopPredicates[predicate];
+  }
   auto less = [&](Value x, Value y) -> Value {
     if (isSigned)
       return b.slt(x, y);
@@ -1214,6 +1243,16 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VPCMPGTD:
   case XED_ICLASS_VPCMPGTQ:
     return writeComparison(b.slt(readOperand(1), readOperand(0)));
+  case XED_ICLASS_VPCOMB:
+  case XED_ICLASS_VPCOMW:
+  case XED_ICLASS_VPCOMD:
+  case XED_ICLASS_VPCOMQ:
+    return liftPackedCompare(/*isSigned=*/true, /*xop=*/true);
+  case XED_ICLASS_VPCOMUB:
+  case XED_ICLASS_VPCOMUW:
+  case XED_ICLASS_VPCOMUD:
+  case XED_ICLASS_VPCOMUQ:
+    return liftPackedCompare(/*isSigned=*/false, /*xop=*/true);
   case XED_ICLASS_VPCMPB:
   case XED_ICLASS_VPCMPW:
   case XED_ICLASS_VPCMPD:
@@ -1463,6 +1502,24 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VPBLENDMD:
   case XED_ICLASS_VPBLENDMQ:
     return writeOperand(0, readOperand(1));
+  case XED_ICLASS_VPTERNLOGD:
+  case XED_ICLASS_VPTERNLOGQ:
+    return liftTernaryLogic();
+  case XED_ICLASS_VPCMOV:
+    return writeOperand(
+        0, b.select(readOperand(2), readOperand(0), readOperand(1)));
+  case XED_ICLASS_BLENDVPD:
+  case XED_ICLASS_BLENDVPS:
+  case XED_ICLASS_PBLENDVB:
+  case XED_ICLASS_VBLENDVPD:
+  case XED_ICLASS_VBLENDVPS:
+  case XED_ICLASS_VPBLENDVB: {
+    Value control = operands.inputs.size() == 3
+                        ? readOperand(2)
+                        : readVector(inst.target->xmm0, operands.vectorType);
+    Value active = b.slt(control, b.constant(operands.vectorType, 0));
+    return writeOperand(0, b.select(active, readOperand(1), readOperand(0)));
+  }
   case XED_ICLASS_BLENDPS:
   case XED_ICLASS_BLENDPD:
   case XED_ICLASS_PBLENDW:

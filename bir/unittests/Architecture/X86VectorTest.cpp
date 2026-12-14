@@ -278,6 +278,60 @@ TEST_F(X86VectorTest, MultiplyAdjacent) {
   EXPECT_EQ(bits.getInput().getType(), b.getVectorType({2}, b.getI32Type()));
 }
 
+TEST_F(X86VectorTest, XOPComparison) {
+  for (uint8_t code = 0; code < 8; ++code) {
+    auto root = lift({0x8f, 0x48, 0x00, 0xec, 0xff, code});
+    ASSERT_TRUE(succeeded(root));
+    auto bits = cast<Store>(*root).getSource().getOwner<Bitcast>();
+    auto select = bits.getInput().getOwner<Select>();
+    EXPECT_EQ(select.getType(), b.getVectorType({16}, b.getI8Type()));
+    if (code == 0)
+      EXPECT_TRUE(select.getCondition().getOwner<ULt>());
+    if (code == 4)
+      EXPECT_TRUE(select.getCondition().getOwner<Eq>());
+  }
+}
+
+TEST_F(X86VectorTest, VariableBlend) {
+  auto root = lift({0x66, 0x0f, 0x38, 0x10, 0x00});
+  ASSERT_TRUE(succeeded(root));
+  auto bits = cast<Store>(*root).getSource().getOwner<Bitcast>();
+  auto select = bits.getInput().getOwner<Select>();
+  auto sign = select.getCondition().getOwner<SLt>();
+  EXPECT_EQ(sign.getType(), b.getVectorType({16}, b.getI1Type()));
+  EXPECT_EQ(
+      sign.getLhs().getOwner<Bitcast>().getInput().getOwner<Load>().getSource(),
+      target->xmm0);
+  EXPECT_TRUE(select.getTrueValue().getOwner<Load>());
+  auto bitwise = lift({0x8f, 0x48, 0x00, 0xa2, 0xff, 0xf0});
+  ASSERT_TRUE(succeeded(bitwise));
+  bits = cast<Store>(*bitwise).getSource().getOwner<Bitcast>();
+  EXPECT_EQ(bits.getInput().getOwner<Select>().getType(),
+            b.getVectorType({128}, b.getI1Type()));
+}
+
+TEST_F(X86VectorTest, TernaryLogic) {
+  for (uint8_t table : {0x01, 0x96, 0xca, 0xfe}) {
+    auto root = lift({0x62, 0x03, 0x65, 0x01, 0x25, 0xd9, table});
+    ASSERT_TRUE(succeeded(root));
+    auto bits = cast<Store>(*root).getSource().getOwner<Bitcast>();
+    auto merge = bits.getInput().getOwner<Select>();
+    Value logic = merge.getTrueValue().getOwner<Bitcast>().getInput();
+    EXPECT_EQ(
+        logic.getOwner<Select>().getCondition().getOwner<Bitcast>().getInput(),
+        merge.getFalseValue());
+    for (unsigned index = 0; index < 8; ++index) {
+      Value value = logic;
+      for (unsigned bit : {4, 2, 1}) {
+        auto select = value.getOwner<Select>();
+        value = (index & bit) ? select.getTrueValue() : select.getFalseValue();
+      }
+      EXPECT_EQ(value.getOwner<Constant>().getValue(),
+                b.getIntegerAttr(b.getI1Type(), (table >> index) & 1));
+    }
+  }
+}
+
 TEST_F(X86VectorTest, ScalarMove) {
   auto reg = lift({0xf3, 0x0f, 0x10, 0xc1});
   ASSERT_TRUE(succeeded(reg));
