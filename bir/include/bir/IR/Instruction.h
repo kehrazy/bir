@@ -14,12 +14,18 @@
 #include "llvm/Support/TrailingObjects.h"
 
 namespace bir {
+namespace detail {
+/// This is a "tag" used for mapping the properties storage in
+/// llvm::TrailingObjects.
+enum class OpProperties : char {};
+} // namespace detail
+
 /// Results precede the instruction in reverse order. Operands follow it in
 /// source order. Growing the operand list beyond the inline capacity moves
 /// just the operands out of line. The instruction and its results stay put.
 class alignas(8) Instruction final
     : private llvm::TrailingObjects<Instruction, detail::OperandStorage,
-                                    OpOperand> {
+                                    detail::OpProperties, OpOperand> {
 public:
   Instruction(const Instruction &) = delete;
   Instruction &operator=(const Instruction &) = delete;
@@ -39,6 +45,37 @@ public:
   bool hasTrait() const {
     return name.hasTrait<Trait>();
   }
+
+  /// Returns the properties storage size.
+  int getPropertiesStorageSize() const {
+    return ((int)propertiesStorageSize) * 8;
+  }
+
+  /// Return a generic (but typed) reference to the property type storage.
+  PropertyRef getPropertiesStorage() {
+    if (propertiesStorageSize)
+      return PropertyRef(name.getOpPropertiesTypeID(),
+                         getRawPropertiesStorageUnsafe());
+    return {};
+  }
+
+  PropertyRef getPropertiesStorage() const {
+    if (propertiesStorageSize)
+      return PropertyRef(
+          name.getOpPropertiesTypeID(),
+          reinterpret_cast<void *>(const_cast<detail::OpProperties *>(
+              getTrailingObjects<detail::OpProperties>())));
+    return {};
+  }
+
+  /// Returns a pointer to the properties storage (if it exists) with no type
+  /// information.
+  void *getRawPropertiesStorageUnsafe() {
+    return reinterpret_cast<void *>(const_cast<detail::OpProperties *>(
+        getTrailingObjects<detail::OpProperties>()));
+  }
+  void copyProperties(PropertyRef rhs);
+  llvm::hash_code hashProperties();
 
   unsigned getNumOperands() const {
     return LLVM_LIKELY(hasOperandStorage) ? getOperandStorage().size() : 0;
@@ -100,9 +137,11 @@ public:
   }
 
 private:
-  Instruction(InstructionName name, bool hasOperandStorage, unsigned numResults)
+  Instruction(InstructionName name, bool hasOperandStorage, unsigned numResults,
+              unsigned fullPropertiesStorageSize)
       : name(name), numResults(numResults),
-        hasOperandStorage(hasOperandStorage), erased(false) {}
+        hasOperandStorage(hasOperandStorage), erased(false),
+        propertiesStorageSize(fullPropertiesStorageSize / 8) {}
 
   ~Instruction();
 
@@ -132,10 +171,15 @@ private:
   uint32_t numResults;
   bool hasOperandStorage : 1;
   bool erased : 1;
+  /// Size in eight-byte units, including padding before the operands.
+  uint8_t propertiesStorageSize;
 
   friend TrailingObjects;
   size_t numTrailingObjects(OverloadToken<detail::OperandStorage>) const {
     return hasOperandStorage ? 1 : 0;
+  }
+  size_t numTrailingObjects(OverloadToken<detail::OpProperties>) const {
+    return getPropertiesStorageSize();
   }
 };
 } // namespace bir

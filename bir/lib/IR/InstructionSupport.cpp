@@ -16,6 +16,29 @@
 using namespace bir;
 
 //===----------------------------------------------------------------------===//
+// InstructionState
+//===----------------------------------------------------------------------===//
+
+InstructionState::InstructionState(InstructionState &&other)
+    : name(other.name), operands(std::move(other.operands)),
+      types(std::move(other.types)),
+      properties(std::exchange(other.properties, {})),
+      propertiesDeleter(std::exchange(other.propertiesDeleter, nullptr)) {}
+
+InstructionState &InstructionState::operator=(InstructionState &&other) {
+  if (this != &other) {
+    this->~InstructionState();
+    new (this) InstructionState(std::move(other));
+  }
+  return *this;
+}
+
+InstructionState::~InstructionState() {
+  if (propertiesDeleter)
+    propertiesDeleter(properties);
+}
+
+//===----------------------------------------------------------------------===//
 // OperandStorage
 //===----------------------------------------------------------------------===//
 

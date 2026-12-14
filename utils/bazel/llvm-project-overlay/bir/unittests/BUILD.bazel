@@ -41,6 +41,7 @@ cc_test(
         "IR/InstructionTest.cpp",
         "IR/InterfaceTest.cpp",
         "IR/ObjectTest.cpp",
+        "IR/OpPropertiesTest.cpp",
         "IR/TypesTest.cpp",
         "IR/ValueTest.cpp",
     ],

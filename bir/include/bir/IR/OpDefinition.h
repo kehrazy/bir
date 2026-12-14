@@ -12,6 +12,23 @@
 #include "bir/IR/Instruction.h"
 
 namespace bir {
+/// Default storage for operations without properties.
+struct EmptyProperties {
+  bool operator==(const EmptyProperties &) const { return true; }
+  bool operator!=(const EmptyProperties &) const { return false; }
+};
+
+/// Traits to detect whether an operation defines a `Properties` type, otherwise
+/// it'll default to `EmptyProperties`.
+template <class Op, class = void>
+struct PropertiesSelector {
+  using type = EmptyProperties;
+};
+template <class Op>
+struct PropertiesSelector<Op, std::void_t<typename Op::Properties>> {
+  using type = typename Op::Properties;
+};
+
 /// Common pointer semantics of typed instructions and their interfaces.
 class OpState {
 public:
@@ -25,6 +42,11 @@ public:
 
 protected:
   explicit OpState(Instruction *state) : state(state) {}
+
+  static EmptyProperties &getEmptyProperties() {
+    static EmptyProperties emptyProperties;
+    return emptyProperties;
+  }
 
 private:
   Instruction *state;
@@ -304,6 +326,37 @@ public:
   Op(std::nullptr_t) : OpState(nullptr) {}
   explicit Op(Instruction *inst) : OpState(inst) {}
 
+  static constexpr bool hasProperties() {
+    return !std::is_same_v<
+        typename ConcreteType::template InferredProperties<ConcreteType>,
+        EmptyProperties>;
+  }
+
+  template <typename T>
+  using InferredProperties = typename PropertiesSelector<T>::type;
+  template <typename T = ConcreteType>
+  InferredProperties<T> &getProperties() {
+    if constexpr (!hasProperties())
+      return getEmptyProperties();
+    return *getInstruction()
+                ->getPropertiesStorage()
+                .template as<InferredProperties<T> *>();
+  }
+
+  /// This hook populates defaults for unset properties.
+  template <typename T = ConcreteType>
+  static void populateDefaultProperties(InstructionName opName,
+                                        InferredProperties<T> &properties) {}
+
+  /// Hash the provided properties. This default implementation forwards to a
+  /// free function `computeHash` that can be looked up with ADL in the
+  /// namespace where the properties are defined. It can also be overridden in
+  /// the derived ConcreteOp.
+  template <typename PropertiesTy>
+  static llvm::hash_code computePropertiesHash(const PropertiesTy &prop) {
+    return computeHash(prop);
+  }
+
   static bool classof(Instruction *inst) {
     return inst->getTypeID() == TypeID::get<ConcreteType>();
   }
@@ -375,5 +428,7 @@ protected:
   friend InterfaceBase;
 };
 } // namespace bir
+
+MLIR_DECLARE_EXPLICIT_TYPE_ID(bir::EmptyProperties)
 
 #endif // BIR_IR_OPDEFINITION_H

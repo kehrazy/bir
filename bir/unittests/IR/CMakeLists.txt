@@ -7,6 +7,7 @@ add_bir_unittest(BIRIRTests
   InstructionTest.cpp
   InterfaceTest.cpp
   ObjectTest.cpp
+  OpPropertiesTest.cpp
   TypesTest.cpp
   ValueTest.cpp
 

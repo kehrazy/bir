@@ -10,6 +10,7 @@
 #define BIR_IR_INSTRUCTIONSUPPORT_H
 
 #include "bir/IR/ValueRange.h"
+#include "llvm/ADT/Hashing.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 
@@ -19,6 +20,37 @@ class BitVector;
 
 namespace bir {
 class Instruction;
+struct EmptyProperties;
+
+//===----------------------------------------------------------------------===//
+// PropertyRef
+//===----------------------------------------------------------------------===//
+
+/// Type-safe wrapper around a void* for passing properties, including the
+/// properties structs of operations, generically through APIs. Pairs data with
+/// a TypeID for assert-based type checking. Note that the type in the type ID
+/// is the **storage** type of the property, and that the default object has a
+/// null data pointer and a type ID equal to the type ID for `void`.
+class PropertyRef {
+public:
+  PropertyRef() = default;
+  PropertyRef(TypeID typeID, void *data) : typeID(typeID), data(data) {}
+  operator bool() const { return data != nullptr; }
+  template <typename Dest>
+  Dest as() const {
+    static_assert(std::is_pointer_v<Dest>,
+                  "PropertyRef::as<T>() requires T to be a pointer type");
+    assert((typeID ==
+            TypeID::get<std::remove_cv_t<std::remove_pointer_t<Dest>>>()) &&
+           "Property type mismatch: TypeID does not match requested type");
+    return static_cast<Dest>(data);
+  }
+  TypeID getTypeID() const { return typeID; }
+
+private:
+  TypeID typeID;
+  void *data = nullptr;
+};
 
 /// A context-local handle to the traits and interfaces of an instruction kind.
 class InstructionName {
@@ -52,6 +84,27 @@ public:
     return impl->verifyInvariants(inst);
   }
 
+  int getOpPropertyByteSize() const { return impl->getOpPropertyByteSize(); }
+
+  TypeID getOpPropertiesTypeID() const { return impl->propertiesTypeID; }
+  void destroyOpProperties(PropertyRef properties) const {
+    impl->deleteProperties(properties);
+  }
+  void initOpProperties(PropertyRef storage, PropertyRef init) const {
+    impl->initProperties(*this, storage, init);
+  }
+  void copyOpProperties(PropertyRef lhs, PropertyRef rhs) const {
+    return impl->copyProperties(lhs, rhs);
+  }
+
+  bool compareOpProperties(PropertyRef lhs, PropertyRef rhs) const {
+    return impl->compareProperties(lhs, rhs);
+  }
+
+  llvm::hash_code hashOpProperties(PropertyRef properties) const {
+    return impl->hashProperties(properties);
+  }
+
   bool hasTrait(TypeID id) const { return impl->hasTrait(id); }
   template <template <typename> class Trait>
   bool hasTrait() const {
@@ -79,6 +132,15 @@ private:
     virtual bool hasTrait(TypeID id) const = 0;
     virtual LogicalResult verifyInvariants(Instruction *inst) const = 0;
 
+    virtual int getOpPropertyByteSize() = 0;
+    virtual void initProperties(InstructionName name, PropertyRef storage,
+                                PropertyRef init) = 0;
+    virtual void deleteProperties(PropertyRef) = 0;
+    virtual void copyProperties(PropertyRef, PropertyRef) = 0;
+    virtual bool compareProperties(PropertyRef, PropertyRef) = 0;
+    virtual llvm::hash_code hashProperties(PropertyRef) = 0;
+
+    TypeID propertiesTypeID;
     AbstractObject &object;
     StringRef name;
     InterfaceMap interfaceMap;
@@ -86,17 +148,63 @@ private:
 
   template <typename ConcreteOp>
   struct Model final : Impl {
+    using Properties = std::remove_reference_t<
+        decltype(std::declval<ConcreteOp>().getProperties())>;
     explicit Model(AbstractObject &object)
         : Impl(object, ConcreteOp::getOperationName(),
-               ConcreteOp::getInterfaceMap()) {}
+               ConcreteOp::getInterfaceMap()) {
+      propertiesTypeID = TypeID::get<Properties>();
+    }
     bool hasTrait(TypeID id) const final { return ConcreteOp::hasTrait(id); }
     LogicalResult verifyInvariants(Instruction *inst) const final {
       return ConcreteOp::verifyInvariants(inst);
     }
+    static constexpr bool hasProperties = ConcreteOp::hasProperties();
+    int getOpPropertyByteSize() final {
+      if constexpr (hasProperties)
+        return sizeof(Properties);
+      return 0;
+    }
+    void initProperties(InstructionName opName, PropertyRef storage,
+                        PropertyRef init) final {
+      if (init)
+        new (storage.as<Properties *>()) Properties(*init.as<Properties *>());
+      else
+        new (storage.as<Properties *>()) Properties();
+      if constexpr (hasProperties)
+        ConcreteOp::populateDefaultProperties(opName,
+                                              *storage.as<Properties *>());
+    }
+    void deleteProperties(PropertyRef prop) final {
+      prop.as<Properties *>()->~Properties();
+    }
+    bool compareProperties(PropertyRef lhs, PropertyRef rhs) final {
+      if constexpr (hasProperties)
+        return *lhs.as<Properties *>() == *rhs.as<Properties *>();
+      return true;
+    }
+    void copyProperties(PropertyRef lhs, PropertyRef rhs) final {
+      if constexpr (hasProperties)
+        *lhs.as<Properties *>() = *rhs.as<Properties *>();
+    }
+    llvm::hash_code hashProperties(PropertyRef prop) final {
+      if constexpr (hasProperties)
+        return ConcreteOp::computePropertiesHash(*prop.as<Properties *>());
+
+      return {};
+    }
+    static_assert(alignof(Properties) <= 8 && sizeof(Properties) <= 8 * 255,
+                  "properties must fit in the instruction's inline storage");
   };
 
   struct UnregisteredOpModel final : Impl {
     using Impl::Impl;
+    int getOpPropertyByteSize() final { return 0; }
+    void initProperties(InstructionName, PropertyRef, PropertyRef) final {}
+    void deleteProperties(PropertyRef) final {}
+    void copyProperties(PropertyRef, PropertyRef) final {}
+    bool compareProperties(PropertyRef, PropertyRef) final { return true; }
+    llvm::hash_code hashProperties(PropertyRef) final { return {}; }
     bool hasTrait(TypeID) const final { return false; }
     LogicalResult verifyInvariants(Instruction *) const final {
       return success();
@@ -124,6 +232,30 @@ struct InstructionState {
     addTypes(types);
   }
 
+  InstructionState(InstructionState &&other);
+  InstructionState &operator=(InstructionState &&other);
+  InstructionState(const InstructionState &) = delete;
+  InstructionState &operator=(const InstructionState &) = delete;
+  ~InstructionState();
+
+  /// Return the properties to copy into the instruction on creation.
+  template <typename T>
+  T &getOrAddProperties() {
+    if (!properties) {
+      properties = PropertyRef(TypeID::get<T>(), new T{});
+      propertiesDeleter = [](PropertyRef prop) { delete prop.as<const T *>(); };
+    }
+    return *properties.as<T *>();
+  }
+  PropertyRef getRawProperties() const { return properties; }
+
+  /// Borrow the caller's properties until the instruction is created.
+  template <typename T>
+  void useProperties(T &newProperties) {
+    assert(!properties && "properties already provided");
+    properties = PropertyRef(TypeID::get<T>(), &newProperties);
+  }
+
   void addOperands(ValueRange values) {
     operands.append(values.begin(), values.end());
   }
@@ -134,6 +266,10 @@ struct InstructionState {
   InstructionName name;
   SmallVector<Value, 4> operands;
   SmallVector<Type, 2> types;
+
+private:
+  PropertyRef properties;
+  void (*propertiesDeleter)(PropertyRef) = nullptr;
 };
 
 namespace detail {

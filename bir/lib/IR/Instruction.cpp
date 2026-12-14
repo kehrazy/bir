@@ -11,8 +11,11 @@
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/Support/ErrorHandling.h"
+#include "llvm/Support/MathExtras.h"
 
 using namespace bir;
+
+MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::EmptyProperties)
 
 Instruction *Instruction::create(const InstructionState &state) {
   BIRContext *context = state.name.getContext();
@@ -27,12 +30,18 @@ Instruction *Instruction::create(const InstructionState &state) {
   size_t prefix = prefixAllocSize(numTrailing, numInline);
   bool needsOperands =
       !state.operands.empty() || !state.name.hasTrait<OpTrait::ZeroOperands>();
-  size_t size = totalSizeToAlloc<detail::OperandStorage, OpOperand>(
-      needsOperands, state.operands.size());
+  unsigned opPropertiesAllocSize =
+      llvm::alignTo<8>(state.name.getOpPropertyByteSize());
+  size_t size =
+      totalSizeToAlloc<detail::OperandStorage, detail::OpProperties, OpOperand>(
+          needsOperands, opPropertiesAllocSize, state.operands.size());
   auto *storage = static_cast<char *>(
       context->allocate(prefix + size, alignof(Instruction)));
-  auto *inst = new (storage + prefix)
-      Instruction(state.name, needsOperands, state.types.size());
+  auto *inst = new (storage + prefix) Instruction(
+      state.name, needsOperands, state.types.size(), opPropertiesAllocSize);
+  if (opPropertiesAllocSize)
+    state.name.initOpProperties(inst->getPropertiesStorage(),
+                                state.getRawProperties());
 
   auto type = state.types.begin();
   for (unsigned i = 0; i < numInline; ++i, ++type)
@@ -70,6 +79,8 @@ void Instruction::destroy() {
   assert(!erased && use_empty() && "expected a live instruction with no users");
   if (hasOperandStorage)
     getOperandStorage().~OperandStorage();
+  if (propertiesStorageSize)
+    name.destroyOpProperties(getPropertiesStorage());
   for (OpResult result : getResults()) {
     if (auto *slot = dyn_cast<detail::InlineOpResult>(result.getImpl()))
       slot->~InlineOpResult();
@@ -79,6 +90,14 @@ void Instruction::destroy() {
   hasOperandStorage = false;
   numResults = 0;
   erased = true;
+}
+
+void Instruction::copyProperties(PropertyRef rhs) {
+  name.copyOpProperties(getPropertiesStorage(), rhs);
+}
+
+llvm::hash_code Instruction::hashProperties() {
+  return name.hashOpProperties(getPropertiesStorage());
 }
 
 void Instruction::setOperands(ValueRange operands) {
