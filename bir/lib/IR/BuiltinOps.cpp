@@ -160,6 +160,16 @@ Mul OpBuilder::mul(Value lhs, Value rhs, FlagWriteAttrInterface flags) {
   return Mul::create(*this, lhs, rhs, flags);
 }
 
+MulSIExtended OpBuilder::mulsiExtended(Value lhs, Value rhs,
+                                       FlagWriteAttrInterface flags) {
+  return MulSIExtended::create(*this, lhs, rhs, flags);
+}
+
+MulUIExtended OpBuilder::muluiExtended(Value lhs, Value rhs,
+                                       FlagWriteAttrInterface flags) {
+  return MulUIExtended::create(*this, lhs, rhs, flags);
+}
+
 Eq OpBuilder::eq(Value lhs, Value rhs) { return Eq::create(*this, lhs, rhs); }
 
 SLt OpBuilder::slt(Value lhs, Value rhs) {

@@ -40,6 +40,8 @@ class LShr;
 class Load;
 class Lt;
 class Mul;
+class MulSIExtended;
+class MulUIExtended;
 class Nop;
 class Or;
 class Return;
@@ -269,6 +271,10 @@ public:
   std::enable_if_t<std::is_arithmetic_v<T>, Mul>
   mul(T lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
 
+  MulSIExtended mulsiExtended(Value lhs, Value rhs,
+                              FlagWriteAttrInterface flags = nullptr);
+  MulUIExtended muluiExtended(Value lhs, Value rhs,
+                              FlagWriteAttrInterface flags = nullptr);
   Eq eq(Value lhs, Value rhs);
   Lt lt(Value lhs, Value rhs);
   SLt slt(Value lhs, Value rhs);

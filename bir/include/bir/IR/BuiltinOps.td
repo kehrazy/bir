@@ -195,6 +195,29 @@ def BIR_Mul : BIR_ArithmeticOp<"mul", "*", 6, [Commutative]> {
   let summary = "Multiply two values elementwise";
 }
 
+class BIR_ExtendedMulOp<string mnemonic> : BIR_Op<mnemonic, [
+    NoMemoryEffect, Commutative, SameOperandsAndResultType, FlagsInterface,
+    SupportedFlagWrite]> {
+  let description = [{
+    Multiply two N-bit integers to produce the full 2N-bit product. The
+    results are its low and high halves, in that order. The low half is
+    identical to ordinary wrapping multiplication. Vector elements are
+    multiplied independently.
+  }];
+  let arguments = (ins BitsLike:$lhs, BitsLike:$rhs,
+                       OptionalAttr<FlagWriteAttrInterface>:$flags);
+  let results = (outs BitsLike:$low, BitsLike:$high);
+  let assemblyFormat = "`(` $lhs `,` $rhs `)` attr-dict";
+}
+
+def BIR_MulSIExtended : BIR_ExtendedMulOp<"mulsi_extended"> {
+  let summary = "Return both halves of a signed product";
+}
+
+def BIR_MulUIExtended : BIR_ExtendedMulOp<"mului_extended"> {
+  let summary = "Return both halves of an unsigned product";
+}
+
 def BIR_Div : BIR_ArithmeticOp<"div", "/", 6, [], BIR_FloatLike> {
   let summary = "Divide two floating-point values elementwise";
 }

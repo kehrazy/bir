@@ -79,3 +79,8 @@ eax = (eax + 1 {written = [cf, cf]})
 
 // expected-error @+1 {{cannot combine flag lists with a 'flags' attribute}}
 eax = (eax + 1 {written = [cf], flags = #x86.flags<read = [], written = [#x86.cf], undefined = []>})
+
+// -----
+
+// expected-error @+1 {{'mului_extended' op result #1 has type 'i64', expected 'i32'}}
+"mului_extended"(eax, ebx) : (i32, i32) -> (i32, i64)

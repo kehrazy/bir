@@ -1,0 +1,10 @@
+// RUN: bir-opt --verify-roundtrip %s | FileCheck %s
+// RUN: bir-opt --bir-print-op-generic %s | FileCheck %s --check-prefix=GENERIC
+
+// CHECK: lo : i32 = mulsi_extended(a : i32, b : i32)#0
+// GENERIC: "mulsi_extended"(a, b) : (i32, i32) -> (i32, i32)#0
+lo : i32 = mulsi_extended(a : i32, b : i32)#0
+
+// CHECK: hi : vector<4xi16> = mului_extended(x : vector<4xi16>, y : vector<4xi16>)#1
+// GENERIC: "mului_extended"(x, y) : (vector<4xi16>, vector<4xi16>) -> (vector<4xi16>, vector<4xi16>)#1
+hi : vector<4xi16> = mului_extended(x : vector<4xi16>, y : vector<4xi16>)#1
