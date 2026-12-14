@@ -291,7 +291,9 @@ def BIR_Sqrt : BIR_Op<"sqrt", [NoMemoryEffect,
       build($_builder, $_state, input.getType(), input, roundingMode);
     }]>
   ];
-  let assemblyFormat = "`(` operands `)` `:` type($result) attr-dict";
+  let assemblyFormat = [{
+    `(` $input (`,` $roundingMode^)? `)` `:` type($result) attr-dict
+  }];
 }
 
 def BIR_FMA : BIR_Op<"fma", [NoMemoryEffect,
@@ -309,7 +311,9 @@ def BIR_FMA : BIR_Op<"fma", [NoMemoryEffect,
       build($_builder, $_state, lhs.getType(), lhs, rhs, addend, roundingMode);
     }]>
   ];
-  let assemblyFormat = "`(` operands `)` `:` type($result) attr-dict";
+  let assemblyFormat = [{
+    `(` $lhs `,` $rhs `,` $addend (`,` $roundingMode^)? `)` `:` type($result) attr-dict
+  }];
 }
 
 class BIR_Compare<string mnemonic, string symbol, list<Trait> traits = [],
@@ -386,7 +390,9 @@ class BIR_CastOp<string mnemonic, Type from, Type to,
               "::bir::getMaskType($result.getType())">>], traits)> {
   let arguments = (ins from:$input, Optional<Bits<2>>:$roundingMode);
   let results = (outs to:$result);
-  let assemblyFormat = "`(` operands `)` `:` type($result) attr-dict";
+  let assemblyFormat = [{
+    `(` $input (`,` $roundingMode^)? `)` `:` type($result) attr-dict
+  }];
 }
 
 def BIR_ExtF : BIR_CastOp<"extf", BIR_FloatLike, BIR_FloatLike, [
@@ -395,6 +401,7 @@ def BIR_ExtF : BIR_CastOp<"extf", BIR_FloatLike, BIR_FloatLike, [
             "::bir::getFloatWidth($result.getType())">>]> {
   let summary = "Extend each floating-point element exactly";
   let arguments = (ins BIR_FloatLike:$input);
+  let assemblyFormat = "`(` $input `)` `:` type($result) attr-dict";
 }
 
 def BIR_TruncF : BIR_CastOp<"truncf", BIR_FloatLike, BIR_FloatLike, [
