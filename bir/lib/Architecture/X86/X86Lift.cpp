@@ -24,6 +24,7 @@ private:
   Value getMask();
   Value getPassThru(Value dest);
   Value readOperand(unsigned index, VectorType type = {});
+  Instruction *liftBroadcast(unsigned sourceWidth = 0);
   Instruction *liftExtension(bool isSigned, unsigned sourceWidth);
   Instruction *writeComparison(Value predicate);
   Instruction *liftPackedCompare(bool isSigned);
@@ -145,6 +146,22 @@ Instruction *X86::Lifter::writeOperand(unsigned index, Value value) {
   if (operands.mask)
     value = b.select(getMask(), value, getPassThru(dest));
   return b.store(dest, b.bitcast(dest.getType(), value));
+}
+
+Instruction *X86::Lifter::liftBroadcast(unsigned sourceWidth) {
+  if (operands.memory.elementType)
+    return writeOperand(0, readOperand(0));
+
+  VectorType type = operands.vectorType;
+  auto element = cast<IntegerType>(type.getElementType());
+  auto source = sourceWidth ? b.getIntegerType(sourceWidth) : element;
+  Value bits =
+      b.load(getStorage(std::get<Operands::Storage>(operands.inputs[0])));
+  if (bits.getType() != source)
+    bits = b.trunc(source, bits);
+  if (source != element)
+    bits = b.zext(element, bits);
+  return writeOperand(0, b.create<vector::Broadcast>(type, bits));
 }
 
 Instruction *X86::Lifter::liftExtension(bool isSigned, unsigned sourceWidth) {
@@ -413,6 +430,17 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VPMULLD:
   case XED_ICLASS_VPMULLQ:
     return writeOperand(0, b.mul(readOperand(0), readOperand(1)));
+  case XED_ICLASS_VBROADCASTSS:
+  case XED_ICLASS_VBROADCASTSD:
+  case XED_ICLASS_VPBROADCASTB:
+  case XED_ICLASS_VPBROADCASTW:
+  case XED_ICLASS_VPBROADCASTD:
+  case XED_ICLASS_VPBROADCASTQ:
+    return liftBroadcast();
+  case XED_ICLASS_VPBROADCASTMB2Q:
+    return liftBroadcast(8);
+  case XED_ICLASS_VPBROADCASTMW2D:
+    return liftBroadcast(16);
   case XED_ICLASS_PMOVSXBW:
   case XED_ICLASS_PMOVSXBD:
   case XED_ICLASS_PMOVSXBQ:

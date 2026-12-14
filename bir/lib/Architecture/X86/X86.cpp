@@ -345,7 +345,7 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
       outputs.push_back(storage);
   }
   if (vectorType && memory.elementType) {
-    broadcast = xed_decoded_inst_uses_embedded_broadcast(xed);
+    broadcast = xed_decoded_inst_is_broadcast(xed);
     if (broadcast && mask)
       memory.elementType = b.getVectorType({1}, vectorType.getElementType());
     else if (!broadcast && haveSameBitWidth(memory.elementType, vectorType))

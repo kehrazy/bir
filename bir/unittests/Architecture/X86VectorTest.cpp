@@ -65,6 +65,34 @@ TEST_F(X86VectorTest, PackedAdd) {
         target->zmm2, 16);
 }
 
+TEST_F(X86VectorTest, Broadcast) {
+  auto reg = lift({0x62, 0x22, 0x7d, 0x48, 0x78, 0xcf});
+  ASSERT_TRUE(succeeded(reg));
+  auto bits = cast<Store>(*reg).getSource().getOwner<Bitcast>();
+  auto splat = bits.getInput().getOwner<vector::Broadcast>();
+  EXPECT_EQ(splat.getType(), b.getVectorType({64}, b.getI8Type()));
+  EXPECT_EQ(splat.getSource().getOwner<Trunc>().getType(), b.getI8Type());
+
+  auto mask = lift({0x62, 0xf2, 0xfe, 0x48, 0x2a, 0xc1});
+  ASSERT_TRUE(succeeded(mask));
+  bits = cast<Store>(*mask).getSource().getOwner<Bitcast>();
+  splat = bits.getInput().getOwner<vector::Broadcast>();
+  auto extend = splat.getSource().getOwner<ZExt>();
+  EXPECT_EQ(extend.getInput().getType(), b.getI8Type());
+  EXPECT_EQ(extend.getType(), b.getI64Type());
+
+  auto mem = lift({0x62, 0x62, 0x7d, 0x49, 0x58, 0x11});
+  ASSERT_TRUE(succeeded(mem));
+  bits = cast<Store>(*mem).getSource().getOwner<Bitcast>();
+  splat = bits.getInput()
+              .getOwner<Select>()
+              .getTrueValue()
+              .getOwner<vector::Broadcast>();
+  ASSERT_TRUE(splat);
+  EXPECT_EQ(splat.getSource().getType(), b.getVectorType({1}, b.getI32Type()));
+  EXPECT_TRUE(splat.getSource().getOwner<vector::MaskedLoad>());
+}
+
 TEST_F(X86VectorTest, Widening) {
   // pmovsxbd xmm0, xmm1 consumes only four bytes of xmm1.
   auto packed = lift({0x66, 0x0f, 0x38, 0x21, 0xc1});
