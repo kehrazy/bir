@@ -309,3 +309,34 @@ def FormatAttributeListOp : TEST_Op<"format_attribute_list"> {
                        OptionalAttr<BIR_ArrayAttr>:$params);
   let assemblyFormat = "$callee `:` $signature ($params^)? attr-dict";
 }
+
+// This is used to test the OpAsmOpInterface::getDefaultDialect() feature:
+// operations nested in a region under this op will drop the "test." dialect
+// prefix.
+def DefaultDialectOp : TEST_Op<"default_dialect", [OpAsmOpInterface]> {
+  let regions = (region AnyRegion:$body);
+  let extraClassDeclaration = [{
+    static ::llvm::StringRef getDefaultDialect() {
+      return "test";
+    }
+  }];
+  let assemblyFormat = "regions attr-dict-with-keyword";
+}
+
+// This is used to test the OpAsmOpInterface::getAsmBlockNames() feature:
+// blocks nested in a region under this op will have a name defined by the
+// interface.
+def AsmBlockNameOp : TEST_Op<"block_names", [OpAsmOpInterface]> {
+  let regions = (region AnyRegion:$body);
+  let extraClassDeclaration = [{
+    void getAsmBlockNames(::bir::OpAsmSetBlockNameFn setNameFn) {
+      std::string name;
+      int count = 0;
+      for (::bir::Block &block : getBody()) {
+        name = "foo" + std::to_string(count++);
+        setNameFn(&block, name);
+      }
+    }
+  }];
+  let assemblyFormat = "regions attr-dict-with-keyword";
+}

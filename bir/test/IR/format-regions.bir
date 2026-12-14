@@ -58,3 +58,25 @@ test.single_block { nop }
 // CHECK-NEXT:   test.end {tag}
 // CHECK-NEXT: }
 test.single_block { test.end {tag} }
+
+// CHECK:      test.block_names {
+// CHECK-NEXT: ^foo0:
+// CHECK-NEXT:   test.br ^foo1
+// CHECK-NEXT: ^foo1:
+// CHECK-NEXT:   test.br ^foo0
+// CHECK-NEXT: }
+test.block_names {
+^entry:
+  test.br ^exit
+^exit:
+  test.br ^entry
+}
+
+// CHECK:      test.default_dialect {
+// CHECK-NEXT:   format_types a : i8 to i32
+// CHECK-NEXT: }
+// CHECK-NEXT: test.format_types a : i8 to i16
+test.default_dialect {
+  format_types a : i8 to i32
+}
+test.format_types a : i8 to i16
