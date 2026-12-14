@@ -31,10 +31,6 @@ X86::X86(BIRContext *context)
 void X86::getEffects(
     x86::CPUID, llvm::SmallVectorImpl<MemoryEffects::EffectInstance> &) const {}
 
-ControlFlow X86::getControlFlow(x86::Ret) const {
-  return ControlFlow::getReturn();
-}
-
 bool x86::AllFlagsAttr::supportsProducer(Instruction *producer) const {
   if (!isa<Add, Sub>(producer))
     return false;

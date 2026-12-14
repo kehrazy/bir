@@ -25,7 +25,6 @@ public:
   void getEffects(
       x86::CPUID,
       llvm::SmallVectorImpl<MemoryEffects::EffectInstance> &effects) const;
-  ControlFlow getControlFlow(x86::Ret) const;
 };
 } // namespace bir
 

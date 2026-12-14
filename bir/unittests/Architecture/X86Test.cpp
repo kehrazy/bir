@@ -37,7 +37,7 @@ TEST(X86Test, NativeInterfaces) {
   auto effects = dyn_cast<MemoryEffectOpInterface>(cpuid);
   ASSERT_TRUE(effects);
   EXPECT_TRUE(effects.hasNoEffect());
-  auto ret = x86::Ret::create(b);
+  auto ret = b.ret();
   EXPECT_EQ(cast<ControlFlowInterface>(ret.getInstruction())
                 .getControlFlow()
                 .getKind(),

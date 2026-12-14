@@ -30,7 +30,7 @@ TEST(ArchitectureTest, MixedViews) {
 
   auto load = Load::create(b, payload, local);
   Instruction *roots[] = {x86::CPUID::create(b, image),
-                          x86::Ret::create(b, image),
+                          Return::create(b, image),
                           load,
                           Return::create(b, payload, load),
                           b.add(rv->getX(2), rv->getX(0)),

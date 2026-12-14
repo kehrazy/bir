@@ -6,7 +6,7 @@ llvm_add_library(BIRX86
 
   DEPENDS
   BIRX86IncGen
-  BIRControlFlowInterfacesIncGen
+  BIRBuiltinOpsIncGen
   BIRFlagInterfacesIncGen
   BIRSideEffectInterfacesIncGen
 
