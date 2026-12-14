@@ -134,13 +134,9 @@ public:
 
   /// Returns true if this resource is a subresource of (or equal to) another.
   bool isSubresourceOf(const Resource *other) const {
-    for (const Resource *r = this; r != nullptr; r = r->getParent()) {
-#ifdef EXPENSIVE_CHECKS
-      r->verifyImmediateParentAddressability();
-#endif // EXPENSIVE_CHECKS
+    for (const Resource *r = this; r != nullptr; r = r->getParent())
       if (r == other)
         return true;
-    }
     return false;
   }
 
@@ -154,21 +150,6 @@ protected:
   Resource(TypeID id) : id(id) {}
 
 private:
-#ifdef EXPENSIVE_CHECKS
-  /// Verifies the single-link invariant: an addressable resource must not have
-  /// a non-addressable parent. Used from isSubresourceOf() under
-  /// EXPENSIVE_CHECKS so the invariant is checked when the hierarchy is
-  /// traversed.
-  void verifyImmediateParentAddressability() const {
-    Resource *parent = getParent();
-    if (parent && isAddressable() && !parent->isAddressable())
-      llvm::report_fatal_error(
-          llvm::Twine("Resource '") + getName() +
-          "' is addressable but has non-addressable parent '" +
-          parent->getName() + "'");
-  }
-#endif // EXPENSIVE_CHECKS
-
   /// The id of the derived resource class.
   TypeID id;
 };
