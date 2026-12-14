@@ -29,8 +29,24 @@ def BIR_Ref : TypeDef<BIR, "Ref"> {
   let hasCustomAssemblyFormat = 1;
 }
 
+def BIR_Float : TypeDef<BIR, "Float"> {
+  let summary = "An IEEE binary floating-point type";
+  let mnemonic = "f";
+  let typeName = "float";
+  let parameters = (ins "unsigned":$width);
+  let skipDefaultBuilders = 1;
+  let builders = [
+    TypeBuilder<(ins "unsigned":$width), [{
+      assert((width == 16 || width == 32 || width == 64) &&
+             "expected binary16, binary32 or binary64");
+      return $_get($_ctxt, width);
+    }]>
+  ];
+  let hasCustomAssemblyFormat = 1;
+}
+
 def BIR_Vector : TypeDef<BIR, "Vector"> {
-  let summary = "A shaped collection of bit strings";
+  let summary = "A shaped collection of numeric elements";
   let description = [{
     A dimension of -1 denotes a dynamic extent. A machine may also select
     the element width at run time, independently of the shape.
@@ -47,15 +63,21 @@ def BIR_Vector : TypeDef<BIR, "Vector"> {
       assert(::llvm::all_of(shape, [](int64_t size) {
         return size > 0 || size == -1;
       }) && "invalid vector dimension");
-      assert((::llvm::isa<::bir::IntegerType, ::bir::NoneType>(elementType)) &&
-             "expected an integer or unknown element width");
+      assert((::llvm::isa<::bir::IntegerType, ::bir::FloatType, ::bir::NoneType>(elementType)) &&
+             "expected numeric elements or unknown element width");
       return $_get(elementType.getContext(), shape, elementType);
     }]>
   ];
   let hasCustomAssemblyFormat = 1;
 }
 
-def BitsLike : Type<CPred<"::llvm::isa<::bir::IntegerType, ::bir::VectorType>($_self)">,
+def BitsLike : Type<CPred<"::bir::isBitsLike($_self)">,
                     "bit string or vector", "::bir::Type">;
+
+def BIR_FloatLike : Type<CPred<"::bir::isFloatLike($_self)">,
+                     "float or vector of floats", "::bir::Type">;
+
+def BIR_Numeric : Type<Or<[BitsLike.predicate, BIR_FloatLike.predicate]>,
+                    "scalar or vector of numeric elements", "::bir::Type">;
 
 #endif // BIR_IR_BUILTINTYPES_TD

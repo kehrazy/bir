@@ -56,6 +56,9 @@ public:
 
   Location getUnknownLoc() const { return UnknownLoc::get(context); }
 
+  FloatType getF16Type();
+  FloatType getF32Type();
+  FloatType getF64Type();
   IntegerType getI1Type();
   IntegerType getI2Type();
   IntegerType getI4Type();

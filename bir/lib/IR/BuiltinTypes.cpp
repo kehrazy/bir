@@ -47,6 +47,10 @@ void RefType::print(AsmPrinter &printer) const {
   printer << getMnemonic() << '<' << getElementType() << '>';
 }
 
+void FloatType::print(AsmPrinter &printer) const {
+  printer << getMnemonic() << getWidth();
+}
+
 void VectorType::print(AsmPrinter &printer) const {
   printer << getMnemonic() << '<';
   for (int64_t dim : getShape()) {
@@ -79,6 +83,18 @@ Type bir::getMaskType(Type type) {
   return bit;
 }
 
+bool bir::isBitsLike(Type type) {
+  if (auto vec = dyn_cast<VectorType>(type))
+    return isa<IntegerType, NoneType>(vec.getElementType());
+  return isa<IntegerType>(type);
+}
+
+bool bir::isFloatLike(Type type) {
+  if (auto vec = dyn_cast<VectorType>(type))
+    type = vec.getElementType();
+  return isa<FloatType>(type);
+}
+
 bool bir::isIEEEBinary(Type type) {
   if (auto vec = dyn_cast<VectorType>(type))
     type = vec.getElementType();
@@ -105,11 +121,15 @@ bool bir::isIntegerExtension(Type input, Type result) {
 static std::optional<int64_t> getBitWidth(Type type) {
   if (auto bits = dyn_cast<IntegerType>(type))
     return bits.getWidth();
-  auto vec = cast<VectorType>(type);
-  auto element = dyn_cast<IntegerType>(vec.getElementType());
+  if (auto fp = dyn_cast<FloatType>(type))
+    return fp.getWidth();
+  auto vec = dyn_cast<VectorType>(type);
+  if (!vec)
+    return std::nullopt;
+  auto element = getBitWidth(vec.getElementType());
   if (!element)
     return std::nullopt;
-  int64_t width = element.getWidth();
+  int64_t width = *element;
   for (int64_t size : vec.getShape())
     if (size < 0 || llvm::MulOverflow(width, size, width))
       return std::nullopt;

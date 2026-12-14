@@ -30,6 +30,9 @@ Type getLiteralType(Type type);
 /// Return the mask with one bit per element of the given type.
 Type getMaskType(Type type);
 
+bool isBitsLike(Type type);
+bool isFloatLike(Type type);
+
 /// Return true for a binary16, binary32 or binary64 bit pattern per element.
 bool isIEEEBinary(Type type);
 

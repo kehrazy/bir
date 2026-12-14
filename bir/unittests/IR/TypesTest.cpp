@@ -17,6 +17,20 @@
 using namespace bir;
 
 namespace {
+TEST(FloatTypeTest, ElementType) {
+  BIRContext ctx;
+  Builder b(&ctx);
+  auto type = b.getVectorType({8}, b.getF32Type());
+  EXPECT_TRUE(isFloatLike(type));
+  EXPECT_FALSE(isBitsLike(type));
+  EXPECT_EQ(getMaskType(type), b.getVectorType({8}, b.getI1Type()));
+  EXPECT_TRUE(haveSameBitWidth(type, b.getIntegerType(256)));
+  EXPECT_NE(b.getF16Type(), b.getF64Type());
+  std::string text;
+  llvm::raw_string_ostream(text) << type;
+  EXPECT_EQ(text, "vector<8xf32>");
+}
+
 struct LeafType;
 
 struct MiddleType : Type::TypeBase<MiddleType, Type, TypeStorage> {
