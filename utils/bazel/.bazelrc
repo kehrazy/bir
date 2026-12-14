@@ -100,6 +100,7 @@ build:bir --cxxopt=-std=c++17 --host_cxxopt=-std=c++17
 build:bir --cxxopt=-fno-rtti --host_cxxopt=-fno-rtti
 build:bir --cxxopt=-fno-exceptions --host_cxxopt=-fno-exceptions
 build:bir --features=-parse_headers --host_features=-parse_headers
+build:bir --@llvm-project//mlir:use_target_tblgen
 build:bir --@llvm-project//third-party:llvm_enable_zlib=false
 build:bir --@llvm-project//third-party:llvm_enable_zstd=false
 build:bir --@llvm-project//third-party:llvm_enable_lzma=false

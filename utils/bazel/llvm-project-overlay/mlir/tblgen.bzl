@@ -155,7 +155,7 @@ def _gentbl_rule_impl(ctx):
     ctx.actions.run(
         outputs = [ctx.outputs.out] + ctx.outputs.additional_outputs,
         inputs = trans_srcs,
-        executable = ctx.executable.tblgen,
+        executable = ctx.executable.tblgen or ctx.executable.target_tblgen,
         execution_requirements = {"supports-path-mapping": "1"},
         arguments = [args],
         # Make sure action_env settings are honored so the env is the same as
@@ -175,6 +175,11 @@ gentbl_rule = rule(
             doc = "The TableGen executable with which to generate `out`.",
             executable = True,
             cfg = "exec",
+        ),
+        "target_tblgen": attr.label(
+            doc = "Use the target TableGen executable for native builds.",
+            executable = True,
+            cfg = "target",
         ),
         "td_file": attr.label(
             doc = "The TableGen file to run through `tblgen`.",
@@ -353,6 +358,15 @@ def gentbl_filegroup(
       **kwargs: Extra keyword arguments to pass to all generated rules.
     """
 
+    # Native builds can share the tool's support libraries with the target.
+    # Keep configurable tool labels in the execution configuration.
+    exec_tblgen = tblgen
+    target_tblgen = None
+    if type(tblgen) != "select":
+        native_config = Label("//mlir:use_target_tblgen_config")
+        exec_tblgen = select({native_config: None, "//conditions:default": tblgen})
+        target_tblgen = select({native_config: tblgen, "//conditions:default": None})
+
     included_srcs = []
     if type(tbl_outs) == type({}):
         tbl_outs = [(v, k) for k, v in tbl_outs.items()]
@@ -370,7 +384,8 @@ def gentbl_filegroup(
         gentbl_rule(
             name = gentbl_name,
             td_file = td_file,
-            tblgen = tblgen,
+            tblgen = exec_tblgen,
+            target_tblgen = target_tblgen,
             opts = opts,
             td_srcs = td_srcs,
             deps = deps,

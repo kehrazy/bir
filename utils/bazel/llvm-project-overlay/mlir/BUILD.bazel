@@ -42,6 +42,16 @@ filegroup(
 )
 
 bool_flag(
+    name = "use_target_tblgen",
+    build_setting_default = False,
+)
+
+config_setting(
+    name = "use_target_tblgen_config",
+    flag_values = {":use_target_tblgen": "True"},
+)
+
+bool_flag(
     name = "enable_cuda",
     build_setting_default = False,
 )
