@@ -15,42 +15,75 @@
 using namespace bir;
 using namespace bir::scf;
 
+static void buildBody(OpBuilder &builder, InstructionState &state,
+                      llvm::function_ref<void(OpBuilder &, Location)> build) {
+  OpBuilder::InsertionGuard guard(builder);
+  Region *region = state.addRegion();
+  if (!build)
+    return;
+  Block *body = builder.createBlock(region);
+  build(builder, state.location);
+  if (body->empty() || !body->back().hasTrait<OpTrait::IsTerminator>()) {
+    builder.setInsertionPointToEnd(body);
+    Yield::create(builder, state.location);
+  }
+  if (region == state.regions.front().get())
+    if (auto yield = dyn_cast<Yield>(&body->back()))
+      state.addTypes(llvm::to_vector(yield->getOperandTypes()));
+}
+
+static LogicalResult verifyYields(Instruction *op) {
+  for (Region &region : op->getRegions()) {
+    for (Block &block : region) {
+      if (block.empty() || !isa<Yield>(block.back()))
+        return op->emitOpError("expected a block terminated by scf.yield");
+      if (!llvm::equal(block.back().getOperandTypes(), op->getResultTypes()))
+        return op->emitOpError("expected yielded types to match result types");
+    }
+  }
+  return success();
+}
+
+void ExecuteRegion::build(
+    OpBuilder &builder, InstructionState &state,
+    llvm::function_ref<void(OpBuilder &, Location)> bodyBuilder) {
+  buildBody(builder, state, bodyBuilder);
+}
+
+LogicalResult ExecuteRegion::verify() { return verifyYields(getInstruction()); }
+
+ControlFlow ExecuteRegion::getControlFlow() {
+  ControlFlow result = ControlFlow::getFallThrough();
+  for (Instruction &op : getRegion().front()) {
+    if (auto control = dyn_cast<ControlFlowInterface>(&op)) {
+      ControlFlow flow = control.getControlFlow();
+      if (flow.getKind() == ControlFlow::Kind::FallThrough)
+        continue;
+      if (result.getKind() != ControlFlow::Kind::FallThrough)
+        return ControlFlow::getStructured();
+      result = flow;
+    }
+  }
+  return result;
+}
+
+void ExecuteRegion::print(OpAsmPrinter &printer) {
+  printer.printRegion(getRegion(), getNumResults() != 0);
+}
+
 void If::build(OpBuilder &builder, InstructionState &state, Value condition,
                llvm::function_ref<void(OpBuilder &, Location)> thenBuilder,
                llvm::function_ref<void(OpBuilder &, Location)> elseBuilder) {
   assert(thenBuilder && "expected a then builder");
   state.addOperands(condition);
-  OpBuilder::InsertionGuard guard(builder);
-  auto buildBody = [&](Region *region, auto build) {
-    Block *body = builder.createBlock(region);
-    build(builder, state.location);
-    if (body->empty() || !body->back().hasTrait<OpTrait::IsTerminator>()) {
-      builder.setInsertionPointToEnd(body);
-      Yield::create(builder, state.location);
-    }
-  };
-  Region *thenRegion = state.addRegion();
-  buildBody(thenRegion, thenBuilder);
-  Region *elseRegion = state.addRegion();
-  if (elseBuilder)
-    buildBody(elseRegion, elseBuilder);
-  if (auto yield = dyn_cast<Yield>(&thenRegion->front().back()))
-    state.addTypes(llvm::to_vector(yield->getOperandTypes()));
+  buildBody(builder, state, thenBuilder);
+  buildBody(builder, state, elseBuilder);
 }
 
 LogicalResult If::verify() {
   if (getNumResults() && !elseBlock())
     return emitOpError("must have an else block if defining values");
-  for (Block *block : {thenBlock(), elseBlock()}) {
-    if (!block)
-      continue;
-    if (block->empty() || !isa<Yield>(block->back()))
-      return emitOpError("expected a block terminated by scf.yield");
-    if (!llvm::equal(block->back().getOperandTypes(),
-                     getInstruction()->getResultTypes()))
-      return emitOpError("expected yielded types to match result types");
-  }
-  return success();
+  return verifyYields(getInstruction());
 }
 
 ControlFlow If::getControlFlow() {
@@ -84,8 +117,9 @@ void If::print(OpAsmPrinter &printer) {
 }
 
 LogicalResult Yield::verify() {
-  if (!llvm::isa_and_present<If>(getInstruction()->getParentOp()))
-    return emitOpError("expected a parent scf.if");
+  Instruction *parent = getInstruction()->getParentOp();
+  if (!parent || !isa<If, ExecuteRegion>(parent))
+    return emitOpError("expected a parent scf.if or scf.execute_region");
   return success();
 }
 

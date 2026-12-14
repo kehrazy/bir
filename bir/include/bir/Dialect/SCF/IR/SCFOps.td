@@ -24,6 +24,22 @@ class SCF_Op<string mnemonic, list<Trait> traits = []>
   let hasVerifier = 1;
 }
 
+def SCF_ExecuteRegion : SCF_Op<"execute_region", [RecursiveMemoryEffects,
+    DeclareOpInterfaceMethods<ControlFlowInterface>]> {
+  let summary = "Execute the statements of a region exactly once";
+  let description = [{
+    A region groups ordered effects into a single expression. Its final
+    yield supplies the results, which may be empty.
+  }];
+  let results = (outs Variadic<AnyValue>:$results);
+  let regions = (region SizedRegion<1>:$region);
+  let skipDefaultBuilders = 1;
+  let builders = [
+    OpBuilder<(ins
+      "::llvm::function_ref<void(::bir::OpBuilder &, ::bir::Location)>":$bodyBuilder)>
+  ];
+}
+
 def SCF_If : SCF_Op<"if", [RecursiveMemoryEffects,
     DeclareOpInterfaceMethods<ControlFlowInterface>]> {
   let summary = "Execute the selected region and return its yielded values";

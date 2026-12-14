@@ -14,6 +14,28 @@
 using namespace bir;
 
 namespace {
+TEST(SCFOpsTest, ExecuteRegion) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  Value dest = b.unknown(b.getI32Type());
+  auto root =
+      scf::ExecuteRegion::create(b, [&](OpBuilder &nested, Location loc) {
+        Value next = nested.sub(nested.load(dest), 1);
+        nested.store(dest, next);
+        auto bit = nested.eq(next, nested.constant(dest.getType(), 0));
+        scf::If::create(nested, loc, bit,
+                        [](OpBuilder &body, Location) { body.jump(42); });
+      });
+  ASSERT_TRUE(succeeded(verify(root)));
+  auto transfer = root.getControlFlow();
+  EXPECT_EQ(transfer.getKind(), ControlFlow::Kind::ConditionalJump);
+  EXPECT_EQ(transfer.getTarget(), 42u);
+  auto copy = cast<scf::ExecuteRegion>(root->clone());
+  EXPECT_TRUE(succeeded(verify(copy)));
+  EXPECT_EQ(copy.getControlFlow().getTarget(), transfer.getTarget());
+  EXPECT_NE(&copy.getRegion().front(), &root.getRegion().front());
+}
+
 TEST(SCFOpsTest, ConditionalStore) {
   BIRContext ctx;
   OpBuilder b(&ctx);
