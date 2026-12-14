@@ -47,3 +47,25 @@ def FormatOptionalResultOp : TEST_Op<"format_optional_result"> {
   let results = (outs Optional<AnyValue>:$output);
   let assemblyFormat = "(`->` type($output)^)? attr-dict";
 }
+
+def Test_Width : TypeDef<Test_Dialect, "Width"> {
+  let mnemonic = "width";
+  let parameters = (ins "unsigned":$width);
+  let assemblyFormat = "`<` params `>`";
+}
+
+def Test_Layout : AttrDef<Test_Dialect, "Layout"> {
+  let mnemonic = "layout";
+  let parameters = (ins StringRefParameter<>:$name, "int64_t":$offset,
+                        DefaultValuedParameter<"unsigned", "1">:$alignment);
+  let assemblyFormat = "`<` struct(params) `>`";
+}
+
+def FormatQualifiedOp : TEST_Op<"format_qualified"> {
+  let arguments = (ins Test_Layout:$first, Test_Layout:$second);
+  let results = (outs Test_Width:$plain, Test_Width:$full);
+  let assemblyFormat = [{
+    $first `,` qualified($second) attr-dict `->`
+    type($plain) `,` qualified(type($full))
+  }];
+}

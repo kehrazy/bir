@@ -8,14 +8,30 @@
 
 #include "bir/IR/DialectRegistry.h"
 
+#define GET_TYPEDEF_CLASSES
+#include "TestTypes.h.inc"
+#define GET_ATTRDEF_CLASSES
+#include "TestAttributes.h.inc"
 #define GET_OP_CLASSES
 #include "TestOps.h.inc"
 
+#define GET_TYPEDEF_CLASSES
+#include "TestTypes.cpp.inc"
+#define GET_ATTRDEF_CLASSES
+#include "TestAttributes.cpp.inc"
 #define GET_OP_CLASSES
 #include "TestOps.cpp.inc"
 
 namespace test {
 void registerTestDialect(bir::DialectRegistry &registry) {
+  registry.addTypes<
+#define GET_TYPEDEF_LIST
+#include "TestTypes.cpp.inc"
+      >();
+  registry.addAttributes<
+#define GET_ATTRDEF_LIST
+#include "TestAttributes.cpp.inc"
+      >();
   registry.addOperations<
 #define GET_OP_LIST
 #include "TestOps.cpp.inc"

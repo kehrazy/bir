@@ -1,0 +1,12 @@
+// RUN: bir-opt --verify-roundtrip %s | FileCheck %s
+// RUN: bir-opt --verify-roundtrip --bir-print-op-generic %s | FileCheck %s --check-prefix=GENERIC
+
+// CHECK: test.format_qualified <name = "foo", offset = -8>, #test.layout<name = "bar", offset = 0, alignment = 4> {tag = "ok"} -> <32>, !test.width<64>
+// GENERIC: "test.format_qualified"() {first = #test.layout<name = "foo", offset = -8>, second = #test.layout<name = "bar", offset = 0, alignment = 4>, tag = "ok"} : () -> (!test.width<32>, !test.width<64>)
+test.format_qualified <offset = -8, name = "foo">, #test.layout<alignment = 4, name = "bar", offset = 0> {tag = "ok"} -> <32>, !test.width<64>
+
+// CHECK: nop {layout = #test.layout<name = "quoted", offset = 2>}
+nop {layout = #test.layout<name = "quoted", offset = 2, alignment = 1>}
+
+// CHECK: test.format_qualified <name = "x", offset = 1>, #test.layout<name = "y", offset = 2> -> <16>, !test.width<8>
+test.format_qualified #test.layout<name = "x", offset = 1>, #test.layout<name = "y", offset = 2> -> !test.width<16>, !test.width<8>

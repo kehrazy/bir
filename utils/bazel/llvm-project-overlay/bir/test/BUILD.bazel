@@ -41,6 +41,10 @@ filegroup(
 gentbl_cc_library(
     name = "TestOpsIncGen",
     tbl_outs = {
+        "lib/Dialect/Test/TestAttributes.h.inc": ["-gen-attrdef-decls"],
+        "lib/Dialect/Test/TestAttributes.cpp.inc": ["-gen-attrdef-defs"],
+        "lib/Dialect/Test/TestTypes.h.inc": ["-gen-typedef-decls"],
+        "lib/Dialect/Test/TestTypes.cpp.inc": ["-gen-typedef-defs"],
         "lib/Dialect/Test/TestOps.h.inc": ["-gen-op-decls"],
         "lib/Dialect/Test/TestOps.cpp.inc": ["-gen-op-defs"],
     },
