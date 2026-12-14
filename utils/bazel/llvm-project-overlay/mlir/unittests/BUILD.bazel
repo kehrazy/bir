@@ -326,7 +326,6 @@ cc_test(
         "//mlir:Pass",
         "//mlir:Support",
         "//mlir:TableGen",
-        "//mlir:TableGenSupport",
         "//mlir/test:TestDialect",
         "//third-party/unittest:gmock",
         "//third-party/unittest:gtest_main",
