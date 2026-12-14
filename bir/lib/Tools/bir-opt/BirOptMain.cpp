@@ -78,7 +78,8 @@ static bool needsInputTypes(Block &block, const ParserConfig &config) {
 }
 
 static void printBlock(Block &block, raw_ostream &os, bool generic,
-                       const ParserConfig &config) {
+                       const ParserConfig &config,
+                       FallbackAsmResourceMap &resources) {
   OpPrintingFlags flags;
   flags.assumeVerified()
       .printGenericOpForm(generic)
@@ -90,6 +91,7 @@ static void printBlock(Block &block, raw_ostream &os, bool generic,
     op.print(os, flags);
     os << '\n';
   }
+  resources.print(os, &block);
 }
 
 LogicalResult bir::BirOptMain(
@@ -126,7 +128,8 @@ LogicalResult bir::BirOptMain(
     const auto *source = buffer.get();
     mgr.AddNewSourceBuffer(std::move(buffer), llvm::SMLoc());
     BIRContext context;
-    ParserConfig config(&context, registry);
+    FallbackAsmResourceMap resources;
+    ParserConfig config(&context, registry, &resources);
     config.allowUnregisteredDialects(allowUnregistered);
 
     using Verifier = llvm::SourceMgrDiagnosticVerifier;
@@ -164,15 +167,16 @@ LogicalResult bir::BirOptMain(
     if (failed(parsed))
       return failure();
     if (!verifyRoundtrip) {
-      printBlock(block, os, printGeneric, config);
+      printBlock(block, os, printGeneric, config, resources);
       return success();
     }
 
     std::string text;
     llvm::raw_string_ostream printed(text);
-    printBlock(block, printed, printGeneric, config);
+    printBlock(block, printed, printGeneric, config, resources);
     BIRContext freshContext;
-    ParserConfig freshConfig(&freshContext, registry);
+    FallbackAsmResourceMap freshResources;
+    ParserConfig freshConfig(&freshContext, registry, &freshResources);
     freshConfig.allowUnregisteredDialects(allowUnregistered);
     Block copy;
     if (failed(parseSourceString(text, &copy, freshConfig, "<roundtrip>"))) {
@@ -181,8 +185,8 @@ LogicalResult bir::BirOptMain(
     }
     std::string before, after;
     llvm::raw_string_ostream original(before), reparsed(after);
-    printBlock(block, original, true, config);
-    printBlock(copy, reparsed, true, freshConfig);
+    printBlock(block, original, true, config, resources);
+    printBlock(copy, reparsed, true, freshConfig, freshResources);
     if (before != after) {
       llvm::errs() << "round-trip changed the IR\nbefore:\n"
                    << before << "after:\n"

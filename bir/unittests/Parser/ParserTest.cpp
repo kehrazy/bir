@@ -49,6 +49,22 @@ TEST(ParserTest, ParseSymbolPrefix) {
             i16);
 }
 
+TEST(ParserTest, ExternalResources) {
+  BIRContext ctx;
+  ParserConfig config(&ctx);
+  Block block;
+  SmallVector<std::string> keys;
+  config.attachResourceParser("test", [&](AsmParsedResourceEntry &entry) {
+    keys.push_back(entry.getKey().str());
+    auto value = entry.parseAsBool();
+    EXPECT_TRUE(succeeded(value));
+    return success(succeeded(value) && *value);
+  });
+  EXPECT_TRUE(succeeded(parseSourceString(
+      "{-# external_resources: {test: {flag: true}} #-}", &block, config)));
+  EXPECT_EQ(keys, SmallVector<std::string>({"flag"}));
+}
+
 TEST(ParserTest, InvalidTypes) {
   BIRContext ctx;
   ParserConfig config(&ctx);

@@ -6,6 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "bir/IR/AsmState.h"
 #include "bir/IR/BuiltinAttributes.h"
 #include "bir/IR/Instruction.h"
 #include "bir/IR/Location.h"
@@ -15,6 +16,7 @@
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/StringExtras.h"
+#include "llvm/Support/Endian.h"
 #include "llvm/Support/SaveAndRestore.h"
 
 #include "bir/IR/OpAsmInterface.cpp.inc"
@@ -655,3 +657,175 @@ ParseResult parseDimensionList(OpAsmParser &parser,
   return success();
 }
 } // namespace bir
+
+//===----------------------------------------------------------------------===//
+// Resources
+//===----------------------------------------------------------------------===//
+
+AsmParsedResourceEntry::~AsmParsedResourceEntry() = default;
+AsmResourceBuilder::~AsmResourceBuilder() = default;
+AsmResourceParser::~AsmResourceParser() = default;
+AsmResourcePrinter::~AsmResourcePrinter() = default;
+
+StringRef bir::toString(AsmResourceEntryKind kind) {
+  switch (kind) {
+  case AsmResourceEntryKind::Blob:
+    return "blob";
+  case AsmResourceEntryKind::Bool:
+    return "bool";
+  case AsmResourceEntryKind::String:
+    return "string";
+  }
+  llvm_unreachable("unknown AsmResourceEntryKind");
+}
+
+AsmResourceParser &FallbackAsmResourceMap::getParserFor(StringRef key) {
+  std::unique_ptr<ResourceCollection> &collection = keyToResources[key.str()];
+  if (!collection)
+    collection = std::make_unique<ResourceCollection>(key);
+  return *collection;
+}
+
+std::vector<std::unique_ptr<AsmResourcePrinter>>
+FallbackAsmResourceMap::getPrinters() {
+  std::vector<std::unique_ptr<AsmResourcePrinter>> printers;
+  for (auto &it : keyToResources) {
+    ResourceCollection *collection = it.second.get();
+    auto buildValues = [=](Block *op, AsmResourceBuilder &builder) {
+      return collection->buildResources(op, builder);
+    };
+    printers.emplace_back(
+        AsmResourcePrinter::fromCallable(collection->getName(), buildValues));
+  }
+  return printers;
+}
+
+LogicalResult FallbackAsmResourceMap::ResourceCollection::parseResource(
+    AsmParsedResourceEntry &entry) {
+  switch (entry.getKind()) {
+  case AsmResourceEntryKind::Blob: {
+    FailureOr<AsmResourceBlob> blob = entry.parseAsBlob();
+    if (failed(blob))
+      return failure();
+    resources.emplace_back(entry.getKey(), std::move(*blob));
+    return success();
+  }
+  case AsmResourceEntryKind::Bool: {
+    FailureOr<bool> value = entry.parseAsBool();
+    if (failed(value))
+      return failure();
+    resources.emplace_back(entry.getKey(), *value);
+    break;
+  }
+  case AsmResourceEntryKind::String: {
+    FailureOr<std::string> str = entry.parseAsString();
+    if (failed(str))
+      return failure();
+    resources.emplace_back(entry.getKey(), std::move(*str));
+    break;
+  }
+  }
+  return success();
+}
+
+void FallbackAsmResourceMap::ResourceCollection::buildResources(
+    Block *op, AsmResourceBuilder &builder) const {
+  for (const auto &entry : resources) {
+    if (const auto *value = std::get_if<AsmResourceBlob>(&entry.value))
+      builder.buildBlob(entry.key, *value);
+    else if (const auto *value = std::get_if<bool>(&entry.value))
+      builder.buildBool(entry.key, *value);
+    else if (const auto *value = std::get_if<std::string>(&entry.value))
+      builder.buildString(entry.key, *value);
+    else
+      llvm_unreachable("unknown AsmResourceEntryKind");
+  }
+}
+
+namespace {
+/// This class represents a resource builder implementation for the BIR
+/// textual assembly format.
+class ResourceBuilder : public AsmResourceBuilder {
+public:
+  using ValueFn = llvm::function_ref<void(raw_ostream &)>;
+  // `sizeHint` is the exact number of characters `valueFn` will write, or -1
+  // if unknown, so the char limit can be applied before paying the cost of
+  // invoking `valueFn` (e.g. hex-encoding a large blob).
+  using PrintFn =
+      llvm::function_ref<void(StringRef, ValueFn, int64_t sizeHint)>;
+
+  ResourceBuilder(PrintFn printFn) : printFn(printFn) {}
+  ~ResourceBuilder() override = default;
+
+  void buildBool(StringRef key, bool data) final {
+    printFn(
+        key, [&](raw_ostream &os) { os << (data ? "true" : "false"); },
+        /*sizeHint=*/-1);
+  }
+
+  void buildString(StringRef key, StringRef data) final {
+    printFn(
+        key,
+        [&](raw_ostream &os) {
+          os << "\"";
+          llvm::printEscapedString(data, os);
+          os << "\"";
+        },
+        /*sizeHint=*/-1);
+  }
+
+  void buildBlob(StringRef key, ArrayRef<char> data,
+                 uint32_t dataAlignment) final {
+    // Two hex chars per byte of the alignment word and the data, plus the
+    // `"0x`/`"` wrapping; exact, so the limit can be checked pre-encoding.
+    int64_t sizeHint = 2 * int64_t(sizeof(dataAlignment) + data.size()) + 4;
+    printFn(
+        key,
+        [&](raw_ostream &os) {
+          // Store the blob in a hex string containing the alignment and the
+          // data.
+          llvm::support::ulittle32_t dataAlignmentLE(dataAlignment);
+          os << "\"0x"
+             << llvm::toHex(
+                    StringRef(reinterpret_cast<char *>(&dataAlignmentLE),
+                              sizeof(dataAlignment)))
+             << llvm::toHex(StringRef(data.data(), data.size())) << "\"";
+        },
+        sizeHint);
+  }
+
+private:
+  PrintFn printFn;
+};
+} // namespace
+
+void FallbackAsmResourceMap::print(raw_ostream &os, Block *block) {
+  bool hadResource = false;
+  AsmPrinter::Impl impl(os);
+  AsmPrinter printer(impl);
+  for (const auto &provider : getPrinters()) {
+    bool hadEntry = false;
+    auto printFn = [&](StringRef key, ResourceBuilder::ValueFn valueFn,
+                       int64_t sizeHint) {
+      if (!std::exchange(hadEntry, true)) {
+        if (!std::exchange(hadResource, true))
+          os << "{-#\n  external_resources: {\n";
+        else
+          os << ",\n";
+        os << "    " << provider->getName() << ": {\n";
+      } else {
+        os << ",\n";
+      }
+      os << "      ";
+      printer.printKeywordOrString(key);
+      os << ": ";
+      valueFn(os);
+    };
+    ResourceBuilder entryBuilder(printFn);
+    provider->buildResources(block, entryBuilder);
+    if (hadEntry)
+      os << "\n    }";
+  }
+  if (hadResource)
+    os << "\n  }\n#-}\n";
+}

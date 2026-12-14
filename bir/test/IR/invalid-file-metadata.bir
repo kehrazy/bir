@@ -1,0 +1,91 @@
+// RUN: bir-opt %s --split-input-file --verify-diagnostics
+
+// expected-error @+2 {{expected identifier key in file metadata dictionary}}
+{-#
+
+// -----
+
+// expected-error @+2 {{expected ':'}}
+{-#
+  key
+#-}
+
+// -----
+
+// expected-error @+2 {{unknown key 'some_key' in file metadata dictionary}}
+{-#
+  some_key: {}
+#-}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// `dialect_resources`
+//===----------------------------------------------------------------------===//
+
+// expected-error @+2 {{expected '{'}}
+{-#
+  dialect_resources: "value"
+#-}
+
+// -----
+
+// expected-error @+3 {{expected identifier key for 'resource' entry}}
+{-#
+  dialect_resources: {
+    10
+  }
+#-}
+
+// -----
+
+// expected-error @+3 {{expected ':'}}
+{-#
+  dialect_resources: {
+    entry "value"
+  }
+#-}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// `external_resources`
+//===----------------------------------------------------------------------===//
+
+// expected-error @+2 {{expected '{'}}
+{-#
+  external_resources: "value"
+#-}
+
+// -----
+
+// expected-error @+3 {{expected identifier key for 'resource' entry}}
+{-#
+  external_resources: {
+    10
+  }
+#-}
+
+// -----
+
+// expected-error @+3 {{expected ':'}}
+{-#
+  external_resources: {
+    entry "value"
+  }
+#-}
+
+// -----
+
+// expected-error @+1 {{expected hex string blob for key 'short' to encode alignment in first 4 bytes}}
+{-# external_resources: {external: {short: "0x0F"}} #-}
+
+// -----
+
+// expected-error @+1 {{non-power-of-2 value}}
+{-# external_resources: {external: {bad: "0x03000000FF"}} #-}
+
+// -----
+
+// expected-error @+1 {{expected string value for key 'bad'}}
+{-# external_resources: {external: {bad: 10}} #-}
