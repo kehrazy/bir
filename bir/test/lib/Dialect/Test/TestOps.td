@@ -123,3 +123,13 @@ def FormatPropertiesOp : TEST_Op<"format_properties"> {
                        BIR_StringAttr:$name, BIR_UnitAttr:$enabled);
   let assemblyFormat = "$value prop-dict attr-dict-with-keyword";
 }
+
+def FormatRegionsOp : TEST_Op<"format_regions"> {
+  let regions = (region VariadicRegion<AnyRegion>:$bodies);
+  let assemblyFormat = "`(` regions `)` attr-dict";
+}
+
+def FormatNamedRegionsOp : TEST_Op<"format_named_regions"> {
+  let regions = (region AnyRegion:$body, VariadicRegion<AnyRegion>:$others);
+  let assemblyFormat = "$body (`else` $others^)? attr-dict-with-keyword";
+}

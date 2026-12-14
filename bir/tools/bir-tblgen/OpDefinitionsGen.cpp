@@ -94,8 +94,10 @@ OpEmitter::OpEmitter(const Operator &op)
       opClass(op.getCppClassName()) {
   if (op.getNumSuccessors())
     PrintFatalError(op.getLoc(), "instructions cannot have block successors");
-  if (op.getNumVariadicRegions())
-    PrintFatalError(op.getLoc(), "expected a fixed number of regions");
+  if (op.getNumVariadicRegions() &&
+      (op.getNumVariadicRegions() != 1 ||
+       !op.getRegion(op.getNumRegions() - 1).isVariadic()))
+    PrintFatalError(op.getLoc(), "variadic region must be the last region");
   if (op.getNumNativeAttributes() != op.getNumAttributes())
     PrintFatalError(op.getLoc(), "derived attributes are not supported");
   // A single trailing group needs no segment size attribute.
@@ -656,6 +658,17 @@ void OpEmitter::genNamedAccessors() {
     if (region.name.empty())
       continue;
     std::string getter = op.getGetterName(region.name);
+    // Generate the accessors for a variadic region.
+    if (region.isVariadic()) {
+      auto *m = opClass.addInlineMethod("::bir::MutableArrayRef<::bir::Region>",
+                                        getter);
+      if (!m)
+        PrintFatalError(op.getLoc(), "duplicate getter " + getter);
+      m->body() << formatv("  return (*this)->getRegions().drop_front({0});",
+                           i);
+      continue;
+    }
+
     auto *method =
         opClass.addMethod("::bir::Region &", getter, Method::ConstInline);
     if (!method)
@@ -732,7 +745,7 @@ void OpEmitter::genDefaultBuilder(bool inferTypes) {
   }
 
   int defaultStart = op.getNumArgs();
-  while (defaultStart) {
+  while (defaultStart && !op.getNumVariadicRegions()) {
     auto arg = op.getArg(defaultStart - 1);
     if (auto *attr = dyn_cast_if_present<tblgen::NamedAttribute *>(arg)) {
       if (!attr->attr.isOptional() && !attr->attr.hasDefaultValue())
@@ -776,6 +789,10 @@ void OpEmitter::genDefaultBuilder(bool inferTypes) {
         index >= unsigned(defaultStart) ? "{}" : "", operand.isOptional());
     operands.push_back(std::move(name));
   }
+  for (const NamedRegion &region : op.getRegions())
+    if (region.isVariadic())
+      params.emplace_back("unsigned",
+                          llvm::formatv("{0}Count", region.name).str());
   auto *method = opClass.addStaticMethod("void", "build", params);
   if (!method)
     return;
@@ -803,8 +820,12 @@ void OpEmitter::genDefaultBuilder(bool inferTypes) {
       body << "  if (" << type << ")\n  ";
     body << "  odsState.addTypes(" << type << ");\n";
   }
-  for (unsigned i = 0; i != op.getNumRegions(); ++i)
+  for (const NamedRegion &region : op.getRegions()) {
+    if (region.isVariadic())
+      body << formatv("  for (unsigned i = 0; i < {0}Count; ++i)\n  ",
+                      region.name);
     body << "  odsState.addRegion();\n";
+  }
   genCreate(params);
 }
 
@@ -865,18 +886,27 @@ void OpEmitter::genVerifier() {
   bindValues(op.getOperands(), "getOperand");
   bindValues(op.getResults(), "getResult");
 
-  body << "  if (getInstruction()->getNumRegions() != " << op.getNumRegions()
-       << ")\n    return emitOpError(\"expected " << op.getNumRegions()
-       << " region(s)\");\n";
+  unsigned numFixedRegions = op.getNumRegions() - op.getNumVariadicRegions();
+  if (!op.getNumVariadicRegions() || numFixedRegions)
+    body << "  if (getInstruction()->getNumRegions() "
+         << (op.getNumVariadicRegions() ? "< " : "!= ") << numFixedRegions
+         << ")\n    return emitOpError(\"expected "
+         << (op.getNumVariadicRegions() ? "at least " : "") << numFixedRegions
+         << " region(s)\");\n";
   for (auto [i, region] : llvm::enumerate(op.getRegions())) {
     std::string expr = "getInstruction()->getRegion(" + std::to_string(i) + ")";
     if (!region.name.empty())
-      ctx.addSubst(region.name, expr);
-    ctx.withSelf(expr);
+      ctx.addSubst(region.name, region.isVariadic()
+                                    ? op.getGetterName(region.name) + "()"
+                                    : expr);
+    ctx.withSelf(region.isVariadic() ? "region" : expr);
     auto condition = tgfmtOrFatal(
         getConstraintFmtOrigin(region.constraint, op, "region predicate"),
         region.constraint.getConditionTemplate(), ctx);
-    if (condition != "true")
+    if (condition != "(true)" && condition != "true" && region.isVariadic())
+      body << "  for (auto &region : getInstruction()->getRegions().drop_front("
+           << i << "))\n  ";
+    if (condition != "(true)" && condition != "true")
       body << "  if (!(" << condition << "))\n    return emitOpError(\"region #"
            << i << " must be " << escapeString(region.constraint.getSummary())
            << "\");\n";

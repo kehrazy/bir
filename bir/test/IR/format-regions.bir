@@ -1,0 +1,20 @@
+// RUN: bir-opt --verify-roundtrip %s | FileCheck %s
+
+// CHECK: test.format_regions()
+test.format_regions()
+
+// CHECK: test.format_regions({
+// CHECK: }, {
+// CHECK:   nop
+test.format_regions({}, { nop })
+
+// CHECK: test.format_named_regions {
+// CHECK:   nop
+test.format_named_regions { nop }
+
+// CHECK: test.format_named_regions {
+// CHECK: } else {
+// CHECK:   nop
+// CHECK: }, {
+// CHECK: } attributes {test}
+test.format_named_regions {} else { nop }, {} attributes {test}
