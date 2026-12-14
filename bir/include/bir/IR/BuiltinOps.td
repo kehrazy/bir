@@ -21,7 +21,7 @@ def BIR_Unknown : BIR_Op<"unknown"> {
   let results = (outs AnyValue:$value);
 }
 
-def BIR_Constant : BIR_Op<"constant", [ConstantLike,
+def BIR_Constant : BIR_Op<"constant", [ConstantLike, NoMemoryEffect,
     PredOpTrait<"value must have the result type",
                 CPred<"$value.getType() == $result.getType()">>]> {
   let hasCustomAssemblyFormat = 1;
@@ -55,7 +55,7 @@ def BIR_Store : BIR_Op<"store", [SameTypeOperands]> {
 
 class BIR_InfixOp<string mnemonic, string symbol, int precedence,
                   list<Trait> traits>
-    : BIR_Op<mnemonic, !listconcat([OpAsmOpInterface], traits)> {
+    : BIR_Op<mnemonic, !listconcat([OpAsmOpInterface, NoMemoryEffect], traits)> {
   let hasCustomAssemblyFormat = 1;
   let extraClassDeclaration = [{
     unsigned getAsmPrecedence() { return }] # precedence # [{; }
@@ -113,7 +113,7 @@ def BIR_ULt : BIR_Compare<"ult", "u<"> {
   let summary = "Compare two unsigned integers";
 }
 
-def BIR_ZExt : BIR_Op<"zext", [
+def BIR_ZExt : BIR_Op<"zext", [NoMemoryEffect,
     PredOpTrait<"result must be wider than the input",
                 CPred<"$_insn.getType().getWidth() > "
                       "$_insn.getInput().getType().getWidth()">>]> {

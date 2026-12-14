@@ -16,6 +16,35 @@
 using namespace bir;
 
 namespace {
+TEST(ArchitectureTest, SharedArithmetic) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *x86 = ctx.getOrLoadArchitecture<X86>();
+  auto *rv = ctx.getOrLoadArchitecture<RISCV>();
+  Value esp = x86->esp, sp = rv->getX(2);
+  auto x86Update = b.store(esp, b.add(esp, 4, x86->allFlags));
+  auto rvUpdate = b.store(sp, sp + 4);
+  auto x86Sum = x86Update.getSource().getOwner<Add>();
+  auto rvSum = rvUpdate.getSource().getOwner<Add>();
+  ASSERT_TRUE(x86Sum);
+  ASSERT_TRUE(rvSum);
+  EXPECT_EQ(x86Sum->getName(), rvSum->getName());
+  EXPECT_EQ(x86Sum.getFlagsAttr(), x86->allFlags);
+  EXPECT_FALSE(rvSum.getFlags());
+  for (auto store : {x86Update, rvUpdate}) {
+    ASSERT_TRUE(succeeded(verify(store)));
+    auto sum = store.getSource().getOwner<Add>();
+    auto effects = cast<MemoryEffectOpInterface>(sum.getInstruction());
+    EXPECT_TRUE(effects.hasNoEffect());
+    auto read = cast<MemoryEffectOpInterface>(sum.getLhs().getOwner());
+    EXPECT_TRUE(
+        read.getEffectOnValue<MemoryEffects::Read>(store.getDestination()));
+    auto write = cast<MemoryEffectOpInterface>(store.getInstruction());
+    EXPECT_TRUE(
+        write.getEffectOnValue<MemoryEffects::Write>(store.getDestination()));
+  }
+}
+
 TEST(ArchitectureTest, MixedViews) {
   BIRContext ctx;
   OpBuilder b(&ctx);
