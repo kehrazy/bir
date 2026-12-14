@@ -251,6 +251,7 @@ cc_library(
     name = "Parser",
     srcs = [
         "lib/AsmParser/AsmParserImpl.h",
+        "lib/AsmParser/AttributeParser.cpp",
         "lib/AsmParser/Lexer.cpp",
         "lib/AsmParser/Lexer.h",
         "lib/AsmParser/Parser.cpp",
@@ -258,6 +259,7 @@ cc_library(
         "lib/AsmParser/ParserState.h",
         "lib/AsmParser/Token.cpp",
         "lib/AsmParser/Token.h",
+        "lib/AsmParser/TypeParser.cpp",
     ],
     hdrs = ["include/bir/Parser/Parser.h"],
     includes = ["include"],

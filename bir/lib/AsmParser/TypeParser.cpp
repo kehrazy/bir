@@ -1,0 +1,172 @@
+//===- TypeParser.cpp - BIR Type Parser Implementation --------------------===//
+//
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+
+#include "AsmParserImpl.h"
+#include "Parser.h"
+#include "bir/IR/BuiltinTypes.h"
+#include "llvm/Support/SaveAndRestore.h"
+#include "llvm/Support/SourceMgr.h"
+
+using namespace bir;
+using namespace bir::detail;
+
+ParseResult
+Parser::parseFunctionResultTypes(llvm::SmallVectorImpl<Type> &elements) {
+  if (getToken().is(Token::l_paren))
+    return parseTypeListParens(elements);
+
+  return parseType(elements.emplace_back());
+}
+
+ParseResult Parser::parseTypeListParens(llvm::SmallVectorImpl<Type> &types) {
+  if (failed(parseToken(Token::l_paren, "expected '('")))
+    return failure();
+  return parseCommaSeparatedListUntil(
+      Token::r_paren, [&] { return parseType(types.emplace_back()); });
+}
+
+ParseResult Parser::parseIntegerInDimensionList(int64_t &value) {
+  // Hexadecimal integer literals (starting with `0x`) are not allowed in
+  // aggregate type declarations.  Therefore, `0xf32` should be processed as
+  // a sequence of separate elements `0`, `x`, `f32`.
+  if (getTokenSpelling().size() > 1 && getTokenSpelling()[1] == 'x') {
+    // We can get here only if the token is an integer literal.  Hexadecimal
+    // integer literals can only start with `0x` (`1x` wouldn't lex as a
+    // literal, just `1` would, at which point we don't get into this
+    // branch).
+    assert(getTokenSpelling()[0] == '0' && "invalid integer literal");
+    value = 0;
+    state.lex.resetPointer(getTokenSpelling().data() + 1);
+    consumeToken();
+  } else {
+    // Make sure this integer value is in bound and valid.
+    std::optional<uint64_t> dimension = getToken().getUInt64IntegerValue();
+    if (!dimension ||
+        *dimension > (uint64_t)std::numeric_limits<int64_t>::max())
+      return emitError("invalid dimension");
+    value = (int64_t)*dimension;
+    consumeToken(Token::integer);
+  }
+  return success();
+}
+
+/// Parse an 'x' token in a dimension list, handling the case where the x is
+/// juxtaposed with an element type, as in "xf32", leaving the "f32" as the next
+/// token.
+ParseResult Parser::parseXInDimensionList() {
+  if (getToken().isNot(Token::bare_identifier) || getTokenSpelling()[0] != 'x')
+    return emitWrongTokenError("expected 'x' in dimension list");
+
+  // If we had a prefix of 'x', lex the next token immediately after the 'x'.
+  if (getTokenSpelling().size() != 1)
+    state.lex.resetPointer(getTokenSpelling().data() + 1);
+
+  // Consume the 'x'.
+  consumeToken(Token::bare_identifier);
+
+  return success();
+}
+
+ParseResult Parser::parseVectorType(Type &type) {
+  if (failed(parseToken(Token::less, "expected '<'")))
+    return failure();
+  SmallVector<int64_t> shape;
+  Type element;
+  do {
+    int64_t size = -1;
+    if (consumeIf(Token::question)) {
+      if (!getTokenSpelling().starts_with("x") && !shape.empty()) {
+        element = NoneType::get(context);
+        break;
+      }
+    } else {
+      if (getToken().is(Token::integer) && parseIntegerInDimensionList(size))
+        return failure();
+      if (size <= 0)
+        return emitError("expected a positive vector dimension or '?'");
+    }
+    shape.push_back(size);
+    if (parseXInDimensionList())
+      return failure();
+  } while (getToken().isAny(Token::integer, Token::question));
+
+  if (!element && failed(parseType(element)))
+    return failure();
+  if (!isa<IntegerType, FloatType, NoneType>(element))
+    return emitError("expected a numeric vector element type or '?'");
+  if (failed(parseToken(Token::greater, "expected '>'")))
+    return failure();
+  type = VectorType::get(shape, element);
+  return success();
+}
+
+ParseResult Parser::parseType(Type &type) {
+  if (depth == maxDepth)
+    return emitError("exceeded maximum nesting depth");
+  llvm::SaveAndRestore<unsigned> guard(depth, depth + 1);
+  if (getToken().is(Token::exclamation_identifier)) {
+    SMLoc nameLoc = getToken().getLoc();
+    StringRef name = getTokenSpelling().drop_front();
+    consumeToken();
+    auto parse = config.getRegistry()
+                     ? config.getRegistry()->getTypeParser(name)
+                     : nullptr;
+    if (!parse)
+      return emitError(nameLoc, "unknown type '!") << name << "'";
+    AsmParserImpl<AsmParser> asmParser(nameLoc, *this);
+    type = parse(asmParser);
+    return success(bool(type));
+  }
+  if (consumeIf(Token::kw_none)) {
+    type = NoneType::get(context);
+    return success();
+  }
+  if (consumeIf(Token::kw_vector))
+    return parseVectorType(type);
+  if (consumeIf(Token::kw_ref)) {
+    Type element;
+    if (failed(parseToken(Token::less, "expected '<'")) ||
+        failed(parseType(element)) ||
+        failed(parseToken(Token::greater, "expected '>'")))
+      return failure();
+    type = RefType::get(element);
+    return success();
+  }
+
+  if (getToken().is(Token::inttype)) {
+    auto width = getToken().getIntTypeBitwidth();
+    if (!width || !*width || getToken().getIntTypeSignedness())
+      return emitError("expected a positive bit width");
+    if (*width >= 1u << 24)
+      return emitError("integer width exceeds 16777215 bits");
+    type = IntegerType::get(context, *width);
+  } else if (getToken().isAny(Token::kw_f16, Token::kw_f32, Token::kw_f64)) {
+    unsigned width = getToken().is(Token::kw_f16)   ? 16
+                     : getToken().is(Token::kw_f32) ? 32
+                                                    : 64;
+    type = FloatType::get(context, width);
+  } else {
+    return emitError("expected type");
+  }
+  consumeToken();
+  return success();
+}
+
+Type bir::parseType(StringRef text, const ParserConfig &config) {
+  llvm::SourceMgr sourceMgr;
+  sourceMgr.AddNewSourceBuffer(
+      llvm::MemoryBuffer::getMemBuffer(text, "<string>",
+                                       /*RequiresNullTerminator=*/false),
+      SMLoc());
+  ParserState state(sourceMgr, config);
+  Parser parser(state);
+  Type type;
+  if (failed(parser.parseType(type)) || failed(parser.parseEnd()))
+    return {};
+  return type;
+}

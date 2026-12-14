@@ -1,7 +1,9 @@
 llvm_add_library(BIRParser
+  AttributeParser.cpp
   Lexer.cpp
   Parser.cpp
   Token.cpp
+  TypeParser.cpp
 
   ADDITIONAL_HEADER_DIRS
   ${BIR_SOURCE_DIR}/include/bir/Parser
