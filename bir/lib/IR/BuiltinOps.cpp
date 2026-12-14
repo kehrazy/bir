@@ -77,7 +77,7 @@ ParseResult Load::parse(OpAsmParser &parser, InstructionState &result) {
 }
 
 void Load::print(OpAsmPrinter &printer) {
-  printer << "load(" << getSource() << ')';
+  printer << '(' << getSource() << ')';
   printer.printOptionalAttrDict(getInstruction()->getAttrs());
 }
 

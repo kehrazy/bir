@@ -259,3 +259,13 @@ def FormatBitEnumOp : TEST_Op<"format_bit_enum"> {
   let arguments = (ins TestBitEnumAttr:$value);
   let assemblyFormat = "$value attr-dict";
 }
+
+def ParseB64BytesOp : TEST_Op<"parse_b64"> {
+  let arguments = (ins BIR_StringAttr:$b64);
+  let hasCustomAssemblyFormat = 1;
+}
+
+def FormatDimensionListOp : TEST_Op<"format_dimension_list"> {
+  let arguments = (ins BIR_DenseI64ArrayAttr:$dims);
+  let assemblyFormat = "custom<DimensionList>($dims) attr-dict";
+}

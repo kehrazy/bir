@@ -143,3 +143,13 @@ test.single_block { ^a: test.end ^b: test.end }
 
 // expected-error @+1 {{expected string or keyword containing one of the following enum values for attribute 'value' [Case0, Case1]}}
 test.format_enum Missing
+
+// -----
+
+// expected-error @+1 {{Base64 encoded strings must be a multiple of 4 bytes in length}}
+test.parse_b64 "***"
+
+// -----
+
+// expected-error @+1 {{expected type}}
+test.format_variadic() : ()

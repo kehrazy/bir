@@ -8,6 +8,7 @@
 
 #include "bir/IR/DialectRegistry.h"
 #include "llvm/ADT/Sequence.h"
+#include "llvm/Support/Base64.h"
 
 #include "TestEnums.h.inc"
 #define GET_TYPEDEF_CLASSES
@@ -103,6 +104,20 @@ static void printCustomTypeB(AsmPrinter &printer, int a, std::optional<int> b) {
 #include "TestOps.cpp.inc"
 
 namespace test {
+ParseResult ParseB64BytesOp::parse(OpAsmParser &parser,
+                                   InstructionState &result) {
+  std::vector<char> bytes;
+  if (parser.parseBase64Bytes(&bytes))
+    return failure();
+  result.addAttribute("b64", parser.getBuilder().getStringAttr(
+                                 StringRef(bytes.data(), bytes.size())));
+  return success();
+}
+
+void ParseB64BytesOp::print(OpAsmPrinter &p) {
+  p << " \"" << llvm::encodeBase64(getB64()) << "\"";
+}
+
 ParseResult WrappingRegionOp::parse(OpAsmParser &parser,
                                     InstructionState &result) {
   if (parser.parseOptionalKeyword("wraps"))
@@ -126,7 +141,6 @@ LogicalResult WrappingRegionOp::verify() {
 }
 
 void WrappingRegionOp::print(OpAsmPrinter &p) {
-  p.printOpName(getInstruction());
   if (!getInstruction()->getAttrs().empty() ||
       llvm::count_if(getBody().front(),
                      [](Instruction &op) { return op.use_empty(); }) != 1) {

@@ -29,6 +29,25 @@ ParseResult AsmParser::parseTypeList(llvm::SmallVectorImpl<Type> &result) {
       [&]() { return parseType(result.emplace_back()); });
 }
 
+namespace bir::detail {
+template <typename Range>
+static void printDimensionList(raw_ostream &stream, Range &&shape) {
+  llvm::interleave(
+      shape, stream,
+      [&stream](const auto &dimSize) {
+        if (dimSize == VectorType::kDynamic)
+          stream << "?";
+        else
+          stream << dimSize;
+      },
+      "x");
+}
+} // namespace bir::detail
+
+void AsmPrinter::printDimensionList(ArrayRef<int64_t> shape) {
+  detail::printDimensionList(getStream(), shape);
+}
+
 class AsmPrinter::Impl {
 public:
   explicit Impl(raw_ostream &os) : os(os) {}
@@ -221,12 +240,14 @@ void Attribute::dump() const { llvm::errs() << *this << '\n'; }
 
 OpAsmPrinter::~OpAsmPrinter() = default;
 
-void OpAsmPrinter::printOpName(Instruction *op) {
-  StringRef defaultDialect = defaultDialectStack.back();
+/// Print an operation name, eliding the dialect prefix if necessary and doesn't
+/// lead to ambiguities.
+void OpState::printOpName(Instruction *op, OpAsmPrinter &p,
+                          StringRef defaultDialect) {
   StringRef name = op->getName().getStringRef();
   if (name.starts_with((defaultDialect + ".").str()) && name.count('.') == 1)
     name = name.drop_front(defaultDialect.size() + 1);
-  getStream() << name;
+  p.getStream() << name;
 }
 
 /// Sanitize the given name such that it can be used as a valid identifier. If
@@ -480,17 +501,17 @@ public:
       os << "<<CYCLE>>";
       return;
     }
-    if (op->getNumRegions() && numbered.insert(op).second)
-      numberBlocks(*op, flags.shouldPrintGenericOpForm());
     auto print = op->getName().getPrintAssemblyFn();
     if (print && !flags.shouldPrintGenericOpForm()) {
+      if (op->getNumRegions() && numbered.insert(op).second)
+        numberBlocks(*op, /*printGenericOpForm=*/false);
       bool grouped =
           op->getNumResults() == 1 &&
           (!op->getAttrs().empty() ||
            (flags.shouldPrintDebugInfo() && !isa<UnknownLoc>(op->getLoc())));
       if (grouped)
         os << '(';
-      print(op, *this);
+      print(op, *this, defaultDialectStack.back());
       printOptionalLocationSpecifier(op->getLoc());
       if (grouped)
         os << ')';
@@ -503,6 +524,8 @@ public:
   }
 
   void printGenericOp(Instruction *op, bool printOpName = true) override {
+    if (op->getNumRegions() && numbered.insert(op).second)
+      numberBlocks(*op, /*printGenericOpForm=*/true);
     llvm::SaveAndRestore<OpPrintingFlags> guard(flags);
     flags.printGenericOpForm();
     if (printOpName)
@@ -590,3 +613,45 @@ raw_ostream &bir::operator<<(raw_ostream &os, Value value) {
   value.print(os);
   return os;
 }
+
+//===--------------------------------------------------------------------===//
+// Custom printers
+//===--------------------------------------------------------------------===//
+namespace bir {
+void printDimensionList(OpAsmPrinter &printer, Instruction *op,
+                        ArrayRef<int64_t> dimensions) {
+  if (dimensions.empty())
+    printer << "[";
+  printer.printDimensionList(dimensions);
+  if (dimensions.empty())
+    printer << "]";
+}
+
+ParseResult parseDimensionList(OpAsmParser &parser,
+                               DenseI64ArrayAttr &dimensions) {
+  // Empty list case denoted by "[]".
+  if (succeeded(parser.parseOptionalLSquare())) {
+    if (failed(parser.parseRSquare())) {
+      return parser.emitError(parser.getCurrentLocation())
+             << "Failed parsing dimension list.";
+    }
+    dimensions =
+        DenseI64ArrayAttr::get(parser.getContext(), ArrayRef<int64_t>());
+    return success();
+  }
+
+  // Non-empty list case.
+  SmallVector<int64_t> shapeArr;
+  if (failed(parser.parseDimensionList(shapeArr, true, false))) {
+    return parser.emitError(parser.getCurrentLocation())
+           << "Failed parsing dimension list.";
+  }
+  if (shapeArr.empty()) {
+    return parser.emitError(parser.getCurrentLocation())
+           << "Failed parsing dimension list. Did you mean an empty list? It "
+              "must be denoted by \"[]\".";
+  }
+  dimensions = DenseI64ArrayAttr::get(parser.getContext(), shapeArr);
+  return success();
+}
+} // namespace bir

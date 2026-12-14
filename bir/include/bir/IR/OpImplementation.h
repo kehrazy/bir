@@ -21,6 +21,7 @@
 namespace bir {
 using llvm::SMLoc;
 class Builder;
+class DenseI64ArrayAttr;
 using OpAsmSetBlockNameFn = llvm::function_ref<void(Block *, StringRef)>;
 
 template <typename T, typename = void>
@@ -876,6 +877,7 @@ public:
   }
 
   virtual void printType(Type type);
+  void printDimensionList(ArrayRef<int64_t> shape);
   virtual void printAttribute(Attribute attr);
   /// Trait to check if `AttrType` provides a `print` method.
   template <typename AttrOrType>
@@ -1065,7 +1067,6 @@ public:
   virtual void printOperand(Value value, Type expected = {},
                             bool printType = true) = 0;
   virtual Type getExpectedType() const = 0;
-  void printOpName(Instruction *op);
   void printOperands(OperandRange operands, bool printType = true);
   void printOptionalAttrDict(ArrayRef<NamedAttribute> attrs,
                              ArrayRef<StringRef> elidedAttrs = {});
@@ -1089,6 +1090,7 @@ public:
 protected:
   void numberBlocks(Instruction &op, bool printGenericOpForm);
   void printBlockName(Block *block);
+  SmallVector<StringRef> defaultDialectStack{""};
 
 private:
   struct BlockInfo {
@@ -1098,7 +1100,6 @@ private:
   BlockInfo getBlockInfo(Block *block);
   llvm::DenseMap<Block *, BlockInfo> blockNames;
   llvm::BumpPtrAllocator usedNameAllocator;
-  SmallVector<StringRef> defaultDialectStack{""};
 };
 
 inline OpAsmPrinter &operator<<(OpAsmPrinter &p, Block *block) {
@@ -1115,6 +1116,12 @@ inline OpAsmPrinter &operator<<(OpAsmPrinter &p, OperandRange values) {
   p.printOperands(values);
   return p;
 }
+
+// Handles custom<DimensionList>(...) in TableGen.
+void printDimensionList(OpAsmPrinter &printer, Instruction *op,
+                        ArrayRef<int64_t> dimensions);
+ParseResult parseDimensionList(OpAsmParser &parser,
+                               DenseI64ArrayAttr &dimensions);
 } // namespace bir
 
 #include "bir/IR/OpAsmInterface.h.inc"

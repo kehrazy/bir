@@ -93,7 +93,6 @@ ParseResult ExecuteRegion::parse(OpAsmParser &parser,
 }
 
 void ExecuteRegion::print(OpAsmPrinter &printer) {
-  printer.printOpName(getInstruction());
   printer.printOptionalArrowTypeList(getResultTypes());
   printer << ' ';
   printer.printRegion(getRegion(), getNumResults() != 0);
@@ -168,7 +167,6 @@ ParseResult If::parse(OpAsmParser &parser, InstructionState &result) {
 }
 
 void If::print(OpAsmPrinter &printer) {
-  printer.printOpName(getInstruction());
   printer << " (" << getCondition() << ")";
   printer.printOptionalArrowTypeList(getResultTypes());
   printer << ' ';

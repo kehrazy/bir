@@ -16,16 +16,24 @@ include "bir/Interfaces/ControlFlowInterfaces.td"
 include "bir/Interfaces/FlagInterfaces.td"
 include "bir/Interfaces/SideEffectInterfaces.td"
 
-def BIR_Unknown : BIR_Op<"unknown"> {
+// Expression syntax replaces the mnemonic as well as the operation body.
+class BIR_Expression<string mnemonic, list<Trait> traits = [],
+                     code declarations = [{}]> : BIR_Op<mnemonic, traits> {
   let hasCustomAssemblyFormat = 1;
+  let extraClassDeclaration = [{
+    static void printOpName(::bir::Instruction *, ::bir::OpAsmPrinter &,
+                            ::llvm::StringRef) {}
+  }] # declarations;
+}
+
+def BIR_Unknown : BIR_Expression<"unknown"> {
   let summary = "A value whose origin is unknown";
   let results = (outs AnyValue:$value);
 }
 
-def BIR_Constant : BIR_Op<"constant", [ConstantLike, NoMemoryEffect,
+def BIR_Constant : BIR_Expression<"constant", [ConstantLike, NoMemoryEffect,
     PredOpTrait<"value must have the result element type",
       CPred<"::bir::getLiteralType($value) == ::bir::getLiteralType($result.getType())">>]> {
-  let hasCustomAssemblyFormat = 1;
   let summary = "A scalar constant, uniform across vector elements";
   let arguments = (ins ConfinedProp<BIR_AttrProp,
       CPred<"static_cast<bool>(::bir::getLiteralType($_self))">,
@@ -48,7 +56,7 @@ def BIR_Constant : BIR_Op<"constant", [ConstantLike, NoMemoryEffect,
   ];
 }
 
-def BIR_Deref : BIR_Op<"deref", [NoMemoryEffect]> {
+def BIR_Deref : BIR_Expression<"deref", [NoMemoryEffect]> {
   let summary = "Refer to storage at an address";
   let description = [{
     A dereference identifies a typed location without accessing its contents.
@@ -57,7 +65,6 @@ def BIR_Deref : BIR_Op<"deref", [NoMemoryEffect]> {
   }];
   let arguments = (ins AnyBits:$address);
   let results = (outs BIR_Ref:$result);
-  let hasCustomAssemblyFormat = 1;
 }
 
 def BIR_Load : BIR_Op<"load", [
@@ -75,11 +82,10 @@ def BIR_Load : BIR_Op<"load", [
   ];
 }
 
-def BIR_Store : BIR_Op<"store", [
+def BIR_Store : BIR_Expression<"store", [
     PredOpTrait<"source must have the destination element type",
       CPred<"::bir::getElementTypeOrSelf($destination.getType()) == "
             "$source.getType()">>]> {
-  let hasCustomAssemblyFormat = 1;
   let summary = "Write the source expression to the destination";
   let arguments = (ins Arg<AnyValue, "destination", [MemWrite]>:$destination,
                        AnyValue:$source);
@@ -101,12 +107,10 @@ def BIR_Exchange : BIR_Op<"exchange", [
 
 class BIR_InfixOp<string mnemonic, string symbol, int precedence,
                   list<Trait> traits, code extra = [{}], code declarations = [{}]>
-    : BIR_Op<mnemonic, !listconcat([OpAsmOpInterface, NoMemoryEffect], traits)> {
-  let hasCustomAssemblyFormat = 1;
-  let extraClassDeclaration = [{
+    : BIR_Expression<mnemonic, !listconcat([OpAsmOpInterface, NoMemoryEffect], traits), [{
     static ::llvm::StringRef getAsmOperator() { return "}] # symbol # [{"; }
     static unsigned getAsmPrecedence() { return }] # precedence # [{; }
-  }] # declarations;
+  }] # declarations> {
   let extraClassDefinition = [{
     ::bir::ParseResult $_cppClass::parse(::bir::OpAsmParser &parser,
                                         ::bir::InstructionState &result) {

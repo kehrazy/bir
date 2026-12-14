@@ -1,0 +1,22 @@
+// RUN: bir-opt --verify-roundtrip %s | FileCheck %s
+// RUN: bir-opt --bir-print-op-generic --verify-roundtrip %s | FileCheck %s --check-prefix=GENERIC
+
+// CHECK: test.parse_b64 "aGVsbG8gd29ybGQ="
+// GENERIC: "test.parse_b64"() {b64 = "hello world"}
+test.parse_b64 "aGVsbG8gd29ybGQ="
+
+// CHECK: test.parse_b64 ""
+// GENERIC: "test.parse_b64"() {b64 = ""}
+test.parse_b64 ""
+
+// CHECK: test.format_dimension_list []
+// GENERIC: "test.format_dimension_list"() {dims = array<i64>}
+test.format_dimension_list []
+
+// CHECK: test.format_dimension_list 3x?x8
+// GENERIC: "test.format_dimension_list"() {dims = array<i64: 3, -1, 8>}
+test.format_dimension_list 3x?x8
+
+// CHECK: test.format_dimension_list 0x4
+// GENERIC: "test.format_dimension_list"() {dims = array<i64: 0, 4>}
+test.format_dimension_list 0x4

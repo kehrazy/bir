@@ -143,7 +143,7 @@ public:
   using ParseAssemblyFn = ParseResult (*)(OpAsmParser &, InstructionState &);
   ParseAssemblyFn getParseAssemblyFn() const { return impl->parseAssembly; }
 
-  using PrintAssemblyFn = void (*)(Instruction *, OpAsmPrinter &);
+  using PrintAssemblyFn = void (*)(Instruction *, OpAsmPrinter &, StringRef);
   PrintAssemblyFn getPrintAssemblyFn() const { return impl->printAssembly; }
   void printProperties(Instruction *op, OpAsmPrinter &printer) const {
     impl->printProperties(op, printer);

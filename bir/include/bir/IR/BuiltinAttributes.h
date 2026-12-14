@@ -38,6 +38,7 @@ public:
   using Base::Base;
   using ValueType = ArrayRef<int32_t>;
   static DenseI32ArrayAttr get(BIRContext *context, ArrayRef<int32_t> values);
+  operator ArrayRef<int32_t>() const { return asArrayRef(); }
   ArrayRef<int32_t> asArrayRef() const;
 };
 
@@ -48,6 +49,7 @@ public:
   using Base::Base;
   using ValueType = ArrayRef<int64_t>;
   static DenseI64ArrayAttr get(BIRContext *context, ArrayRef<int64_t> values);
+  operator ArrayRef<int64_t>() const { return asArrayRef(); }
   ArrayRef<int64_t> asArrayRef() const;
 };
 

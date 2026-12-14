@@ -85,6 +85,9 @@ public:
 protected:
   explicit OpState(Instruction *state) : state(state) {}
 
+  static void printOpName(Instruction *op, OpAsmPrinter &p,
+                          StringRef defaultDialect);
+
   static EmptyProperties &getEmptyProperties() {
     static EmptyProperties emptyProperties;
     return emptyProperties;
@@ -606,8 +609,9 @@ public:
 
   static constexpr InstructionName::PrintAssemblyFn getPrintAssemblyFn() {
     if constexpr (llvm::is_detected<has_print, ConcreteType>::value)
-      return [](Instruction *op, OpAsmPrinter &printer) {
-        cast<ConcreteType>(op).print(printer);
+      return [](Instruction *op, OpAsmPrinter &p, StringRef defaultDialect) {
+        ConcreteType::printOpName(op, p, defaultDialect);
+        return cast<ConcreteType>(op).print(p);
       };
     return nullptr;
   }
