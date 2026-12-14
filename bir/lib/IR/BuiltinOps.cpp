@@ -53,34 +53,14 @@ static std::optional<uint64_t> getConstantTarget(Value target) {
   return std::nullopt;
 }
 
-void Nop::print(OpAsmPrinter &printer) {
-  printer << "nop";
-  printer.printOptionalAttrDict(getInstruction()->getAttrs());
-}
-
 ControlFlow Trap::getControlFlow() { return ControlFlow::getTrap(); }
-
-void Trap::print(OpAsmPrinter &printer) {
-  printer << "trap " << getCode();
-  printer.printOptionalAttrDict(getInstruction()->getAttrs());
-}
 
 ControlFlow Call::getControlFlow() {
   return ControlFlow::getCall(getConstantTarget(getTarget()));
 }
 
-void Call::print(OpAsmPrinter &printer) {
-  printer << "call " << getTarget();
-  printer.printOptionalAttrDict(getInstruction()->getAttrs());
-}
-
 ControlFlow Jump::getControlFlow() {
   return ControlFlow::getJump(getConstantTarget(getTarget()));
-}
-
-void Jump::print(OpAsmPrinter &printer) {
-  printer << "jump " << getTarget();
-  printer.printOptionalAttrDict(getInstruction()->getAttrs());
 }
 
 ControlFlow Return::getControlFlow() { return ControlFlow::getReturn(); }

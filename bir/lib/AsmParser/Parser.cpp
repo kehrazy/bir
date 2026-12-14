@@ -1061,12 +1061,6 @@ ParseResult Parser::parseStatementImpl(Block &block, Instruction *&op) {
     std::string name;
     if (failed(parseName(name)))
       return failure();
-    if (name == Nop::getOperationName()) {
-      InstructionState state(getEncodedSourceLocation(start),
-                             InstructionName::get<Nop>(context));
-      op = create(block, state);
-      return success();
-    }
     InstructionName opName(name, context);
     if ((opName.getParseAssemblyFn() && getToken().isNot(Token::l_paren)) ||
         (getToken().is(Token::l_paren) &&

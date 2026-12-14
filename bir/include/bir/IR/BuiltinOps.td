@@ -96,6 +96,7 @@ def BIR_Exchange : BIR_Op<"exchange", [
   }];
   let arguments = (ins Arg<AnyValue, "left location", [MemRead, MemWrite]>:$lhs,
                        Arg<AnyValue, "right location", [MemRead, MemWrite]>:$rhs);
+  let assemblyFormat = "`(` $lhs `,` $rhs `)` attr-dict";
 }
 
 class BIR_InfixOp<string mnemonic, string symbol, int precedence,
@@ -435,14 +436,14 @@ def BIR_Select : BIR_Op<"select", [NoMemoryEffect,
 
 def BIR_Nop : BIR_Op<"nop", [NoMemoryEffect]> {
   let summary = "Preserve an instruction location without changing state";
-  let hasCustomAssemblyFormat = 1;
+  let assemblyFormat = "attr-dict";
 }
 
 def BIR_Trap : BIR_Op<"trap", [
     DeclareOpInterfaceMethods<ControlFlowInterface>]> {
   let summary = "Raise the target exception identified by the given code";
   let arguments = (ins AnyBits:$code);
-  let hasCustomAssemblyFormat = 1;
+  let assemblyFormat = "$code attr-dict";
 }
 
 def BIR_Call : BIR_Op<"call", [
@@ -453,14 +454,14 @@ def BIR_Call : BIR_Op<"call", [
     determines where the return address is saved and how to resume execution.
   }];
   let arguments = (ins AnyBits:$target);
-  let hasCustomAssemblyFormat = 1;
+  let assemblyFormat = "$target attr-dict";
 }
 
 def BIR_Jump : BIR_Op<"jump", [
     DeclareOpInterfaceMethods<ControlFlowInterface>]> {
   let summary = "Transfer control to a target address";
   let arguments = (ins AnyBits:$target);
-  let hasCustomAssemblyFormat = 1;
+  let assemblyFormat = "$target attr-dict";
 }
 
 def BIR_Return : BIR_Op<"return", [
