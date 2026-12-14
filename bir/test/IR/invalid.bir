@@ -33,3 +33,13 @@ al = 256
 
 // expected-error @+1 {{expected 2 operand types, got 1}}
 "store"(eax, ebx) : (i32) -> ()
+
+// -----
+
+// expected-error @+1 {{expected '"' in string literal}}
+nop {tag = "unterminated
+
+// -----
+
+// expected-error @+1 {{expected ',' or ')'}}
+"nop"(eax // Missing closing parenthesis.

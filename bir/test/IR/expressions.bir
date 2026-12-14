@@ -13,3 +13,9 @@
 
 // CHECK-NEXT: esp : i32 = 5
 "store"(esp, "constant"() <{value = 5 : i32}> : () -> i32) : (i32, i32) -> ()
+
+// CHECK-NEXT: "out var" : i8 = "in var" : i8
+"out var" : i8 = "in var" : i8
+
+// CHECK-NEXT: nop {tag = "escaped\22quote"}
+nop {tag = "escaped\"quote"} // The comment ends at the newline.
