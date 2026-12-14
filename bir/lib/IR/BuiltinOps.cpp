@@ -17,26 +17,31 @@ void Unknown::print(OpAsmPrinter &printer) {
   printer << '?';
   if (getType() != printer.getExpectedType())
     printer << " : " << getType();
+  printer.printOptionalAttrDict(getInstruction()->getAttrs());
 }
 
 void Constant::print(OpAsmPrinter &printer) {
   printer.printAttributeWithoutType(getValue());
   if (getType() != printer.getExpectedType())
     printer << " : " << getType();
+  printer.printOptionalAttrDict(getInstruction()->getAttrs());
 }
 
 void Deref::print(OpAsmPrinter &printer) {
   printer << '[' << getAddress() << "] : " << getType().getElementType();
+  printer.printOptionalAttrDict(getInstruction()->getAttrs());
 }
 
 void Load::print(OpAsmPrinter &printer) {
   printer << "load(" << getSource() << ')';
+  printer.printOptionalAttrDict(getInstruction()->getAttrs());
 }
 
 void Store::print(OpAsmPrinter &printer) {
   printer << getDestination() << " = ";
   printer.printOperand(getSource(),
                        getElementTypeOrSelf(getDestination().getType()));
+  printer.printOptionalAttrDict(getInstruction()->getAttrs());
 }
 
 static std::optional<uint64_t> getConstantTarget(Value target) {
@@ -48,23 +53,35 @@ static std::optional<uint64_t> getConstantTarget(Value target) {
   return std::nullopt;
 }
 
-void Nop::print(OpAsmPrinter &printer) { printer << "nop"; }
+void Nop::print(OpAsmPrinter &printer) {
+  printer << "nop";
+  printer.printOptionalAttrDict(getInstruction()->getAttrs());
+}
 
 ControlFlow Trap::getControlFlow() { return ControlFlow::getTrap(); }
 
-void Trap::print(OpAsmPrinter &printer) { printer << "trap " << getCode(); }
+void Trap::print(OpAsmPrinter &printer) {
+  printer << "trap " << getCode();
+  printer.printOptionalAttrDict(getInstruction()->getAttrs());
+}
 
 ControlFlow Call::getControlFlow() {
   return ControlFlow::getCall(getConstantTarget(getTarget()));
 }
 
-void Call::print(OpAsmPrinter &printer) { printer << "call " << getTarget(); }
+void Call::print(OpAsmPrinter &printer) {
+  printer << "call " << getTarget();
+  printer.printOptionalAttrDict(getInstruction()->getAttrs());
+}
 
 ControlFlow Jump::getControlFlow() {
   return ControlFlow::getJump(getConstantTarget(getTarget()));
 }
 
-void Jump::print(OpAsmPrinter &printer) { printer << "jump " << getTarget(); }
+void Jump::print(OpAsmPrinter &printer) {
+  printer << "jump " << getTarget();
+  printer.printOptionalAttrDict(getInstruction()->getAttrs());
+}
 
 ControlFlow Return::getControlFlow() { return ControlFlow::getReturn(); }
 
@@ -72,6 +89,7 @@ void Return::print(OpAsmPrinter &printer) {
   printer << "return";
   if (Value value = getValue())
     printer << ' ' << value;
+  printer.printOptionalAttrDict(getInstruction()->getAttrs());
 }
 
 Unknown OpBuilder::unknown(Type type) { return Unknown::create(*this, type); }

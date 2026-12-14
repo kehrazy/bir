@@ -230,6 +230,24 @@ void OpAsmPrinter::printBinaryOp(Value lhs, StringRef symbol, Value rhs,
   printChild(rhs, true);
 }
 
+void OpAsmPrinter::printOptionalAttrDict(ArrayRef<NamedAttribute> attrs,
+                                         ArrayRef<StringRef> elidedAttrs) {
+  auto shouldPrint = [&](NamedAttribute attr) {
+    return !llvm::is_contained(elidedAttrs, attr.getName().getValue());
+  };
+  auto toPrint = llvm::make_filter_range(attrs, shouldPrint);
+  if (toPrint.empty())
+    return;
+  auto &os = getStream();
+  os << " {";
+  llvm::interleaveComma(toPrint, os, [&](NamedAttribute attr) {
+    printKeywordOrString(attr.getName().getValue());
+    os << " = ";
+    printAttribute(attr.getValue());
+  });
+  os << '}';
+}
+
 void OpAsmPrinter::printFunctionalOp(Instruction *op) {
   *this << op->getName().getStringRef() << '(' << op->getOperands() << ')';
   if (!op->getNumResults() ||
@@ -300,11 +318,9 @@ public:
         os << '(';
       if (print)
         print(op, *this);
-      else
+      else {
         printFunctionalOp(op);
-      if (!op->getAttrs().empty()) {
-        os << ' ';
-        printAttribute(op->getAttrDictionary());
+        printOptionalAttrDict(op->getAttrs());
       }
       printOptionalLocationSpecifier(op->getLoc());
       if (grouped)
@@ -340,10 +356,7 @@ public:
                             [&](Region &region) { printRegion(region); });
       os << ')';
     }
-    if (!op->getAttrs().empty()) {
-      os << ' ';
-      printAttribute(op->getAttrDictionary());
-    }
+    printOptionalAttrDict(op->getAttrs());
     os << " : ";
     printFunctionalType(op);
   }

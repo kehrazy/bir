@@ -23,6 +23,7 @@ public:
   ParseResult parseBlock(Block &block);
   ParseResult parseType(Type &type);
   ParseResult parseAttribute(Attribute &attr);
+  ParseResult parseDictionary(DictionaryAttr &dict);
   ParseResult parseRegion(Region &region);
   ParseResult parseExpression(Block &block, Value &value, Type expected = {},
                               unsigned minPrecedence = 0);
@@ -136,7 +137,6 @@ private:
   ParseResult parseName(std::string &name);
   ParseResult parseNumber(Attribute &attr, Type type = {},
                           Type *resultType = nullptr);
-  ParseResult parseDictionary(DictionaryAttr &dict);
   ParseResult parseArray(Attribute &attr);
   ParseResult parseLocation(Attribute &attr);
   ParseResult parseUInt64(uint64_t &value);

@@ -109,9 +109,11 @@ class BIR_InfixOp<string mnemonic, string symbol, int precedence,
   let extraClassDefinition = [{
     void $_cppClass::print(::bir::OpAsmPrinter &printer) {
       if (getInstruction()->getNumOperands() != 2)
-        return printer.printFunctionalOp(getInstruction());
-      printer.printBinaryOp(getLhs(), getAsmOperator(), getRhs(),
-                            getAsmPrecedence());
+        printer.printFunctionalOp(getInstruction());
+      else
+        printer.printBinaryOp(getLhs(), getAsmOperator(), getRhs(),
+                              getAsmPrecedence());
+      printer.printOptionalAttrDict(getInstruction()->getAttrs());
     }
   }] # extra;
 }

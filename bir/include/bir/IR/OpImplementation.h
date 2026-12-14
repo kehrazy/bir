@@ -211,6 +211,7 @@ public:
   virtual ParseResult
   parseOperandList(llvm::SmallVectorImpl<Value> &operands) = 0;
   virtual ParseResult parseRegion(Region &region) = 0;
+  virtual ParseResult parseOptionalAttrDict(NamedAttrList &result) = 0;
   virtual bool isEndOfStatement() const = 0;
   virtual Type getExpectedType() const = 0;
 };
@@ -359,6 +360,8 @@ public:
   virtual void printOperand(Value value, Type expected = {}) = 0;
   virtual Type getExpectedType() const = 0;
   void printOperands(OperandRange operands);
+  void printOptionalAttrDict(ArrayRef<NamedAttribute> attrs,
+                             ArrayRef<StringRef> elidedAttrs = {});
   void printRegion(Region &region, bool printBlockTerminators = true);
   /// Print a left-associative binary expression, preserving the grouping of
   /// both operands even for mathematically associative operators.

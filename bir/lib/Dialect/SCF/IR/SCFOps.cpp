@@ -70,6 +70,7 @@ ControlFlow ExecuteRegion::getControlFlow() {
 
 void ExecuteRegion::print(OpAsmPrinter &printer) {
   printer.printRegion(getRegion(), getNumResults() != 0);
+  printer.printOptionalAttrDict(getInstruction()->getAttrs());
 }
 
 void If::build(OpBuilder &builder, InstructionState &state, Value condition,
@@ -115,6 +116,7 @@ void If::print(OpAsmPrinter &printer) {
     printer << " else ";
     printer.printRegion(getElseRegion(), getNumResults() != 0);
   }
+  printer.printOptionalAttrDict(getInstruction()->getAttrs());
 }
 
 LogicalResult Yield::verify() {
@@ -128,6 +130,7 @@ void Yield::print(OpAsmPrinter &printer) {
   printer << "yield";
   if (!getValues().empty())
     printer << ' ' << getValues();
+  printer.printOptionalAttrDict(getInstruction()->getAttrs());
 }
 
 void bir::registerSCFDialect(DialectRegistry &registry) {

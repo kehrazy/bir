@@ -830,6 +830,16 @@ public:
     return parser.parseRegion(region);
   }
 
+  ParseResult parseOptionalAttrDict(NamedAttrList &result) override {
+    if (parser.getToken().isNot(Token::l_brace))
+      return success();
+    DictionaryAttr attrs;
+    if (parser.parseDictionary(attrs))
+      return failure();
+    result.append(attrs.getValue());
+    return success();
+  }
+
   bool isEndOfStatement() const override {
     if (parser.getToken().isAny(Token::eof, Token::r_brace,
                                 Token::caret_identifier, Token::l_brace,
