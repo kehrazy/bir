@@ -85,6 +85,31 @@ TEST_F(X86VectorTest, TransferControlStatus) {
   EXPECT_EQ(store.getSource().getOwner<Load>().getSource(), target->mxcsr);
 }
 
+TEST_F(X86VectorTest, MoveMaskBits) {
+  auto check = [&](ArrayRef<uint8_t> bytes, unsigned lanes) {
+    auto root = lift(bytes);
+    ASSERT_TRUE(succeeded(root));
+    Value mask = cast<Store>(*root).getSource();
+    if (auto ext = mask.getOwner<ZExt>())
+      mask = ext.getInput();
+    EXPECT_EQ(mask.getType(), b.getIntegerType(lanes));
+    auto sign = mask.getOwner<Bitcast>().getInput().getOwner<SLt>();
+    EXPECT_EQ(sign.getType(), b.getVectorType({lanes}, b.getI1Type()));
+  };
+  check({0x0f, 0x50, 0xc0}, 4);
+  check({0x0f, 0xd7, 0xc0}, 8);
+  check({0xc4, 0x41, 0x79, 0xd7, 0xef}, 16);
+  check({0x62, 0x92, 0x7e, 0x48, 0x29, 0xec}, 64);
+  check({0x62, 0x92, 0xfe, 0x08, 0x39, 0xec}, 2);
+
+  auto expand = lift({0x62, 0x62, 0xfe, 0x28, 0x38, 0xf2});
+  ASSERT_TRUE(succeeded(expand));
+  auto bits = cast<Store>(*expand).getSource().getOwner<Bitcast>();
+  auto sign = bits.getInput().getOwner<SExt>();
+  EXPECT_EQ(sign.getType(), b.getVectorType({4}, b.getI64Type()));
+  EXPECT_EQ(sign.getInput().getType(), b.getVectorType({4}, b.getI1Type()));
+}
+
 TEST_F(X86VectorTest, ScalarMove) {
   auto reg = lift({0xf3, 0x0f, 0x10, 0xc1});
   ASSERT_TRUE(succeeded(reg));

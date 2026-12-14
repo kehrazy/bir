@@ -35,6 +35,7 @@ private:
   Instruction *liftSaturating(bool isSigned, bool subtract);
   Instruction *liftExtension(bool isSigned, unsigned sourceWidth);
   Instruction *writeComparison(Value predicate);
+  Instruction *writeMask(Value predicate);
   Instruction *liftPackedCompare(bool isSigned);
   Instruction *liftMove();
   Instruction *liftLowMove(unsigned width);
@@ -317,6 +318,11 @@ Instruction *X86::Lifter::writeComparison(Value predicate) {
     return writeOperand(
         0, b.select(predicate, b.constant(type, -1), b.constant(type, 0)));
 
+  return writeMask(predicate);
+}
+
+Instruction *X86::Lifter::writeMask(Value predicate) {
+  VectorType type = operands.vectorType;
   // Comparisons writing a mask always clear inactive and high bits.
   if (operands.mask)
     predicate = b.bitAnd(predicate, getMask());
@@ -1202,6 +1208,25 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     if (inst.getIClass() == XED_ICLASS_MOVZX)
       return writeOperand(0, b.zext(dest, value));
     return writeOperand(0, b.sext(dest, value));
+  }
+  case XED_ICLASS_PMOVMSKB:
+  case XED_ICLASS_VPMOVMSKB:
+  case XED_ICLASS_MOVMSKPD:
+  case XED_ICLASS_MOVMSKPS:
+  case XED_ICLASS_VMOVMSKPD:
+  case XED_ICLASS_VMOVMSKPS:
+  case XED_ICLASS_VPMOVB2M:
+  case XED_ICLASS_VPMOVW2M:
+  case XED_ICLASS_VPMOVD2M:
+  case XED_ICLASS_VPMOVQ2M:
+    return writeMask(b.slt(readOperand(0), b.constant(operands.vectorType, 0)));
+  case XED_ICLASS_VPMOVM2B:
+  case XED_ICLASS_VPMOVM2W:
+  case XED_ICLASS_VPMOVM2D:
+  case XED_ICLASS_VPMOVM2Q: {
+    auto type = operands.vectorType;
+    Value bits = readOperand(0, cast<VectorType>(getMaskType(type)));
+    return writeOperand(0, b.sext(type, bits));
   }
   case XED_ICLASS_VMOVW:
     return liftLowMove(16);
