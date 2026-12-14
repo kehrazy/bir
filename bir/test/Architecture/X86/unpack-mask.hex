@@ -1,0 +1,15 @@
+# RUN: bir-lift --mode=long64 --hex %s | FileCheck %s
+
+# KUNPCK concatenates the low bits of two masks. The first source
+# supplies the high half, and bits above the result are cleared.
+# CHECK-LABEL: k2 = zext(
+# CHECK-SAME: zext(trunc(load(k1)) : i8) : i16 << 8 | zext(trunc(load(k3)) : i8) : i16
+c5 f5 4b d3
+
+# CHECK-LABEL: k4 = zext(
+# CHECK-SAME: zext(trunc(load(k1)) : i16) : i32 << 16 | zext(trunc(load(k3)) : i16) : i32
+c5 f4 4b e3
+
+# CHECK-LABEL: k5 =
+# CHECK-SAME: zext(trunc(load(k1)) : i32) : i64 << 32 | zext(trunc(load(k3)) : i32) : i64
+c4 e1 f4 4b eb

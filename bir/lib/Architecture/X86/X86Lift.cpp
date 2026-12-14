@@ -1873,6 +1873,16 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VXORPS:
   case XED_ICLASS_VXORPD:
     return writeOperand(0, b.bitXor(readOperand(0), readOperand(1), flags));
+  case XED_ICLASS_KUNPCKBW:
+  case XED_ICLASS_KUNPCKWD:
+  case XED_ICLASS_KUNPCKDQ: {
+    // Concatenate the low halves of the sources, first source on top.
+    unsigned width = operands.maskType.getWidth();
+    IntegerType type = b.getIntegerType(2 * width);
+    Value high = b.zext(type, readOperand(0));
+    Value low = b.zext(type, readOperand(1));
+    return writeOperand(0, b.bitOr(b.shl(high, b.constant(type, width)), low));
+  }
   case XED_ICLASS_KANDNB:
   case XED_ICLASS_KANDNW:
   case XED_ICLASS_KANDND:

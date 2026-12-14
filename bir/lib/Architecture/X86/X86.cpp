@@ -386,6 +386,7 @@ static unsigned getElementWidth(const xed_decoded_inst_t *inst, unsigned i) {
 static IntegerType getMaskOperandType(Builder &b, xed_iclass_enum_t iclass) {
   switch (iclass) {
   case XED_ICLASS_KADDB:
+  case XED_ICLASS_KUNPCKBW:
   case XED_ICLASS_KANDB:
   case XED_ICLASS_KANDNB:
   case XED_ICLASS_KMOVB:
@@ -397,6 +398,7 @@ static IntegerType getMaskOperandType(Builder &b, xed_iclass_enum_t iclass) {
   case XED_ICLASS_KSHIFTRB:
     return b.getI8Type();
   case XED_ICLASS_KADDW:
+  case XED_ICLASS_KUNPCKWD:
   case XED_ICLASS_KANDW:
   case XED_ICLASS_KANDNW:
   case XED_ICLASS_KMOVW:
@@ -408,6 +410,7 @@ static IntegerType getMaskOperandType(Builder &b, xed_iclass_enum_t iclass) {
   case XED_ICLASS_KSHIFTRW:
     return b.getI16Type();
   case XED_ICLASS_KADDD:
+  case XED_ICLASS_KUNPCKDQ:
   case XED_ICLASS_KANDD:
   case XED_ICLASS_KANDND:
   case XED_ICLASS_KMOVD:
