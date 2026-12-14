@@ -114,9 +114,12 @@ def BIR_ULt : BIR_Compare<"ult", "u<"> {
   let summary = "Compare two unsigned integers";
 }
 
-def BIR_BoolToInt : BIR_Op<"bool_to_int"> {
-  let summary = "Produce zero or one in the result width";
-  let arguments = (ins Bits<1>:$input);
+def BIR_ZExt : BIR_Op<"zext", [
+    PredOpTrait<"result must be wider than the input",
+                CPred<"$_insn.getType().getWidth() > "
+                      "$_insn.getInput().getType().getWidth()">>]> {
+  let summary = "Zero-extend a bit string";
+  let arguments = (ins AnyBits:$input);
   let results = (outs AnyBits:$result);
   let hasCustomAssemblyFormat = 1;
 }

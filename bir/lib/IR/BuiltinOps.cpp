@@ -40,8 +40,8 @@ void Store::print(OpAsmPrinter &printer) {
   printer << getDestination() << " = " << getSource();
 }
 
-void BoolToInt::print(OpAsmPrinter &printer) {
-  printer << "bool_to_int(" << getInput() << ')';
+void ZExt::print(OpAsmPrinter &printer) {
+  printer << "zext(" << getInput() << ')';
 }
 
 ControlFlow Jump::getControlFlow() {
@@ -136,8 +136,8 @@ ULt OpBuilder::ult(Value lhs, Value rhs) {
   return ULt::create(*this, readOperand(*this, lhs), readOperand(*this, rhs));
 }
 
-BoolToInt OpBuilder::boolToInt(IntegerType type, Value input) {
-  return BoolToInt::create(*this, type, readOperand(*this, input));
+ZExt OpBuilder::zext(IntegerType type, Value input) {
+  return ZExt::create(*this, type, readOperand(*this, input));
 }
 
 Jump OpBuilder::jump(uint64_t address) {

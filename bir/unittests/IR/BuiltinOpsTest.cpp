@@ -14,6 +14,21 @@
 using namespace bir;
 
 namespace {
+TEST(BuiltinOpsTest, IntegerWidths) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  Value byte = b.unknown(b.getI8Type());
+  auto bit = b.eq(byte, byte);
+  auto sum = b.add(bit, 1);
+  ASSERT_TRUE(succeeded(verify(sum)));
+  EXPECT_EQ(sum.getType(), b.getI1Type());
+  EXPECT_TRUE(succeeded(verify(b.zext(b.getI32Type(), bit))));
+  EXPECT_TRUE(succeeded(verify(b.zext(b.getI32Type(), byte))));
+  ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
+  EXPECT_TRUE(failed(verify(b.zext(b.getI8Type(), byte))));
+  EXPECT_TRUE(failed(verify(b.zext(b.getI1Type(), byte))));
+}
+
 TEST(BuiltinOpsTest, ControlFlow) {
   BIRContext ctx;
   OpBuilder b(&ctx);

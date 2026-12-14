@@ -30,16 +30,16 @@ TEST(RISCVTest, IntegerRegisters) {
   EXPECT_FALSE(sum->hasAttr("flags"));
   EXPECT_EQ(sum.getRhs(), zero);
   EXPECT_EQ(sum.getLhs().getOwner<Load>().getSource(), sp);
-  auto less = b.boolToInt(b.getI64Type(), b.slt(sum, zero));
+  auto less = b.zext(b.getI64Type(), b.slt(sum, zero));
   EXPECT_TRUE(succeeded(verify(less)));
   EXPECT_EQ(less.getType(), b.getI64Type());
   EXPECT_TRUE(less.getInput().getOwner<SLt>());
-  auto below = b.boolToInt(b.getI64Type(), b.ult(sum, zero));
+  auto below = b.zext(b.getI64Type(), b.ult(sum, zero));
   EXPECT_TRUE(below.getInput().getOwner<ULt>());
   auto write = b.store(sp, below);
   EXPECT_TRUE(succeeded(verify(write)));
   ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
-  EXPECT_TRUE(failed(verify(b.boolToInt(b.getI64Type(), sum))));
+  EXPECT_TRUE(failed(verify(b.zext(b.getI64Type(), sum))));
   EXPECT_TRUE(failed(verify(b.store(sp, b.unknown(b.getI32Type())))));
 }
 
