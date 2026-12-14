@@ -47,7 +47,6 @@ public:
     const X86 *target;
     ByteRangeLoc loc;
     StringAttr bytes;
-    xed_decoded_inst_t xed;
 
     xed_iclass_enum_t getIClass() const {
       return xed_decoded_inst_get_iclass(&xed);
@@ -57,6 +56,7 @@ public:
     }
     StringRef getMnemonic() const;
     std::string getText() const;
+
     /// Return the absolute target of a relative branch, if present.
     IntegerAttr getBranchTarget() const;
     ControlFlow getControlFlow() const;
@@ -64,6 +64,14 @@ public:
 
     /// Build the expression at this instruction's byte location.
     FailureOr<Instruction *> lift(OpBuilder &builder) const;
+
+  private:
+    friend class X86;
+    DecodedInstruction(const X86 *target, ByteRangeLoc loc, StringAttr bytes,
+                       const xed_decoded_inst_t &xed)
+        : target(target), loc(loc), bytes(bytes), xed(xed) {}
+
+    xed_decoded_inst_t xed;
   };
 
   /// Decode the first instruction and retain only the bytes it consumed.

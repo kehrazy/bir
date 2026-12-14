@@ -373,6 +373,30 @@ TEST(X86Test, LiftReadModifyWrite) {
   EXPECT_EQ(text, "[rax] = [rax] + 4");
 }
 
+TEST(X86Test, LiftMemoryOperands) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  auto check = [&](ArrayRef<uint8_t> bytes, StringRef expected) {
+    auto inst = target->decode(bytes, 0x40);
+    ASSERT_TRUE(succeeded(inst));
+    auto lifted = inst->lift(b);
+    ASSERT_TRUE(succeeded(lifted)) << inst->getText();
+    ASSERT_TRUE(succeeded(verify(*lifted)));
+    std::string text;
+    llvm::raw_string_ostream os(text);
+    (*lifted)->print(os);
+    EXPECT_EQ(text, expected) << inst->getText();
+  };
+
+  check({0x89, 0x03}, "[rbx] = eax");
+  check({0x03, 0x03}, "eax = eax + [rbx]");
+  check({0x83, 0x3b, 4}, "[rbx] - 4");
+  check({0xff, 0x03}, "[rbx] = [rbx] + 1");
+  check({0x62, 0xd4, 0x74, 0x18, 0x83, 0x84, 0x80, 0x23, 1, 0, 0, 0x7b},
+        "ecx = [r8 + rax * 4 + 291] + 123");
+}
+
 TEST(X86Test, LiftAddress) {
   BIRContext ctx;
   OpBuilder b(&ctx);
