@@ -180,6 +180,27 @@ void Attribute::dump() const { llvm::errs() << *this << '\n'; }
 
 OpAsmPrinter::~OpAsmPrinter() = default;
 
+void OpAsmPrinter::printRegion(Region &region, bool printBlockTerminators) {
+  getStream() << '{';
+  increaseIndent();
+  for (auto [i, block] : llvm::enumerate(region)) {
+    if (!llvm::hasSingleElement(region)) {
+      printNewline();
+      getStream() << "^bb" << i << ':';
+    }
+    for (Instruction &op : block) {
+      // Values used by another expression are printed at their use sites.
+      if (!op.use_empty() || (!printBlockTerminators && &op == &block.back()))
+        continue;
+      printNewline();
+      printCustomOrGenericOp(&op);
+    }
+  }
+  decreaseIndent();
+  printNewline();
+  getStream() << '}';
+}
+
 void OpAsmPrinter::printOperands(OperandRange operands) {
   llvm::interleaveComma(operands, getStream(),
                         [&](Value value) { printOperand(value); });
@@ -259,6 +280,12 @@ public:
     printOperands(op->getOperands());
     os << ')';
     op->getName().printProperties(op, *this);
+    if (op->getNumRegions()) {
+      os << " (";
+      llvm::interleaveComma(op->getRegions(), os,
+                            [&](Region &region) { printRegion(region); });
+      os << ')';
+    }
     if (!op->getAttrs().empty()) {
       os << ' ';
       printAttribute(op->getAttrDictionary());

@@ -157,6 +157,7 @@ public:
   ~OpAsmPrinter() override;
   virtual void printOperand(Value value) = 0;
   void printOperands(OperandRange operands);
+  void printRegion(Region &region, bool printBlockTerminators = true);
   /// Print a left-associative binary expression, preserving the grouping of
   /// both operands even for mathematically associative operators.
   void printBinaryOp(Value lhs, StringRef symbol, Value rhs,
