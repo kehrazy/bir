@@ -14,12 +14,14 @@
 #include "llvm/Support/LogicalResult.h"
 
 namespace llvm {
+class APFloat;
 class APInt;
 class Twine;
 class raw_ostream;
 } // namespace llvm
 
 namespace bir {
+using llvm::APFloat;
 using llvm::APInt;
 using llvm::ArrayRef;
 using llvm::cast;

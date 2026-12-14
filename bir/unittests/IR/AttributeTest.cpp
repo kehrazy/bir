@@ -8,12 +8,28 @@
 
 #include "bir/IR/Builders.h"
 #include "bir/IR/BuiltinAttributes.h"
+#include "llvm/ADT/APFloat.h"
 #include "llvm/Support/raw_ostream.h"
 #include "gtest/gtest.h"
 
 using namespace bir;
 
 namespace {
+TEST(FloatAttrTest, BitwiseIdentity) {
+  BIRContext ctx;
+  Builder b(&ctx);
+  auto type = b.getF32Type();
+  EXPECT_NE(b.getFloatAttr(type, -0.0), b.getFloatAttr(type, 0.0));
+  EXPECT_EQ(b.getFloatAttr(type, 1.0), b.getFloatAttr(type, APFloat(1.0f)));
+  EXPECT_NE(b.getFloatAttr(type, 1.0), b.getFloatAttr(b.getF64Type(), 1.0));
+  APFloat nan(APFloat::IEEEsingle(), APInt(32, 0x7fc00003));
+  EXPECT_EQ(b.getFloatAttr(type, nan), b.getFloatAttr(type, nan));
+  std::string text;
+  llvm::raw_string_ostream(text)
+      << b.getFloatAttr(type, 1.0) << ", " << b.getFloatAttr(type, nan);
+  EXPECT_EQ(text, "1.0 : f32, 0x7FC00003 : f32");
+}
+
 TEST(DenseI64ArrayAttrTest, CopyAndUnique) {
   BIRContext ctx;
   Builder b(&ctx);

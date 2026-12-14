@@ -19,6 +19,7 @@ namespace bir {
 namespace detail {
 template <typename Element>
 struct ArrayAttrStorage;
+struct FloatAttrStorage;
 struct IntegerAttrStorage;
 struct StringAttrStorage;
 } // namespace detail
@@ -31,6 +32,18 @@ public:
   using ValueType = ArrayRef<int64_t>;
   static DenseI64ArrayAttr get(BIRContext *context, ArrayRef<int64_t> values);
   ArrayRef<int64_t> asArrayRef() const;
+};
+
+class FloatAttr : public Attribute::AttrBase<FloatAttr, Attribute,
+                                             detail::FloatAttrStorage> {
+public:
+  using Base::Base;
+  using ValueType = APFloat;
+  static FloatAttr get(FloatType type, const APFloat &value);
+  static FloatAttr get(FloatType type, double value);
+
+  FloatType getType() const;
+  const APFloat &getValue() const;
 };
 
 class IntegerAttr : public Attribute::AttrBase<IntegerAttr, Attribute,
@@ -95,6 +108,7 @@ public:
 
 MLIR_DECLARE_EXPLICIT_TYPE_ID(bir::DenseI64ArrayAttr)
 MLIR_DECLARE_EXPLICIT_TYPE_ID(bir::DictionaryAttr)
+MLIR_DECLARE_EXPLICIT_TYPE_ID(bir::FloatAttr)
 MLIR_DECLARE_EXPLICIT_TYPE_ID(bir::IntegerAttr)
 MLIR_DECLARE_EXPLICIT_TYPE_ID(bir::StringAttr)
 

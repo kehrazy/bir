@@ -8,11 +8,13 @@
 
 #include "bir/IR/BuiltinAttributes.h"
 #include "bir/IR/InstructionSupport.h"
+#include "llvm/ADT/APFloat.h"
 
 using namespace bir;
 
 MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::DenseI64ArrayAttr)
 MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::DictionaryAttr)
+MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::FloatAttr)
 MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::IntegerAttr)
 MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::StringAttr)
 
@@ -31,6 +33,27 @@ struct ArrayAttrStorage : AttributeStorage {
         ArrayAttrStorage(allocator.copyInto(key));
   }
   KeyTy value;
+};
+
+struct FloatAttrStorage : AttributeStorage {
+  using KeyTy = std::pair<FloatType, APFloat>;
+
+  FloatAttrStorage(FloatType type, const APFloat &value)
+      : type(type), value(value) {}
+  bool operator==(const KeyTy &key) const {
+    // Preserve signed zeros and NaN payloads when uniquing constants.
+    return type == key.first && value.bitwiseIsEqual(key.second);
+  }
+  static llvm::hash_code hashKey(const KeyTy &key) {
+    return llvm::hash_combine(key.first, key.second.bitcastToAPInt());
+  }
+  static FloatAttrStorage *construct(AttributeStorageAllocator &allocator,
+                                     const KeyTy &key) {
+    return new (allocator.allocate<FloatAttrStorage>())
+        FloatAttrStorage(key.first, key.second);
+  }
+  FloatType type;
+  APFloat value;
 };
 
 struct IntegerAttrStorage : AttributeStorage {
@@ -83,6 +106,35 @@ DenseI64ArrayAttr DenseI64ArrayAttr::get(BIRContext *context,
 ArrayRef<int64_t> DenseI64ArrayAttr::asArrayRef() const {
   return getImpl()->value;
 }
+
+static const llvm::fltSemantics &getSemantics(FloatType type) {
+  switch (type.getWidth()) {
+  case 16:
+    return APFloat::IEEEhalf();
+  case 32:
+    return APFloat::IEEEsingle();
+  case 64:
+    return APFloat::IEEEdouble();
+  default:
+    llvm_unreachable("unknown floating-point format");
+  }
+}
+
+FloatAttr FloatAttr::get(FloatType type, const APFloat &value) {
+  assert(&value.getSemantics() == &getSemantics(type) &&
+         "mismatched float semantics");
+  return Base::get(type.getContext(), type, value);
+}
+
+FloatAttr FloatAttr::get(FloatType type, double value) {
+  APFloat number(value);
+  bool losesInfo;
+  number.convert(getSemantics(type), APFloat::rmNearestTiesToEven, &losesInfo);
+  return get(type, number);
+}
+
+FloatType FloatAttr::getType() const { return getImpl()->type; }
+const APFloat &FloatAttr::getValue() const { return getImpl()->value; }
 
 IntegerAttr IntegerAttr::get(Type type, const APInt &value) {
   assert(value.getBitWidth() == cast<IntegerType>(type).getWidth() &&

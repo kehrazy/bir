@@ -93,6 +93,12 @@ public:
     return DictionaryAttr::get(context, value);
   }
 
+  FloatAttr getFloatAttr(FloatType type, double value) {
+    return FloatAttr::get(type, value);
+  }
+  FloatAttr getFloatAttr(FloatType type, const APFloat &value) {
+    return FloatAttr::get(type, value);
+  }
   IntegerAttr getIntegerAttr(Type type, int64_t value);
   IntegerAttr getIntegerAttr(Type type, const APInt &value);
   StringAttr getStringAttr(const Twine &bytes);

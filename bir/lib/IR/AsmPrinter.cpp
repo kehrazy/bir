@@ -11,6 +11,8 @@
 #include "bir/IR/Location.h"
 #include "bir/IR/OpImplementation.h"
 #include "bir/IR/Verifier.h"
+#include "llvm/ADT/APFloat.h"
+#include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/StringExtras.h"
 
 #include "bir/IR/OpAsmInterface.cpp.inc"
@@ -118,6 +120,18 @@ void AsmPrinter::Impl::printAttribute(Attribute attr, bool elideType) {
     type = intAttr.getType();
     const APInt &bits = intAttr.getValue();
     bits.print(os, /*isSigned=*/bits.getBitWidth() > 1);
+  } else if (auto floatAttr = dyn_cast<FloatAttr>(attr)) {
+    type = floatAttr.getType();
+    const APFloat &value = floatAttr.getValue();
+    if (!value.isFinite()) {
+      os << "0x" << llvm::utohexstr(value.bitcastToAPInt().getZExtValue());
+    } else {
+      llvm::SmallString<32> text;
+      value.toString(text);
+      os << text;
+      if (text.str().find_first_of(".eE") == StringRef::npos)
+        os << ".0";
+    }
   } else if (auto strAttr = dyn_cast<StringAttr>(attr)) {
     printEscapedString(strAttr.getValue());
     type = strAttr.getType();
