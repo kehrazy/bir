@@ -13,19 +13,22 @@
 #include "llvm/ADT/DenseMap.h"
 
 namespace bir {
-/// Maps values and instructions while cloning IR. For an unmapped key,
+class Block;
+/// Maps values, blocks and instructions while cloning IR. For an unmapped key,
 /// `lookupOrNull` returns null, `lookupOrDefault` returns the key itself
 /// and `lookup` asserts.
 class IRMapping {
 public:
   /// Inserts a new mapping for 'from' to 'to'. If there is an existing mapping,
   /// it is overwritten.
+  void map(Block *from, Block *to) { blockMap[from] = to; }
   void map(Value from, Value to) { valueMap[from] = to; }
   void map(Instruction *from, Instruction *to) { instructionMap[from] = to; }
 
   template <
       typename S, typename T,
       std::enable_if_t<!std::is_assignable_v<Value, S> &&
+                       !std::is_assignable_v<Block *, S> &&
                        !std::is_assignable_v<Instruction *, S>> * = nullptr>
   void map(S &&from, T &&to) {
     for (auto [fromValue, toValue] : llvm::zip(from, to))
@@ -70,11 +73,16 @@ public:
   /// Clears all mappings held by the mapper.
   void clear() {
     valueMap.clear();
+    blockMap.clear();
     instructionMap.clear();
   }
 
   /// Return the held value mapping.
   const llvm::DenseMap<Value, Value> &getValueMap() const { return valueMap; }
+
+  const llvm::DenseMap<Block *, Block *> &getBlockMap() const {
+    return blockMap;
+  }
 
   /// Return the held instruction mapping.
   const llvm::DenseMap<Instruction *, Instruction *> &
@@ -86,7 +94,9 @@ private:
   /// Return the map for the given value type.
   template <typename T>
   auto &getMap() const {
-    if constexpr (std::is_convertible_v<T, Instruction *>)
+    if constexpr (std::is_convertible_v<T, Block *>)
+      return const_cast<llvm::DenseMap<Block *, Block *> &>(blockMap);
+    else if constexpr (std::is_convertible_v<T, Instruction *>)
       return const_cast<llvm::DenseMap<Instruction *, Instruction *> &>(
           instructionMap);
     else
@@ -103,6 +113,7 @@ private:
   }
 
   llvm::DenseMap<Value, Value> valueMap;
+  llvm::DenseMap<Block *, Block *> blockMap;
   llvm::DenseMap<Instruction *, Instruction *> instructionMap;
 };
 } // namespace bir

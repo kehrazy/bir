@@ -34,6 +34,33 @@ static_assert(sizeof(TypedValue<IntegerType>) == sizeof(OpResult));
 static_assert(sizeof(OpResult) == sizeof(void *));
 static_assert(sizeof(Split) == sizeof(Instruction *));
 
+TEST(InstructionTest, CloneBlockSuccessors) {
+  BIRContext ctx;
+  OpBuilder builder(&ctx);
+  InstructionState state(InstructionName::get<Split>(&ctx));
+  Region *region = state.addRegion();
+  Block &entry = region->emplaceBlock();
+  Block &exit = region->emplaceBlock();
+  InstructionState branch(InstructionName::get<Split>(&ctx));
+  branch.addSuccessors({&entry, &exit, &exit});
+  entry.push_back(Instruction::create(branch));
+  auto *op = builder.create(state);
+  EXPECT_EQ(entry.back().getSuccessor(1), &exit);
+  EXPECT_EQ(llvm::range_size(exit.getPredecessors()), 2u);
+  EXPECT_EQ(exit.pred_begin().getSuccessorIndex(), 2u);
+  auto *copy = op->clone();
+  Region &cloned = copy->getRegion(0);
+  EXPECT_EQ(cloned.front().getSuccessors()[0], &cloned.front());
+  EXPECT_EQ(cloned.front().getSuccessors()[2], &cloned.back());
+  EXPECT_EQ(*cloned.back().pred_begin(), &cloned.front());
+  entry.back().setSuccessor(&entry, 2);
+  EXPECT_TRUE(exit.hasOneUse());
+  EXPECT_EQ(exit.pred_begin().getSuccessorIndex(), 1u);
+  EXPECT_EQ(llvm::range_size(cloned.back().getPredecessors()), 2u);
+  copy->erase();
+  op->erase();
+}
+
 TEST(InstructionTest, NestedInsertion) {
   BIRContext ctx;
   OpBuilder b(&ctx);

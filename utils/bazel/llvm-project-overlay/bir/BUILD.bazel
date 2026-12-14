@@ -52,6 +52,7 @@ cc_library(
         "include/bir/IR/Attributes.h",
         "include/bir/IR/BIRContext.h",
         "include/bir/IR/Block.h",
+        "include/bir/IR/BlockSupport.h",
         "include/bir/IR/Builders.h",
         "include/bir/IR/BuiltinAttributes.h",
         "include/bir/IR/BuiltinOps.h",

@@ -21,7 +21,7 @@ Instruction *Instruction::create(const InstructionState &state) {
   Instruction *op =
       create(state.location, state.name, state.types, state.operands,
              state.attributes.getDictionary(state.location.getContext()),
-             state.getRawProperties(), state.regions.size());
+             state.getRawProperties(), state.regions.size(), state.successors);
   if (op)
     for (auto [region, body] : llvm::zip_equal(op->getRegions(), state.regions))
       region.takeBody(*body);
@@ -31,11 +31,17 @@ Instruction *Instruction::create(const InstructionState &state) {
 Instruction *Instruction::create(Location location, InstructionName name,
                                  ArrayRef<Type> resultTypes,
                                  ValueRange operands, DictionaryAttr attributes,
-                                 PropertyRef properties, unsigned numRegions) {
+                                 PropertyRef properties, unsigned numRegions,
+                                 BlockRange successors) {
   BIRContext *context = location.getContext();
   assert(name.getContext() == context && "foreign instruction name");
   assert(attributes && attributes.getContext() == context &&
          "invalid dictionary");
+  if (successors.size() > UINT32_MAX ||
+      llvm::is_contained(successors, nullptr)) {
+    bir::emitError(location) << "invalid successor list for '" << name << "'";
+    return nullptr;
+  }
   if (numRegions > UINT16_MAX) {
     bir::emitError(location) << "too many regions for '" << name << "'";
     return nullptr;
@@ -58,13 +64,17 @@ Instruction *Instruction::create(Location location, InstructionName name,
   unsigned opPropertiesAllocSize =
       llvm::alignTo<8>(name.getOpPropertyByteSize());
   size_t size = totalSizeToAlloc<detail::OperandStorage, detail::OpProperties,
-                                 Region, OpOperand>(
-      needsOperands, opPropertiesAllocSize, numRegions, operands.size());
+                                 BlockOperand, Region, OpOperand>(
+      needsOperands, opPropertiesAllocSize, successors.size(), numRegions,
+      operands.size());
   auto *storage = static_cast<char *>(
       context->allocate(prefix + size, alignof(Instruction)));
   auto *inst = new (storage + prefix)
       Instruction(location, name, needsOperands, resultTypes.size(),
-                  opPropertiesAllocSize, numRegions);
+                  opPropertiesAllocSize, numRegions, successors.size());
+  for (auto [operand, successor] :
+       llvm::zip_equal(inst->getBlockOperands(), successors))
+    new (&operand) BlockOperand(inst, successor);
   for (Region &region : inst->getRegions())
     new (&region) Region(inst);
   if (auto populateDefaults = name.getPopulateDefaultAttrsFn()) {
@@ -104,9 +114,13 @@ Instruction *Instruction::clone(IRMapping &mapper, CloneOptions options) {
       operands.push_back(mapper.lookupOrDefault(operand));
   }
 
+  SmallVector<Block *> successors;
+  for (Block *successor : getSuccessors())
+    successors.push_back(mapper.lookupOrDefault(successor));
+
   Instruction *newOp =
       create(getLoc(), getName(), llvm::to_vector(getResultTypes()), operands,
-             attrs, getPropertiesStorage(), getNumRegions());
+             attrs, getPropertiesStorage(), getNumRegions(), successors);
   mapper.map(this, newOp);
   mapper.map(getResults(), newOp->getResults());
   if (options.shouldCloneRegions())
@@ -144,7 +158,10 @@ void Instruction::destroy() {
     remove();
   for (Region &region : getRegions())
     region.~Region();
+  for (BlockOperand &operand : getBlockOperands())
+    operand.~BlockOperand();
   numRegions = 0;
+  numSuccs = 0;
   if (hasOperandStorage)
     getOperandStorage().~OperandStorage();
   if (propertiesStorageSize)
@@ -190,6 +207,8 @@ void Instruction::eraseOperands(const llvm::BitVector &eraseIndices) {
 }
 
 void Instruction::dropAllReferences() {
+  for (BlockOperand &operand : getBlockOperands())
+    operand.drop();
   for (Region &region : getRegions())
     region.dropAllReferences();
   for (OpOperand &operand : getOpOperands())

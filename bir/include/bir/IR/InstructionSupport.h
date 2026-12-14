@@ -573,6 +573,11 @@ struct InstructionState {
     types.append(resultTypes.begin(), resultTypes.end());
   }
 
+  void addSuccessors(BlockRange blocks) {
+    successors.append(blocks.begin(), blocks.end());
+  }
+  void addSuccessors(Block *block) { successors.push_back(block); }
+
   Region *addRegion() { return addRegion(std::make_unique<Region>()); }
   Region *addRegion(std::unique_ptr<Region> region) {
     regions.push_back(std::move(region));
@@ -588,6 +593,7 @@ struct InstructionState {
   SmallVector<Value, 4> operands;
   SmallVector<Type, 2> types;
   NamedAttrList attributes;
+  SmallVector<Block *, 1> successors;
   SmallVector<std::unique_ptr<Region>, 0> regions;
 
 private:

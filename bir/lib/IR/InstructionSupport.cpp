@@ -194,6 +194,7 @@ InstructionState::InstructionState(InstructionState &&other)
     : location(other.location), name(other.name),
       operands(std::move(other.operands)), types(std::move(other.types)),
       attributes(std::move(other.attributes)),
+      successors(std::move(other.successors)),
       regions(std::move(other.regions)),
       properties(std::exchange(other.properties, {})),
       propertiesDeleter(std::exchange(other.propertiesDeleter, nullptr)) {}

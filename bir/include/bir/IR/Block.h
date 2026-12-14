@@ -9,6 +9,7 @@
 #ifndef BIR_IR_BLOCK_H
 #define BIR_IR_BLOCK_H
 
+#include "bir/IR/BlockSupport.h"
 #include "llvm/ADT/ilist_node.h"
 #include "llvm/ADT/simple_ilist.h"
 
@@ -18,7 +19,8 @@ class Region;
 
 /// An ordered list of instructions executed together. Expressions can refer to
 /// enclosing values without adding arguments to the block.
-class Block : public llvm::ilist_node<Block> {
+class Block : public llvm::ilist_node<Block>,
+              public IRObjectWithUseList<BlockOperand> {
 public:
   Block() = default;
   Block(const Block &) = delete;
@@ -38,6 +40,20 @@ public:
   void push_back(Instruction *op) { insert(end(), op); }
   void insert(iterator position, Instruction *op);
   void clear();
+
+  using pred_iterator = PredecessorIterator;
+  pred_iterator pred_begin() {
+    return pred_iterator((BlockOperand *)getFirstUse());
+  }
+  pred_iterator pred_end() { return pred_iterator(nullptr); }
+  llvm::iterator_range<pred_iterator> getPredecessors() {
+    return {pred_begin(), pred_end()};
+  }
+
+  /// Return true if this block has no predecessors.
+  bool hasNoPredecessors() { return pred_begin() == pred_end(); }
+
+  SuccessorRange getSuccessors() { return SuccessorRange(this); }
 
 private:
   friend class Region;

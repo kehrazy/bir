@@ -12,6 +12,66 @@
 
 using namespace bir;
 
+/// Provide the use list that is attached to the given block.
+IRObjectWithUseList<BlockOperand> *BlockOperand::getUseList(Block *value) {
+  return value;
+}
+
+/// Return which operand this is in the operand list.
+unsigned BlockOperand::getOperandNumber() const {
+  return this - &getOwner()->getBlockOperands()[0];
+}
+
+Block *PredecessorIterator::unwrap(BlockOperand &value) {
+  return value.getOwner()->getBlock();
+}
+
+/// Get the successor number in the predecessor terminator.
+unsigned PredecessorIterator::getSuccessorIndex() const {
+  return I->getOperandNumber();
+}
+
+//===----------------------------------------------------------------------===//
+// Successors
+//===----------------------------------------------------------------------===//
+
+SuccessorRange::SuccessorRange() : SuccessorRange(nullptr, 0) {}
+
+SuccessorRange::SuccessorRange(Block *block) : SuccessorRange() {
+  if (block->empty())
+    return;
+  Instruction *term = &block->back();
+  if ((count = term->getNumSuccessors()))
+    base = term->getBlockOperands().data();
+}
+
+SuccessorRange::SuccessorRange(Instruction *term) : SuccessorRange() {
+  if ((count = term->getNumSuccessors()))
+    base = term->getBlockOperands().data();
+}
+
+BlockRange::BlockRange(ArrayRef<Block *> blocks) : BlockRange(nullptr, 0) {
+  if ((count = blocks.size()))
+    base = blocks.data();
+}
+
+BlockRange::BlockRange(SuccessorRange successors)
+    : BlockRange(successors.begin().getBase(), successors.size()) {}
+
+/// See `llvm::detail::indexed_accessor_range_base` for details.
+BlockRange::OwnerT BlockRange::offset_base(OwnerT object, ptrdiff_t index) {
+  if (auto *operand = llvm::dyn_cast_if_present<BlockOperand *>(object))
+    return {operand + index};
+  return {llvm::dyn_cast_if_present<Block *const *>(object) + index};
+}
+
+/// See `llvm::detail::indexed_accessor_range_base` for details.
+Block *BlockRange::dereference_iterator(OwnerT object, ptrdiff_t index) {
+  if (const auto *operand = llvm::dyn_cast_if_present<BlockOperand *>(object))
+    return operand[index].get();
+  return llvm::dyn_cast_if_present<Block *const *>(object)[index];
+}
+
 Block::~Block() { clear(); }
 
 Instruction *Block::getParentOp() const {
@@ -63,7 +123,10 @@ void Region::cloneInto(Region *dest, IRMapping &mapper) {
   // Map every result before resolving operands. A rewrite can introduce a
   // reference to an expression later in this block, even from a nested region.
   for (Block &block : *this) {
-    Block &copy = dest->emplaceBlock();
+    mapper.map(&block, &dest->emplaceBlock());
+  }
+  for (Block &block : *this) {
+    Block &copy = *mapper.lookup(&block);
     for (Instruction &op : block)
       copy.push_back(op.clone(mapper, Instruction::CloneOptions()));
   }

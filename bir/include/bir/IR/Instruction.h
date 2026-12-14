@@ -29,7 +29,8 @@ enum class OpProperties : char {};
 class alignas(8) Instruction final
     : public llvm::ilist_node<Instruction>,
       private llvm::TrailingObjects<Instruction, detail::OperandStorage,
-                                    detail::OpProperties, Region, OpOperand> {
+                                    detail::OpProperties, BlockOperand, Region,
+                                    OpOperand> {
 public:
   Instruction(const Instruction &) = delete;
   Instruction &operator=(const Instruction &) = delete;
@@ -40,7 +41,8 @@ public:
   static Instruction *create(Location location, InstructionName name,
                              ArrayRef<Type> resultTypes, ValueRange operands,
                              DictionaryAttr attributes, PropertyRef properties,
-                             unsigned numRegions = 0);
+                             unsigned numRegions = 0,
+                             BlockRange successors = {});
 
   /// Select which parts of an instruction to copy. With no options enabled,
   /// the clone has empty regions and operand lists.
@@ -86,6 +88,18 @@ public:
   Region *getParentRegion() const {
     return block ? block->getParent() : nullptr;
   }
+  unsigned getNumSuccessors() const { return numSuccs; }
+  MutableArrayRef<BlockOperand> getBlockOperands() {
+    return {getTrailingObjects<BlockOperand>(), numSuccs};
+  }
+  SuccessorRange getSuccessors() { return SuccessorRange(this); }
+  Block *getSuccessor(unsigned index) {
+    return getBlockOperands()[index].get();
+  }
+  void setSuccessor(Block *block, unsigned index) {
+    getBlockOperands()[index].set(block);
+  }
+
   unsigned getNumRegions() const { return numRegions; }
   MutableArrayRef<Region> getRegions() {
     return {getTrailingObjects<Region>(), numRegions};
@@ -259,10 +273,11 @@ public:
 private:
   Instruction(Location location, InstructionName name, bool hasOperandStorage,
               unsigned numResults, unsigned fullPropertiesStorageSize,
-              unsigned numRegions)
+              unsigned numRegions, unsigned numSuccs)
       : location(location), name(name), numResults(numResults),
-        numRegions(numRegions), hasOperandStorage(hasOperandStorage),
-        erased(false), propertiesStorageSize(fullPropertiesStorageSize / 8) {}
+        numSuccs(numSuccs), numRegions(numRegions),
+        hasOperandStorage(hasOperandStorage), erased(false),
+        propertiesStorageSize(fullPropertiesStorageSize / 8) {}
 
   ~Instruction();
 
@@ -294,6 +309,7 @@ private:
   Location location;
   InstructionName name;
   uint32_t numResults;
+  uint32_t numSuccs;
   uint16_t numRegions;
   bool hasOperandStorage : 1;
   bool erased : 1;
@@ -301,6 +317,9 @@ private:
   uint8_t propertiesStorageSize;
 
   friend TrailingObjects;
+  size_t numTrailingObjects(OverloadToken<BlockOperand>) const {
+    return numSuccs;
+  }
   size_t numTrailingObjects(OverloadToken<Region>) const { return numRegions; }
   size_t numTrailingObjects(OverloadToken<detail::OperandStorage>) const {
     return hasOperandStorage ? 1 : 0;

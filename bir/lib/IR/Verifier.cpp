@@ -25,6 +25,11 @@ static LogicalResult verifyInstruction(Instruction &inst) {
       return inst.emitOpError()
              << "requires an operand type in this context at index " << i;
   }
+  for (auto [i, successor] : llvm::enumerate(inst.getSuccessors()))
+    if (!successor || !inst.getParentRegion() ||
+        successor->getParent() != inst.getParentRegion())
+      return inst.emitOpError()
+             << "successor #" << i << " must be in the same region";
   if (Region *body = inst.getParentRegion()) {
     if (auto *parent = body->getParentOp())
       if (parent->getContext() != context)
