@@ -549,7 +549,7 @@ void OperationFormat::genPrinter(const Operator &op, Class &opClass) {
       MethodParameter("::bir::OpAsmPrinter &", "_odsPrinter"));
   auto &body = method->body();
 
-  body << "  _odsPrinter << getOperationName();\n";
+  body << "  _odsPrinter.printOpName(getInstruction());\n";
   // Flags for if we should emit a space, and if the last element was
   // punctuation.
   bool shouldEmitSpace = true, lastWasPunctuation = false;

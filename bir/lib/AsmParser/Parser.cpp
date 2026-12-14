@@ -13,6 +13,7 @@
 #include "bir/IR/Diagnostics.h"
 #include "bir/IR/Verifier.h"
 #include "llvm/ADT/APFloat.h"
+#include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/Support/Error.h"
@@ -858,9 +859,29 @@ private:
 };
 } // namespace
 
+InstructionName Parser::parseCustomOperationName(StringRef opName) {
+  InstructionName name(opName, context);
+  if (name.isRegistered() || opName.contains('.'))
+    return name;
+
+  // If the operation doesn't have a dialect prefix try using the default
+  // dialect.
+  StringRef dialectName = state.defaultDialectStack.back();
+  if (dialectName.empty())
+    return name;
+  return InstructionName((dialectName + "." + opName).str(), context);
+}
+
 ParseResult Parser::parseCustomOperation(SMLoc nameLoc, Block &block,
                                          InstructionState &state,
                                          Instruction *&op, Type expected) {
+  StringRef defaultDialect;
+  if (auto *iface = state.name.getInterface<OpAsmOpInterface>())
+    defaultDialect = iface->getDefaultDialect();
+  this->state.defaultDialectStack.push_back(defaultDialect);
+  llvm::scope_exit restoreDefaultDialect(
+      [&]() { this->state.defaultDialectStack.pop_back(); });
+
   CustomOpAsmParser opParser(nameLoc, *this, block, expected);
   auto parse = state.name.getParseAssemblyFn();
   if (parse) {
@@ -963,7 +984,8 @@ ParseResult Parser::parsePrimary(Block &block, Value &value, Type expected) {
     return success();
   }
   if (getToken().is(Token::l_paren)) {
-    InstructionState state(getEncodedSourceLocation(start), operand.name);
+    InstructionState state(getEncodedSourceLocation(start),
+                           parseCustomOperationName(operand.name));
     Instruction *owner;
     if (failed(parseCustomOperation(start, block, state, owner, expected)))
       return failure();
@@ -1061,7 +1083,7 @@ ParseResult Parser::parseStatementImpl(Block &block, Instruction *&op) {
     std::string name;
     if (failed(parseName(name)))
       return failure();
-    InstructionName opName(name, context);
+    InstructionName opName = parseCustomOperationName(name);
     if ((opName.getParseAssemblyFn() && getToken().isNot(Token::l_paren)) ||
         (getToken().is(Token::l_paren) &&
          !opName.hasTrait<OpTrait::OneResult>())) {

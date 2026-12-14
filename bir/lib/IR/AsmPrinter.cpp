@@ -12,6 +12,7 @@
 #include "bir/IR/OpImplementation.h"
 #include "bir/IR/Verifier.h"
 #include "llvm/ADT/APFloat.h"
+#include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Support/SaveAndRestore.h"
@@ -181,7 +182,22 @@ void Attribute::dump() const { llvm::errs() << *this << '\n'; }
 
 OpAsmPrinter::~OpAsmPrinter() = default;
 
+void OpAsmPrinter::printOpName(Instruction *op) {
+  StringRef defaultDialect = defaultDialectStack.back();
+  StringRef name = op->getName().getStringRef();
+  if (name.starts_with((defaultDialect + ".").str()) && name.count('.') == 1)
+    name = name.drop_front(defaultDialect.size() + 1);
+  getStream() << name;
+}
+
 void OpAsmPrinter::printRegion(Region &region, bool printBlockTerminators) {
+  llvm::scope_exit restoreDefaultDialect(
+      [&]() { defaultDialectStack.pop_back(); });
+  if (auto iface = dyn_cast_if_present<OpAsmOpInterface>(region.getParentOp()))
+    defaultDialectStack.push_back(iface.getDefaultDialect());
+  else
+    defaultDialectStack.push_back("");
+
   getStream() << '{';
   increaseIndent();
   for (auto [i, block] : llvm::enumerate(region)) {

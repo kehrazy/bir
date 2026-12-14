@@ -361,6 +361,7 @@ public:
   /// The enclosing expression may already determine the type of this operand.
   virtual void printOperand(Value value, Type expected = {}) = 0;
   virtual Type getExpectedType() const = 0;
+  void printOpName(Instruction *op);
   void printOperands(OperandRange operands);
   void printOptionalAttrDict(ArrayRef<NamedAttribute> attrs,
                              ArrayRef<StringRef> elidedAttrs = {});
@@ -374,8 +375,12 @@ public:
   virtual void printOptionalLocationSpecifier(Location loc) = 0;
   /// Print an operation as a named function of its operand expressions.
   void printFunctionalOp(Instruction *op);
+
   void printFunctionalType(Instruction *op);
   using AsmPrinter::printFunctionalType;
+
+private:
+  SmallVector<StringRef> defaultDialectStack{""};
 };
 
 inline OpAsmPrinter &operator<<(OpAsmPrinter &p, Value value) {
