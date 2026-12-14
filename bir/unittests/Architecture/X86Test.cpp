@@ -133,6 +133,21 @@ TEST(X86Test, ConditionCodes) {
     for (Attribute flag : flags.getReadFlags())
       EXPECT_TRUE(llvm::is_contained(branch->getFlags().getReadFlags(), flag));
 
+    for (uint8_t opcode : {0x39, 0x01, 0x85}) {
+      auto producer = target->decode({opcode, 0xd8}, 0);
+      ASSERT_TRUE(succeeded(producer));
+      auto root = producer->lift(b);
+      ASSERT_TRUE(succeeded(root));
+      auto *op = *root;
+      if (auto store = dyn_cast<Store>(op))
+        op = store.getSource().getOwner();
+      auto writer = cast<FlagsInterface>(op);
+      auto value = writer.materializeCondition(b, predicates[i]);
+      ASSERT_TRUE(succeeded(value));
+      EXPECT_EQ(value->getType(), b.getI1Type());
+      EXPECT_TRUE(succeeded(verify(value->getOwner())));
+    }
+
     auto set = target->decode({0x0f, uint8_t(0x90 + i), 0xc0}, 0);
     ASSERT_TRUE(succeeded(set));
     auto byte = set->lift(b);
@@ -813,8 +828,10 @@ TEST(X86Test, AdditionFlags) {
   auto add = b.add(lhs, rhs, decoded->getFlags());
   ASSERT_TRUE(succeeded(verify(add)));
   auto flags = cast<FlagsInterface>(add.getInstruction());
-  EXPECT_TRUE(failed(flags.materializeCondition(b, x86::LessAttr::get(&ctx))));
   EXPECT_TRUE(add->use_empty());
+  auto less = flags.materializeCondition(b, x86::LessAttr::get(&ctx));
+  ASSERT_TRUE(succeeded(less));
+  EXPECT_TRUE(less->getOwner<Xor>());
   auto carry = flags.materializeCondition(b, x86::BelowAttr::get(&ctx));
   ASSERT_TRUE(succeeded(carry));
   auto ult = carry->getOwner<ULt>();

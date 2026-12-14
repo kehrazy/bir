@@ -519,64 +519,119 @@ bool x86::FlagsAttr::supportsProducer(Instruction *producer) const {
   return width == 8 || width == 16 || width == 32 || width == 64;
 }
 
+/// Combine only the flag bits required by the requested condition code.
+static FailureOr<Value>
+buildCondition(OpBuilder &b, Attribute condition,
+               llvm::function_ref<Value(Attribute)> read) {
+  using namespace x86;
+  auto cf = [&]() { return read(b.getAttr<CFAttr>()); };
+  auto zf = [&]() { return read(b.getAttr<ZFAttr>()); };
+  auto sf = [&]() { return read(b.getAttr<SFAttr>()); };
+  auto of = [&]() { return read(b.getAttr<OFAttr>()); };
+  Value bit;
+  if (isa<OverflowAttr, NoOverflowAttr>(condition))
+    bit = of();
+  else if (isa<BelowAttr, AboveEqualAttr>(condition))
+    bit = cf();
+  else if (isa<EqualAttr, NotEqualAttr>(condition))
+    bit = zf();
+  else if (isa<BelowEqualAttr, AboveAttr>(condition))
+    bit = b.bitOr(cf(), zf());
+  else if (isa<SignAttr, NoSignAttr>(condition))
+    bit = sf();
+  else if (isa<ParityAttr, NoParityAttr>(condition))
+    bit = read(b.getAttr<PFAttr>());
+  else if (isa<LessAttr, GreaterEqualAttr, LessEqualAttr, GreaterAttr>(
+               condition)) {
+    bit = b.bitXor(sf(), of());
+    if (isa<LessEqualAttr, GreaterAttr>(condition))
+      bit = b.bitOr(bit, zf());
+  } else
+    return failure();
+
+  if (isa<NoOverflowAttr, AboveEqualAttr, NotEqualAttr, AboveAttr, NoSignAttr,
+          NoParityAttr, GreaterEqualAttr, GreaterAttr>(condition))
+    bit = b.bitXor(bit, b.constant(b.getI1Type(), 1));
+  return bit;
+}
+
 FailureOr<Value>
 x86::FlagsAttr::materializeCondition(OpBuilder &builder, Instruction *producer,
                                      Attribute condition) const {
   if (!producer || !condition || builder.getContext() != getContext() ||
       producer->getContext() != getContext() ||
-      condition.getContext() != getContext() ||
+      condition.getContext() != getContext() || isConditional() ||
+      !supportsProducer(producer) ||
       failed(verify(producer, /*verifyRecursively=*/false)))
     return failure();
 
-  auto defines = [&](Attribute flag) {
-    return llvm::is_contained(getWrittenFlags(), flag) &&
-           !llvm::is_contained(getUndefinedFlags(), flag);
-  };
-  if (isConditional() ||
-      (isa<BelowAttr>(condition) && !defines(CFAttr::get(getContext()))) ||
-      (isa<EqualAttr>(condition) && !defines(ZFAttr::get(getContext()))) ||
-      (isa<LessAttr>(condition) && (!defines(SFAttr::get(getContext())) ||
-                                    !defines(OFAttr::get(getContext())))))
+  auto effects = dyn_cast<FlagsInterface>(producer);
+  auto predicate = dyn_cast<FlagConditionAttrInterface>(condition);
+  if (!effects || effects.getFlagsAttr() != *this || !predicate)
     return failure();
+  for (Attribute flag : predicate.getFlagEffects().getReadFlags())
+    if (!llvm::is_contained(getWrittenFlags(), flag) ||
+        llvm::is_contained(getUndefinedFlags(), flag))
+      return failure();
 
   ImplicitLocOpBuilder b(producer->getLoc(), builder);
-  auto effects = dyn_cast<FlagsInterface>(producer);
-  if (!effects || effects.getFlagsAttr() != *this)
-    return failure();
+  Value result = producer->getResult(0);
+  Value lhs = producer->getOperand(0), rhs = producer->getOperand(1);
+  Type type = result.getType();
+  bool subtract = isa<Sub>(producer);
+  bool logical = isa<And, Or, Xor>(producer);
 
-  if (isa<And, Or, Xor>(producer)) {
-    // Logical operations clear carry and overflow.
-    if (isa<BelowAttr>(condition))
-      return b.constant(b.getI1Type(), 0).getResult();
-    Value result = producer->getResult(0);
-    if (isa<EqualAttr>(condition))
-      return b.eq(result, b.constant(result.getType(), 0)).getResult();
-    if (isa<LessAttr>(condition))
-      return b.slt(result, b.constant(result.getType(), 0)).getResult();
-    return failure();
-  }
-  if (auto sub = dyn_cast<Sub>(producer)) {
-    // Compare the original operands even if the difference wraps.
-    Value lhs = sub.getLhs(), rhs = sub.getRhs();
-    if (isa<EqualAttr>(condition))
-      return b.eq(lhs, rhs).getResult();
+  // Compare the original operands even if the difference wraps.
+  if (subtract) {
     if (isa<LessAttr>(condition))
       return b.slt(lhs, rhs).getResult();
-    if (isa<BelowAttr>(condition))
-      return b.ult(lhs, rhs).getResult();
-    return failure();
+    if (isa<GreaterAttr>(condition))
+      return b.slt(rhs, lhs).getResult();
+    if (isa<AboveAttr>(condition))
+      return b.ult(rhs, lhs).getResult();
+    if (isa<LessEqualAttr, GreaterEqualAttr, BelowEqualAttr>(condition)) {
+      Value inverse;
+      if (isa<BelowEqualAttr>(condition))
+        inverse = b.ult(rhs, lhs);
+      else if (isa<LessEqualAttr>(condition))
+        inverse = b.slt(rhs, lhs);
+      else
+        inverse = b.slt(lhs, rhs);
+      return b.bitXor(inverse, b.constant(b.getI1Type(), 1)).getResult();
+    }
   }
+  if (logical && isa<LessAttr>(condition))
+    return b.slt(result, b.constant(type, 0)).getResult();
 
-  auto add = dyn_cast<Add>(producer);
-  if (!add)
-    return failure();
-  Value sum = add.getResult();
-  if (isa<EqualAttr>(condition)) {
-    Value zero = b.constant(sum.getType(), 0);
-    return b.eq(sum, zero).getResult();
-  }
-  // An unsigned addition carried if the sum wrapped below either operand.
-  if (isa<BelowAttr>(condition))
-    return b.ult(sum, add.getLhs()).getResult();
-  return failure();
+  return buildCondition(b, condition, [&](Attribute flag) -> Value {
+    if (isa<ZFAttr>(flag)) {
+      if (subtract)
+        return b.eq(lhs, rhs);
+      return b.eq(result, b.constant(type, 0));
+    }
+    if (isa<SFAttr>(flag))
+      return b.slt(result, b.constant(type, 0));
+    if (isa<PFAttr>(flag)) {
+      // PF is even parity of the low byte, independent of operand width.
+      Value byte = result;
+      if (type != b.getI8Type())
+        byte = b.trunc(b.getI8Type(), result);
+      for (unsigned shift : {4, 2, 1})
+        byte = b.bitXor(byte, b.lshr(byte, b.constant(b.getI8Type(), shift)));
+      return b.eq(b.trunc(b.getI1Type(), byte), b.constant(b.getI1Type(), 0));
+    }
+    if (logical)
+      return b.constant(b.getI1Type(), 0);
+    if (isa<CFAttr>(flag)) {
+      if (subtract)
+        return b.ult(lhs, rhs);
+      return b.ult(result, lhs);
+    }
+    // Overflow requires the result to change the sign of the left operand.
+    // The inputs must have opposite signs for subtraction and equal signs
+    // for addition.
+    Value signChange = b.bitXor(lhs, result);
+    Value other = b.bitXor(subtract ? lhs : result, rhs);
+    return b.slt(b.bitAnd(signChange, other), b.constant(type, 0));
+  });
 }
