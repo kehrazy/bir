@@ -34,6 +34,7 @@ using llvm::FailureOr;
 using llvm::isa;
 using llvm::LogicalResult;
 using llvm::MutableArrayRef;
+using llvm::ParseResult;
 using llvm::raw_ostream;
 using llvm::SmallVector;
 using llvm::StringRef;
