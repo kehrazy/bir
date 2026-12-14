@@ -21,6 +21,22 @@ def BIR : Dialect {
 class BIR_Op<string mnemonic, list<Trait> traits = []>
     : Op<BIR, mnemonic, traits>;
 
+class BIR_Attr<string cppType, string desc>
+    : Attr<CPred<"::llvm::isa<" # cppType # ">($_self)">, desc> {
+  let storageType = cppType;
+  let returnType = cppType;
+  let convertFromStorage = "$_self";
+  let cppIncludes = ["bir/IR/BuiltinAttributes.h"];
+}
+
+def BIR_StringAttr : BIR_Attr<"::bir::StringAttr", "string"> {
+  let returnType = "::llvm::StringRef";
+  let convertFromStorage = "$_self.getValue()";
+}
+
+def BIR_IntegerAttr : BIR_Attr<"::bir::IntegerAttr", "integer">;
+def BIR_DictionaryAttr : BIR_Attr<"::bir::DictionaryAttr", "dictionary">;
+
 def AnyValue : Type<CPred<"true">, "any value", "::bir::Type">;
 
 def AnyBits : Type<CPred<"::llvm::isa<::bir::IntegerType>($_self)">,

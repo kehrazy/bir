@@ -7,6 +7,7 @@ add_bir_unittest(BIRInterfaceTests
   ControlFlowInterfacesTest.cpp
   SideEffectInterfacesTest.cpp
   TestOps.cpp
+  TestOpsTest.cpp
 
   DEPENDS
   BIRControlFlowInterfacesIncGen

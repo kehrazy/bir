@@ -69,6 +69,7 @@ private:
   void genTraits();
   void genOpInterfaceMethods(const InterfaceTrait &trait);
   void genPropertiesSupport();
+  void genAttributeAccessors();
   void genNamedAccessors();
   void genBuilder();
   void genDefaultBuilder(bool inferTypes);
@@ -87,10 +88,8 @@ OpEmitter::OpEmitter(const Operator &op)
   if (op.getNumRegions() || op.getNumSuccessors())
     PrintFatalError(op.getLoc(),
                     "instructions cannot have regions or block successors");
-  if (op.getNumAttributes())
-    PrintFatalError(
-        op.getLoc(),
-        "expected operands or properties in the instruction arguments");
+  if (op.getNumNativeAttributes() != op.getNumAttributes())
+    PrintFatalError(op.getLoc(), "derived attributes are not supported");
   if (op.getNumVariableLengthOperands() || op.getNumVariableLengthResults())
     PrintFatalError(op.getLoc(), "expected fixed-size operands and results");
 
@@ -100,6 +99,7 @@ OpEmitter::OpEmitter(const Operator &op)
   method->body() << "  return ::llvm::StringLiteral(\"" << op.getOperationName()
                  << "\");";
   genPropertiesSupport();
+  genAttributeAccessors();
   genNamedAccessors();
   genBuilder();
   genVerifier();
@@ -330,6 +330,52 @@ void OpEmitter::genPropertiesSupport() {
 }
 
 //===----------------------------------------------------------------------===//
+// Attributes
+//===----------------------------------------------------------------------===//
+
+void OpEmitter::genAttributeAccessors() {
+  for (const auto &named : op.getAttributes()) {
+    const auto &attr = named.attr;
+    if (attr.hasDefaultValue())
+      PrintFatalError(op.getLoc(),
+                      "default-valued attributes are not supported");
+    std::string getter = op.getGetterName(named.name);
+    std::string setter = op.getSetterName(named.name);
+    auto *rawGetter = opClass.addMethod(attr.getStorageType(), getter + "Attr",
+                                        Method::ConstInline);
+    auto *valueGetter =
+        opClass.addMethod(attr.getReturnType(), getter, Method::ConstInline);
+    auto *rawSetter =
+        opClass.addInlineMethod("void", setter + "Attr",
+                                MethodParameter(attr.getStorageType(), "attr"));
+    if (!rawGetter || !valueGetter || !rawSetter)
+      PrintFatalError(op.getLoc(),
+                      "duplicate accessor for attribute " + named.name);
+    rawGetter->body() << "  return getInstruction()->getAttrOfType<"
+                      << attr.getStorageType() << ">(\"" << named.name
+                      << "\");";
+    FmtContext ctx;
+    ctx.withSelf("attr");
+    valueGetter->body() << "  auto attr = " << getter << "Attr();\n  return "
+                        << tgfmtOrFatal(getConstraintFmtOrigin(
+                                            attr, op, "attribute conversion"),
+                                        attr.getConvertFromStorageCall(), ctx)
+                        << ";";
+    rawSetter->body() << "  getInstruction()->setAttr(\"" << named.name
+                      << "\", attr);";
+    if (attr.isOptional()) {
+      auto *remove = opClass.addInlineMethod(
+          "::bir::Attribute", "remove" + getter.substr(3) + "Attr");
+      if (!remove)
+        PrintFatalError(op.getLoc(),
+                        "duplicate remover for attribute " + named.name);
+      remove->body() << "  return getInstruction()->removeAttr(\"" << named.name
+                     << "\");";
+    }
+  }
+}
+
+//===----------------------------------------------------------------------===//
 // Operands and results
 //===----------------------------------------------------------------------===//
 
@@ -426,8 +472,14 @@ void OpEmitter::genDefaultBuilder(bool inferTypes) {
 
   int defaultStart = op.getNumArgs();
   while (defaultStart) {
-    auto *prop =
-        dyn_cast_if_present<NamedProperty *>(op.getArg(defaultStart - 1));
+    auto arg = op.getArg(defaultStart - 1);
+    if (auto *attr = dyn_cast_if_present<tblgen::NamedAttribute *>(arg)) {
+      if (!attr->attr.isOptional())
+        break;
+      --defaultStart;
+      continue;
+    }
+    auto *prop = dyn_cast_if_present<NamedProperty *>(arg);
     if (!prop || !prop->prop.hasDefaultValue())
       break;
     --defaultStart;
@@ -440,6 +492,12 @@ void OpEmitter::genDefaultBuilder(bool inferTypes) {
                            : StringRef();
       params.emplace_back(prop->prop.getInterfaceType(), prop->name, init,
                           prop->prop.hasDefaultValue());
+      continue;
+    }
+    if (auto *attr = dyn_cast_if_present<tblgen::NamedAttribute *>(arg)) {
+      params.emplace_back(attr->attr.getStorageType(), attr->name,
+                          index >= unsigned(defaultStart) ? "{}" : "",
+                          attr->attr.isOptional());
       continue;
     }
     auto &operand = *cast<NamedTypeConstraint *>(arg);
@@ -455,6 +513,12 @@ void OpEmitter::genDefaultBuilder(bool inferTypes) {
   auto &body = method->body();
   for (const auto &operand : operands)
     body << "  odsState.addOperands(" << operand << ");\n";
+  for (const auto &attr : op.getAttributes()) {
+    if (attr.attr.isOptional())
+      body << "  if (" << attr.name << ")\n  ";
+    body << "  odsState.addAttribute(\"" << attr.name << "\", " << attr.name
+         << ");\n";
+  }
   if (op.getNumCoreAttributes()) {
     body << "  auto &odsProperties = "
             "odsState.getOrAddProperties<Properties>();\n";
@@ -519,8 +583,26 @@ void OpEmitter::genVerifier() {
       ctx.addSubst(result.name,
                    "getInstruction()->getResult(" + Twine(i) + ")");
 
+  for (const auto &attr : op.getAttributes())
+    ctx.addSubst(attr.name, op.getGetterName(attr.name) + "Attr()");
   for (const NamedProperty &prop : op.getProperties())
     ctx.addSubst(prop.name, op.getGetterName(prop.name) + "()");
+  for (const auto &named : op.getAttributes()) {
+    const auto &attr = named.attr;
+    body << "  {\n    auto attr = getInstruction()->getAttr(\"" << named.name
+         << "\");\n";
+    if (!attr.isOptional())
+      body << "    if (!attr)\n      return emitOpError(\"requires attribute '"
+           << named.name << "'\");\n";
+    ctx.withSelf("attr");
+    auto condition =
+        tgfmtOrFatal(getConstraintFmtOrigin(attr, op, "attribute predicate"),
+                     attr.getConditionTemplate(), ctx);
+    body << "    if (attr && !(" << condition << "))\n"
+         << "      return emitOpError(\"attribute '" << named.name
+         << "' must be " << escapeString(attr.getSummary())
+         << ", but got \") << attr;\n  }\n";
+  }
   for (const NamedProperty &prop : op.getProperties()) {
     Pred predicate = prop.prop.getPredicate();
     if (predicate == Pred() || predicate.getCondition() == "true")
@@ -580,6 +662,8 @@ static bool emitOpDecls(const RecordKeeper &records, raw_ostream &os) {
     Operator op(*def);
     for (const auto &trait : op.getTraits())
       llvm::append_range(includes, trait.getCppIncludes());
+    for (const auto &attr : op.getAttributes())
+      llvm::append_range(includes, attr.attr.getCppIncludes());
     for (const auto &operand : op.getOperands())
       llvm::append_range(includes, operand.constraint.getCppIncludes());
     for (const auto &result : op.getResults())

@@ -15,6 +15,9 @@ let cppNamespace = "::bir::test" in {
     DeclareOpInterfaceMethods<ControlFlowInterface>
   ]>;
   def Test_Repeat : BIR_Op<"test.repeat">;
+  def Test_Annotated : BIR_Op<"test.annotated"> {
+    let arguments = (ins BIR_StringAttr:$kind, OptionalAttr<BIR_IntegerAttr>:$index);
+  }
 }
 
 class Test_MemoryOp<string mnemonic> : BIR_Op<mnemonic, [

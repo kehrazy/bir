@@ -36,6 +36,7 @@ cc_test(
         "Interfaces/SideEffectInterfacesTest.cpp",
         "Interfaces/TestOps.cpp",
         "Interfaces/TestOps.h",
+        "Interfaces/TestOpsTest.cpp",
     ],
     includes = ["Interfaces"],
     deps = [
