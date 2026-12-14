@@ -90,8 +90,13 @@ OpEmitter::OpEmitter(const Operator &op)
                     "instructions cannot have regions or block successors");
   if (op.getNumNativeAttributes() != op.getNumAttributes())
     PrintFatalError(op.getLoc(), "derived attributes are not supported");
-  if (op.getNumVariableLengthOperands() || op.getNumVariableLengthResults())
-    PrintFatalError(op.getLoc(), "expected fixed-size operands and results");
+  // A single trailing group needs no segment size attribute.
+  for (auto values : {op.getOperands(), op.getResults()})
+    for (auto [i, value] : llvm::enumerate(values))
+      if (value.isVariableLength() &&
+          (i + 1 != llvm::range_size(values) || value.isVariadicOfVariadic()))
+        PrintFatalError(op.getLoc(), "expected a single trailing optional or "
+                                     "variadic operand or result group");
 
   genTraits();
   auto *method = opClass.addStaticMethod<Method::Constexpr>(
@@ -410,16 +415,31 @@ void OpEmitter::genNamedAccessors() {
       if (value.name.empty())
         continue;
       std::string getter = op.getGetterName(value.name);
+      if (value.isVariadic()) {
+        auto *method = opClass.addMethod(isOperand ? "::bir::OperandRange"
+                                                   : "::bir::ResultRange",
+                                         getter, Method::ConstInline);
+        if (!method)
+          PrintFatalError(op.getLoc(), "duplicate getter " + getter);
+        method->body() << "  return getInstruction()->"
+                       << (isOperand ? "getOperands" : "getResults")
+                       << "().drop_front(" << i << ");";
+        continue;
+      }
       auto type =
           ("::bir::TypedValue<" + value.constraint.getCppType() + ">").str();
       auto *method = opClass.addMethod(type, getter, Method::ConstInline);
       if (!method)
         PrintFatalError(op.getLoc(), "duplicate getter " + getter);
+      if (value.isOptional())
+        method->body() << "  if (getInstruction()->"
+                       << (isOperand ? "getNumOperands" : "getNumResults")
+                       << "() == " << i << ") return {};\n";
       method->body() << "  return ::llvm::cast<" << type
                      << ">(getInstruction()->"
                      << (isOperand ? "getOperand" : "getResult") << "(" << i
                      << "));";
-      if (isOperand) {
+      if (isOperand && !value.isOptional()) {
         auto *mut =
             opClass.addInlineMethod("::bir::OpOperand &", getter + "Mutable");
         if (!mut)
@@ -474,6 +494,8 @@ void OpEmitter::genDefaultBuilder(bool inferTypes) {
   params.emplace_back("::bir::OpBuilder &", "odsBuilder");
   params.emplace_back("::bir::InstructionState &", "odsState");
 
+  if (inferTypes && op.getNumVariableLengthResults())
+    return;
   SmallVector<std::string> types;
   FmtContext ctx;
   ctx.withBuilder("odsBuilder");
@@ -481,10 +503,12 @@ void OpEmitter::genDefaultBuilder(bool inferTypes) {
     if (!inferTypes) {
       auto name = result.name.empty() ? "odsResultType" + std::to_string(index)
                                       : result.name.str();
-      params.emplace_back("::bir::Type", name);
+      params.emplace_back(result.isVariadic() ? "::llvm::ArrayRef<::bir::Type>"
+                                              : "::bir::Type",
+                          name);
       types.push_back(std::move(name));
     } else if (op.getTrait("::bir::OpTrait::SameOperandsAndResultType") &&
-               op.getNumOperands()) {
+               op.getNumOperands() && !op.getOperand(0).isVariableLength()) {
       types.emplace_back("odsState.operands.front().getType()");
     } else if (auto builder = result.constraint.getBuilderCall()) {
       types.push_back(tgfmtOrFatal(
@@ -500,6 +524,12 @@ void OpEmitter::genDefaultBuilder(bool inferTypes) {
     auto arg = op.getArg(defaultStart - 1);
     if (auto *attr = dyn_cast_if_present<tblgen::NamedAttribute *>(arg)) {
       if (!attr->attr.isOptional())
+        break;
+      --defaultStart;
+      continue;
+    }
+    if (auto *operand = dyn_cast_if_present<NamedTypeConstraint *>(arg)) {
+      if (!operand->isOptional())
         break;
       --defaultStart;
       continue;
@@ -529,15 +559,20 @@ void OpEmitter::genDefaultBuilder(bool inferTypes) {
     auto name = operand.name.empty()
                     ? "odsOperand" + std::to_string(operands.size())
                     : operand.name.str();
-    params.emplace_back("::bir::Value", name);
+    params.emplace_back(
+        operand.isVariadic() ? "::bir::ValueRange" : "::bir::Value", name,
+        index >= unsigned(defaultStart) ? "{}" : "", operand.isOptional());
     operands.push_back(std::move(name));
   }
   auto *method = opClass.addStaticMethod("void", "build", params);
   if (!method)
     return;
   auto &body = method->body();
-  for (const auto &operand : operands)
+  for (auto [i, operand] : llvm::enumerate(operands)) {
+    if (op.getOperand(i).isOptional())
+      body << "  if (" << operand << ")\n  ";
     body << "  odsState.addOperands(" << operand << ");\n";
+  }
   for (const auto &attr : op.getAttributes()) {
     if (attr.attr.isOptional())
       body << "  if (" << attr.name << ")\n  ";
@@ -551,8 +586,11 @@ void OpEmitter::genDefaultBuilder(bool inferTypes) {
       body << formatv("  odsProperties.{0}({1});\n",
                       op.getSetterName(namedProp.name), namedProp.name);
   }
-  for (const std::string &type : types)
+  for (auto [i, type] : llvm::enumerate(types)) {
+    if (op.getResult(i).isOptional())
+      body << "  if (" << type << ")\n  ";
     body << "  odsState.addTypes(" << type << ");\n";
+  }
   genCreate(params);
 }
 
@@ -599,14 +637,19 @@ void OpEmitter::genVerifier() {
   FmtContext ctx;
   ctx.addSubst("_insn", "(*this)").addSubst("_raw_insn", "getInstruction()");
   ctx.withBuilder("::bir::Builder(getContext())");
-  for (auto [i, operand] : llvm::enumerate(op.getOperands()))
-    if (!operand.name.empty())
-      ctx.addSubst(operand.name,
-                   "getInstruction()->getOperand(" + Twine(i) + ")");
-  for (auto [i, result] : llvm::enumerate(op.getResults()))
-    if (!result.name.empty())
-      ctx.addSubst(result.name,
-                   "getInstruction()->getResult(" + Twine(i) + ")");
+  auto bindValues = [&](Operator::const_value_range values, StringRef getter) {
+    for (auto [i, value] : llvm::enumerate(values)) {
+      if (value.name.empty())
+        continue;
+      if (value.isVariableLength())
+        ctx.addSubst(value.name, op.getGetterName(value.name) + "()");
+      else
+        ctx.addSubst(value.name,
+                     "getInstruction()->" + getter + "(" + Twine(i) + ")");
+    }
+  };
+  bindValues(op.getOperands(), "getOperand");
+  bindValues(op.getResults(), "getResult");
 
   for (const auto &attr : op.getAttributes())
     ctx.addSubst(attr.name, op.getGetterName(attr.name) + "Attr()");
@@ -643,19 +686,39 @@ void OpEmitter::genVerifier() {
 
   auto checkTypes = [&](Operator::const_value_range values, StringRef getter) {
     for (auto [i, value] : llvm::enumerate(values)) {
+      StringRef kind = getter == "getOperand" ? "operand" : "result";
+      StringRef count =
+          getter == "getOperand" ? "getNumOperands" : "getNumResults";
+      if (value.isOptional())
+        body << "  if (getInstruction()->" << count << "() > " << i + 1
+             << ")\n    return emitOpError(\"expected at most " << i + 1 << " "
+             << kind << "(s)\");\n";
       if (!value.hasPredicate())
         continue;
-      ctx.withSelf("getInstruction()->" + getter + "(" + Twine(i) +
-                   ").getType()");
+      bool variable = value.isVariableLength();
+      std::string index = variable ? "odsIndex" : std::to_string(i);
+      std::string type =
+          ("getInstruction()->" + getter + "(" + index + ").getType()").str();
+      ctx.withSelf(type);
       auto condition = tgfmtOrFatal(
           getConstraintFmtOrigin(value.constraint, op, "type predicate"),
           value.constraint.getConditionTemplate(), ctx);
-      if (condition != "true")
-        body << "  if (!(" << condition << "))\n    return emitOpError(\""
-             << (getter == "getOperand" ? "operand" : "result") << " #" << i
-             << " must be " << escapeString(value.constraint.getSummary())
-             << ", but got \") << getInstruction()->" << getter << "(" << i
-             << ").getType();\n";
+      if (condition == "true")
+        continue;
+      if (variable)
+        body << "  for (unsigned odsIndex = " << i
+             << "; odsIndex < getInstruction()->" << count
+             << "(); ++odsIndex)\n  ";
+      body << "  if (!(" << condition << "))\n"
+           << (variable ? "      " : "    ") << "return emitOpError(\"" << kind
+           << " #";
+      if (variable)
+        body << "\") << odsIndex << \"";
+      else
+        body << index;
+      body << " must be " << escapeString(value.constraint.getSummary())
+           << ", but got \"" << (variable ? "" : ")") << " << " << type
+           << ";\n";
     }
   };
   checkTypes(op.getOperands(), "getOperand");

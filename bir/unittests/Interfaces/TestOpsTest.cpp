@@ -7,12 +7,54 @@
 //===----------------------------------------------------------------------===//
 
 #include "TestOps.h"
+#include "bir/IR/BuiltinOps.h"
 #include "bir/IR/Verifier.h"
 #include "gtest/gtest.h"
 
 using namespace bir;
 
 namespace {
+TEST(GeneratedOpTest, VariadicValues) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  Value head = b.unknown(b.getI32Type());
+  Value byte = b.unknown(b.getI8Type());
+  auto empty = test::Ranges::create(b, {}, head, {});
+  ASSERT_TRUE(succeeded(verify(empty)));
+  EXPECT_TRUE(empty.getTail().empty());
+  EXPECT_TRUE(empty.getOutputs().empty());
+  auto op = test::Ranges::create(b, {head.getType(), head.getType()}, head,
+                                 {byte, byte});
+  ASSERT_TRUE(succeeded(verify(op)));
+  EXPECT_EQ(op.getHead(), head);
+  EXPECT_EQ(op.getTail().size(), 2u);
+  EXPECT_TRUE(byte.hasNUses(2));
+  EXPECT_EQ(op.getOutputs()[1].getOwner(), op.getInstruction());
+  ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
+  op->setOperand(2, head);
+  EXPECT_TRUE(failed(verify(op)));
+  op->setOperand(2, byte);
+  op.getOutputs()[1].setType(byte.getType());
+  EXPECT_TRUE(failed(verify(op)));
+}
+
+TEST(GeneratedOpTest, OptionalValues) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto empty = test::Maybe::create(b, Type{});
+  ASSERT_TRUE(succeeded(verify(empty)));
+  EXPECT_FALSE(empty.getInput());
+  EXPECT_FALSE(empty.getOutput());
+  Value byte = b.unknown(b.getI8Type());
+  auto op = test::Maybe::create(b, b.getI32Type(), byte);
+  ASSERT_TRUE(succeeded(verify(op)));
+  EXPECT_EQ(op.getInput(), byte);
+  EXPECT_EQ(op.getOutput().getType(), b.getI32Type());
+  ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
+  op->insertOperands(1, byte);
+  EXPECT_TRUE(failed(verify(op)));
+}
+
 TEST(GeneratedOpTest, Attributes) {
   BIRContext ctx;
   OpBuilder b(&ctx);

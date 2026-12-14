@@ -32,6 +32,14 @@ let cppNamespace = "::bir::test" in {
     DeclareOpInterfaceMethods<ControlFlowInterface>
   ]>;
   def Test_Repeat : BIR_Op<"test.repeat">;
+  def Test_Ranges : BIR_Op<"test.ranges"> {
+    let arguments = (ins AnyValue:$head, Variadic<Bits<8>>:$tail);
+    let results = (outs Variadic<Bits<32>>:$outputs);
+  }
+  def Test_Maybe : BIR_Op<"test.maybe"> {
+    let arguments = (ins Optional<Bits<8>>:$input);
+    let results = (outs Optional<Bits<32>>:$output);
+  }
   def Test_Annotated : BIR_Op<"test.annotated"> {
     let arguments = (ins BIR_StringAttr:$kind, OptionalAttr<BIR_IntegerAttr>:$index);
   }
