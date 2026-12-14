@@ -89,9 +89,11 @@ class FlagWriteAttr<Dialect dialect, string name, string attrMnemonic,
   let summary = attrMnemonic # " flag write";
   let hasCustomAssemblyFormat = 1;
   let extraClassDefinition = [{
-    void $cppClass::print(::bir::AsmPrinter &printer) const {
-      printer << '#' << name;
+    ::bir::Attribute $cppClass::parse(::bir::AsmParser &parser, ::bir::Type) {
+      return get(parser.getContext());
     }
+
+    void $cppClass::print(::bir::AsmPrinter &) const {}
   }];
   let parameters = (ins ArrayRefParameter<"::bir::Attribute">:$writtenFlags);
   let skipDefaultBuilders = 1;
