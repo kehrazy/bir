@@ -216,3 +216,7 @@ Value bir::operator-(Value lhs, Value rhs) {
 Value bir::operator*(Value lhs, Value rhs) {
   return OpBuilder(lhs.getContext()).mul(lhs, rhs);
 }
+
+Value bir::operator/(Value lhs, Value rhs) {
+  return OpBuilder(lhs.getContext()).div(lhs, rhs);
+}

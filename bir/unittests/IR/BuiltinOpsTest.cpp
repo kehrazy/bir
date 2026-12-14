@@ -349,10 +349,11 @@ TEST(BuiltinOpsTest, FractionalLiterals) {
   Value sum = one + 2.5;
   Value diff = 0.25 - sum;
   Value product = diff * 1.5;
-  ASSERT_TRUE(succeeded(verify(product.getOwner())));
+  Value quotient = product / 0.125;
+  ASSERT_TRUE(succeeded(verify(quotient.getOwner())));
   std::string text;
-  llvm::raw_string_ostream(text) << product;
-  EXPECT_EQ(text, "(0.25 - (1.0 + 2.5)) * 1.5");
+  llvm::raw_string_ostream(text) << quotient;
+  EXPECT_EQ(text, "(0.25 - (1.0 + 2.5)) * 1.5 / 0.125");
 
   auto type = b.getVectorType({4}, b.getF32Type());
   auto v = b.constant(type, 1.25);
@@ -379,6 +380,10 @@ TEST(BuiltinOpsTest, FloatingPointExpression) {
   std::string text;
   llvm::raw_string_ostream(text) << sum;
   EXPECT_EQ(text, "1.0 + 2.0");
+  std::string generic;
+  llvm::raw_string_ostream os(generic);
+  add->print(os, OpPrintingFlags().printGenericOpForm());
+  EXPECT_NE(generic.find("(f64, f64) -> f64"), std::string::npos) << generic;
   ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
   EXPECT_TRUE(failed(verify(b.add(one, b.constant(b.getI64Type(), 2)))));
   EXPECT_TRUE(failed(verify(b.bitAnd(one, two))));

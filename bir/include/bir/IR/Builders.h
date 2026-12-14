@@ -215,6 +215,10 @@ public:
   AShr ashr(Value lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
 
   Div div(Value lhs, Value rhs, Value roundingMode = {});
+  template <typename T>
+  std::enable_if_t<std::is_arithmetic_v<T>, Div> div(Value lhs, T rhs);
+  template <typename T>
+  std::enable_if_t<std::is_arithmetic_v<T>, Div> div(T lhs, Value rhs);
   Sqrt sqrt(Value input, Value roundingMode = {});
   FMA fma(Value lhs, Value rhs, Value addend, Value roundingMode = {});
 

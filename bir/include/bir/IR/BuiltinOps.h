@@ -102,6 +102,30 @@ std::enable_if_t<std::is_arithmetic_v<T>, Value> operator*(T lhs, Value rhs) {
   return OpBuilder(rhs.getContext()).mul(lhs, rhs);
 }
 
+template <typename T>
+std::enable_if_t<std::is_arithmetic_v<T>, Div> OpBuilder::div(Value lhs,
+                                                              T rhs) {
+  return div(lhs, constant(getElementTypeOrSelf(lhs.getType()), rhs));
+}
+
+template <typename T>
+std::enable_if_t<std::is_arithmetic_v<T>, Div> OpBuilder::div(T lhs,
+                                                              Value rhs) {
+  return div(constant(getElementTypeOrSelf(rhs.getType()), lhs), rhs);
+}
+
+Value operator/(Value lhs, Value rhs);
+
+template <typename T>
+std::enable_if_t<std::is_arithmetic_v<T>, Value> operator/(Value lhs, T rhs) {
+  return OpBuilder(lhs.getContext()).div(lhs, rhs);
+}
+
+template <typename T>
+std::enable_if_t<std::is_arithmetic_v<T>, Value> operator/(T lhs, Value rhs) {
+  return OpBuilder(rhs.getContext()).div(lhs, rhs);
+}
+
 // Single-result operations also convert to Instruction *. Prefer arithmetic
 // on the result when built-in pointer arithmetic would be viable.
 template <typename OpTy, typename T>
