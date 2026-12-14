@@ -470,6 +470,38 @@ TEST_F(X86VectorTest, PackSignedInputs) {
             b.getI16IntegerAttr(0));
 }
 
+TEST_F(X86VectorTest, BroadcastGroups) {
+  auto root = lift({0x62, 0x62, 0x7d, 0x49, 0x5a, 0x31});
+  ASSERT_TRUE(succeeded(root));
+  auto bits = cast<Store>(*root).getSource().getOwner<Bitcast>();
+  auto merge = bits.getInput().getOwner<Select>();
+  auto repeat = merge.getTrueValue().getOwner<vector::Shuffle>();
+  EXPECT_EQ(repeat.getV1(), repeat.getV2());
+  EXPECT_EQ(repeat.getMask().take_front(8),
+            ArrayRef<int64_t>({0, 1, 2, 3, 0, 1, 2, 3}));
+  auto load = repeat.getV1().getOwner<vector::MaskedLoad>();
+  EXPECT_EQ(load.getMask().getType(), b.getVectorType({4}, b.getI1Type()));
+  EXPECT_TRUE(load.getMask().getOwner<Or>());
+  EXPECT_EQ(merge.getCondition().getType(),
+            b.getVectorType({16}, b.getI1Type()));
+
+  auto reg = lift({0x62, 0x02, 0x7d, 0x08, 0x59, 0xf4});
+  ASSERT_TRUE(succeeded(reg));
+  bits = cast<Store>(*reg).getSource().getOwner<Bitcast>();
+  repeat = bits.getInput().getOwner<vector::Shuffle>();
+  EXPECT_EQ(repeat.getMask(), ArrayRef<int64_t>({0, 1, 0, 1}));
+}
+
+TEST_F(X86VectorTest, PermuteHalves) {
+  auto root = lift({0xc4, 0x43, 0x2d, 0x06, 0xdc, 0x8b});
+  ASSERT_TRUE(succeeded(root));
+  auto bits = cast<Store>(*root).getSource().getOwner<Bitcast>();
+  auto clear = bits.getInput().getOwner<vector::Shuffle>();
+  EXPECT_EQ(clear.getMask(), ArrayRef<int64_t>({2, 2}));
+  auto permute = clear.getV1().getOwner<vector::Shuffle>();
+  EXPECT_EQ(permute.getMask(), ArrayRef<int64_t>({3, 0}));
+}
+
 TEST_F(X86VectorTest, ScalarMove) {
   auto reg = lift({0xf3, 0x0f, 0x10, 0xc1});
   ASSERT_TRUE(succeeded(reg));

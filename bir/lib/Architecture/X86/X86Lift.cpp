@@ -42,6 +42,8 @@ private:
   Value negateAlternating(Value value, bool even);
   Instruction *liftHorizontal(bool subtract, bool saturate = false);
   Instruction *liftFMA(FMAKind kind, unsigned x, unsigned y, unsigned z);
+  Instruction *liftGroupBroadcast(unsigned width, unsigned count);
+  Instruction *liftPermuteHalves();
   Instruction *liftBroadcast(unsigned sourceWidth = 0);
   Instruction *liftHighMultiply(bool isSigned, bool round);
   Instruction *liftEvenMultiply(bool isSigned);
@@ -425,6 +427,57 @@ Instruction *X86::Lifter::liftFMA(FMAKind kind, unsigned x, unsigned y,
   // Only FMA3 forms can carry a writemask. Their first read is the old
   // destination regardless of the multiply/add operand order.
   return writeOperand(0, result, inputs[0]);
+}
+
+Instruction *X86::Lifter::liftGroupBroadcast(unsigned width, unsigned count) {
+  Value dest = cast<Value>(operands.outputs.front());
+  unsigned lanes = cast<IntegerType>(dest.getType()).getWidth() / width;
+  auto element = b.getIntegerType(width);
+  auto group = b.getVectorType({count}, element);
+  operands.vectorType = b.getVectorType({lanes}, element);
+
+  Value source;
+  if (operands.memory.elementType) {
+    operands.memory.elementType = group;
+    Value ref = getStorage(&operands.memory);
+    if (operands.memory.masked) {
+      // Read a source element if any of its copies is active.
+      Value active = getMask();
+      while (cast<VectorType>(active.getType()).getShape().front() > count) {
+        unsigned half =
+            cast<VectorType>(active.getType()).getShape().front() / 2;
+        SmallVector<int64_t, 8> low, high;
+        for (unsigned i = 0; i != half; ++i) {
+          low.push_back(i);
+          high.push_back(i + half);
+        }
+        active = b.bitOr(b.create<vector::Shuffle>(active, active, low),
+                         b.create<vector::Shuffle>(active, active, high));
+      }
+      source = b.create<vector::MaskedLoad>(ref, active, b.constant(group, 0));
+    } else {
+      source = b.load(ref);
+    }
+  } else {
+    source = readOperand(0, group);
+  }
+  SmallVector<int64_t, 16> indices;
+  for (unsigned i = 0; i != lanes; ++i)
+    indices.push_back(i % count);
+  return writeOperand(0, b.create<vector::Shuffle>(source, source, indices));
+}
+
+Instruction *X86::Lifter::liftPermuteHalves() {
+  auto type = b.getVectorType({2}, b.getIntegerType(128));
+  Value lhs = readOperand(0, type), rhs = readOperand(1, type);
+  int64_t imm = *operands.getControlByte();
+  int64_t indices[] = {imm & 3, (imm >> 4) & 3};
+  Value result = b.create<vector::Shuffle>(lhs, rhs, indices);
+  if (imm & 0x88) {
+    int64_t clear[] = {imm & 8 ? 2 : 0, imm & 128 ? 2 : 1};
+    result = b.create<vector::Shuffle>(result, b.constant(type, 0), clear);
+  }
+  return writeOperand(0, result);
 }
 
 Instruction *X86::Lifter::liftBroadcast(unsigned sourceWidth) {
@@ -1774,6 +1827,26 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VPBLENDD:
   case XED_ICLASS_VPBLENDW:
     return liftBlend();
+  case XED_ICLASS_VPERM2I128:
+  case XED_ICLASS_VPERM2F128:
+    return liftPermuteHalves();
+  case XED_ICLASS_VBROADCASTF32X2:
+  case XED_ICLASS_VBROADCASTI32X2:
+    return liftGroupBroadcast(32, 2);
+  case XED_ICLASS_VBROADCASTF128:
+  case XED_ICLASS_VBROADCASTI128:
+  case XED_ICLASS_VBROADCASTF32X4:
+  case XED_ICLASS_VBROADCASTI32X4:
+    return liftGroupBroadcast(32, 4);
+  case XED_ICLASS_VBROADCASTF32X8:
+  case XED_ICLASS_VBROADCASTI32X8:
+    return liftGroupBroadcast(32, 8);
+  case XED_ICLASS_VBROADCASTF64X2:
+  case XED_ICLASS_VBROADCASTI64X2:
+    return liftGroupBroadcast(64, 2);
+  case XED_ICLASS_VBROADCASTF64X4:
+  case XED_ICLASS_VBROADCASTI64X4:
+    return liftGroupBroadcast(64, 4);
   case XED_ICLASS_VBROADCASTSS:
   case XED_ICLASS_VBROADCASTSD:
   case XED_ICLASS_VPBROADCASTB:
