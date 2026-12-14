@@ -29,3 +29,15 @@ def Test_Add : BIR_Op<"add", [SameOperandsAndResultType, Commutative]> {
   let arguments = (ins AnyBits:$lhs, AnyBits:$rhs);
   let results = (outs AnyBits:$sum);
 }
+
+def Test_Dialect : Dialect {
+  let name = "test";
+  let cppNamespace = "::bir::test";
+}
+
+// DECL-LABEL: namespace bir::test {
+// DECL: class Halt : public ::bir::Op<Halt,
+// DECL: return ::llvm::StringLiteral("test.halt");
+// DEF-LABEL: namespace bir::test {
+// DEF: Halt Halt::create
+def Test_Halt : Op<Test_Dialect, "halt">;

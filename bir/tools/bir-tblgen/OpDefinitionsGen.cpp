@@ -678,7 +678,7 @@ void OpEmitter::genVerifier() {
 
 static bool emitOpDecls(const RecordKeeper &records, raw_ostream &os) {
   llvm::emitSourceFileHeader("Op Declarations", os, records);
-  auto defs = records.getAllDerivedDefinitions("BIR_Op");
+  auto defs = records.getAllDerivedDefinitions("Op");
   IfDefEmitter scope(os, "GET_OP_CLASSES");
   SmallVector<StringRef> includes{"bir/IR/Builders.h", "bir/IR/OpDefinition.h"};
   std::string decls;
@@ -722,7 +722,7 @@ static bool emitOpDecls(const RecordKeeper &records, raw_ostream &os) {
 
 static bool emitOpDefs(const RecordKeeper &records, raw_ostream &os) {
   llvm::emitSourceFileHeader("Op Definitions", os, records);
-  auto defs = records.getAllDerivedDefinitions("BIR_Op");
+  auto defs = records.getAllDerivedDefinitions("Op");
   {
     IfDefEmitter scope(os, "GET_OP_LIST");
     llvm::interleave(
