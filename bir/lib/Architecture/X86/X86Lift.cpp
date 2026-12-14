@@ -1867,6 +1867,34 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     Value signedValue = b.select(b.slt(sign, zero), b.sub(zero, value), value);
     return writeOperand(0, b.select(b.eq(sign, zero), zero, signedValue));
   }
+  case XED_ICLASS_MINPS:
+  case XED_ICLASS_MINPD:
+  case XED_ICLASS_MINSS:
+  case XED_ICLASS_MINSD:
+  case XED_ICLASS_VMINPH:
+  case XED_ICLASS_VMINPS:
+  case XED_ICLASS_VMINPD:
+  case XED_ICLASS_VMINSH:
+  case XED_ICLASS_VMINSS:
+  case XED_ICLASS_VMINSD: {
+    Value lhs = readOperand(0), rhs = readOperand(1);
+    // For ties (including signed zeros) and unordered comparisons, X86
+    // returns the second operand unchanged.
+    return writeOperand(0, b.select(b.lt(lhs, rhs), lhs, rhs));
+  }
+  case XED_ICLASS_MAXPS:
+  case XED_ICLASS_MAXPD:
+  case XED_ICLASS_MAXSS:
+  case XED_ICLASS_MAXSD:
+  case XED_ICLASS_VMAXPH:
+  case XED_ICLASS_VMAXPS:
+  case XED_ICLASS_VMAXPD:
+  case XED_ICLASS_VMAXSH:
+  case XED_ICLASS_VMAXSS:
+  case XED_ICLASS_VMAXSD: {
+    Value lhs = readOperand(0), rhs = readOperand(1);
+    return writeOperand(0, b.select(b.lt(rhs, lhs), lhs, rhs));
+  }
   case XED_ICLASS_PMINSB:
   case XED_ICLASS_PMINSW:
   case XED_ICLASS_PMINSD:

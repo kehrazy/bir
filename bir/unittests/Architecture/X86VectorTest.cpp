@@ -888,6 +888,32 @@ TEST_F(X86VectorTest, SaturatingArithmetic) {
             b.getI16IntegerAttr(0));
 }
 
+TEST_F(X86VectorTest, FloatMinMax) {
+  auto check = [&](ArrayRef<uint8_t> bytes, Type type, bool maximum,
+                   bool scalar) {
+    auto root = lift(bytes);
+    ASSERT_TRUE(succeeded(root));
+    Value result =
+        cast<Store>(*root).getSource().getOwner<Bitcast>().getInput();
+    if (scalar)
+      result = result.getOwner<vector::Shuffle>().getV1();
+    auto choose = result.getOwner<Select>();
+    ASSERT_TRUE(choose);
+    EXPECT_EQ(choose.getType(), type);
+    auto lt = choose.getCondition().getOwner<Lt>();
+    ASSERT_TRUE(lt);
+    EXPECT_EQ(choose.getTrueValue(), maximum ? lt.getRhs() : lt.getLhs());
+    EXPECT_EQ(choose.getFalseValue(), maximum ? lt.getLhs() : lt.getRhs());
+  };
+  check({0x0f, 0x5d, 0xcb}, b.getVectorType({4}, b.getF32Type()), false, false);
+  check({0xf2, 0x0f, 0x5f, 0xcb}, b.getVectorType({1}, b.getF64Type()), true,
+        true);
+  check({0x62, 5, 0x16, 0, 0x5d, 0xf4}, b.getVectorType({1}, b.getF16Type()),
+        false, true);
+  check({0x62, 0x21, 0x4c, 0x18, 0x5f, 0xcc},
+        b.getVectorType({16}, b.getF32Type()), true, false);
+}
+
 TEST_F(X86VectorTest, MinMax) {
   auto min = lift({0x62, 0x92, 0x7d, 0x40, 0x39, 0xd0});
   ASSERT_TRUE(succeeded(min));
