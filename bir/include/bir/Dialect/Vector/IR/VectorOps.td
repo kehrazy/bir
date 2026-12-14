@@ -22,6 +22,18 @@ class Vector_Op<string mnemonic, list<Trait> traits = []>
   let hasCustomAssemblyFormat = 1;
 }
 
+def Vector_Broadcast : Vector_Op<"broadcast", [NoMemoryEffect]> {
+  let summary = "Broadcast a scalar or lower-rank vector";
+  let description = [{
+    Missing leading dimensions and source dimensions of size one are
+    replicated to the corresponding result extent. Other dimensions and
+    the element type are preserved.
+  }];
+  let arguments = (ins BitsLike:$source);
+  let results = (outs BIR_Vector:$result);
+  let hasVerifier = 1;
+}
+
 def Vector_MaskedLoad : Vector_Op<"maskedload", [
     PredOpTrait<"expected the referenced vector type",
       CPred<"::bir::getElementTypeOrSelf($base.getType()) == $result.getType()">>,

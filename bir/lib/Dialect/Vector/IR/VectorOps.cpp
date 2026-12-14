@@ -14,6 +14,29 @@
 
 using namespace bir;
 
+LogicalResult vector::Broadcast::verify() {
+  Type source = getSource().getType();
+  VectorType result = getType();
+  if (auto vec = dyn_cast<VectorType>(source)) {
+    auto shape = vec.getShape();
+    if (shape.size() > result.getShape().size())
+      return emitOpError("source rank exceeds result rank");
+    for (auto [from, to] :
+         llvm::zip_equal(shape, result.getShape().take_back(shape.size())))
+      if (from != 1 && from != to)
+        return emitOpError("cannot broadcast dimension ")
+               << from << " to " << to;
+    source = vec.getElementType();
+  }
+  if (source != result.getElementType())
+    return emitOpError("expected matching element types");
+  return success();
+}
+
+void vector::Broadcast::print(OpAsmPrinter &printer) {
+  printer << "broadcast(" << getSource() << ')';
+}
+
 void vector::MaskedLoad::print(OpAsmPrinter &printer) {
   printer << "maskedload(" << getBase() << ", " << getMask() << ", "
           << getPassThru() << ')';

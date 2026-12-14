@@ -14,6 +14,22 @@
 using namespace bir;
 
 namespace {
+TEST(VectorOpsTest, Broadcast) {
+  BIRContext ctx;
+  ImplicitLocOpBuilder b(UnknownLoc::get(&ctx));
+  auto type = b.getVectorType({4, 8}, b.getI32Type());
+  auto broadcast = [&](Type source) {
+    return verify(b.create<vector::Broadcast>(type, b.unknown(source)));
+  };
+  EXPECT_TRUE(succeeded(broadcast(b.getI32Type())));
+  EXPECT_TRUE(succeeded(broadcast(b.getVectorType({8}, b.getI32Type()))));
+  EXPECT_TRUE(succeeded(broadcast(b.getVectorType({4, 1}, b.getI32Type()))));
+  ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
+  EXPECT_TRUE(failed(broadcast(b.getI16Type())));
+  EXPECT_TRUE(failed(broadcast(b.getVectorType({4}, b.getI32Type()))));
+  EXPECT_TRUE(failed(broadcast(b.getVectorType({1, 4, 8}, b.getI32Type()))));
+}
+
 TEST(VectorOpsTest, MaskedAccess) {
   BIRContext ctx;
   ImplicitLocOpBuilder b(UnknownLoc::get(&ctx));
