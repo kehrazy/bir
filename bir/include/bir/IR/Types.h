@@ -153,6 +153,42 @@ struct TypeUniquer {
   }
 };
 } // namespace detail
+
+//===----------------------------------------------------------------------===//
+// TypeTraitBase
+//===----------------------------------------------------------------------===//
+
+namespace TypeTrait {
+/// This class represents the base of a type trait.
+template <typename ConcreteType, template <typename> class TraitType>
+using TraitBase = detail::StorageUserTraitBase<ConcreteType, TraitType>;
+} // namespace TypeTrait
+
+//===----------------------------------------------------------------------===//
+// TypeInterface
+//===----------------------------------------------------------------------===//
+
+/// This class represents the base of a type interface. See the definition of
+/// `mlir::detail::Interface` for requirements on the `Traits` type.
+template <typename ConcreteType, typename Traits>
+class TypeInterface
+    : public mlir::detail::Interface<ConcreteType, Type, Traits, Type,
+                                     TypeTrait::TraitBase> {
+public:
+  using Base = TypeInterface<ConcreteType, Traits>;
+  using InterfaceBase = mlir::detail::Interface<ConcreteType, Type, Traits,
+                                                Type, TypeTrait::TraitBase>;
+  using InterfaceBase::InterfaceBase;
+
+protected:
+  /// Returns the impl interface instance for the given type.
+  static typename InterfaceBase::Concept *getInterfaceFor(Type type) {
+    return type.getAbstractType().getInterface<ConcreteType>();
+  }
+
+  /// Allow access to 'getInterfaceFor'.
+  friend InterfaceBase;
+};
 } // namespace bir
 
 namespace llvm {

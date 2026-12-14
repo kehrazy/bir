@@ -10,6 +10,10 @@
 #include "bir/IR/BuiltinTypes.h"
 #include "gtest/gtest.h"
 
+#include "TestTypeInterfaces.h.inc"
+
+#include "TestTypeInterfaces.cpp.inc"
+
 using namespace bir;
 
 namespace {
@@ -53,6 +57,24 @@ TEST(Type, Casting) {
   EXPECT_FALSE(static_cast<bool>(dyn_cast_if_present<IntegerType>(nullTy)));
 
   EXPECT_EQ(8u, cast<IntegerType>(intTy).getWidth());
+}
+
+class AddressType : public Type::TypeBase<AddressType, Type, TypeStorage,
+                                          test::BitWidthInterface::Trait> {
+public:
+  using Base::Base;
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(AddressType)
+  unsigned getBitWidth() const { return 64; }
+};
+
+TEST(Type, Interface) {
+  BIRContext ctx;
+  Type address = AddressType::get(&ctx);
+  EXPECT_TRUE(address.hasTrait<test::BitWidthInterface::Trait>());
+  auto width = dyn_cast<test::BitWidthInterface>(address);
+  ASSERT_TRUE(width);
+  EXPECT_EQ(width.getBitWidth(), 64u);
+  EXPECT_FALSE(isa<test::BitWidthInterface>(Type(NoneType::get(&ctx))));
 }
 
 TEST(Type, AbstractType) {

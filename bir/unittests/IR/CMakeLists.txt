@@ -1,5 +1,7 @@
 set(LLVM_TARGET_DEFINITIONS TestInterfaces.td)
 bir_tablegen(TestInterfaces.h.inc -gen-object-interface-decls)
+bir_tablegen(TestTypeInterfaces.h.inc -gen-type-interface-decls)
+bir_tablegen(TestTypeInterfaces.cpp.inc -gen-type-interface-defs)
 add_private_tablegen_target(BIRTestInterfacesIncGen)
 
 add_bir_unittest(BIRIRTests

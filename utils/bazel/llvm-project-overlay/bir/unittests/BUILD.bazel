@@ -56,7 +56,11 @@ cc_test(
 gentbl_cc_library(
     name = "TestInterfacesIncGen",
     testonly = True,
-    tbl_outs = {"IR/TestInterfaces.h.inc": ["-gen-object-interface-decls"]},
+    tbl_outs = {
+        "IR/TestInterfaces.h.inc": ["-gen-object-interface-decls"],
+        "IR/TestTypeInterfaces.h.inc": ["-gen-type-interface-decls"],
+        "IR/TestTypeInterfaces.cpp.inc": ["-gen-type-interface-defs"],
+    },
     tblgen = "//bir:bir-tblgen",
     td_file = "IR/TestInterfaces.td",
     deps = ["//bir:InterfaceTdFiles"],

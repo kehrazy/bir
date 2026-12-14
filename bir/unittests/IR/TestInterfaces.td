@@ -1,4 +1,4 @@
-//===- TestInterfaces.td - Object interface tests ----------*- tablegen -*-===//
+//===- TestInterfaces.td - IR interface tests --------------*- tablegen -*-===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -14,5 +14,13 @@ def CostInterface : ObjectInterface<"CostInterface"> {
     InterfaceMethod<"Return the latency in cycles.", "unsigned", "getLatency">,
     InterfaceMethod<"Estimate the cost of a sequence.", "unsigned", "getCost",
                     (ins "unsigned":$count)>
+  ];
+}
+
+def TestBitWidthInterface : TypeInterface<"BitWidthInterface"> {
+  let cppNamespace = "::bir::test";
+  let methods = [
+    InterfaceMethod<"Return the width of the encoded value.", "unsigned",
+                    "getBitWidth">
   ];
 }
