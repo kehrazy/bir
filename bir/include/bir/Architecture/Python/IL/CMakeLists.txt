@@ -1,0 +1,6 @@
+set(LLVM_TARGET_DEFINITIONS Python.td)
+bir_tablegen(PythonTypes.h.inc -gen-typedef-decls)
+bir_tablegen(PythonTypes.cpp.inc -gen-typedef-defs)
+bir_tablegen(PythonOps.h.inc -gen-op-decls)
+bir_tablegen(PythonOps.cpp.inc -gen-op-defs)
+add_public_tablegen_target(BIRPythonIncGen)

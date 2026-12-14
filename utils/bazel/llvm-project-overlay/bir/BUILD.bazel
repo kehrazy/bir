@@ -337,3 +337,48 @@ cc_library(
         "//llvm:Support",
     ],
 )
+
+td_library(
+    name = "PythonTdFiles",
+    srcs = ["include/bir/Architecture/Python/IL/Python.td"],
+    includes = ["include"],
+    deps = [
+        ":ControlFlowInterfacesTdFiles",
+        ":OpBaseTdFiles",
+        ":SideEffectInterfacesTdFiles",
+    ],
+)
+
+gentbl_cc_library(
+    name = "PythonIncGen",
+    tbl_outs = {
+        "include/bir/Architecture/Python/IL/PythonTypes.h.inc": ["-gen-typedef-decls"],
+        "include/bir/Architecture/Python/IL/PythonTypes.cpp.inc": ["-gen-typedef-defs"],
+        "include/bir/Architecture/Python/IL/PythonOps.h.inc": ["-gen-op-decls"],
+        "include/bir/Architecture/Python/IL/PythonOps.cpp.inc": ["-gen-op-defs"],
+    },
+    tblgen = ":bir-tblgen",
+    td_file = "include/bir/Architecture/Python/IL/Python.td",
+    deps = [
+        ":ControlFlowInterfacesTdFiles",
+        ":OpBaseTdFiles",
+        ":SideEffectInterfacesTdFiles",
+    ],
+)
+
+cc_library(
+    name = "Python",
+    srcs = ["lib/Architecture/Python/Python.cpp"],
+    hdrs = [
+        "include/bir/Architecture/Python/IL/Python.h",
+        "include/bir/Architecture/Python/Python.h",
+    ],
+    includes = ["include"],
+    deps = [
+        ":ControlFlowInterfaces",
+        ":IR",
+        ":PythonIncGen",
+        ":SideEffectInterfaces",
+        "//llvm:Support",
+    ],
+)

@@ -116,11 +116,13 @@ cc_test(
     name = "architecture_tests",
     size = "small",
     srcs = [
+        "Architecture/PythonTest.cpp",
         "Architecture/RISCVTest.cpp",
         "Architecture/X86Test.cpp",
     ],
     deps = [
         "//bir:IR",
+        "//bir:Python",
         "//bir:RISCV",
         "//bir:X86",
         "//llvm:Support",
