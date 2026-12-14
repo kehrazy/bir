@@ -62,7 +62,7 @@ static void emitTraits(StringRef name, ArrayRef<Method> methods,
                        raw_indented_ostream &os) {
   os << "struct " << name << "Traits";
   auto traits = os.scope(" {\n", "};\n");
-  os << "struct Concept : ::bir::detail::InterfaceConcept";
+  os << "struct Concept";
   {
     auto conceptScope = os.scope(" {\n", "};\n\n");
     for (const Method &method : methods)

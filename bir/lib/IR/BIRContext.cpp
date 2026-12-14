@@ -7,15 +7,35 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/IR/BIRContext.h"
+#include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallVector.h"
+#include "llvm/Support/Allocator.h"
 
 using namespace bir;
 
-struct Object::Class {
-  explicit Class(TypeID typeID) : typeID(typeID) {}
+namespace bir {
+/// Information shared by all objects of a given native type in one context.
+class AbstractObject {
+public:
+  explicit AbstractObject(TypeID typeID) : typeID(typeID) {}
 
-  TypeID typeID;
+  const TypeID typeID;
   mlir::detail::InterfaceMap interfaceMap;
 };
+
+class BIRContextImpl {
+public:
+  struct Destructor {
+    void *object;
+    void (*destroy)(void *);
+  };
+
+  llvm::BumpPtrAllocator allocator;
+  llvm::DenseMap<TypeID, AbstractObject *> registeredObjects;
+  llvm::SmallVector<Destructor, 0> destructors;
+};
+} // namespace bir
 
 TypeID Object::getTypeID() const { return info->typeID; }
 
@@ -23,16 +43,28 @@ const mlir::detail::InterfaceMap &Object::getInterfaceMap() const {
   return info->interfaceMap;
 }
 
-BIRContext::BIRContext() = default;
-BIRContext::~BIRContext() = default;
+BIRContext::BIRContext() : impl(std::make_unique<BIRContextImpl>()) {}
 
-Object::Class *BIRContext::getOrCreateClass(TypeID typeID) {
-  auto &info = classes[typeID];
+BIRContext::~BIRContext() {
+  for (auto &entry : llvm::reverse(impl->destructors))
+    entry.destroy(entry.object);
+}
+
+AbstractObject *BIRContext::getOrCreateAbstractObject(TypeID typeID) {
+  auto &info = impl->registeredObjects[typeID];
   if (!info)
-    info = std::make_unique<Object::Class>(typeID);
-  return info.get();
+    info = create<AbstractObject>(typeID);
+  return info;
 }
 
 mlir::detail::InterfaceMap &BIRContext::getInterfaceMap(TypeID typeID) {
-  return getOrCreateClass(typeID)->interfaceMap;
+  return getOrCreateAbstractObject(typeID)->interfaceMap;
+}
+
+void *BIRContext::allocate(size_t size, size_t alignment) {
+  return impl->allocator.Allocate(size, alignment);
+}
+
+void BIRContext::addDestructor(void *object, void (*destroy)(void *)) {
+  impl->destructors.push_back({object, destroy});
 }

@@ -62,6 +62,23 @@ TEST(InterfaceTest, ReplaceExternalModel) {
   EXPECT_EQ(cast<CostInterface>(original).getLatency(), 4u);
 }
 
+TEST(InterfaceTest, DestroyReplacedModelsWithContext) {
+  struct TrackedCost final : CopyCost {
+    explicit TrackedCost(unsigned &count) : CopyCost(2), count(count) {}
+    ~TrackedCost() { ++count; }
+    unsigned &count;
+  };
+
+  unsigned count = 0;
+  {
+    BIRContext context;
+    context.attachInterface<TrackedCost>(count);
+    context.attachInterface<TrackedCost>(count);
+    EXPECT_EQ(count, 0u);
+  }
+  EXPECT_EQ(count, 2u);
+}
+
 struct FixedCost : CostInterface::FallbackModel<FixedCost> {
   unsigned getLatency(Object) const { return 1; }
   unsigned getCost(Object, unsigned count) const { return count; }

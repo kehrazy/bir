@@ -10,12 +10,13 @@
 #define BIR_IR_BIRCONTEXT_H
 
 #include "bir/IR/Object.h"
-#include "llvm/ADT/DenseMap.h"
-#include "llvm/ADT/SmallVector.h"
 #include <memory>
+#include <new>
 #include <utility>
 
 namespace bir {
+class BIRContextImpl;
+
 /// Owns the classes used to interpret objects in one analysis.
 class BIRContext {
 public:
@@ -25,8 +26,9 @@ public:
   /// Bind a caller-owned value without copying it or extending its lifetime.
   template <typename T>
   Object bind(T &value) {
-    return Object(getOrCreateClass(TypeID::get<std::remove_const_t<T>>()),
-                  std::addressof(value));
+    return Object(
+        getOrCreateAbstractObject(TypeID::get<std::remove_const_t<T>>()),
+        std::addressof(value));
   }
 
   /// Install a model for all objects of its native type in this context.
@@ -43,17 +45,28 @@ public:
     using Slot = detail::InterfaceSlot<Interface>;
     if (!interfaces.contains(Interface::getInterfaceID()))
       interfaces.insertModels<Slot>();
-    auto model = std::make_unique<Model>(std::forward<Args>(args)...);
-    interfaces.lookup<Slot>()->model = model.get();
-    models.push_back(std::move(model));
+    interfaces.lookup<Slot>()->model =
+        create<Model>(std::forward<Args>(args)...);
   }
 
 private:
-  Object::Class *getOrCreateClass(TypeID typeID);
+  AbstractObject *getOrCreateAbstractObject(TypeID typeID);
   mlir::detail::InterfaceMap &getInterfaceMap(TypeID typeID);
 
-  llvm::DenseMap<TypeID, std::unique_ptr<Object::Class>> classes;
-  llvm::SmallVector<std::unique_ptr<detail::InterfaceConcept>> models;
+  template <typename T, typename... Args>
+  T *create(Args &&...args) {
+    auto *object =
+        ::new (allocate(sizeof(T), alignof(T))) T(std::forward<Args>(args)...);
+    if constexpr (!std::is_trivially_destructible_v<T>)
+      addDestructor(object,
+                    [](void *ptr) { std::destroy_at(static_cast<T *>(ptr)); });
+    return object;
+  }
+
+  void *allocate(size_t size, size_t alignment);
+  void addDestructor(void *object, void (*destroy)(void *));
+
+  const std::unique_ptr<BIRContextImpl> impl;
 };
 } // namespace bir
 

@@ -15,13 +15,10 @@
 #include <type_traits>
 
 namespace bir {
+class AbstractObject;
 class BIRContext;
 
 namespace detail {
-struct InterfaceConcept {
-  virtual ~InterfaceConcept() = default;
-};
-
 /// InterfaceMap stores a constant prototype and ignores duplicate insertions.
 /// Keep the selected model separate so existing views can retain an earlier
 /// implementation when a client replaces it.
@@ -57,11 +54,11 @@ public:
   }
 
 private:
-  struct Class;
-  Object(const Class *info, const void *value) : info(info), value(value) {}
+  Object(const AbstractObject *info, const void *value)
+      : info(info), value(value) {}
   const mlir::detail::InterfaceMap &getInterfaceMap() const;
 
-  const Class *info = nullptr;
+  const AbstractObject *info = nullptr;
   const void *value = nullptr;
 
   friend class BIRContext;
