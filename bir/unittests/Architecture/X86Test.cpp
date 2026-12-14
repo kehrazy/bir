@@ -818,7 +818,7 @@ TEST(X86Test, PrintCPUID) {
   std::string text;
   llvm::raw_string_ostream os(text);
   os << write;
-  EXPECT_EQ(text, "ecx = cpuid(load(eax), load(ecx))#2");
+  EXPECT_EQ(text, "ecx = x86.cpuid(load(eax), load(ecx))#2");
   text.clear();
   cpuid->print(os, OpPrintingFlags().printGenericOpForm());
   EXPECT_EQ(text, R"("x86.cpuid"("load"(eax) : (i32) -> i32, )"

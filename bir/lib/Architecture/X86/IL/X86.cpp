@@ -20,11 +20,6 @@
 
 using namespace bir;
 
-void x86::CPUID::print(OpAsmPrinter &printer) {
-  printer << "cpuid(" << getLeaf() << ", " << getSubleaf() << ')';
-  printer.printOptionalAttrDict(getInstruction()->getAttrs());
-}
-
 Attribute x86::FlagsAttr::parse(AsmParser &parser) {
   auto parseFlags =
       [&](StringRef name,

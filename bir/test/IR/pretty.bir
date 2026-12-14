@@ -17,3 +17,6 @@ eax=eax+ebx*3<<4
 
 // CHECK-NEXT: [rax] : i32 = load([rax] : i32) + 4
 [rax] : i32 = load([rax] : i32) + 4
+
+// CHECK: ecx = x86.cpuid(load(eax), load(ecx))#2
+ecx = x86.cpuid(load(eax), load(ecx))#2
