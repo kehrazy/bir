@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/Architecture/Python/Python.h"
+#include "bir/IR/OpImplementation.h"
 
 #define GET_TYPEDEF_CLASSES
 #include "bir/Architecture/Python/IL/PythonTypes.cpp.inc"

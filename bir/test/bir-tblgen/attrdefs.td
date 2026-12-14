@@ -41,6 +41,7 @@ def Test_Unit : TestAttr<"Unit"> {
   let mnemonic = "unit";
 }
 
+// TYPE: #include "bir/IR/Types.h"
 // TYPE-LABEL: class ObjectType : public ::bir::Type::TypeBase
 // TYPE-SAME: ObjectType, ::bir::Type, ::bir::TypeStorage
 def Test_Object : TypeDef<Test_Dialect, "Object"> {

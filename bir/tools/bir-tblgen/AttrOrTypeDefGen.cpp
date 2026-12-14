@@ -635,7 +635,8 @@ bool DefGenerator::emitDecls() {
   if (defs.empty())
     return false;
 
-  SmallVector<StringRef> includes{"bir/IR/OpImplementation.h"};
+  SmallVector<StringRef> includes{
+      defType == "Type" ? "bir/IR/Types.h" : "bir/IR/OpImplementation.h"};
   std::string declarations;
   llvm::raw_string_ostream declOs(declarations);
   StringRef cppNamespace = defs.front().getDialect().getCppNamespace();
