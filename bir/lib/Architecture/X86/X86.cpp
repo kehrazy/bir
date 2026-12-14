@@ -233,6 +233,11 @@ static unsigned getElementWidth(const xed_decoded_inst_t *inst, unsigned i) {
   case XED_ICLASS_PCMPEQB:
   case XED_ICLASS_PCMPGTB:
   case XED_ICLASS_PABSB:
+  case XED_ICLASS_PSIGNB:
+  case XED_ICLASS_PADDSB:
+  case XED_ICLASS_PADDUSB:
+  case XED_ICLASS_PSUBSB:
+  case XED_ICLASS_PSUBUSB:
   case XED_ICLASS_PMINSB:
   case XED_ICLASS_PMINUB:
   case XED_ICLASS_PMAXSB:
@@ -245,6 +250,11 @@ static unsigned getElementWidth(const xed_decoded_inst_t *inst, unsigned i) {
   case XED_ICLASS_PCMPEQW:
   case XED_ICLASS_PCMPGTW:
   case XED_ICLASS_PABSW:
+  case XED_ICLASS_PSIGNW:
+  case XED_ICLASS_PADDSW:
+  case XED_ICLASS_PADDUSW:
+  case XED_ICLASS_PSUBSW:
+  case XED_ICLASS_PSUBUSW:
   case XED_ICLASS_PMINSW:
   case XED_ICLASS_PMINUW:
   case XED_ICLASS_PMAXSW:
@@ -258,6 +268,7 @@ static unsigned getElementWidth(const xed_decoded_inst_t *inst, unsigned i) {
   case XED_ICLASS_PCMPEQD:
   case XED_ICLASS_PCMPGTD:
   case XED_ICLASS_PABSD:
+  case XED_ICLASS_PSIGND:
   case XED_ICLASS_PMINSD:
   case XED_ICLASS_PMINUD:
   case XED_ICLASS_PMAXSD:

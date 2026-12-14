@@ -25,6 +25,7 @@ private:
   Value getPassThru(Value dest);
   Value readOperand(unsigned index, VectorType type = {});
   Instruction *liftBroadcast(unsigned sourceWidth = 0);
+  Instruction *liftSaturating(bool isSigned, bool subtract);
   Instruction *liftExtension(bool isSigned, unsigned sourceWidth);
   Instruction *writeComparison(Value predicate);
   Instruction *liftPackedCompare(bool isSigned);
@@ -166,6 +167,34 @@ Instruction *X86::Lifter::liftBroadcast(unsigned sourceWidth) {
   if (source != element)
     bits = b.zext(element, bits);
   return writeOperand(0, b.create<vector::Broadcast>(type, bits));
+}
+
+Instruction *X86::Lifter::liftSaturating(bool isSigned, bool subtract) {
+  Value lhs = readOperand(0), rhs = readOperand(1);
+  VectorType type = operands.vectorType;
+  Value result;
+  if (subtract)
+    result = b.sub(lhs, rhs);
+  else
+    result = b.add(lhs, rhs);
+  if (!isSigned) {
+    if (subtract)
+      return writeOperand(
+          0, b.select(b.ult(lhs, rhs), b.constant(type, 0), result));
+    return writeOperand(
+        0, b.select(b.ult(result, lhs), b.constant(type, -1), result));
+  }
+
+  // Saturation is selected by the sign of the left operand on overflow.
+  Value zero = b.constant(type, 0);
+  Value changesSign = b.bitXor(result, lhs);
+  Value overflow =
+      b.bitAnd(changesSign, b.bitXor(subtract ? lhs : result, rhs));
+  unsigned width = cast<IntegerType>(type.getElementType()).getWidth();
+  int64_t signBit = int64_t{1} << (width - 1);
+  Value limit = b.select(b.slt(lhs, zero), b.constant(type, -signBit),
+                         b.constant(type, signBit - 1));
+  return writeOperand(0, b.select(b.slt(overflow, zero), limit, result));
 }
 
 Instruction *X86::Lifter::liftExtension(bool isSigned, unsigned sourceWidth) {
@@ -398,6 +427,37 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return writeOperand(0, b.sub(0, readOperand(0), flags));
   case XED_ICLASS_TEST:
     return b.bitAnd(readOperand(0), readOperand(1), flags).getInstruction();
+  case XED_ICLASS_PADDSB:
+  case XED_ICLASS_PADDSW:
+  case XED_ICLASS_VPADDSB:
+  case XED_ICLASS_VPADDSW:
+    return liftSaturating(/*isSigned=*/true, /*subtract=*/false);
+  case XED_ICLASS_PADDUSB:
+  case XED_ICLASS_PADDUSW:
+  case XED_ICLASS_VPADDUSB:
+  case XED_ICLASS_VPADDUSW:
+    return liftSaturating(/*isSigned=*/false, /*subtract=*/false);
+  case XED_ICLASS_PSUBSB:
+  case XED_ICLASS_PSUBSW:
+  case XED_ICLASS_VPSUBSB:
+  case XED_ICLASS_VPSUBSW:
+    return liftSaturating(/*isSigned=*/true, /*subtract=*/true);
+  case XED_ICLASS_PSUBUSB:
+  case XED_ICLASS_PSUBUSW:
+  case XED_ICLASS_VPSUBUSB:
+  case XED_ICLASS_VPSUBUSW:
+    return liftSaturating(/*isSigned=*/false, /*subtract=*/true);
+  case XED_ICLASS_PSIGNB:
+  case XED_ICLASS_PSIGNW:
+  case XED_ICLASS_PSIGND:
+  case XED_ICLASS_VPSIGNB:
+  case XED_ICLASS_VPSIGNW:
+  case XED_ICLASS_VPSIGND: {
+    Value value = readOperand(0), sign = readOperand(1);
+    Value zero = b.constant(operands.vectorType, 0);
+    Value signedValue = b.select(b.slt(sign, zero), b.sub(zero, value), value);
+    return writeOperand(0, b.select(b.eq(sign, zero), zero, signedValue));
+  }
   case XED_ICLASS_PMINSB:
   case XED_ICLASS_PMINSW:
   case XED_ICLASS_PMINSD:

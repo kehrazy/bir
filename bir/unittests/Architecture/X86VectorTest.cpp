@@ -184,6 +184,30 @@ TEST_F(X86VectorTest, Widening) {
   EXPECT_EQ(zero.getType(), b.getVectorType({32}, b.getI16Type()));
 }
 
+TEST_F(X86VectorTest, SaturatingArithmetic) {
+  auto add = lift({0x62, 0x01, 0x65, 0x40, 0xec, 0xe1});
+  ASSERT_TRUE(succeeded(add));
+  auto bits = cast<Store>(*add).getSource().getOwner<Bitcast>();
+  auto select = bits.getInput().getOwner<Select>();
+  auto limit = select.getTrueValue().getOwner<Select>();
+  EXPECT_EQ(limit.getTrueValue().getOwner<Constant>().getValue().getInt(),
+            -128);
+  EXPECT_EQ(limit.getFalseValue().getOwner<Constant>().getValue().getInt(),
+            127);
+  EXPECT_TRUE(select.getFalseValue().getOwner<Add>());
+
+  auto sub = lift({0x62, 0x21, 0x75, 0x40, 0xd9, 0xcf});
+  ASSERT_TRUE(succeeded(sub));
+  bits = cast<Store>(*sub).getSource().getOwner<Bitcast>();
+  select = bits.getInput().getOwner<Select>();
+  auto difference = select.getFalseValue().getOwner<Sub>();
+  auto borrow = select.getCondition().getOwner<ULt>();
+  EXPECT_EQ(borrow.getLhs(), difference.getLhs());
+  EXPECT_EQ(borrow.getRhs(), difference.getRhs());
+  EXPECT_EQ(select.getTrueValue().getOwner<Constant>().getValue(),
+            b.getI16IntegerAttr(0));
+}
+
 TEST_F(X86VectorTest, MinMax) {
   auto min = lift({0x62, 0x92, 0x7d, 0x40, 0x39, 0xd0});
   ASSERT_TRUE(succeeded(min));
