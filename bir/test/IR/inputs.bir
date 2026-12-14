@@ -1,0 +1,8 @@
+// RUN: bir-opt --arch=x86 --mode=long64 --verify-roundtrip %s | FileCheck %s
+
+// CHECK: scf.execute_region {
+// CHECK-NEXT: local : i32 = eax : i32
+// CHECK-NEXT: }
+scf.execute_region {
+  local : i32 = eax
+}

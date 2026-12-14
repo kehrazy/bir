@@ -60,13 +60,30 @@ static SourceMgr::DiagKind getDiagKind(DiagnosticSeverity severity) {
   llvm_unreachable("unknown diagnostic severity");
 }
 
+/// An architecture provides types only for its own inputs. Keep the explicit
+/// types when the buffer also contains inputs outside that scope.
+static bool needsInputTypes(Block &block, const ParserConfig &config) {
+  if (!config.hasInputResolver())
+    return true;
+  for (Instruction &op : block) {
+    for (Value operand : op.getOperands())
+      if (!operand.getOwner() && !config.lookupInput(operand.getName()))
+        return true;
+    for (Region &region : op.getRegions())
+      for (Block &nested : region)
+        if (needsInputTypes(nested, config))
+          return true;
+  }
+  return false;
+}
+
 static void printBlock(Block &block, raw_ostream &os, bool generic,
-                       bool inputTypes) {
+                       const ParserConfig &config) {
   OpPrintingFlags flags;
   flags.assumeVerified()
       .printGenericOpForm(generic)
       .enableDebugInfo()
-      .printInputTypes(inputTypes);
+      .printInputTypes(!generic && needsInputTypes(block, config));
   for (Instruction &op : block) {
     if (!op.use_empty())
       continue;
@@ -147,13 +164,13 @@ LogicalResult bir::BirOptMain(
     if (failed(parsed))
       return failure();
     if (!verifyRoundtrip) {
-      printBlock(block, os, printGeneric, !config.hasInputResolver());
+      printBlock(block, os, printGeneric, config);
       return success();
     }
 
     std::string text;
     llvm::raw_string_ostream printed(text);
-    printBlock(block, printed, printGeneric, !config.hasInputResolver());
+    printBlock(block, printed, printGeneric, config);
     BIRContext freshContext;
     ParserConfig freshConfig(&freshContext, registry);
     freshConfig.allowUnregisteredDialects(allowUnregistered);
@@ -164,8 +181,8 @@ LogicalResult bir::BirOptMain(
     }
     std::string before, after;
     llvm::raw_string_ostream original(before), reparsed(after);
-    printBlock(block, original, true, false);
-    printBlock(copy, reparsed, true, false);
+    printBlock(block, original, true, config);
+    printBlock(copy, reparsed, true, freshConfig);
     if (before != after) {
       llvm::errs() << "round-trip changed the IR\nbefore:\n"
                    << before << "after:\n"
