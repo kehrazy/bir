@@ -248,10 +248,30 @@ x86::FlagsAttr X86::DecodedInstruction::getFlags() const {
       attrs.push_back(x86::FC3Attr::get(ctx));
     return attrs;
   };
+  auto writes = collect(xed_simple_flag_get_written_flag_set(info));
+  auto undefined = collect(xed_simple_flag_get_undefined_flag_set(info));
+  switch (getIClass()) {
+  case XED_ICLASS_SHL:
+  case XED_ICLASS_SHR:
+  case XED_ICLASS_SAR:
+    if (xed_decoded_inst_get_immediate_width(&xed)) {
+      unsigned width = xed_decoded_inst_operand_length_bits(&xed, 0);
+      unsigned count = xed_decoded_inst_get_unsigned_immediate(&xed) &
+                       (width == 64 ? 63 : 31);
+      if (!count)
+        return {};
+      if (count == 1)
+        llvm::erase_if(undefined,
+                       [](Attribute flag) { return isa<x86::OFAttr>(flag); });
+      if (count >= width && getIClass() != XED_ICLASS_SAR)
+        undefined.push_back(x86::CFAttr::get(ctx));
+    }
+    break;
+  default:
+    break;
+  }
   return x86::FlagsAttr::get(
-      ctx, collect(xed_simple_flag_get_read_flag_set(info)),
-      collect(xed_simple_flag_get_written_flag_set(info)),
-      collect(xed_simple_flag_get_undefined_flag_set(info)),
+      ctx, collect(xed_simple_flag_get_read_flag_set(info)), writes, undefined,
       xed_simple_flag_get_may_write(info));
 }
 
@@ -456,6 +476,8 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
       uint64_t bits = xed_decoded_inst_get_immediate_is_signed(xed)
                           ? xed_decoded_inst_get_signed_immediate(xed)
                           : xed_decoded_inst_get_unsigned_immediate(xed);
+      if (xed_decoded_inst_get_attribute(xed, XED_ATTRIBUTE_IMPLICIT_ONE))
+        bits = 1;
       inputs.emplace_back(b.getIntegerAttr(type, bits));
       continue;
     }
@@ -637,7 +659,7 @@ bool x86::FlagsAttr::isConditional() const { return getConditional(); }
 
 bool x86::FlagsAttr::supportsProducer(Instruction *producer) const {
   if (!producer ||
-      !isa<Add, Sub, AddCarry, SubBorrow, And, Or, Xor, CtPop,
+      !isa<Add, Sub, AddCarry, SubBorrow, Shl, LShr, AShr, And, Or, Xor, CtPop,
            CountLeadingZeros, CountTrailingZeros>(producer) ||
       producer->getNumResults() != 1)
     return false;
@@ -685,6 +707,43 @@ buildCondition(OpBuilder &b, Attribute condition,
   return bit;
 }
 
+/// PF is even parity of the low byte, independent of operand width.
+static Value getParity(OpBuilder &b, Value value) {
+  if (value.getType() != b.getI8Type())
+    value = b.trunc(b.getI8Type(), value);
+  Value odd = b.trunc(b.getI1Type(), b.ctpop(value));
+  return b.eq(odd, b.constant(b.getI1Type(), 0));
+}
+
+static Value getShiftFlag(OpBuilder &b, Instruction *shift, Attribute flag) {
+  Value input = shift->getOperand(0);
+  Value count = shift->getOperand(1);
+  Value result = shift->getResult(0);
+  auto type = cast<IntegerType>(input.getType());
+  auto sign = [&](Value x) -> Value { return b.slt(x, b.constant(type, 0)); };
+  if (isa<x86::ZFAttr>(flag))
+    return b.eq(result, b.constant(type, 0));
+  if (isa<x86::SFAttr>(flag))
+    return sign(result);
+  if (isa<x86::PFAttr>(flag))
+    return getParity(b, result);
+  if (isa<x86::OFAttr>(flag)) {
+    if (isa<AShr>(shift))
+      return b.constant(b.getI1Type(), 0);
+    if (isa<LShr>(shift))
+      return sign(input);
+    return sign(b.bitXor(input, result));
+  }
+
+  // The carry is the last bit shifted out.
+  Value previous = b.sub(count, 1);
+  if (isa<Shl>(shift))
+    return sign(b.shl(input, previous));
+  Value bits = isa<LShr>(shift) ? Value(b.lshr(input, previous))
+                                : Value(b.ashr(input, previous));
+  return b.trunc(b.getI1Type(), bits);
+}
+
 FailureOr<Value>
 x86::FlagsAttr::materializeCondition(OpBuilder &builder, Instruction *producer,
                                      Attribute condition) const {
@@ -708,6 +767,10 @@ x86::FlagsAttr::materializeCondition(OpBuilder &builder, Instruction *producer,
   Value result = producer->getResult(0);
   Type type = result.getType();
   Value lhs = producer->getOperand(0);
+  if (isa<Shl, LShr, AShr>(producer))
+    return buildCondition(b, condition, [&](Attribute flag) {
+      return getShiftFlag(b, producer, flag);
+    });
   if (isa<CtPop, CountLeadingZeros, CountTrailingZeros>(producer)) {
     return buildCondition(b, condition, [&](Attribute flag) -> Value {
       if (isa<ZFAttr>(flag))
@@ -753,14 +816,8 @@ x86::FlagsAttr::materializeCondition(OpBuilder &builder, Instruction *producer,
     }
     if (isa<SFAttr>(flag))
       return b.slt(result, b.constant(type, 0));
-    if (isa<PFAttr>(flag)) {
-      // PF is even parity of the low byte, independent of operand width.
-      Value byte = result;
-      if (type != b.getI8Type())
-        byte = b.trunc(b.getI8Type(), result);
-      Value odd = b.trunc(b.getI1Type(), b.ctpop(byte));
-      return b.eq(odd, b.constant(b.getI1Type(), 0));
-    }
+    if (isa<PFAttr>(flag))
+      return getParity(b, result);
     if (logical)
       return b.constant(b.getI1Type(), 0);
     // ADOX uses OF for an independent unsigned carry chain.

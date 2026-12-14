@@ -662,6 +662,42 @@ TEST(X86Test, BitCountConditions) {
   }
 }
 
+TEST(X86Test, ShiftConditions) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  X86::InstructionStream stream(*target);
+  auto implicit = target->decode({0xd1, 0xe0}, 0);
+  auto zero = target->decode({0xc1, 0xe8, 32}, 2);
+  auto sign = target->decode({0x48, 0xc1, 0xf8, 65}, 5);
+  ASSERT_TRUE(succeeded(implicit) && succeeded(zero) && succeeded(sign));
+  auto left = stream.lift(*implicit, b);
+  ASSERT_TRUE(succeeded(left) && succeeded(verify(*left)));
+  auto shift = cast<Store>(*left).getSource().getOwner<Shl>();
+  EXPECT_EQ(shift.getRhs().getOwner<Constant>().getValue(),
+            b.getI32IntegerAttr(1));
+  auto carry = stream.getCondition(b, b.getAttr<x86::BelowAttr>());
+  ASSERT_TRUE(succeeded(carry));
+  EXPECT_EQ(carry->getOwner<SLt>().getLhs().getOwner<Shl>().getLhs(),
+            shift.getLhs());
+  auto right = stream.lift(*zero, b);
+  ASSERT_TRUE(succeeded(right) && succeeded(verify(*right)));
+  EXPECT_FALSE(cast<Store>(*right).getSource().getOwner<LShr>().getFlagsAttr());
+  auto preserved = stream.getCondition(b, b.getAttr<x86::BelowAttr>());
+  ASSERT_TRUE(succeeded(preserved));
+  EXPECT_EQ(*preserved, *carry);
+
+  auto arithmetic = stream.lift(*sign, b);
+  ASSERT_TRUE(succeeded(arithmetic) && succeeded(verify(*arithmetic)));
+  auto ashr = cast<Store>(*arithmetic).getSource().getOwner<AShr>();
+  EXPECT_EQ(ashr.getRhs().getOwner<Constant>().getValue(),
+            b.getI64IntegerAttr(1));
+  auto overflow = stream.getCondition(b, b.getAttr<x86::OverflowAttr>());
+  ASSERT_TRUE(succeeded(overflow));
+  EXPECT_EQ(overflow->getOwner<Constant>().getValue(),
+            b.getIntegerAttr(b.getI1Type(), 0));
+}
+
 TEST(X86Test, BMI2Shift) {
   BIRContext ctx;
   OpBuilder b(&ctx);

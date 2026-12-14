@@ -1917,6 +1917,27 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return writeOperand(0, b.ctlz(readOperand(0), flags));
   case XED_ICLASS_TZCNT:
     return writeOperand(0, b.cttz(readOperand(0), flags));
+  case XED_ICLASS_SHL:
+  case XED_ICLASS_SHR:
+  case XED_ICLASS_SAR: {
+    Value input = readOperand(0);
+    auto type = cast<IntegerType>(input.getType());
+    unsigned mask = type.getWidth() == 64 ? 63 : 31;
+    Value count;
+    if (auto imm = operands.getControlByte()) {
+      count = b.constant(type, *imm & mask);
+    } else {
+      count = readOperand(1);
+      if (count.getType() != type)
+        count = b.zext(type, count);
+      count = b.bitAnd(count, b.constant(type, mask));
+    }
+    if (inst.getIClass() == XED_ICLASS_SHL)
+      return writeOperand(0, b.shl(input, count, flags));
+    if (inst.getIClass() == XED_ICLASS_SHR)
+      return writeOperand(0, b.lshr(input, count, flags));
+    return writeOperand(0, b.ashr(input, count, flags));
+  }
   case XED_ICLASS_SHLX:
   case XED_ICLASS_SHRX:
   case XED_ICLASS_SARX: {
