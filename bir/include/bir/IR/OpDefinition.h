@@ -39,6 +39,13 @@ public:
   BIRContext *getContext() const { return state->getContext(); }
   Location getLoc() const { return state->getLoc(); }
 
+  void print(raw_ostream &os, OpPrintingFlags flags = {}) {
+    state->print(os, flags);
+  }
+  LLVM_DUMP_METHOD void dump() { state->dump(); }
+  LLVM_DUMP_METHOD void dumpPretty() { state->dumpPretty(); }
+  void printProperties(OpAsmPrinter &) {}
+
   InFlightDiagnostic emitError(const Twine &message = {});
   InFlightDiagnostic emitOpError(const Twine &message = {});
   InFlightDiagnostic emitWarning(const Twine &message = {});
@@ -380,6 +387,18 @@ public:
 
   static bool classof(Instruction *inst) {
     return inst->getTypeID() == TypeID::get<ConcreteType>();
+  }
+
+  template <typename T>
+  using has_print =
+      decltype(std::declval<T>().print(std::declval<OpAsmPrinter &>()));
+
+  static constexpr InstructionName::PrintAssemblyFn getPrintAssemblyFn() {
+    if constexpr (llvm::is_detected<has_print, ConcreteType>::value)
+      return [](Instruction *op, OpAsmPrinter &printer) {
+        cast<ConcreteType>(op).print(printer);
+      };
+    return nullptr;
   }
 
   static mlir::detail::InterfaceMap getInterfaceMap() {

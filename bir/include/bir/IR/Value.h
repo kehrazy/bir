@@ -17,6 +17,7 @@
 namespace bir {
 class Instruction;
 class OpOperand;
+class OpPrintingFlags;
 
 namespace detail {
 class OperandStorage;
@@ -171,6 +172,11 @@ public:
 
   /// Return the instruction that owns this result, or null for an input.
   Instruction *getOwner() const;
+
+  void print(raw_ostream &os) const;
+  void print(raw_ostream &os, const OpPrintingFlags &flags) const;
+  LLVM_DUMP_METHOD void dump() const;
+  LLVM_DUMP_METHOD void dumpPretty() const;
 
   /// Inputs have a spelling supplied by their scope. Results are anonymous.
   StringRef getName() const;

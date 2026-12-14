@@ -282,6 +282,26 @@ void OpEmitter::genPropertiesSupport() {
   if (!op.getNumCoreAttributes())
     return;
 
+  auto &printMethod =
+      opClass
+          .addMethod("void", "printProperties",
+                     MethodParameter("::bir::OpAsmPrinter &", "printer"))
+          ->body();
+  printMethod << "  printer << \" <{\";\n";
+  for (auto [index, named] : llvm::enumerate(op.getProperties())) {
+    FmtContext ctx;
+    ctx.addSubst("_printer", "printer")
+        .addSubst("_storage", "getProperties()." + named.name)
+        .addSubst("_ctxt", "getContext()");
+    printMethod << "  printer << \"" << (index ? ", " : "") << named.name
+                << " = \";\n  "
+                << tgfmtOrFatal(getConstraintFmtOrigin(named.prop, op,
+                                                       "property printer"),
+                                named.prop.getPrinterCall(), ctx)
+                << ";\n";
+  }
+  printMethod << "  printer << \"}>\";";
+
   auto &hashMethod =
       opClass
           .addStaticMethod("::llvm::hash_code", "computePropertiesHash",
@@ -660,6 +680,9 @@ static bool emitOpDecls(const RecordKeeper &records, raw_ostream &os) {
   llvm::raw_string_ostream declOs(decls);
   for (const Record *def : defs) {
     Operator op(*def);
+    if (op.getNumCoreAttributes() ||
+        op.getDef().getValueAsBit("hasCustomAssemblyFormat"))
+      includes.push_back("bir/IR/OpImplementation.h");
     for (const auto &trait : op.getTraits())
       llvm::append_range(includes, trait.getCppIncludes());
     for (const auto &attr : op.getAttributes())

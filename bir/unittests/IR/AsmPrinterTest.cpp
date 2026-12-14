@@ -1,0 +1,68 @@
+//===- AsmPrinterTest.cpp - Expression printing ---------------------------===//
+//
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+
+#include "TestArchitecture.h"
+#include "bir/IR/BuiltinOps.h"
+#include "bir/IR/OpImplementation.h"
+#include "gtest/gtest.h"
+
+using namespace bir;
+
+namespace {
+static std::string print(Instruction *op, OpPrintingFlags flags = {}) {
+  std::string output;
+  llvm::raw_string_ostream os(output);
+  op->print(os, flags);
+  return output;
+}
+
+TEST(InstructionPrintTest, NullOperand) {
+  BIRContext ctx;
+  OpBuilder builder(&ctx);
+  auto input = Unknown::create(builder, builder.getI1Type());
+  auto op = builder.load(input);
+  input.getResult().dropAllUses();
+  input->destroy();
+  std::string output = print(op);
+  EXPECT_NE(output.find("\"load\"(<<NULL VALUE>>)"), std::string::npos);
+  EXPECT_NE(output.find("<<NULL TYPE>>"), std::string::npos);
+}
+
+TEST(InstructionPrintTest, GenericForm) {
+  BIRContext ctx;
+  OpBuilder builder(&ctx);
+  Value esp = ctx.getOrLoadArchitecture<test::TestArchitecture>()->esp;
+  auto root = builder.store(esp, esp + 4);
+  root->setLoc(ByteRangeLoc::get(&ctx, 64, 4));
+  root->setAttr("test.tag", builder.getStringAttr("update"));
+  EXPECT_EQ(
+      print(root, OpPrintingFlags().printGenericOpForm().enableDebugInfo()),
+      R"ir("store"(esp, "add"("load"(esp) : (i32) -> i32, "constant"() <{value = 4 : i32}> : () -> i32) : (i32, i32) -> i32) {test.tag = "update"} : (i32, i32) -> () loc(bytes<0x40, 4>))ir");
+}
+
+TEST(InstructionPrintTest, ResultNumber) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  InstructionState state(b.getUnknownLoc(), "test.split");
+  state.addTypes({b.getI8Type(), b.getI32Type()});
+  auto *split = b.create(state);
+  std::string output;
+  llvm::raw_string_ostream os(output);
+  split->getResult(1).print(os);
+  EXPECT_EQ(output, R"ir("test.split"() : () -> (i8, i32)#1)ir");
+}
+
+TEST(InstructionPrintTest, Cycle) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto input = b.constant(b.getI32Type(), 1);
+  auto sum = b.add(input, input);
+  sum.getRhsMutable().set(sum);
+  EXPECT_NE(print(sum).find("<<CYCLE>>"), std::string::npos);
+}
+} // namespace

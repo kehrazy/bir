@@ -22,6 +22,32 @@ class BitVector;
 
 namespace bir {
 class Instruction;
+class OpAsmPrinter;
+
+class OpPrintingFlags {
+public:
+  OpPrintingFlags &printGenericOpForm(bool enable = true) {
+    printGeneric = enable;
+    return *this;
+  }
+  OpPrintingFlags &assumeVerified(bool enable = true) {
+    verified = enable;
+    return *this;
+  }
+  OpPrintingFlags &enableDebugInfo(bool enable = true) {
+    debugInfo = enable;
+    return *this;
+  }
+
+  bool shouldPrintGenericOpForm() const { return printGeneric; }
+  bool shouldAssumeVerified() const { return verified; }
+  bool shouldPrintDebugInfo() const { return debugInfo; }
+
+private:
+  bool printGeneric = false;
+  bool verified = false;
+  bool debugInfo = false;
+};
 struct EmptyProperties;
 
 //===----------------------------------------------------------------------===//
@@ -86,6 +112,12 @@ public:
     return impl->verifyInvariants(inst);
   }
 
+  using PrintAssemblyFn = void (*)(Instruction *, OpAsmPrinter &);
+  PrintAssemblyFn getPrintAssemblyFn() const { return impl->printAssembly; }
+  void printProperties(Instruction *op, OpAsmPrinter &printer) const {
+    impl->printProperties(op, printer);
+  }
+
   int getOpPropertyByteSize() const { return impl->getOpPropertyByteSize(); }
 
   TypeID getOpPropertiesTypeID() const { return impl->propertiesTypeID; }
@@ -134,6 +166,8 @@ private:
     virtual bool hasTrait(TypeID id) const = 0;
     virtual LogicalResult verifyInvariants(Instruction *inst) const = 0;
 
+    PrintAssemblyFn printAssembly = nullptr;
+    virtual void printProperties(Instruction *, OpAsmPrinter &) const {}
     virtual int getOpPropertyByteSize() = 0;
     virtual void initProperties(InstructionName name, PropertyRef storage,
                                 PropertyRef init) = 0;
@@ -155,11 +189,16 @@ private:
     explicit Model(AbstractObject &object)
         : Impl(object, ConcreteOp::getOperationName(),
                ConcreteOp::getInterfaceMap()) {
+      printAssembly = ConcreteOp::getPrintAssemblyFn();
       propertiesTypeID = TypeID::get<Properties>();
     }
     bool hasTrait(TypeID id) const final { return ConcreteOp::hasTrait(id); }
     LogicalResult verifyInvariants(Instruction *inst) const final {
       return ConcreteOp::verifyInvariants(inst);
+    }
+    void printProperties(Instruction *inst, OpAsmPrinter &printer) const final {
+      if constexpr (hasProperties)
+        cast<ConcreteOp>(inst).printProperties(printer);
     }
     static constexpr bool hasProperties = ConcreteOp::hasProperties();
     int getOpPropertyByteSize() final {

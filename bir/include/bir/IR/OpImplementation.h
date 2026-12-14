@@ -9,7 +9,7 @@
 #ifndef BIR_IR_OPIMPLEMENTATION_H
 #define BIR_IR_OPIMPLEMENTATION_H
 
-#include "bir/IR/Attributes.h"
+#include "bir/IR/Location.h"
 #include "bir/IR/ValueRange.h"
 #include "llvm/Support/raw_ostream.h"
 
@@ -148,6 +148,29 @@ template <typename AsmPrinterT,
               std::enable_if_t<std::is_base_of<AsmPrinter, AsmPrinterT>::value>>
 inline AsmPrinterT &operator<<(AsmPrinterT &p, bool value) {
   return p << (value ? StringRef("true") : "false");
+}
+/// Operations control their own syntax. The printer handles nested operands.
+class OpAsmPrinter : public AsmPrinter {
+public:
+  using AsmPrinter::AsmPrinter;
+  ~OpAsmPrinter() override;
+  virtual void printOperand(Value value) = 0;
+  void printOperands(OperandRange operands);
+  virtual void printCustomOrGenericOp(Instruction *op) = 0;
+  virtual void printGenericOp(Instruction *op, bool printOpName = true) = 0;
+  virtual void printOptionalLocationSpecifier(Location loc) = 0;
+  void printFunctionalType(Instruction *op);
+  using AsmPrinter::printFunctionalType;
+};
+
+inline OpAsmPrinter &operator<<(OpAsmPrinter &p, Value value) {
+  p.printOperand(value);
+  return p;
+}
+
+inline OpAsmPrinter &operator<<(OpAsmPrinter &p, OperandRange values) {
+  p.printOperands(values);
+  return p;
 }
 } // namespace bir
 

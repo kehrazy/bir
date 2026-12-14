@@ -47,6 +47,10 @@ public:
     location = loc;
   }
 
+  void print(raw_ostream &os, OpPrintingFlags flags = {});
+  LLVM_DUMP_METHOD void dump();
+  LLVM_DUMP_METHOD void dumpPretty();
+
   InFlightDiagnostic emitError(const Twine &message = {});
   InFlightDiagnostic emitOpError(const Twine &message = {});
   InFlightDiagnostic emitWarning(const Twine &message = {});
@@ -241,6 +245,10 @@ private:
     return getPropertiesStorageSize();
   }
 };
+inline raw_ostream &operator<<(raw_ostream &os, Instruction &inst) {
+  inst.print(os);
+  return os;
+}
 } // namespace bir
 
 namespace llvm {

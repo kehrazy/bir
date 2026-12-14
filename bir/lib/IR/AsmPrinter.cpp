@@ -7,8 +7,10 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/IR/BuiltinAttributes.h"
+#include "bir/IR/Instruction.h"
 #include "bir/IR/Location.h"
 #include "bir/IR/OpImplementation.h"
+#include "bir/IR/Verifier.h"
 #include "llvm/ADT/StringExtras.h"
 
 using namespace bir;
@@ -146,3 +148,127 @@ void Attribute::print(raw_ostream &os, bool elideType) const {
 
 void Type::dump() const { llvm::errs() << *this << '\n'; }
 void Attribute::dump() const { llvm::errs() << *this << '\n'; }
+
+OpAsmPrinter::~OpAsmPrinter() = default;
+
+void OpAsmPrinter::printOperands(OperandRange operands) {
+  llvm::interleaveComma(operands, getStream(),
+                        [&](Value value) { printOperand(value); });
+}
+
+void OpAsmPrinter::printFunctionalType(Instruction *op) {
+  auto types = llvm::map_range(op->getOperands(), [](Value value) {
+    return value ? value.getType() : Type();
+  });
+  printFunctionalType(types, op->getResultTypes());
+}
+
+namespace {
+class InstructionPrinter final : public AsmPrinter::Impl, public OpAsmPrinter {
+public:
+  InstructionPrinter(raw_ostream &os, OpPrintingFlags flags)
+      : AsmPrinter::Impl(os),
+        OpAsmPrinter(static_cast<AsmPrinter::Impl &>(*this)), flags(flags) {}
+
+  using OpAsmPrinter::getStream;
+  using OpAsmPrinter::printAttribute;
+  using OpAsmPrinter::printType;
+
+  void printOperand(Value value) override {
+    if (!value) {
+      os << "<<NULL VALUE>>";
+      return;
+    }
+    if (auto result = dyn_cast<OpResult>(value)) {
+      Instruction *owner = result.getOwner();
+      printCustomOrGenericOp(owner);
+      if (owner->getNumResults() > 1)
+        os << '#' << result.getResultNumber();
+      return;
+    }
+    printKeywordOrString(value.getName());
+  }
+
+  void printCustomOrGenericOp(Instruction *op) override {
+    if (!active.insert(op).second) {
+      os << "<<CYCLE>>";
+      return;
+    }
+    auto print = op->getName().getPrintAssemblyFn();
+    if (print && !flags.shouldPrintGenericOpForm())
+      print(op, *this);
+    else
+      printGenericOp(op);
+    printOptionalLocationSpecifier(op->getLoc());
+    active.erase(op);
+  }
+
+  void printGenericOp(Instruction *op, bool printOpName = true) override {
+    if (printOpName)
+      printString(op->getName().getStringRef());
+    os << '(';
+    printOperands(op->getOperands());
+    os << ')';
+    op->getName().printProperties(op, *this);
+    if (!op->getAttrs().empty()) {
+      os << ' ';
+      printAttribute(op->getAttrDictionary());
+    }
+    os << " : ";
+    printFunctionalType(op);
+  }
+
+  void printOptionalLocationSpecifier(Location loc) override {
+    if (flags.shouldPrintDebugInfo() && !isa<UnknownLoc>(loc))
+      os << ' ' << loc;
+  }
+
+private:
+  OpPrintingFlags flags;
+  llvm::SmallPtrSet<Instruction *, 8> active;
+};
+} // namespace
+
+static OpPrintingFlags getPrintingFlags(Instruction *op,
+                                        OpPrintingFlags flags) {
+  if (!flags.shouldPrintGenericOpForm() && !flags.shouldAssumeVerified()) {
+    ScopedDiagnosticHandler handler(op->getContext(), [](Diagnostic &) {});
+    if (failed(verify(op)))
+      flags.printGenericOpForm();
+  }
+  return flags;
+}
+
+void Instruction::print(raw_ostream &os, OpPrintingFlags flags) {
+  InstructionPrinter(os, getPrintingFlags(this, flags))
+      .printCustomOrGenericOp(this);
+}
+
+void Instruction::dump() {
+  print(llvm::errs(), OpPrintingFlags().printGenericOpForm().enableDebugInfo());
+  llvm::errs() << '\n';
+}
+
+void Instruction::dumpPretty() {
+  print(llvm::errs());
+  llvm::errs() << '\n';
+}
+
+void Value::print(raw_ostream &os) const { print(os, {}); }
+
+void Value::print(raw_ostream &os, const OpPrintingFlags &flags) const {
+  auto *owner = *this ? getOwner() : nullptr;
+  InstructionPrinter printer(os,
+                             owner ? getPrintingFlags(owner, flags) : flags);
+  printer.printOperand(*this);
+}
+
+void Value::dump() const {
+  print(llvm::errs(), OpPrintingFlags().printGenericOpForm().enableDebugInfo());
+  llvm::errs() << '\n';
+}
+
+void Value::dumpPretty() const {
+  print(llvm::errs());
+  llvm::errs() << '\n';
+}

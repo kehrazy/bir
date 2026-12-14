@@ -4,6 +4,7 @@ add_private_tablegen_target(BIRTestInterfacesIncGen)
 
 add_bir_unittest(BIRIRTests
   ArchitectureTest.cpp
+  AsmPrinterTest.cpp
   AttributeTest.cpp
   BuiltinOpsTest.cpp
   Diagnostic.cpp

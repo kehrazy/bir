@@ -66,6 +66,7 @@ cc_test(
     size = "small",
     srcs = [
         "IR/ArchitectureTest.cpp",
+        "IR/AsmPrinterTest.cpp",
         "IR/AttributeTest.cpp",
         "IR/BuiltinOpsTest.cpp",
         "IR/Diagnostic.cpp",
