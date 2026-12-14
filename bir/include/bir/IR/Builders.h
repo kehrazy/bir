@@ -19,6 +19,7 @@
 namespace bir {
 class AShr;
 class Add;
+class AddCarry;
 class And;
 class Bitcast;
 class Call;
@@ -50,6 +51,7 @@ class Shl;
 class Sqrt;
 class Store;
 class Sub;
+class SubBorrow;
 class Trap;
 class Trunc;
 class TruncF;
@@ -300,6 +302,11 @@ public:
   CountLeadingZeros ctlz(Value input, FlagWriteAttrInterface flags = nullptr);
   CountTrailingZeros cttz(Value input, FlagWriteAttrInterface flags = nullptr);
   CtPop ctpop(Value input, FlagWriteAttrInterface flags = nullptr);
+
+  AddCarry addCarry(Value lhs, Value rhs, Value carry,
+                    FlagWriteAttrInterface flags = nullptr);
+  SubBorrow subBorrow(Value lhs, Value rhs, Value carry,
+                      FlagWriteAttrInterface flags = nullptr);
 
   Jump jump(uint64_t address);
   Jump jump(Value target);

@@ -177,6 +177,39 @@ def BIR_Div : BIR_ArithmeticOp<"div", "/", 6, [], BIR_FloatLike> {
   let summary = "Divide two floating-point values elementwise";
 }
 
+class BIR_CarryOp<string mnemonic> : BIR_Op<mnemonic, [
+    NoMemoryEffect, FlagsInterface, SupportedFlagWrite,
+    PredOpTrait<"expected matching data operands and result",
+      CPred<"$lhs.getType() == $rhs.getType() && "
+            "$lhs.getType() == $result.getType()">>,
+    PredOpTrait<"expected one carry bit per element",
+      CPred<"$carry.getType() == ::bir::getMaskType($lhs.getType())">>]> {
+  let arguments = (ins BitsLike:$lhs, BitsLike:$rhs, BitsLike:$carry,
+                       OptionalAttr<FlagWriteAttrInterface>:$flags);
+  let results = (outs BitsLike:$result);
+  let builders = [
+    OpBuilder<(ins "::bir::Value":$lhs, "::bir::Value":$rhs, "::bir::Value":$carry,
+                   CArg<"::bir::FlagWriteAttrInterface", "{}">:$flags), [{
+      build($_builder, $_state, lhs.getType(), lhs, rhs, carry, flags);
+    }]>
+  ];
+  let hasCustomAssemblyFormat = 1;
+  let extraClassDefinition = [{
+    void $_cppClass::print(::bir::OpAsmPrinter &printer) {
+      printer << "}] # mnemonic # [{(" << getLhs() << ", " << getRhs()
+              << ", " << getCarry() << ')';
+    }
+  }];
+}
+
+def BIR_AddCarry : BIR_CarryOp<"addcarry"> {
+  let summary = "Add two integers and a carry bit, wrapping at the element width";
+}
+
+def BIR_SubBorrow : BIR_CarryOp<"subborrow"> {
+  let summary = "Subtract the right operand and the borrow bit from the left operand";
+}
+
 class BIR_CountOp<string mnemonic> : BIR_Op<mnemonic, [
     SameOperandsAndResultType, NoMemoryEffect, FlagsInterface,
     SupportedFlagWrite]> {

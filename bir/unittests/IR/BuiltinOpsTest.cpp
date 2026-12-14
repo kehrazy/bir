@@ -78,6 +78,24 @@ TEST(BuiltinOpsTest, ControlFlow) {
   EXPECT_EQ(text, "jump a, return, return a");
 }
 
+TEST(BuiltinOpsTest, CarryInput) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  Value x = b.unknown(b.getI32Type());
+  Value y = b.unknown(b.getI32Type());
+  Value bit = b.eq(x, y);
+  auto sum = b.addCarry(x, y, bit);
+  EXPECT_EQ(sum.getCarry(), bit);
+  EXPECT_EQ(sum.getType(), x.getType());
+  EXPECT_TRUE(succeeded(verify(b.subBorrow(sum, y, bit))));
+  Value vec = b.unknown(b.getVectorType({4}, b.getI16Type()));
+  EXPECT_TRUE(succeeded(verify(b.addCarry(vec, vec, b.eq(vec, vec)))));
+  ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
+  EXPECT_TRUE(failed(verify(b.addCarry(x, y, x))));
+  EXPECT_TRUE(failed(verify(b.subBorrow(x, bit, bit))));
+  EXPECT_TRUE(failed(verify(b.subBorrow(vec, vec, bit))));
+}
+
 TEST(BuiltinOpsTest, BitCounts) {
   BIRContext ctx;
   OpBuilder b(&ctx);

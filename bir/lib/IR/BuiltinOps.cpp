@@ -271,6 +271,16 @@ CtPop OpBuilder::ctpop(Value input, FlagWriteAttrInterface flags) {
 
 Lt OpBuilder::lt(Value lhs, Value rhs) { return Lt::create(*this, lhs, rhs); }
 
+AddCarry OpBuilder::addCarry(Value lhs, Value rhs, Value carry,
+                             FlagWriteAttrInterface flags) {
+  return AddCarry::create(*this, lhs, rhs, carry, flags);
+}
+
+SubBorrow OpBuilder::subBorrow(Value lhs, Value rhs, Value carry,
+                               FlagWriteAttrInterface flags) {
+  return SubBorrow::create(*this, lhs, rhs, carry, flags);
+}
+
 Jump OpBuilder::jump(uint64_t address) {
   return jump(constant(getIntegerAttr(getI64Type(), APInt(64, address))));
 }
