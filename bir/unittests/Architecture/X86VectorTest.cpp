@@ -33,6 +33,19 @@ protected:
   }
 };
 
+TEST_F(X86VectorTest, PackedAbsoluteDwords) {
+  auto check = [&](ArrayRef<uint8_t> bytes, unsigned lanes) {
+    auto root = lift(bytes);
+    ASSERT_TRUE(succeeded(root));
+    auto bits = cast<Store>(*root).getSource().getOwner<Bitcast>();
+    ASSERT_TRUE(bits.getInput().getOwner<Select>());
+    EXPECT_EQ(bits.getInput().getType(),
+              b.getVectorType({lanes}, b.getI32Type()));
+  };
+  check({0x0f, 0x38, 0x1e, 0x00}, 2);
+  check({0x66, 0x0f, 0x38, 0x1e, 0xc1}, 4);
+}
+
 TEST_F(X86VectorTest, ReverseBytes) {
   auto check = [&](ArrayRef<uint8_t> bytes, ArrayRef<int64_t> order) {
     auto root = lift(bytes);
