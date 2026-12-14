@@ -41,7 +41,9 @@ public:
   static ControlFlow getCall(std::optional<uint64_t> target) {
     return ControlFlow(Kind::Call, target);
   }
-  static ControlFlow getReturn() { return ControlFlow(Kind::Return); }
+  static ControlFlow getReturn(std::optional<uint64_t> target = std::nullopt) {
+    return ControlFlow(Kind::Return, target);
+  }
   static ControlFlow getTrap() { return ControlFlow(Kind::Trap); }
 
   Kind getKind() const { return kind; }

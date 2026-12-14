@@ -282,7 +282,7 @@ public:
 
   Jump jump(uint64_t address);
   Jump jump(Value target);
-  Return ret(Value value = {});
+  Return ret(Value value = {}, Value target = {});
 
   Instruction *clone(Instruction &op, IRMapping &mapper) {
     return insert(op.clone(mapper));
