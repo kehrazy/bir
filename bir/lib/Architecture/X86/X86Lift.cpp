@@ -158,6 +158,24 @@ Value X86::Lifter::pop(Value offset, unsigned extra) {
 
 Instruction *X86::Lifter::liftStackTransfer() {
   return b.create<scf::ExecuteRegion>([&](OpBuilder &, Location) {
+    if (inst.getIClass() == XED_ICLASS_CALL_NEAR) {
+      // Evaluate indirect targets using the stack pointer before the push.
+      Value callee = readOperand(0);
+      push(b.constant(operands.stackType,
+                      inst.loc.getOffset() + inst.loc.getLength()));
+      b.call(callee);
+      return;
+    }
+    if (inst.getIClass() == XED_ICLASS_RET_NEAR) {
+      unsigned extra = 0;
+      if (!operands.inputs.empty())
+        extra = std::get<IntegerAttr>(operands.inputs.front())
+                    .getValue()
+                    .getZExtValue();
+      Value address = pop(b.load(inst.target->getStackPointer()), extra);
+      b.ret(/*value=*/{}, address);
+      return;
+    }
     if (inst.getIClass() == XED_ICLASS_PUSH) {
       push(readOperand(0));
       return;
@@ -1888,6 +1906,8 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_PMOVZXDQ:
   case XED_ICLASS_VPMOVZXDQ:
     return liftExtension(/*isSigned=*/false, 32);
+  case XED_ICLASS_CALL_NEAR:
+  case XED_ICLASS_RET_NEAR:
   case XED_ICLASS_PUSH:
   case XED_ICLASS_POP:
   case XED_ICLASS_LEAVE:

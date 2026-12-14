@@ -452,6 +452,113 @@ TEST(X86Test, PopAndLeave) {
   check({0x66, 0xc9}, target->rbp, target->bp);
 }
 
+TEST(X86Test, NearCall) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto check = [&](x86::Mode mode, ArrayRef<uint8_t> bytes) {
+    auto *target = ctx.getOrLoadArchitecture<X86>(mode);
+    auto inst = target->decode(bytes, 0x1000);
+    ASSERT_TRUE(succeeded(inst));
+    auto root = inst->lift(b);
+    ASSERT_TRUE(succeeded(root));
+    ASSERT_TRUE(succeeded(verify(*root)));
+    auto body = cast<scf::ExecuteRegion>(*root);
+    EXPECT_EQ(body.getControlFlow().getKind(), ControlFlow::Kind::Call);
+    EXPECT_EQ(body.getControlFlow().getTarget(), 0x1000 + bytes.size() - 1);
+    SmallVector<Store> writes;
+    for (Instruction &op : body.getRegion().front())
+      if (auto store = dyn_cast<Store>(&op))
+        writes.push_back(store);
+    ASSERT_EQ(writes.size(), 2u);
+    auto sp = target->getStackPointer();
+    EXPECT_EQ(writes.front().getSource().getOwner<Constant>().getValue(),
+              b.getIntegerAttr(sp.getType(), 0x1000 + bytes.size()));
+    EXPECT_EQ(writes.back().getDestination(), sp);
+  };
+  check(x86::Mode::Long64, {0xe8, 0xff, 0xff, 0xff, 0xff});
+  check(x86::Mode::Legacy32, {0xe8, 0xff, 0xff, 0xff, 0xff});
+  check(x86::Mode::Legacy16, {0xe8, 0xff, 0xff});
+}
+
+TEST(X86Test, IndirectCall) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  auto check = [&](ArrayRef<uint8_t> bytes, bool memory) {
+    auto inst = target->decode(bytes, 0);
+    ASSERT_TRUE(succeeded(inst));
+    auto root = inst->lift(b);
+    ASSERT_TRUE(succeeded(root));
+    ASSERT_TRUE(succeeded(verify(*root)));
+    auto body = cast<scf::ExecuteRegion>(*root);
+    EXPECT_FALSE(body.getControlFlow().getTarget());
+    Load callee;
+    bool stored = false;
+    bool called = false;
+    for (Instruction &op : body.getRegion().front()) {
+      if (auto load = dyn_cast<Load>(&op)) {
+        EXPECT_FALSE(stored);
+        if (!callee || load.getSource().getOwner<Deref>())
+          callee = load;
+      }
+      if (isa<Store>(op))
+        stored = true;
+      if (auto call = dyn_cast<Call>(&op)) {
+        EXPECT_TRUE(stored);
+        EXPECT_EQ(call.getTarget(), callee.getResult());
+        called = true;
+      }
+    }
+    ASSERT_TRUE(called);
+    Value source = callee.getSource();
+    if (memory)
+      source =
+          source.getOwner<Deref>().getAddress().getOwner<Load>().getSource();
+    EXPECT_EQ(source, memory ? target->rsp : target->rax);
+  };
+  check({0xff, 0xd0}, false);
+  check({0xff, 0x14, 0x24}, true);
+}
+
+TEST(X86Test, NearReturn) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto check = [&](x86::Mode mode, ArrayRef<uint8_t> bytes, unsigned extra) {
+    auto *target = ctx.getOrLoadArchitecture<X86>(mode);
+    auto inst = target->decode(bytes, 0);
+    ASSERT_TRUE(succeeded(inst));
+    auto root = inst->lift(b);
+    ASSERT_TRUE(succeeded(root));
+    ASSERT_TRUE(succeeded(verify(*root)));
+    auto body = cast<scf::ExecuteRegion>(*root);
+    EXPECT_EQ(body.getControlFlow().getKind(), ControlFlow::Kind::Return);
+    auto sp = target->getStackPointer();
+    auto type = cast<IntegerType>(sp.getType());
+    Store update;
+    Return ret;
+    for (Instruction &op : body.getRegion().front()) {
+      if (auto store = dyn_cast<Store>(&op))
+        update = store;
+      if (auto transfer = dyn_cast<Return>(&op)) {
+        EXPECT_TRUE(update);
+        ret = transfer;
+      }
+    }
+    ASSERT_TRUE(ret && update);
+    EXPECT_FALSE(ret.getValue());
+    EXPECT_EQ(ret.getTarget().getType(), type);
+    EXPECT_TRUE(ret.getTarget().getOwner<Load>().getSource().getOwner<Deref>());
+    EXPECT_EQ(update.getDestination(), sp);
+    auto delta = update.getSource().getOwner<Add>().getRhs();
+    EXPECT_EQ(delta.getOwner<Constant>().getValue(),
+              b.getIntegerAttr(type, type.getWidth() / 8 + extra));
+  };
+  check(x86::Mode::Long64, {0xc3}, 0);
+  check(x86::Mode::Long64, {0xc2, 0x10, 0x01}, 272);
+  check(x86::Mode::Legacy32, {0xc2, 0x10, 0x00}, 16);
+  check(x86::Mode::Legacy16, {0xc3}, 0);
+}
+
 TEST(X86Test, CounterJump) {
   BIRContext ctx;
   OpBuilder b(&ctx);
