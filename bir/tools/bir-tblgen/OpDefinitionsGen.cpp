@@ -387,7 +387,7 @@ void OpEmitter::genCreate(ArrayRef<MethodParameter> params) {
   auto &body = method->body();
   body << "  ::bir::InstructionState odsState(odsLoc, "
           "::bir::InstructionName::get<"
-       << op.getCppClassName() << ">(odsBuilder.getContext()));\n";
+       << op.getCppClassName() << ">(odsLoc.getContext()));\n";
   if (op.getNumCoreAttributes())
     body << "  Properties properties{};\n  "
             "odsState.useProperties(properties);\n";

@@ -227,6 +227,9 @@ private:
 struct InstructionState {
   explicit InstructionState(InstructionName name)
       : InstructionState(UnknownLoc::get(name.getContext()), name) {}
+  InstructionState(Location location, StringRef name)
+      : InstructionState(location,
+                         InstructionName(name, location.getContext())) {}
   InstructionState(Location location, InstructionName name)
       : location(location), name(name) {}
   InstructionState(InstructionName name, ValueRange operands,
