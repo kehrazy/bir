@@ -38,6 +38,23 @@ void ZExt::print(OpAsmPrinter &printer) {
   printer << "zext(" << getInput() << ')';
 }
 
+void SExt::print(OpAsmPrinter &printer) {
+  printer << "sext(" << getInput() << ')';
+}
+
+void Trunc::print(OpAsmPrinter &printer) {
+  printer << "trunc(" << getInput() << ')';
+}
+
+void Bitcast::print(OpAsmPrinter &printer) {
+  printer << "bitcast(" << getInput() << ')';
+}
+
+void Select::print(OpAsmPrinter &printer) {
+  printer << "select(" << getCondition() << ", " << getTrueValue() << ", "
+          << getFalseValue() << ')';
+}
+
 ControlFlow Jump::getControlFlow() {
   if (auto constant = getTarget().getOwner<Constant>()) {
     const APInt &address = constant.getValue().getValue();
@@ -125,6 +142,22 @@ ULt OpBuilder::ult(Value lhs, Value rhs) {
 
 ZExt OpBuilder::zext(IntegerType type, Value input) {
   return ZExt::create(*this, type, input);
+}
+
+SExt OpBuilder::sext(IntegerType type, Value input) {
+  return SExt::create(*this, type, input);
+}
+
+Trunc OpBuilder::trunc(IntegerType type, Value input) {
+  return Trunc::create(*this, type, input);
+}
+
+Bitcast OpBuilder::bitcast(Type type, Value input) {
+  return Bitcast::create(*this, type, input);
+}
+
+Select OpBuilder::select(Value condition, Value trueValue, Value falseValue) {
+  return Select::create(*this, condition, trueValue, falseValue);
 }
 
 Jump OpBuilder::jump(uint64_t address) {

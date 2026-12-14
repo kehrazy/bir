@@ -27,6 +27,12 @@ inline Type getElementTypeOrSelf(Type type) {
 /// the element width.
 Type getLiteralType(Type type);
 
+/// Return the mask with one bit per element of the given type.
+Type getMaskType(Type type);
+
+/// Require the same statically known number of bits.
+bool haveSameBitWidth(Type lhs, Type rhs);
+
 namespace detail {
 struct IntegerTypeStorage;
 } // namespace detail

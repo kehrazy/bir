@@ -326,6 +326,27 @@ TEST(BuiltinOpsTest, ElementwiseArithmetic) {
   EXPECT_TRUE(failed(verify(b.add(x, b.unknown(b.getI32Type())))));
 }
 
+TEST(BuiltinOpsTest, VectorSelection) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto i128 = b.getIntegerType(128);
+  auto type = b.getVectorType({4}, b.getI32Type());
+  auto x = b.bitcast(type, b.unknown(i128));
+  auto mask = b.bitcast(getMaskType(type),
+                        b.trunc(b.getI4Type(), b.unknown(b.getI64Type())));
+  auto result = b.select(mask, x, b.constant(type, 0));
+  EXPECT_TRUE(succeeded(verify(b.bitcast(i128, result))));
+  EXPECT_EQ(result.getCondition().getType(),
+            b.getVectorType({4}, b.getI1Type()));
+  EXPECT_TRUE(
+      succeeded(verify(b.sext(b.getI64Type(), b.unknown(b.getI8Type())))));
+  ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
+  EXPECT_TRUE(failed(verify(b.bitcast(type, b.unknown(b.getI64Type())))));
+  EXPECT_TRUE(failed(verify(b.select(x, x, x))));
+  EXPECT_TRUE(failed(verify(b.select(mask, x, mask))));
+  EXPECT_TRUE(failed(verify(b.trunc(i128, b.unknown(i128)))));
+}
+
 TEST(BuiltinOpsTest, WideConstantBuilder) {
   BIRContext ctx;
   OpBuilder b(&ctx);

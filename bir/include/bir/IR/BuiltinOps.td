@@ -137,13 +137,57 @@ def BIR_ULt : BIR_Compare<"ult", "u<"> {
   let summary = "Compare two unsigned integers";
 }
 
-def BIR_ZExt : BIR_Op<"zext", [NoMemoryEffect,
+class BIR_Extend<string mnemonic> : BIR_Op<mnemonic, [NoMemoryEffect,
     PredOpTrait<"result must be wider than the input",
                 CPred<"$_insn.getType().getWidth() > "
                       "$_insn.getInput().getType().getWidth()">>]> {
-  let summary = "Zero-extend a bit string";
   let arguments = (ins AnyBits:$input);
   let results = (outs AnyBits:$result);
+  let hasCustomAssemblyFormat = 1;
+}
+
+def BIR_ZExt : BIR_Extend<"zext"> {
+  let summary = "Zero-extend a bit string";
+}
+
+def BIR_SExt : BIR_Extend<"sext"> {
+  let summary = "Sign-extend a bit string";
+}
+
+def BIR_Trunc : BIR_Op<"trunc", [NoMemoryEffect,
+    PredOpTrait<"result must be narrower than the input",
+                CPred<"$_insn.getType().getWidth() < "
+                      "$_insn.getInput().getType().getWidth()">>]> {
+  let summary = "Keep the low bits of a bit string";
+  let arguments = (ins AnyBits:$input);
+  let results = (outs AnyBits:$result);
+  let hasCustomAssemblyFormat = 1;
+}
+
+def BIR_Bitcast : BIR_Op<"bitcast", [NoMemoryEffect,
+    PredOpTrait<"input and result must have the same bit width",
+      CPred<"::bir::haveSameBitWidth($input.getType(), $result.getType())">>]> {
+  let summary = "Reinterpret bits with element zero in the low bits";
+  let arguments = (ins BitsLike:$input);
+  let results = (outs BitsLike:$result);
+  let hasCustomAssemblyFormat = 1;
+}
+
+def BIR_Select : BIR_Op<"select", [NoMemoryEffect,
+    PredOpTrait<"alternatives must have the result type",
+      CPred<"$trueValue.getType() == $result.getType() && "
+            "$falseValue.getType() == $result.getType()">>,
+    PredOpTrait<"expected one condition bit per element",
+      CPred<"$condition.getType() == ::bir::getMaskType($result.getType())">>]> {
+  let summary = "Select between two values elementwise";
+  let arguments = (ins BitsLike:$condition, BitsLike:$trueValue, BitsLike:$falseValue);
+  let results = (outs BitsLike:$result);
+  let builders = [
+    OpBuilder<(ins "::bir::Value":$condition, "::bir::Value":$trueValue,
+                   "::bir::Value":$falseValue), [{
+      build($_builder, $_state, trueValue.getType(), condition, trueValue, falseValue);
+    }]>
+  ];
   let hasCustomAssemblyFormat = 1;
 }
 

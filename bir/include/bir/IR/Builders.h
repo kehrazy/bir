@@ -17,6 +17,10 @@
 #include "bir/Interfaces/FlagInterfaces.h"
 
 namespace bir {
+class SExt;
+class Trunc;
+class Bitcast;
+class Select;
 class Add;
 class Constant;
 class Deref;
@@ -155,6 +159,11 @@ public:
   SLt slt(Value lhs, Value rhs);
   ULt ult(Value lhs, Value rhs);
   ZExt zext(IntegerType type, Value input);
+
+  SExt sext(IntegerType type, Value input);
+  Trunc trunc(IntegerType type, Value input);
+  Bitcast bitcast(Type type, Value input);
+  Select select(Value condition, Value trueValue, Value falseValue);
 
   Jump jump(uint64_t address);
   Jump jump(Value target);

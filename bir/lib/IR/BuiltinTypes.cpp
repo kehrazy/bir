@@ -8,6 +8,7 @@
 
 #include "bir/IR/BuiltinTypes.h"
 #include "bir/IR/OpImplementation.h"
+#include "llvm/Support/MathExtras.h"
 
 #define GET_TYPEDEF_CLASSES
 #include "bir/IR/BuiltinTypes.cpp.inc"
@@ -69,4 +70,30 @@ Type bir::getLiteralType(Type type) {
     return vector.getElementType();
   }
   return type;
+}
+
+Type bir::getMaskType(Type type) {
+  auto bit = IntegerType::get(type.getContext(), 1);
+  if (auto vec = dyn_cast<VectorType>(type))
+    return VectorType::get(vec.getShape(), bit);
+  return bit;
+}
+
+static std::optional<int64_t> getBitWidth(Type type) {
+  if (auto bits = dyn_cast<IntegerType>(type))
+    return bits.getWidth();
+  auto vec = cast<VectorType>(type);
+  auto element = dyn_cast<IntegerType>(vec.getElementType());
+  if (!element)
+    return std::nullopt;
+  int64_t width = element.getWidth();
+  for (int64_t size : vec.getShape())
+    if (size < 0 || llvm::MulOverflow(width, size, width))
+      return std::nullopt;
+  return width;
+}
+
+bool bir::haveSameBitWidth(Type lhs, Type rhs) {
+  auto width = getBitWidth(lhs);
+  return width && width == getBitWidth(rhs);
 }
