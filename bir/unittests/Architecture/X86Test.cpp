@@ -744,5 +744,10 @@ TEST(X86Test, NamedInputs) {
   EXPECT_EQ(target->r15w.getType(), b.getI16Type());
   EXPECT_EQ(target->r15d.getType(), b.getI32Type());
   EXPECT_EQ(target->r15.getType(), b.getI64Type());
+  EXPECT_EQ(target->mm7.getType(), b.getI64Type());
+  EXPECT_EQ(target->k1.getType(), b.getI64Type());
+  EXPECT_EQ(target->xmm0.getType(), b.getIntegerType(128));
+  EXPECT_EQ(target->ymm16.getType(), b.getIntegerType(256));
+  EXPECT_EQ(target->zmm31.getType(), b.getIntegerType(512));
 }
 } // namespace
