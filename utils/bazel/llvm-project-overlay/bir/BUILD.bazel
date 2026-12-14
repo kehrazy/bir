@@ -43,7 +43,7 @@ cc_binary(
     srcs = ["tools/bir-tblgen/bir-tblgen.cpp"],
     deps = [
         "//llvm:TableGen",
-        "//mlir:GenInfo",
         "//mlir:MlirTableGenMain",
+        "//mlir:TableGenSupport",
     ],
 )

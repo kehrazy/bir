@@ -11066,28 +11066,29 @@ cc_binary(
     deps = [":VulkanRuntime"],
 )
 
-cc_library(
-    name = "TableGenFormat",
-    srcs = ["lib/TableGen/Format.cpp"],
-    hdrs = ["include/mlir/TableGen/Format.h"],
-    includes = ["include"],
-    deps = [
-        ":Support",
-        "//llvm:Support",
-    ],
-)
+# Generator infrastructure shared by tools that do not consume MLIR operations.
+TABLEGEN_SUPPORT_SRCS = [
+    "lib/TableGen/Format.cpp",
+    "lib/TableGen/GenInfo.cpp",
+    "lib/TableGen/Interfaces.cpp",
+]
+
+TABLEGEN_SUPPORT_HDRS = [
+    "include/mlir/TableGen/Format.h",
+    "include/mlir/TableGen/GenInfo.h",
+    "include/mlir/TableGen/GenNameParser.h",
+    "include/mlir/TableGen/Interfaces.h",
+]
 
 cc_library(
-    name = "GenInfo",
-    srcs = ["lib/TableGen/GenInfo.cpp"],
-    hdrs = [
-        "include/mlir/TableGen/GenInfo.h",
-        "include/mlir/TableGen/GenNameParser.h",
-    ],
+    name = "TableGenSupport",
+    srcs = TABLEGEN_SUPPORT_SRCS,
+    hdrs = TABLEGEN_SUPPORT_HDRS,
     includes = ["include"],
     deps = [
         ":Support",
         "//llvm:Support",
+        "//llvm:TableGen",
     ],
 )
 
@@ -11095,24 +11096,16 @@ cc_library(
     name = "TableGen",
     srcs = glob(
         ["lib/TableGen/*.cpp"],
-        exclude = [
-            "lib/TableGen/Format.cpp",
-            "lib/TableGen/GenInfo.cpp",
-        ],
+        exclude = TABLEGEN_SUPPORT_SRCS,
     ),
     hdrs = glob(
         ["include/mlir/TableGen/*.h"],
-        exclude = [
-            "include/mlir/TableGen/Format.h",
-            "include/mlir/TableGen/GenInfo.h",
-            "include/mlir/TableGen/GenNameParser.h",
-        ],
+        exclude = TABLEGEN_SUPPORT_HDRS,
     ),
     includes = ["include"],
     deps = [
-        ":GenInfo",
         ":Support",
-        ":TableGenFormat",
+        ":TableGenSupport",
         "//llvm:Support",
         "//llvm:TableGen",
         "//llvm:TargetParser",
@@ -11125,7 +11118,7 @@ cc_library(
     hdrs = glob(["include/mlir/Tools/mlir-tblgen/*.h"]),
     includes = ["include"],
     deps = [
-        ":GenInfo",
+        ":TableGenSupport",
         "//llvm:Support",
         "//llvm:TableGen",
     ],
@@ -11138,11 +11131,10 @@ cc_binary(
         "tools/mlir-tblgen/*.cpp",
     ]),
     deps = [
-        ":GenInfo",
         ":MlirTableGenMain",
         ":Support",
         ":TableGen",
-        ":TableGenFormat",
+        ":TableGenSupport",
         "//llvm:CodeGenTypes",
         "//llvm:Support",
         "//llvm:TableGen",
@@ -15641,7 +15633,7 @@ cc_library(
         ":PDLLODS",
         ":Support",
         ":TableGen",
-        ":TableGenFormat",
+        ":TableGenSupport",
         "//llvm:Support",
         "//llvm:TableGen",
         "//llvm:TargetParser",
