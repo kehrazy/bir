@@ -61,6 +61,12 @@ def X86_Flags : AttrDef<X86, "Flags", [
 
 def X86_CPUID : X86_Op<"cpuid", [NoMemoryEffect]> {
   let summary = "Query processor identification and feature information";
+  let description = [{
+    The values of EAX and ECX select the leaf and subleaf. The four results
+    are the low 32 bits of EAX, EBX, ECX and EDX, in that order. Each result
+    refers to the same query. The query has no data memory accesses and
+    preserves the arithmetic flags.
+  }];
   let arguments = (ins Bits<32>:$leaf, Bits<32>:$subleaf);
   let results = (outs Bits<32>:$eax, Bits<32>:$ebx,
                       Bits<32>:$ecx, Bits<32>:$edx);

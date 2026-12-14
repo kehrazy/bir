@@ -148,9 +148,38 @@ TEST(X86Test, CPUID) {
   EXPECT_TRUE(cpuid.getEax().use_empty());
   EXPECT_TRUE(cpuid.getEbx().use_empty());
   EXPECT_TRUE(cpuid.getEdx().use_empty());
-  ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
-  EXPECT_TRUE(failed(
-      verify(x86::CPUID::create(b, b.unknown(b.getI64Type()), subleaf))));
+}
+
+TEST(X86Test, VerifyCPUID) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  Value leaf = b.unknown(b.getI32Type());
+  Value subleaf = b.unknown(b.getI32Type());
+  Value wide = b.unknown(b.getI64Type());
+  SmallVector<Diagnostic> messages;
+  ScopedDiagnosticHandler handler(
+      &ctx, [&](Diagnostic &diag) { messages.push_back(std::move(diag)); });
+
+  auto check = [&](x86::CPUID cpuid, const Twine &slot, Type type) {
+    messages.clear();
+    ASSERT_TRUE(failed(verify(cpuid)));
+    ASSERT_EQ(messages.size(), 1u);
+    auto &diag = messages.front();
+    EXPECT_TRUE(StringRef(diag.str()).contains(slot.str()));
+    EXPECT_EQ(diag.getArguments().back().getAsType(), type);
+  };
+
+  for (unsigned i = 0; i != 2; ++i) {
+    auto cpuid = x86::CPUID::create(b, leaf, subleaf);
+    cpuid->setOperand(i, wide);
+    check(cpuid, "operand #" + Twine(i), wide.getType());
+  }
+
+  for (unsigned i = 0; i != 4; ++i) {
+    auto cpuid = x86::CPUID::create(b, leaf, subleaf);
+    cpuid->getResult(i).setType(b.getI8Type());
+    check(cpuid, "result #" + Twine(i), b.getI8Type());
+  }
 }
 
 TEST(X86Test, LiftCPUID) {
