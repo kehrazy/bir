@@ -249,3 +249,46 @@ cc_library(
         "//llvm:Support",
     ],
 )
+
+td_library(
+    name = "X86TdFiles",
+    srcs = ["include/bir/Architecture/X86/IL/X86.td"],
+    includes = ["include"],
+    deps = [
+        ":ControlFlowInterfacesTdFiles",
+        ":OpBaseTdFiles",
+        ":SideEffectInterfacesTdFiles",
+    ],
+)
+
+gentbl_cc_library(
+    name = "X86IncGen",
+    tbl_outs = {
+        "include/bir/Architecture/X86/IL/X86Ops.h.inc": ["-gen-op-decls"],
+        "include/bir/Architecture/X86/IL/X86Ops.cpp.inc": ["-gen-op-defs"],
+    },
+    tblgen = ":bir-tblgen",
+    td_file = "include/bir/Architecture/X86/IL/X86.td",
+    deps = [
+        ":ControlFlowInterfacesTdFiles",
+        ":OpBaseTdFiles",
+        ":SideEffectInterfacesTdFiles",
+    ],
+)
+
+cc_library(
+    name = "X86",
+    srcs = ["lib/Architecture/X86/X86.cpp"],
+    hdrs = [
+        "include/bir/Architecture/X86/IL/X86.h",
+        "include/bir/Architecture/X86/X86.h",
+    ],
+    includes = ["include"],
+    deps = [
+        ":ControlFlowInterfaces",
+        ":IR",
+        ":SideEffectInterfaces",
+        ":X86IncGen",
+        "//llvm:Support",
+    ],
+)

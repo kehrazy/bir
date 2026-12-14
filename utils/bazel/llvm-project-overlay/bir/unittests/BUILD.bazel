@@ -111,3 +111,18 @@ cc_test(
         "//third-party/unittest:gtest_main",
     ],
 )
+
+cc_test(
+    name = "architecture_tests",
+    size = "small",
+    srcs = [
+        "Architecture/X86Test.cpp",
+    ],
+    deps = [
+        "//bir:IR",
+        "//bir:X86",
+        "//llvm:Support",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)

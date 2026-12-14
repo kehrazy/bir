@@ -5,6 +5,7 @@ function(add_bir_unittest test_dirname)
   add_unittest(BIRUnitTests ${test_dirname} ${ARGN})
 endfunction()
 
+add_subdirectory(Architecture)
 add_subdirectory(Interfaces)
 add_subdirectory(IR)
 add_subdirectory(Rewrite)
