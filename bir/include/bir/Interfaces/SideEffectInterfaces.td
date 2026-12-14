@@ -9,100 +9,7 @@
 #ifndef BIR_INTERFACES_SIDEEFFECTINTERFACES_TD
 #define BIR_INTERFACES_SIDEEFFECTINTERFACES_TD
 
-include "bir/IR/Interface.td"
-
-class EffectOpInterfaceBase<string name, string baseEffect>
-    : OpInterface<name> {
-  let methods = [
-    InterfaceMethod<[{
-        Collects all of the operation's effects into `effects`.
-      }],
-      "void", "getEffects",
-         (ins "::llvm::SmallVectorImpl<::bir::SideEffects::EffectInstance<"
-              # baseEffect # ">> &":$effects)
-    >,
-  ];
-
-  let extraClassDeclaration = [{
-    /// Collect all of the effect instances that correspond to the given
-    /// `Effect` and place them in 'effects'.
-    template <typename Effect> void getEffects(
-      ::llvm::SmallVectorImpl<::bir::SideEffects::EffectInstance<
-                                              }] # baseEffect # [{>> &effects) {
-      getEffects(effects);
-      ::llvm::erase_if(effects, [&](auto &it) {
-        return !::llvm::isa<Effect>(it.getEffect());
-      });
-    }
-
-    /// Returns true if this operation exhibits the given effect.
-    template <typename Effect> bool hasEffect() {
-      ::llvm::SmallVector<::bir::SideEffects::EffectInstance<
-                                            }] # baseEffect # [{>, 4> effects;
-      getEffects(effects);
-      return ::llvm::any_of(effects, [](const auto &it) {
-        return ::llvm::isa<Effect>(it.getEffect());
-      });
-    }
-
-    /// Returns true if this operation only has the given effect.
-    template <typename Effect> bool onlyHasEffect() {
-      ::llvm::SmallVector<::bir::SideEffects::EffectInstance<
-                                            }] # baseEffect # [{>, 4> effects;
-      getEffects(effects);
-      return !effects.empty() && ::llvm::all_of(effects, [](const auto &it) {
-        return ::llvm::isa<Effect>(it.getEffect());
-      });
-    }
-
-    /// Returns true if this operation has no effects.
-    bool hasNoEffect() {
-      ::llvm::SmallVector<::bir::SideEffects::EffectInstance<
-                                            }] # baseEffect # [{>, 4> effects;
-      getEffects(effects);
-      return effects.empty();
-    }
-
-    /// Collect all of the effect instances that operate on the provided value
-    /// and place them in 'effects'.
-    void getEffectsOnValue(::bir::Value value,
-              ::llvm::SmallVectorImpl<::bir::SideEffects::EffectInstance<
-              }] # baseEffect # [{>> & effects) {
-      getEffects(effects);
-      ::llvm::erase_if(effects, [&](auto &it) { return it.getValue() != value; });
-    }
-
-    /// Return the effect of the given type `Effect` that is applied to the
-    /// given value, or std::nullopt if no effect exists.
-    template <typename Effect>
-    ::std::optional<::bir::SideEffects::EffectInstance<}] # baseEffect # [{>>
-    getEffectOnValue(::bir::Value value) {
-      ::llvm::SmallVector<::bir::SideEffects::EffectInstance<
-              }] # baseEffect # [{>, 4> effects;
-      getEffects(effects);
-      auto it = ::llvm::find_if(effects, [&](auto &it) {
-        return ::llvm::isa<Effect>(it.getEffect()) && it.getValue() == value;
-      });
-      if (it == effects.end())
-        return std::nullopt;
-      return *it;
-    }
-
-    /// Collect all of the effect instances that operate on the provided
-    /// resource and place them in 'effects'.
-    void getEffectsOnResource(::bir::SideEffects::Resource *resource,
-              ::llvm::SmallVectorImpl<::bir::SideEffects::EffectInstance<
-              }] # baseEffect # [{>> & effects) {
-      getEffects(effects);
-      ::llvm::erase_if(effects, [&](auto &it) {
-        return it.getResource()->getResourceID() != resource->getResourceID();
-      });
-    }
-  }];
-
-  // The base effect name of this interface.
-  string baseEffectName = baseEffect;
-}
+include "bir/Interfaces/SideEffectInterfaceBase.td"
 
 def MemoryEffectsOpInterface
     : EffectOpInterfaceBase<"MemoryEffectOpInterface",
@@ -117,5 +24,66 @@ def MemoryEffectsOpInterface
   let cppNamespace = "::bir";
   let cppIncludes = ["bir/Interfaces/SideEffectInterfaces.h"];
 }
+
+// The base class for defining specific memory effects.
+class MemoryEffect<string effectName, Resource resource, int stage,
+                   EffectRange range>
+  : SideEffect<MemoryEffectsOpInterface, effectName, resource, stage, range>;
+
+// This class represents the trait for memory effects that may be placed on
+// operations.
+class MemoryEffects<list<MemoryEffect> effects = []>
+  : SideEffectsTraitBase<MemoryEffectsOpInterface, effects>;
+
+//===----------------------------------------------------------------------===//
+// Effects
+//===----------------------------------------------------------------------===//
+
+// The following effect indicates that the operation allocates from some
+// resource. An 'allocate' effect implies only allocation of the resource, and
+// not any visible mutation or dereference.
+class MemAlloc<Resource resource, int stage = 0,
+               EffectRange range = PartialEffect>
+  : MemoryEffect<"::bir::MemoryEffects::Allocate", resource, stage, range>;
+def MemAlloc : MemAlloc<DefaultResource, 0, PartialEffect>;
+class MemAllocAt<int stage, EffectRange range = PartialEffect>
+  : MemAlloc<DefaultResource, stage, range>;
+
+// The following effect indicates that the operation frees some resource that
+// has been allocated. A 'free' effect implies only de-allocation of the
+// resource, and not any visible allocation, mutation or dereference.
+class MemFree<Resource resource, int stage = 0,
+              EffectRange range = PartialEffect>
+  : MemoryEffect<"::bir::MemoryEffects::Free", resource, stage, range>;
+def MemFree : MemFree<DefaultResource, 0, PartialEffect>;
+class MemFreeAt<int stage, EffectRange range = PartialEffect>
+  : MemFree<DefaultResource, stage, range>;
+
+// The following effect indicates that the operation reads from some
+// resource. A 'read' effect implies only dereferencing of the resource, and
+// not any visible mutation.
+class MemRead<Resource resource, int stage = 0,
+              EffectRange range = PartialEffect>
+  : MemoryEffect<"::bir::MemoryEffects::Read", resource, stage, range>;
+def MemRead : MemRead<DefaultResource, 0, PartialEffect>;
+class MemReadAt<int stage, EffectRange range = PartialEffect>
+  : MemRead<DefaultResource, stage, range>;
+
+// The following effect indicates that the operation writes to some
+// resource. A 'write' effect implies only mutating a resource, and not any
+// visible dereference or read.
+class MemWrite<Resource resource, int stage = 0,
+               EffectRange range = PartialEffect>
+  : MemoryEffect<"::bir::MemoryEffects::Write", resource, stage, range>;
+def MemWrite : MemWrite<DefaultResource, 0, PartialEffect>;
+class MemWriteAt<int stage, EffectRange range = PartialEffect>
+  : MemWrite<DefaultResource, stage, range>;
+
+//===----------------------------------------------------------------------===//
+// Effect Traits
+//===----------------------------------------------------------------------===//
+
+// Op has no effect on memory but may have undefined behavior.
+def NoMemoryEffect : MemoryEffects<[]>;
 
 #endif // BIR_INTERFACES_SIDEEFFECTINTERFACES_TD

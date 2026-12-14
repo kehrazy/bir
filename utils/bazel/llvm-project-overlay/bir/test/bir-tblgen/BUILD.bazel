@@ -16,6 +16,7 @@ licenses(["notice"])
         data = [
             "//bir:InterfaceTdFiles",
             "//bir:OpBaseTdFiles",
+            "//bir:SideEffectInterfacesTdFiles",
             "//bir:bir-tblgen",
             "//bir/test:lit_data",
         ],

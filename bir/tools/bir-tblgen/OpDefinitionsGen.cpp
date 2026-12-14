@@ -15,8 +15,10 @@
 #include "mlir/TableGen/Interfaces.h"
 #include "mlir/TableGen/Operator.h"
 #include "mlir/TableGen/Property.h"
+#include "mlir/TableGen/SideEffects.h"
 #include "mlir/TableGen/Trait.h"
 #include "llvm/ADT/StringExtras.h"
+#include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringSet.h"
 #include "llvm/Support/FormatVariadic.h"
 #include "llvm/TableGen/CodeGenHelpers.h"
@@ -54,7 +56,8 @@ class OpEmitter {
 public:
   explicit OpEmitter(const Operator &op);
 
-  void emitDecl(raw_ostream &os) const {
+  void emitDecl(raw_ostream &os, SmallVectorImpl<StringRef> &includes) const {
+    llvm::append_range(includes, effectIncludes);
     {
       NamespaceEmitter ns(os, "detail");
       genericAdaptorBase.writeDeclTo(os);
@@ -67,6 +70,7 @@ public:
 
 private:
   void genTraits();
+  void genSideEffectInterfaceMethods();
   void genOpInterfaceMethods(const InterfaceTrait &trait);
   void genPropertiesSupport();
   void genAttributeAccessors();
@@ -79,6 +83,7 @@ private:
   const Operator &op;
   Class genericAdaptorBase;
   OpClass opClass;
+  SmallVector<StringRef> effectIncludes;
 };
 } // namespace
 
@@ -99,6 +104,7 @@ OpEmitter::OpEmitter(const Operator &op)
                                      "variadic operand or result group");
 
   genTraits();
+  genSideEffectInterfaceMethods();
   auto *method = opClass.addStaticMethod<Method::Constexpr>(
       "::llvm::StringLiteral", "getOperationName");
   method->body() << "  return ::llvm::StringLiteral(\"" << op.getOperationName()
@@ -187,6 +193,108 @@ void OpEmitter::genTraits() {
       opClass.addTrait(iface->getFullyQualifiedTraitName());
       if (iface->shouldDeclareMethods())
         genOpInterfaceMethods(*iface);
+    }
+  }
+}
+
+void OpEmitter::genSideEffectInterfaceMethods() {
+  enum EffectKind { Operand, Result, Static };
+  struct EffectLocation {
+    /// The effect applied.
+    SideEffect effect;
+
+    /// The index if the kind is not static.
+    unsigned index;
+
+    /// The kind of the location.
+    unsigned kind;
+  };
+
+  llvm::StringMap<SmallVector<EffectLocation, 1>> interfaceEffects;
+  auto resolveDecorators = [&](Operator::var_decorator_range decorators,
+                               unsigned index, unsigned kind) {
+    for (auto decorator : decorators)
+      if (SideEffect *effect = dyn_cast<SideEffect>(&decorator)) {
+        opClass.addTrait(effect->getInterfaceTrait());
+        llvm::append_range(effectIncludes, effect->getCppIncludes());
+        interfaceEffects[effect->getBaseEffectName()].push_back(
+            EffectLocation{*effect, index, kind});
+      }
+  };
+
+  // Collect static effects, including empty sets such as NoMemoryEffect.
+  for (const auto &trait : op.getTraits()) {
+    const auto *opTrait = dyn_cast<tblgen::SideEffectTrait>(&trait);
+    if (!opTrait)
+      continue;
+    auto &effects = interfaceEffects[opTrait->getBaseEffectName()];
+    for (auto decorator : opTrait->getEffects())
+      effects.push_back(EffectLocation{cast<SideEffect>(decorator),
+                                       /*index=*/0, EffectKind::Static});
+  }
+  unsigned operand = 0;
+  for (auto [i, arg] : llvm::enumerate(op.getArgs()))
+    if (isa<NamedTypeConstraint *>(arg))
+      resolveDecorators(op.getArgDecorators(i), operand++, EffectKind::Operand);
+  for (unsigned i = 0, e = op.getNumResults(); i != e; ++i)
+    resolveDecorators(op.getResultDecorators(i), i, EffectKind::Result);
+
+  // The code used to add an effect instance.
+  // {0}: The effect class.
+  // {1}: Optional value.
+  // {2}: Optional parameters attribute.
+  // {3}: The side effect stage.
+  // {4}: Does this side effect act on every single value of resource.
+  // {5}: The resource class.
+  const char *addEffectCode =
+      "  effects.emplace_back({0}::get(), {1}{2}{3}, {4}, {5}::get());\n";
+
+  for (auto &it : interfaceEffects) {
+    // Generate the 'getEffects' method.
+    std::string type = llvm::formatv("::llvm::SmallVectorImpl<::bir::"
+                                     "SideEffects::EffectInstance<{0}>> &",
+                                     it.first())
+                           .str();
+    auto *getEffects = opClass.addMethod("void", "getEffects",
+                                         MethodParameter(type, "effects"));
+    if (!getEffects)
+      PrintFatalError(op.getLoc(), "duplicate getEffects method");
+    auto &body = getEffects->body();
+
+    // Add effect instances for each of the locations marked on the operation.
+    for (auto &location : it.second) {
+      StringRef effect = location.effect.getName();
+      StringRef resource = location.effect.getResource();
+      std::string parameters = location.effect.getParameters().str();
+      if (!parameters.empty())
+        parameters += ", ";
+      int stage = (int)location.effect.getStage();
+      bool effectOnFullRegion = (int)location.effect.getEffectOnfullRegion();
+      if (location.kind == EffectKind::Static) {
+        // A static instance has no attached value.
+        body << llvm::formatv(addEffectCode, effect, "", parameters, stage,
+                              effectOnFullRegion, resource)
+                    .str();
+        continue;
+      }
+
+      bool isOperand = location.kind == EffectKind::Operand;
+      const auto &value = isOperand ? op.getOperand(location.index)
+                                    : op.getResult(location.index);
+      std::string index = std::to_string(location.index);
+      if (value.isVariableLength()) {
+        body << "  for (unsigned idx = " << index
+             << "; idx < getInstruction()->"
+             << (isOperand ? "getNumOperands" : "getNumResults")
+             << "(); ++idx)\n  ";
+        index = "idx";
+      }
+      std::string argument =
+          isOperand
+              ? "&getInstruction()->getOpOperand(" + index + "), "
+              : "::bir::Value(getInstruction()->getResult(" + index + ")), ";
+      body << llvm::formatv(addEffectCode, effect, argument, parameters, stage,
+                            effectOnFullRegion, resource);
     }
   }
 }
@@ -762,7 +870,7 @@ static bool emitOpDecls(const RecordKeeper &records, raw_ostream &os) {
 
     {
       NamespaceEmitter ns(declOs, op.getCppNamespace());
-      OpEmitter(op).emitDecl(declOs);
+      OpEmitter(op).emitDecl(declOs, includes);
     }
     if (op.getNumCoreAttributes())
       declOs << "MLIR_DECLARE_EXPLICIT_TYPE_ID(" << op.getCppNamespace()
