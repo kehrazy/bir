@@ -1,4 +1,4 @@
-//===- Value.h - Instruction result slots -----------------------*- C++ -*-===//
+//===- Value.h - Registers and results --------------------------*- C++ -*-===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -15,66 +15,139 @@
 #include "llvm/ADT/SmallPtrSet.h"
 
 namespace bir {
+class Architecture;
 class Instruction;
 class OpOperand;
 
 namespace detail {
 class OperandStorage;
 
-/// The low bits of the type encode the first seven result numbers. The
-/// remaining tag denotes a slot whose index follows the common header.
-class alignas(8) OpResultImpl : public IRObjectWithUseList<OpOperand> {
+/// The base class for all derived Value classes. It contains all of the
+/// components that are shared across Value classes.
+class alignas(8) ValueImpl : public IRObjectWithUseList<OpOperand> {
 public:
+  /// The enumeration represents the various different kinds of values the
+  /// internal representation may take. We use all of the bits from Type that we
+  /// can to store indices inline.
+  enum class Kind {
+    /// The first N kinds are all inline operation results. An inline operation
+    /// result means that the kind represents the result number. This removes
+    /// the need to store an additional index value. The derived class here is
+    /// an `OpResultImpl`.
+    InlineOpResult = 0,
+
+    /// The next kind represents an 'out-of-line' operation result. This is for
+    /// results with numbers larger than we can represent inline. The derived
+    /// class here is an `OpResultImpl`.
+    OutOfLineOpResult = 6,
+
+    /// An architecture register occupies the remaining tag.
+    Register = 7
+  };
+
+  /// Return the type of this value.
   Type getType() const { return typeAndKind.getPointer(); }
-  void setType(Type type) { typeAndKind.setPointer(type); }
-  unsigned getKind() const { return typeAndKind.getInt(); }
-  Instruction *getOwner() const;
-  unsigned getResultNumber() const;
-  OpResultImpl *getNextResultAtOffset(intptr_t offset);
-  static constexpr unsigned getMaxInlineResults() { return 7; }
+
+  /// Set the type of this value.
+  void setType(Type type) { return typeAndKind.setPointer(type); }
+
+  /// Return the kind of this value.
+  Kind getKind() const { return typeAndKind.getInt(); }
 
 protected:
-  OpResultImpl(Type type, unsigned kind) : typeAndKind(type, kind) {}
+  ValueImpl(Type type, Kind kind) : typeAndKind(type, kind) {}
 
-private:
-  llvm::PointerIntPair<Type, 3> typeAndKind;
+  /// Expose a few methods explicitly for the debugger to call for
+  /// visualization.
+#ifndef NDEBUG
+  LLVM_DUMP_METHOD Type debug_getType() const { return getType(); }
+  LLVM_DUMP_METHOD Kind debug_getKind() const { return getKind(); }
+
+#endif
+
+  /// The type of this result and the kind.
+  llvm::PointerIntPair<Type, 3, Kind> typeAndKind;
 };
 
+/// This class provides the implementation for an operation result.
+class alignas(8) OpResultImpl : public ValueImpl {
+public:
+  using ValueImpl::ValueImpl;
+
+  static bool classof(const ValueImpl *value) {
+    return value->getKind() != ValueImpl::Kind::Register;
+  }
+
+  /// Returns the parent operation of this result.
+  Instruction *getOwner() const;
+
+  /// Returns the result number of this op result.
+  unsigned getResultNumber() const;
+
+  /// Returns the next operation result at `offset` after this result. This
+  /// method is useful when indexing the result storage of an operation, given
+  /// that there is more than one kind of operation result (with the different
+  /// kinds having different sizes) and that operations are stored in reverse
+  /// order.
+  OpResultImpl *getNextResultAtOffset(intptr_t offset);
+
+  /// Returns the maximum number of results that can be stored inline.
+  static unsigned getMaxInlineResults() {
+    return static_cast<unsigned>(Kind::OutOfLineOpResult);
+  }
+};
+
+/// This class provides the implementation for an operation result whose index
+/// can be represented "inline" in the underlying ValueImpl.
 struct InlineOpResult : public OpResultImpl {
-  InlineOpResult(Type type, unsigned resultNo) : OpResultImpl(type, resultNo) {
+public:
+  InlineOpResult(Type type, unsigned resultNo)
+      : OpResultImpl(type, static_cast<ValueImpl::Kind>(resultNo)) {
     assert(resultNo < getMaxInlineResults());
   }
 
+  /// Return the result number of this op result.
+  unsigned getResultNumber() const { return static_cast<unsigned>(getKind()); }
+
   static bool classof(const OpResultImpl *value) {
-    return value->getKind() != getMaxInlineResults();
+    return value->getKind() != ValueImpl::Kind::OutOfLineOpResult;
   }
 };
 
-struct OutOfLineOpResult : public OpResultImpl {
+/// This class provides the implementation for an operation result whose index
+/// cannot be represented "inline", and thus requires an additional index field.
+class OutOfLineOpResult : public OpResultImpl {
+public:
   OutOfLineOpResult(Type type, uint64_t outOfLineIndex)
-      : OpResultImpl(type, getMaxInlineResults()),
+      : OpResultImpl(type, Kind::OutOfLineOpResult),
         outOfLineIndex(outOfLineIndex) {}
 
   static bool classof(const OpResultImpl *value) {
-    return value->getKind() == getMaxInlineResults();
+    return value->getKind() == ValueImpl::Kind::OutOfLineOpResult;
   }
 
+  /// Return the result number of this op result.
+  unsigned getResultNumber() const {
+    return outOfLineIndex + getMaxInlineResults();
+  }
+
+  /// The trailing result number, or the offset from the beginning of the
+  /// `OutOfLineOpResult` array.
   uint64_t outOfLineIndex;
 };
 
+/// Return the result number of this op result.
 inline unsigned OpResultImpl::getResultNumber() const {
-  if (const auto *result = dyn_cast<OutOfLineOpResult>(this))
-    return getMaxInlineResults() + result->outOfLineIndex;
-  return getKind();
+  if (const auto *outOfLineResult = dyn_cast<OutOfLineOpResult>(this))
+    return outOfLineResult->getResultNumber();
+  return cast<InlineOpResult>(this)->getResultNumber();
 }
 } // namespace detail
 
-/// A pointer-sized reference to a typed result of a child instruction.
-/// Multiple operands may select the same slot, including within a single
-/// parent.
+/// A typed reference to a register or a specific instruction result.
 class Value {
 public:
-  constexpr Value(detail::OpResultImpl *impl = nullptr) : impl(impl) {}
+  constexpr Value(detail::ValueImpl *impl = nullptr) : impl(impl) {}
 
   constexpr Value(std::nullptr_t) : impl(nullptr) {}
   Value(Instruction *inst);
@@ -86,7 +159,7 @@ public:
   /// Return the type of this value.
   Type getType() const { return impl->getType(); }
 
-  /// Return the context of this result's type.
+  /// Return the context of this value.
   BIRContext *getContext() const { return getType().getContext(); }
 
   /// Mutate the type of this Value to be of the specified type.
@@ -97,9 +170,8 @@ public:
   /// place.
   void setType(Type newType) { impl->setType(newType); }
 
-  /// Return the expression that owns this result slot. To visit its parents,
-  /// use getUsers().
-  Instruction *getOwner() const { return impl->getOwner(); }
+  /// Return the instruction that owns this result, or null for a register.
+  Instruction *getOwner() const;
 
   /// Return the owner if it is an instance of `OpTy`.
   template <typename OpTy>
@@ -191,16 +263,15 @@ public:
   /// Methods for supporting PointerLikeTypeTraits.
   void *getAsOpaquePointer() const { return impl; }
   static Value getFromOpaquePointer(const void *pointer) {
-    return reinterpret_cast<detail::OpResultImpl *>(
-        const_cast<void *>(pointer));
+    return reinterpret_cast<detail::ValueImpl *>(const_cast<void *>(pointer));
   }
-  detail::OpResultImpl *getImpl() const { return impl; }
+  detail::ValueImpl *getImpl() const { return impl; }
 
   friend ::llvm::hash_code hash_value(Value arg);
 
 protected:
   /// A pointer to the internal implementation of the value.
-  detail::OpResultImpl *impl;
+  detail::ValueImpl *impl;
 };
 
 /// This class represents an operand of an operation. Instances of this class
@@ -258,7 +329,15 @@ class OpResult : public Value {
 public:
   using Value::Value;
 
-  static bool classof(Value value) { return true; }
+  static bool classof(Value value) {
+    return llvm::isa<detail::OpResultImpl>(value.getImpl());
+  }
+
+  using Value::getOwner;
+  Instruction *getOwner() const { return getImpl()->getOwner(); }
+  detail::OpResultImpl *getImpl() const {
+    return static_cast<detail::OpResultImpl *>(impl);
+  }
 
   /// Returns the number of this result.
   unsigned getResultNumber() const { return getImpl()->getResultNumber(); }
@@ -308,7 +387,7 @@ public:
   }
   enum {
     NumLowBitsAvailable =
-        PointerLikeTypeTraits<bir::detail::OpResultImpl *>::NumLowBitsAvailable
+        PointerLikeTypeTraits<bir::detail::ValueImpl *>::NumLowBitsAvailable
   };
 };
 template <>
@@ -316,7 +395,7 @@ struct PointerLikeTypeTraits<bir::OpResult>
     : public PointerLikeTypeTraits<bir::Value> {
 public:
   static inline bir::OpResult getFromVoidPointer(void *pointer) {
-    return reinterpret_cast<bir::detail::OpResultImpl *>(pointer);
+    return reinterpret_cast<bir::detail::ValueImpl *>(pointer);
   }
 };
 template <typename T>
@@ -324,7 +403,7 @@ struct PointerLikeTypeTraits<bir::detail::TypedValue<T>>
     : public PointerLikeTypeTraits<bir::Value> {
 public:
   static inline bir::detail::TypedValue<T> getFromVoidPointer(void *pointer) {
-    return reinterpret_cast<bir::detail::OpResultImpl *>(pointer);
+    return reinterpret_cast<bir::detail::ValueImpl *>(pointer);
   }
 };
 

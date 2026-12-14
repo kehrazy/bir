@@ -51,8 +51,7 @@ Instruction *Instruction::create(const InstructionState &state) {
 
   assert(llvm::all_of(state.operands,
                       [&](Value operand) {
-                        return operand &&
-                               operand.getOwner()->getContext() == context;
+                        return operand && operand.getContext() == context;
                       }) &&
          "expected operands in this context");
   if (needsOperands)

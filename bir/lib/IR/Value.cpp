@@ -1,4 +1,4 @@
-//===- Value.cpp - Instruction result slots -------------------------------===//
+//===- Value.cpp - Registers and results ----------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -14,7 +14,7 @@ using namespace bir::detail;
 
 Instruction *OpResultImpl::getOwner() const {
   // Results immediately precede the instruction in reverse order.
-  // | Out-of-line N ... 0 | Inline 6 ... 0 | Instruction |
+  // | Out-of-line N ... 0 | Inline 5 ... 0 | Instruction |
   const InlineOpResult *end;
   if (const auto *result = dyn_cast<InlineOpResult>(this)) {
     end = result + result->getResultNumber() + 1;
@@ -48,6 +48,12 @@ Value::Value(Instruction *instruction) {
   assert(instruction && instruction->getNumResults() == 1 &&
          "expected a single result");
   impl = instruction->getResult(0).impl;
+}
+
+Instruction *Value::getOwner() const {
+  if (auto result = llvm::dyn_cast<OpResult>(*this))
+    return result.getOwner();
+  return nullptr;
 }
 
 unsigned Value::getNumUses() const {
