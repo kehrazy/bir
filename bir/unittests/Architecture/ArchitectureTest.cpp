@@ -29,7 +29,9 @@ TEST(ArchitectureTest, MixedViews) {
   EXPECT_NE(local, native->esp);
 
   auto load = Load::create(b, payload, local);
-  Instruction *roots[] = {x86::CPUID::create(b, image),
+  auto cpuid = x86::CPUID::create(b, image, Load::create(b, image, native->eax),
+                                  Load::create(b, image, native->ecx));
+  Instruction *roots[] = {cpuid,
                           Return::create(b, image),
                           load,
                           Return::create(b, payload, load),

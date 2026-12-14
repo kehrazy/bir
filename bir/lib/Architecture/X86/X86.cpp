@@ -28,9 +28,6 @@ X86::X86(BIRContext *context)
 #include "bir/Architecture/X86/X86Values.def"
 }
 
-void X86::getEffects(
-    x86::CPUID, llvm::SmallVectorImpl<MemoryEffects::EffectInstance> &) const {}
-
 bool x86::AllFlagsAttr::supportsProducer(Instruction *producer) const {
   if (!isa<Add, Sub>(producer))
     return false;

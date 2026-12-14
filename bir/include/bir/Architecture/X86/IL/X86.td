@@ -51,15 +51,11 @@ def X86_AllFlags : FlagWriteAttr<X86, "AllFlags", "all_flags",
 // System instructions
 //===----------------------------------------------------------------------===//
 
-def X86_CPUID : X86_Op<"cpuid", [
-    DeclareOpInterfaceMethods<MemoryEffectsOpInterface>]> {
+def X86_CPUID : X86_Op<"cpuid", [NoMemoryEffect]> {
   let summary = "Query processor identification and feature information";
-  let extraClassDefinition = [{
-    void $_cppClass::getEffects(
-        ::llvm::SmallVectorImpl<::bir::MemoryEffects::EffectInstance> &effects) {
-      getContext()->getOrLoadArchitecture<::bir::X86>()->getEffects(*this, effects);
-    }
-  }];
+  let arguments = (ins Bits<32>:$leaf, Bits<32>:$subleaf);
+  let results = (outs Bits<32>:$eax, Bits<32>:$ebx,
+                      Bits<32>:$ecx, Bits<32>:$edx);
 }
 
 #endif // BIR_ARCHITECTURE_X86_IL_X86_TD

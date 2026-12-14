@@ -21,10 +21,6 @@ public:
 #include "bir/Architecture/X86/X86Values.def"
 
   x86::AllFlagsAttr allFlags;
-
-  void getEffects(
-      x86::CPUID,
-      llvm::SmallVectorImpl<MemoryEffects::EffectInstance> &effects) const;
 };
 } // namespace bir
 

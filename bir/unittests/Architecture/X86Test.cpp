@@ -29,19 +29,30 @@ TEST(X86Test, StackPointerAdjustment) {
   EXPECT_EQ(text, "esp = esp + 4");
 }
 
-TEST(X86Test, NativeInterfaces) {
+TEST(X86Test, CPUID) {
   BIRContext ctx;
   OpBuilder b(&ctx);
-  Instruction *cpuid = x86::CPUID::create(b);
-  EXPECT_EQ(cpuid->getName().getStringRef(), "x86.cpuid");
-  auto effects = dyn_cast<MemoryEffectOpInterface>(cpuid);
+  Value leaf = b.constant(b.getI32Type(), 1);
+  Value subleaf = b.constant(b.getI32Type(), 0);
+  auto cpuid = x86::CPUID::create(b, leaf, subleaf);
+  ASSERT_TRUE(succeeded(verify(cpuid)));
+  EXPECT_EQ(cpuid.getLeaf(), leaf);
+  EXPECT_EQ(cpuid.getSubleaf(), subleaf);
+  auto effects = dyn_cast<MemoryEffectOpInterface>(cpuid.getInstruction());
   ASSERT_TRUE(effects);
   EXPECT_TRUE(effects.hasNoEffect());
-  auto ret = b.ret();
-  EXPECT_EQ(cast<ControlFlowInterface>(ret.getInstruction())
-                .getControlFlow()
-                .getKind(),
-            ControlFlow::Kind::Return);
+  EXPECT_EQ(ctx.getLoadedArchitecture<X86>(), nullptr);
+  auto *x86 = ctx.getOrLoadArchitecture<X86>();
+  auto write = b.store(x86->ecx, cpuid.getEcx());
+  EXPECT_TRUE(succeeded(verify(write)));
+  EXPECT_EQ(write.getSource().getOwner(), cpuid.getInstruction());
+  EXPECT_EQ(write.getSource(), cpuid.getResult(2));
+  EXPECT_TRUE(cpuid.getEax().use_empty());
+  EXPECT_TRUE(cpuid.getEbx().use_empty());
+  EXPECT_TRUE(cpuid.getEdx().use_empty());
+  ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
+  EXPECT_TRUE(failed(
+      verify(x86::CPUID::create(b, b.unknown(b.getI64Type()), subleaf))));
 }
 
 TEST(X86Test, WriteFlagsOnArithmeticOnly) {
