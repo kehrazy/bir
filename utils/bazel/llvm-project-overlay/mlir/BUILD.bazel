@@ -11067,12 +11067,24 @@ cc_binary(
 )
 
 cc_library(
-    name = "TableGen",
-    srcs = glob(["lib/TableGen/*.cpp"]),
-    hdrs = glob(["include/mlir/TableGen/*.h"]),
+    name = "TableGenFormat",
+    srcs = ["lib/TableGen/Format.cpp"],
+    hdrs = ["include/mlir/TableGen/Format.h"],
     includes = ["include"],
     deps = [
         ":Support",
+        "//llvm:Support",
+    ],
+)
+
+cc_library(
+    name = "TableGen",
+    srcs = glob(["lib/TableGen/*.cpp"], exclude = ["lib/TableGen/Format.cpp"]),
+    hdrs = glob(["include/mlir/TableGen/*.h"], exclude = ["include/mlir/TableGen/Format.h"]),
+    includes = ["include"],
+    deps = [
+        ":Support",
+        ":TableGenFormat",
         "//llvm:Support",
         "//llvm:TableGen",
         "//llvm:TargetParser",
@@ -11103,6 +11115,7 @@ cc_binary(
         ":MlirTableGenMain",
         ":Support",
         ":TableGen",
+        ":TableGenFormat",
         "//llvm:CodeGenTypes",
         "//llvm:Support",
         "//llvm:TableGen",
@@ -15601,6 +15614,7 @@ cc_library(
         ":PDLLODS",
         ":Support",
         ":TableGen",
+        ":TableGenFormat",
         "//llvm:Support",
         "//llvm:TableGen",
         "//llvm:TargetParser",
