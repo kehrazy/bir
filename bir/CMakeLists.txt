@@ -15,6 +15,7 @@ include_directories(${BIR_SOURCE_DIR}/include)
 include_directories(${BIR_BINARY_DIR}/include)
 
 add_subdirectory(tools/bir-tblgen)
+add_subdirectory(include/bir)
 add_subdirectory(lib)
 
 if(LLVM_INCLUDE_TESTS)

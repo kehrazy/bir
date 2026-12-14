@@ -1,0 +1,3 @@
+set(LLVM_TARGET_DEFINITIONS ControlFlowInterfaces.td)
+bir_tablegen(ControlFlowInterfaces.h.inc -gen-object-interface-decls)
+add_public_tablegen_target(BIRControlFlowInterfacesIncGen)

@@ -1,0 +1,25 @@
+//===- ControlFlowInterfaces.td - Control flow interfaces --*- tablegen -*-===//
+//
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+
+#ifndef BIR_INTERFACES_CONTROLFLOWINTERFACES_TD
+#define BIR_INTERFACES_CONTROLFLOWINTERFACES_TD
+
+include "bir/IR/Interface.td"
+
+def ControlFlowInterface : ObjectInterface<"ControlFlowInterface"> {
+  let description = [{
+    Describes the effect of an instruction or expression on control flow.
+  }];
+  let methods = [
+    InterfaceMethod<[{
+      Return the transfer at the end of the instruction.
+    }], "::bir::ControlFlow", "getControlFlow">
+  ];
+}
+
+#endif // BIR_INTERFACES_CONTROLFLOWINTERFACES_TD

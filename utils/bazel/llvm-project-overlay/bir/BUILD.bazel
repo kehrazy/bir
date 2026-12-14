@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
-load("//mlir:tblgen.bzl", "td_library")
+load("//mlir:tblgen.bzl", "gentbl_cc_library", "td_library")
 
 package(
     default_visibility = ["//visibility:public"],
@@ -63,4 +63,22 @@ td_library(
     srcs = ["include/bir/IR/Interface.td"],
     includes = ["include"],
     deps = ["//mlir:OpBaseTdFiles"],
+)
+
+gentbl_cc_library(
+    name = "ControlFlowInterfacesIncGen",
+    tbl_outs = {"include/bir/Interfaces/ControlFlowInterfaces.h.inc": ["-gen-object-interface-decls"]},
+    tblgen = ":bir-tblgen",
+    td_file = "include/bir/Interfaces/ControlFlowInterfaces.td",
+    deps = [":InterfaceTdFiles"],
+)
+
+cc_library(
+    name = "ControlFlowInterfaces",
+    hdrs = ["include/bir/Interfaces/ControlFlowInterfaces.h"],
+    includes = ["include"],
+    deps = [
+        ":ControlFlowInterfacesIncGen",
+        ":IR",
+    ],
 )

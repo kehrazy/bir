@@ -12,6 +12,18 @@ package(
 
 licenses(["notice"])
 
+cc_test(
+    name = "interface_tests",
+    size = "small",
+    srcs = ["Interfaces/ControlFlowInterfacesTest.cpp"],
+    deps = [
+        "//bir:ControlFlowInterfaces",
+        "//bir:IR",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
 gentbl_cc_library(
     name = "TestInterfacesIncGen",
     testonly = True,
