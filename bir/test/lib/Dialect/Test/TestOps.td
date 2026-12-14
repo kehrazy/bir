@@ -162,3 +162,13 @@ def WrappingRegionOp : TEST_Op<"wrapping_region"> {
   let hasCustomAssemblyFormat = 1;
   let hasVerifier = 1;
 }
+
+def FormatVariadicOperandsOp : TEST_Op<"format_variadic_operands",
+    [SameVariadicOperandSize, SameVariadicResultSize]> {
+  let arguments = (ins Variadic<AnyValue>:$lhs, AnyValue:$middle,
+                       Variadic<AnyValue>:$rhs);
+  let results = (outs Variadic<AnyValue>:$left, Variadic<AnyValue>:$right);
+  let assemblyFormat = [{
+    `(` $lhs `)` $middle `(` $rhs `)` attr-dict `:` functional-type(operands, results)
+  }];
+}

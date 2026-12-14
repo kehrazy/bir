@@ -159,6 +159,8 @@ static Symbol parseExtendedSymbol(Parser &p, SymbolAliasMap &aliases,
   Token tok = p.getToken();
 
   StringRef identifier = tok.getSpelling().drop_front();
+  if (tok.isCodeCompletion())
+    return p.codeCompleteDialectSymbol(aliases);
 
   // Parse the dialect namespace.
   SMLoc loc = p.getToken().getLoc();

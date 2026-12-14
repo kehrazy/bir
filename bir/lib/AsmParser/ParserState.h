@@ -11,6 +11,7 @@
 
 #include "Lexer.h"
 #include "bir/AsmParser/AsmParserState.h"
+#include "bir/AsmParser/CodeComplete.h"
 #include "bir/Parser/Parser.h"
 
 namespace bir::detail {
@@ -31,10 +32,12 @@ struct SymbolState {
 /// such as the current lexer position etc.
 struct ParserState {
   ParserState(const llvm::SourceMgr &sourceMgr, const ParserConfig &config,
-              SymbolState &symbols, AsmParserState *asmState = nullptr)
-      : config(config), lex(sourceMgr, config.getContext()),
+              SymbolState &symbols, AsmParserState *asmState = nullptr,
+              AsmParserCodeCompleteContext *codeCompleteContext = nullptr)
+      : config(config),
+        lex(sourceMgr, config.getContext(), codeCompleteContext),
         curToken(lex.lexToken()), lastToken(Token::error, ""), symbols(symbols),
-        asmState(asmState) {}
+        asmState(asmState), codeCompleteContext(codeCompleteContext) {}
 
   ParserState(const ParserState &) = delete;
   void operator=(const ParserState &) = delete;
@@ -56,6 +59,7 @@ struct ParserState {
 
   /// Optional source ranges for the definitions and uses in the input.
   AsmParserState *asmState;
+  AsmParserCodeCompleteContext *codeCompleteContext;
 
   SmallVector<StringRef> defaultDialectStack{""};
 };

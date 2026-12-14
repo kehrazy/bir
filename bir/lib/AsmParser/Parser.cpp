@@ -23,6 +23,8 @@ using namespace bir;
 using namespace bir::detail;
 using llvm::function_ref;
 
+AsmParserCodeCompleteContext::~AsmParserCodeCompleteContext() = default;
+
 ParserConfig::ParserConfig(BIRContext *context) : context(context) {
   DialectRegistry builtins;
   builtins.addOperations<
@@ -395,6 +397,92 @@ ParseResult Parser::parseOptionalKeywordOrString(std::string *result) {
   return parseOptionalString(result);
 }
 
+//===----------------------------------------------------------------------===//
+// Code Completion
+//===----------------------------------------------------------------------===//
+
+ParseResult Parser::codeCompleteDialectName() {
+  state.codeCompleteContext->completeDialectName();
+  return failure();
+}
+
+ParseResult Parser::codeCompleteOperationName(StringRef dialectName) {
+  // Perform some simple validation on the dialect name. This doesn't need to be
+  // extensive, it's more of an optimization (to avoid checking completion
+  // results when we know they will fail).
+  if (dialectName.contains('.'))
+    return failure();
+  state.codeCompleteContext->completeOperationName(dialectName);
+  return failure();
+}
+
+ParseResult Parser::codeCompleteDialectOrElidedOpName(SMLoc loc) {
+  // Check to see if there is anything else on the current line. This check
+  // isn't strictly necessary, but it does avoid unnecessarily triggering
+  // completions for operations and dialects in situations where we don't want
+  // them (e.g. at the end of an operation).
+  auto shouldIgnoreOpCompletion = [&]() {
+    const char *bufBegin = state.lex.getBufferBegin();
+    if (loc.getPointer() == bufBegin)
+      return false;
+    const char *it = loc.getPointer() - 1;
+    for (; it > bufBegin && *it != '\n'; --it)
+      if (!StringRef(" \t\r").contains(*it))
+        return true;
+    return false;
+  };
+  if (shouldIgnoreOpCompletion())
+    return failure();
+
+  // The completion here is either for a dialect name, or an operation name
+  // whose dialect prefix was elided. For this we simply invoke both of the
+  // individual completion methods.
+  (void)codeCompleteDialectName();
+  return codeCompleteOperationName(state.defaultDialectStack.back());
+}
+
+ParseResult Parser::codeCompleteStringDialectOrOperationName(StringRef name) {
+  // If the name is empty, this is the start of the string and contains the
+  // dialect.
+  if (name.empty())
+    return codeCompleteDialectName();
+
+  // Otherwise, we treat this as completing an operation name. The current name
+  // is used as the dialect namespace.
+  if (name.consume_back("."))
+    return codeCompleteOperationName(name);
+  return failure();
+}
+
+ParseResult Parser::codeCompleteExpectedTokens(ArrayRef<StringRef> tokens) {
+  state.codeCompleteContext->completeExpectedTokens(tokens, /*optional=*/false);
+  return failure();
+}
+ParseResult Parser::codeCompleteOptionalTokens(ArrayRef<StringRef> tokens) {
+  state.codeCompleteContext->completeExpectedTokens(tokens, /*optional=*/true);
+  return failure();
+}
+
+Attribute Parser::codeCompleteAttribute() {
+  state.codeCompleteContext->completeAttribute(
+      state.symbols.attributeAliasDefinitions);
+  return {};
+}
+Type Parser::codeCompleteType() {
+  state.codeCompleteContext->completeType(state.symbols.typeAliasDefinitions);
+  return {};
+}
+
+Attribute
+Parser::codeCompleteDialectSymbol(const llvm::StringMap<Attribute> &aliases) {
+  state.codeCompleteContext->completeDialectAttributeOrAlias(aliases);
+  return {};
+}
+Type Parser::codeCompleteDialectSymbol(const llvm::StringMap<Type> &aliases) {
+  state.codeCompleteContext->completeDialectTypeOrAlias(aliases);
+  return {};
+}
+
 ParseResult Parser::parseName(std::string &name) {
   if (parseOptionalKeywordOrString(&name))
     return emitError("expected identifier or string");
@@ -457,6 +545,7 @@ private:
   ParseResult parseRegionBody(Region &region);
   ParseResult parseBlock(Block *&block);
   ParseResult parseBlockBody(Block *block);
+  ParseResult codeCompleteBlock();
   /// This class represents a definition of a Block.
   struct BlockDefinition {
     /// A pointer to the defined Block.
@@ -561,6 +650,9 @@ OperationParser::resolveOperand(const Operand &operand, Type type,
 ParseResult OperationParser::parseSuccessor(Block *&dest) {
   if (blocksByName.empty())
     return emitError("successor outside of a region");
+
+  if (getToken().isCodeCompletion())
+    return codeCompleteBlock();
 
   // Verify branch is identifier and get the matching block.
   if (!getToken().is(Token::caret_identifier))
@@ -737,6 +829,18 @@ Block *OperationParser::getBlockNamed(StringRef name, SMLoc loc) {
   if (state.asmState)
     state.asmState->addUses(blockDef.block, getToken().getLocRange());
   return blockDef.block;
+}
+
+ParseResult OperationParser::codeCompleteBlock() {
+  // Don't provide completions if the token isn't empty, e.g. this avoids
+  // weirdness when we encounter a `.` within the identifier.
+  StringRef spelling = getTokenSpelling();
+  if (!(spelling.empty() || spelling == "^"))
+    return failure();
+
+  for (const auto &it : blocksByName.back())
+    state.codeCompleteContext->appendBlockCompletion(it.first);
+  return failure();
 }
 
 ParseResult OperationParser::parseGenericOperationAfterOpName(
@@ -1118,6 +1222,8 @@ FailureOr<InstructionName> OperationParser::parseCustomOperationName() {
     return (emitError("empty operation name is invalid"), failure());
   consumeToken();
 
+  if (getToken().isCodeCompletion() && opName.ends_with("."))
+    return codeCompleteOperationName(opName.drop_back());
   if (auto info = parseCustomOperationName(opName))
     return *info;
   return InstructionName(opName, context);
@@ -1215,9 +1321,9 @@ ParseResult OperationParser::parsePrimary(Block &block, Value &value,
     return success();
   }
   auto opName = quoted ? std::nullopt : parseCustomOperationName(operand.name);
-  if ((getToken().is(Token::l_paren) && !isAtStartOfLine()) ||
+  if ((!unresolved && getToken().is(Token::l_paren) && !isAtStartOfLine()) ||
       (opName && opName->getParseAssemblyFn() &&
-       getToken().isNot(Token::colon, Token::equal))) {
+       getToken().isNot(Token::equal))) {
     if (!opName)
       return emitError(start, "unregistered operation '")
              << operand.name << "'";
@@ -1368,6 +1474,11 @@ ParseResult OperationParser::parseStatement(Block &block, Instruction *&op) {
 ParseResult OperationParser::parseStatementImpl(Block &block,
                                                 Instruction *&op) {
   SMLoc start = getToken().getLoc();
+  Token nameTok = getToken();
+  if (nameTok.isCodeCompletionFor(Token::string))
+    return codeCompleteStringDialectOrOperationName(nameTok.getStringValue());
+  if (nameTok.isCodeCompletion())
+    return codeCompleteDialectOrElidedOpName(start);
   if (getToken().is(Token::string)) {
     consumeToken();
     if (getToken().is(Token::l_paren))
@@ -1384,6 +1495,12 @@ ParseResult OperationParser::parseStatementImpl(Block &block,
   if (isCurrentTokenAKeyword()) {
     StringRef name = getTokenSpelling();
     auto opName = parseCustomOperationName(name);
+    if (!opName && name.ends_with(".")) {
+      consumeToken();
+      if (getToken().isCodeCompletion())
+        return codeCompleteOperationName(name.drop_back());
+      resetToken(start.getPointer());
+    }
     if (opName && !opName->hasTrait<OpTrait::OneResult>()) {
       consumeToken();
       InstructionState state(getEncodedSourceLocation(start), *opName);
@@ -1572,11 +1689,13 @@ ParseResult TopLevelOperationParser::parse(Block *topLevelBlock) {
   }
 }
 
-LogicalResult bir::parseSourceFile(const llvm::SourceMgr &sourceMgr,
-                                   Block *block, const ParserConfig &config,
-                                   AsmParserState *asmState) {
+LogicalResult
+bir::parseSourceFile(const llvm::SourceMgr &sourceMgr, Block *block,
+                     const ParserConfig &config, AsmParserState *asmState,
+                     AsmParserCodeCompleteContext *codeCompleteContext) {
   SymbolState aliasState;
-  ParserState state(sourceMgr, config, aliasState, asmState);
+  ParserState state(sourceMgr, config, aliasState, asmState,
+                    codeCompleteContext);
   return TopLevelOperationParser(state).parse(block);
 }
 

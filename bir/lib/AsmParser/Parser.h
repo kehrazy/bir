@@ -166,6 +166,24 @@ public:
                                llvm::function_ref<ParseResult()> parseElement,
                                bool allowEmptyList = true);
 
+  /// The set of various code completion methods. Every completion method
+  /// returns `failure` to signal that parsing should abort after any desired
+  /// completions have been enqueued. Note that `failure` does not mean
+  /// completion failed, it's just a signal to the parser to stop.
+
+  ParseResult codeCompleteDialectName();
+  ParseResult codeCompleteOperationName(StringRef dialectName);
+  ParseResult codeCompleteDialectOrElidedOpName(SMLoc loc);
+  ParseResult codeCompleteStringDialectOrOperationName(StringRef name);
+  ParseResult codeCompleteExpectedTokens(ArrayRef<StringRef> tokens);
+  ParseResult codeCompleteOptionalTokens(ArrayRef<StringRef> tokens);
+
+  Attribute codeCompleteAttribute();
+  Type codeCompleteType();
+  Attribute
+  codeCompleteDialectSymbol(const llvm::StringMap<Attribute> &aliases);
+  Type codeCompleteDialectSymbol(const llvm::StringMap<Type> &aliases);
+
   ParserState &state;
   const ParserConfig &config;
   BIRContext *context;

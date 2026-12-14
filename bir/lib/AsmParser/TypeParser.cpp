@@ -128,7 +128,12 @@ ParseResult Parser::parseType(Type &type) {
     type = parseFunctionType();
     return success(bool(type));
   }
-  if (getToken().is(Token::exclamation_identifier)) {
+  if (getToken().isCodeCompletion() &&
+      !getToken().isCodeCompletionFor(Token::exclamation_identifier)) {
+    type = codeCompleteType();
+    return failure();
+  }
+  if (getToken().isOrIsCodeCompletionFor(Token::exclamation_identifier)) {
     type = parseExtendedType();
     return success(bool(type));
   }

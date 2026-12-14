@@ -12,6 +12,7 @@
 
 #include "Lexer.h"
 #include "Token.h"
+#include "bir/AsmParser/CodeComplete.h"
 #include "bir/IR/BIRContext.h"
 #include "bir/IR/BuiltinAttributes.h"
 #include "bir/IR/Diagnostics.h"
@@ -33,7 +34,8 @@ static bool isPunct(char c) {
   return c == '$' || c == '.' || c == '_' || c == '-';
 }
 
-Lexer::Lexer(const llvm::SourceMgr &sourceMgr, BIRContext *context)
+Lexer::Lexer(const llvm::SourceMgr &sourceMgr, BIRContext *context,
+             AsmParserCodeCompleteContext *codeCompleteContext)
     : sourceMgr(sourceMgr), context(context), codeCompleteLoc(nullptr) {
   auto bufferID = sourceMgr.getMainFileID();
 
@@ -50,6 +52,8 @@ Lexer::Lexer(const llvm::SourceMgr &sourceMgr, BIRContext *context)
   }
   curBuffer = sourceMgr.getMemoryBuffer(bufferID)->getBuffer();
   curPtr = curBuffer.begin();
+  if (codeCompleteContext)
+    codeCompleteLoc = codeCompleteContext->getCodeCompleteLoc().getPointer();
 }
 
 /// Encode the specified source location information into an attribute for
@@ -182,7 +186,8 @@ Token Lexer::lexToken() {
     case '!':
       return lexPrefixedIdentifier(tokStart);
     case '^':
-      if (isalpha(peek()) || isdigit(peek()) || isPunct(peek()))
+      if (curPtr == codeCompleteLoc || isalpha(peek()) || isdigit(peek()) ||
+          isPunct(peek()))
         return lexPrefixedIdentifier(tokStart);
       return formToken(Token::caret, tokStart);
     case '"':

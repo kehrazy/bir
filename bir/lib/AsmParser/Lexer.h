@@ -17,13 +17,15 @@
 #include "llvm/Support/SourceMgr.h"
 
 namespace bir {
+class AsmParserCodeCompleteContext;
 class BIRContext;
 class Location;
 
 /// This class breaks up the current file into a token stream.
 class Lexer {
 public:
-  explicit Lexer(const llvm::SourceMgr &sourceMgr, BIRContext *context);
+  explicit Lexer(const llvm::SourceMgr &sourceMgr, BIRContext *context,
+                 AsmParserCodeCompleteContext *codeCompleteContext);
 
   const llvm::SourceMgr &getSourceMgr() { return sourceMgr; }
 

@@ -8,6 +8,7 @@
 
 #include "bir/Parser/Parser.h"
 #include "bir/AsmParser/AsmParserState.h"
+#include "bir/AsmParser/CodeComplete.h"
 #include "bir/IR/BuiltinOps.h"
 #include "bir/IR/BuiltinTypes.h"
 #include "bir/IR/Diagnostics.h"
@@ -179,6 +180,59 @@ TEST(ParserTest, AsmParserState) {
   ASSERT_EQ(here->definition.uses.size(), 1u);
   EXPECT_EQ(text(here->definition.uses.front()), "#here");
   EXPECT_EQ(here->value, ByteRangeLoc::get(&ctx, 64, 4));
+}
+
+struct TestCodeCompleteContext : AsmParserCodeCompleteContext {
+  explicit TestCodeCompleteContext(SMLoc loc)
+      : AsmParserCodeCompleteContext(loc) {}
+  void completeDialectName(StringRef) override { dialect = true; }
+  void completeOperationName(StringRef name) override {
+    operation = name.str();
+  }
+  void appendBlockCompletion(StringRef name) override {
+    blocks.push_back(name.str());
+  }
+  void completeExpectedTokens(ArrayRef<StringRef>, bool) override {}
+  void completeAttribute(const llvm::StringMap<Attribute> &) override {}
+  void completeType(const llvm::StringMap<Type> &) override {}
+  void completeDialectAttributeOrAlias(
+      const llvm::StringMap<Attribute> &aliases) override {
+    for (auto &entry : aliases)
+      attributes.push_back(entry.getKey().str());
+  }
+  void
+  completeDialectTypeOrAlias(const llvm::StringMap<Type> &aliases) override {
+    for (auto &entry : aliases)
+      types.push_back(entry.getKey().str());
+  }
+  bool dialect = false;
+  std::string operation;
+  SmallVector<std::string> attributes, types, blocks;
+};
+
+TEST(ParserTest, CodeCompletion) {
+  BIRContext ctx;
+  ParserConfig config(&ctx);
+  config.allowUnregisteredDialects();
+  auto complete = [&](StringRef source) {
+    llvm::SourceMgr sourceMgr;
+    sourceMgr.AddNewSourceBuffer(llvm::MemoryBuffer::getMemBuffer(source), {});
+    TestCodeCompleteContext completion(SMLoc::getFromPointer(source.end()));
+    Block block;
+    EXPECT_TRUE(failed(
+        parseSourceFile(sourceMgr, &block, config, nullptr, &completion)));
+    EXPECT_TRUE(block.empty());
+    return completion;
+  };
+  EXPECT_TRUE(complete("").dialect);
+  EXPECT_EQ(complete("test.").operation, "test");
+  EXPECT_EQ(complete("\"test.").operation, "test");
+  EXPECT_EQ(complete("!sig = () -> ()\n\"nop\"() : !").types,
+            SmallVector<std::string>({"sig"}));
+  EXPECT_EQ(complete("#a = unit\nnop {key = #").attributes,
+            SmallVector<std::string>({"a"}));
+  EXPECT_EQ(complete("\"test.region\"() ({ ^entry: \"test.br\"()[^").blocks,
+            SmallVector<std::string>({"^entry"}));
 }
 
 TEST(ParserTest, FailureDoesNotAppend) {

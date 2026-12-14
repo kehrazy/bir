@@ -2311,6 +2311,26 @@ void OperationFormat::genParserSuccessorResolution(Operator &op,
 
 void OperationFormat::genParserVariadicSegmentResolution(Operator &op,
                                                          MethodBody &body) {
+  auto checkSameSize = [&](Operator::const_value_range values,
+                           StringRef suffix) {
+    StringRef first;
+    for (const auto &value : values) {
+      if (!value.isVariableLength())
+        continue;
+      if (first.empty()) {
+        first = value.name;
+        continue;
+      }
+      body << "  if (" << first << suffix << ".size() != " << value.name
+           << suffix << ".size())\n"
+           << "    return parser.emitError(parser.getNameLoc(), \"expected "
+              "equally sized variadic groups\");\n";
+    }
+  };
+  if (!allOperands && op.getTrait("::mlir::OpTrait::SameVariadicOperandSize"))
+    checkSameSize(op.getOperands(), "Operands");
+  if (!allResultTypes && op.getTrait("::mlir::OpTrait::SameVariadicResultSize"))
+    checkSameSize(op.getResults(), "Types");
   std::string propAccess = formatv(getPropertiesCode, op.getCppClassName());
   if (!allOperands) {
     if (op.getTrait("::bir::OpTrait::AttrSizedOperandSegments")) {

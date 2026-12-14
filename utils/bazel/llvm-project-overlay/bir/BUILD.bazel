@@ -270,6 +270,7 @@ cc_library(
     ],
     hdrs = [
         "include/bir/AsmParser/AsmParserState.h",
+        "include/bir/AsmParser/CodeComplete.h",
         "include/bir/Parser/Parser.h",
     ],
     includes = ["include"],

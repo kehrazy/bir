@@ -103,13 +103,49 @@ OpEmitter::OpEmitter(const Operator &op)
     PrintFatalError(op.getLoc(), "variadic region must be the last region");
   if (op.getNumNativeAttributes() != op.getNumAttributes())
     PrintFatalError(op.getLoc(), "derived attributes are not supported");
-  // A single trailing group needs no segment size attribute.
-  for (auto values : {op.getOperands(), op.getResults()})
-    for (auto [i, value] : llvm::enumerate(values))
-      if (value.isVariableLength() &&
-          (i + 1 != llvm::range_size(values) || value.isVariadicOfVariadic()))
-        PrintFatalError(op.getLoc(), "expected a single trailing optional or "
-                                     "variadic operand or result group");
+  const auto *sameVariadicSize =
+      op.getTrait("::mlir::OpTrait::SameVariadicOperandSize");
+  const auto *attrSizedOperands =
+      op.getTrait("::mlir::OpTrait::AttrSizedOperandSegments");
+
+  if (op.getNumVariableLengthOperands() > 1 && !sameVariadicSize &&
+      !attrSizedOperands) {
+    PrintFatalError(op.getLoc(), "op has multiple variadic operands but no "
+                                 "specification over their sizes");
+  }
+
+  if (op.getNumVariableLengthOperands() < 2 && attrSizedOperands) {
+    PrintFatalError(op.getLoc(), "op must have at least two variadic operands "
+                                 "to use 'AttrSizedOperandSegments' trait");
+  }
+
+  if (attrSizedOperands && sameVariadicSize) {
+    PrintFatalError(op.getLoc(),
+                    "op cannot have both 'AttrSizedOperandSegments' and "
+                    "'SameVariadicOperandSize' traits");
+  }
+
+  const auto *sameVariadicResultSize =
+      op.getTrait("::mlir::OpTrait::SameVariadicResultSize");
+  const auto *attrSizedResults =
+      op.getTrait("::mlir::OpTrait::AttrSizedResultSegments");
+
+  if (op.getNumVariableLengthResults() > 1 && !sameVariadicResultSize &&
+      !attrSizedResults) {
+    PrintFatalError(op.getLoc(), "op has multiple variadic results but no "
+                                 "specification over their sizes");
+  }
+
+  if (op.getNumVariableLengthResults() < 2 && attrSizedResults) {
+    PrintFatalError(op.getLoc(), "op must have at least two variadic results "
+                                 "to use 'AttrSizedResultSegments' trait");
+  }
+
+  if (attrSizedResults && sameVariadicResultSize) {
+    PrintFatalError(op.getLoc(),
+                    "op cannot have both 'AttrSizedResultSegments' and "
+                    "'SameVariadicResultSize' traits");
+  }
 
   genTraits();
   genSideEffectInterfaceMethods();
@@ -216,6 +252,14 @@ void OpEmitter::genTraits() {
   }
 }
 
+static bool hasDynamicIndices(Operator::const_value_range values) {
+  return !values.empty() &&
+         llvm::any_of(llvm::make_range(values.begin(), values.end() - 1),
+                      [](const NamedTypeConstraint &value) {
+                        return value.isVariableLength();
+                      });
+}
+
 void OpEmitter::genSideEffectInterfaceMethods() {
   enum EffectKind { Operand, Result, Static };
   struct EffectLocation {
@@ -301,7 +345,14 @@ void OpEmitter::genSideEffectInterfaceMethods() {
       const auto &value = isOperand ? op.getOperand(location.index)
                                     : op.getResult(location.index);
       std::string index = std::to_string(location.index);
-      if (value.isVariableLength()) {
+      if (hasDynamicIndices(isOperand ? op.getOperands() : op.getResults())) {
+        auto range = formatv("getODS{0}IndexAndLength({1})",
+                             isOperand ? "Operand" : "Result", index)
+                         .str();
+        body << "  for (unsigned idx = " << range << ".first, end = idx + "
+             << range << ".second; idx < end; ++idx)\n  ";
+        index = "idx";
+      } else if (value.isVariableLength()) {
         body << "  for (unsigned idx = " << index
              << "; idx < getInstruction()->"
              << (isOperand ? "getNumOperands" : "getNumResults")
@@ -616,12 +667,150 @@ void OpEmitter::genAttributeAccessors() {
 // Operands and results
 //===----------------------------------------------------------------------===//
 
+/// The logic to calculate the actual value range for a declared operand/result
+/// of an op with variadic operands/results. Note that this logic is not for
+/// general use; it assumes all variadic operands/results must have the same
+/// number of values.
+///
+/// {0}: The list of whether each declared operand/result is variadic.
+/// {1}: The total number of non-variadic operands/results.
+/// {2}: The total number of variadic operands/results.
+/// {3}: The total number of actual values.
+/// {4}: "operand" or "result".
+static const char *const sameVariadicSizeValueRangeCalcCode = R"(
+  bool isVariadic[] = {{{0}};
+  int prevVariadicCount = 0;
+  for (unsigned i = 0; i < index; ++i)
+    if (isVariadic[i]) ++prevVariadicCount;
+
+  // Calculate how many dynamic values a static variadic {4} corresponds to.
+  // This assumes all static variadic {4}s have the same dynamic value count.
+  int variadicSize = ({3} - {1}) / {2};
+  // `index` passed in as the parameter is the static index which counts each
+  // {4} (variadic or not) as size 1. So here for each previous static variadic
+  // {4}, we need to offset by (variadicSize - 1) to get where the dynamic
+  // value pack for this static {4} starts.
+  int start = index + (variadicSize - 1) * prevVariadicCount;
+  int size = isVariadic[index] ? variadicSize : 1;
+  return {{start, size};
+)";
+
+/// The logic to calculate the actual value range for a declared operand/result
+/// of an op with variadic operands/results. Note that this logic is assumes
+/// the op has an attribute specifying the size of each operand/result segment
+/// (variadic or not).
+static const char *const attrSizedSegmentValueRangeCalcCode = R"(
+  unsigned start = 0;
+  for (unsigned i = 0; i < index; ++i)
+    start += sizeAttr[i];
+  return {start, sizeAttr[index]};
+)";
+
+// Generates the code to compute the start and end index of an operand or result
+// range.
+template <typename RangeT>
+static void generateValueRangeStartAndEnd(
+    Class &opClass, bool isGenericAdaptorBase, StringRef methodName,
+    int numVariadic, int numNonVariadic, StringRef rangeSizeCall,
+    bool hasAttrSegmentSize, StringRef sizeAttrInit, RangeT &&odsValues) {
+
+  SmallVector<MethodParameter> parameters{MethodParameter("unsigned", "index")};
+  if (isGenericAdaptorBase) {
+    parameters.emplace_back("unsigned", "odsOperandsSize");
+    // The range size is passed per parameter for generic adaptor bases as
+    // using the rangeSizeCall would require the operands, which are not
+    // accessible in the base class.
+    rangeSizeCall = "odsOperandsSize";
+  }
+
+  // The method is trivial if the operation does not have any variadic operands.
+  // In that case, make sure to generate it in-line.
+  auto *method = opClass.addMethod("std::pair<unsigned, unsigned>", methodName,
+                                   numVariadic == 0 ? Method::Properties::Inline
+                                                    : Method::Const,
+                                   parameters);
+  if (!method)
+    return;
+  auto &body = method->body();
+  if (numVariadic == 0) {
+    body << "  return {index, 1};\n";
+  } else if (hasAttrSegmentSize) {
+    body << sizeAttrInit << attrSizedSegmentValueRangeCalcCode;
+  } else {
+    // Because the op can have arbitrarily interleaved variadic and non-variadic
+    // operands, we need to embed a list in the "sink" getter method for
+    // calculation at run-time.
+    SmallVector<StringRef, 4> isVariadic;
+    isVariadic.reserve(llvm::size(odsValues));
+    for (auto &it : odsValues)
+      isVariadic.push_back(it.isVariableLength() ? "true" : "false");
+    std::string isVariadicList = llvm::join(isVariadic, ", ");
+    body << formatv(sameVariadicSizeValueRangeCalcCode, isVariadicList,
+                    numNonVariadic, numVariadic, rangeSizeCall, "operand");
+  }
+}
+
 void OpEmitter::genNamedAccessors() {
   auto genAccessors = [&](Operator::const_value_range values, bool isOperand) {
+    bool dynamic = hasDynamicIndices(values);
+    StringRef kind = isOperand ? "Operand" : "Result";
+    if (dynamic) {
+      unsigned numVariadic = isOperand ? op.getNumVariableLengthOperands()
+                                       : op.getNumVariableLengthResults();
+      bool attrSized =
+          op.getTrait(("::mlir::OpTrait::AttrSized" + kind + "Segments").str());
+      auto indexGetter = ("getODS" + kind + "IndexAndLength").str();
+      generateValueRangeStartAndEnd(
+          opClass, false, indexGetter, numVariadic,
+          llvm::range_size(values) - numVariadic,
+          ("getInstruction()->getNum" + kind + "s()").str(), attrSized,
+          ("  auto &sizeAttr = getProperties()." + kind.lower() +
+           "SegmentSizes;\n"),
+          values);
+      auto *method = opClass.addMethod(
+          ("::bir::" + kind + "Range").str(), ("getODS" + kind + "s").str(),
+          Method::Const, MethodParameter("unsigned", "index"));
+      method->body() << "  auto [start, length] = " << indexGetter
+                     << "(index);\n"
+                     << "  return getInstruction()->get" << kind
+                     << "s().slice(start, length);";
+    }
     for (auto [i, value] : llvm::enumerate(values)) {
       if (value.name.empty())
         continue;
       std::string getter = op.getGetterName(value.name);
+      if (dynamic) {
+        std::string type =
+            value.isVariadic()
+                ? ("::bir::" + kind + "Range").str()
+                : ("::bir::TypedValue<" + value.constraint.getCppType() + ">")
+                      .str();
+        auto *method = opClass.addMethod(type, getter, Method::ConstInline);
+        if (!method)
+          PrintFatalError(op.getLoc(), "duplicate getter " + getter);
+        if (value.isVariadic())
+          method->body() << "  return getODS" << kind << "s(" << i << ");";
+        else {
+          method->body() << "  auto range = getODS" << kind << "s(" << i
+                         << ");\n";
+          if (value.isOptional())
+            method->body() << "  if (range.empty()) return {};\n";
+          method->body() << "  return ::llvm::cast<" << type
+                         << ">(range.front());";
+          if (isOperand && !value.isOptional()) {
+            auto *mut = opClass.addInlineMethod("::bir::OpOperand &",
+                                                getter + "Mutable");
+            if (!mut)
+              PrintFatalError(op.getLoc(),
+                              "duplicate mutable getter " + getter);
+            mut->body()
+                << "  return "
+                   "getInstruction()->getOpOperand(getODSOperandIndexAndLength("
+                << i << ").first);";
+          }
+        }
+        continue;
+      }
       if (value.isVariadic()) {
         auto *method = opClass.addMethod(isOperand ? "::bir::OperandRange"
                                                    : "::bir::ResultRange",
@@ -907,7 +1096,7 @@ void OpEmitter::genVerifier() {
     for (auto [i, value] : llvm::enumerate(values)) {
       if (value.name.empty())
         continue;
-      if (value.isVariableLength())
+      if (value.isVariableLength() || hasDynamicIndices(values))
         ctx.addSubst(value.name, op.getGetterName(value.name) + "()");
       else
         ctx.addSubst(value.name,
@@ -985,17 +1174,36 @@ void OpEmitter::genVerifier() {
   }
 
   auto checkTypes = [&](Operator::const_value_range values, StringRef getter) {
+    unsigned numVariadic = getter == "getOperand"
+                               ? op.getNumVariableLengthOperands()
+                               : op.getNumVariableLengthResults();
+    if (numVariadic > 1 && op.getTrait(("::mlir::OpTrait::SameVariadic" +
+                                        getter.drop_front(3) + "Size")
+                                           .str()))
+      body << "  if ((getInstruction()->getNum" << getter.drop_front(3)
+           << "s() - " << llvm::range_size(values) - numVariadic << ") % "
+           << numVariadic << " != 0)\n"
+           << "    return emitOpError(\"expected equally sized variadic "
+           << getter.drop_front(3).lower() << " groups\");\n";
     for (auto [i, value] : llvm::enumerate(values)) {
       StringRef kind = getter == "getOperand" ? "operand" : "result";
       StringRef count =
           getter == "getOperand" ? "getNumOperands" : "getNumResults";
-      if (value.isOptional())
+      bool dynamic = hasDynamicIndices(values);
+      auto range =
+          formatv("getODS{0}IndexAndLength({1})", getter.drop_front(3), i)
+              .str();
+      if (dynamic && value.isOptional())
+        body << "  if (" << range
+             << ".second > 1) return emitOpError(\"expected at most one "
+             << kind << " in segment #" << i << "\");\n";
+      if (!dynamic && value.isOptional())
         body << "  if (getInstruction()->" << count << "() > " << i + 1
              << ")\n    return emitOpError(\"expected at most " << i + 1 << " "
              << kind << "(s)\");\n";
       if (!value.hasPredicate())
         continue;
-      bool variable = value.isVariableLength();
+      bool variable = dynamic || value.isVariableLength();
       std::string index = variable ? "odsIndex" : std::to_string(i);
       std::string type =
           ("getInstruction()->" + getter + "(" + index + ").getType()").str();
@@ -1005,7 +1213,11 @@ void OpEmitter::genVerifier() {
           value.constraint.getConditionTemplate(), ctx);
       if (condition == "true")
         continue;
-      if (variable)
+      if (dynamic)
+        body << "  for (unsigned odsIndex = " << range
+             << ".first, odsEnd = odsIndex + " << range
+             << ".second; odsIndex < odsEnd; ++odsIndex)\n  ";
+      else if (variable)
         body << "  for (unsigned odsIndex = " << i
              << "; odsIndex < getInstruction()->" << count
              << "(); ++odsIndex)\n  ";

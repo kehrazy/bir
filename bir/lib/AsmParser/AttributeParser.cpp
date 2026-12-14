@@ -247,7 +247,12 @@ ParseResult Parser::parseAttribute(Attribute &attr, Type type) {
     attr = dict;
     return success();
   }
-  if (getToken().is(Token::hash_identifier)) {
+  if (getToken().isCodeCompletion() &&
+      !getToken().isCodeCompletionFor(Token::hash_identifier)) {
+    attr = codeCompleteAttribute();
+    return failure();
+  }
+  if (getToken().isOrIsCodeCompletionFor(Token::hash_identifier)) {
     attr = parseExtendedAttr(type);
     return success(bool(attr));
   }
