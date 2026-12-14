@@ -2349,9 +2349,9 @@ void OperationFormat::genParserVariadicSegmentResolution(Operator &op,
       if (!operand.isVariadicOfVariadic())
         continue;
       body << formatv(
-          "  {0}.{1} = "
-          "parser.getBuilder().getDenseI32ArrayAttr({2}OperandGroupSizes);\n",
-          propAccess, operand.constraint.getVariadicOfVariadicSegmentSizeAttr(),
+          "  result.addAttribute(\"{0}\", "
+          "parser.getBuilder().getDenseI32ArrayAttr({1}OperandGroupSizes));\n",
+          operand.constraint.getVariadicOfVariadicSegmentSizeAttr(),
           operand.name);
     }
   }
@@ -3204,8 +3204,10 @@ void OperationFormat::genElementPrinter(FormatElement *element,
       body << "  ::llvm::interleaveComma("
            << op.getGetterName(operand->getVar()->name)
            << "(), _odsPrinter, [&](const auto &operands) { _odsPrinter << "
-              "\"(\" << operands << "
-              "\")\"; });\n";
+              "\"(\"; "
+              "_odsPrinter.printOperands(operands, /*printType=*/"
+           << (hasOperandType(operand->getVar()->name) ? "false" : "true")
+           << "); _odsPrinter << \")\"; });\n";
 
     } else if (hasOperandType(operand->getVar()->name)) {
       std::string name = op.getGetterName(operand->getVar()->name);
@@ -3257,8 +3259,9 @@ void OperationFormat::genElementPrinter(FormatElement *element,
       if (operand->getVar()->isVariadicOfVariadic()) {
         body << formatv(
             "  ::llvm::interleaveComma({0}().getTypes(), _odsPrinter, "
-            "[&](::bir::TypeRange types) {{ _odsPrinter << \"(\" << "
-            "types << \")\"; });\n",
+            "[&](auto types) {{ _odsPrinter << \"(\"; "
+            "::llvm::interleaveComma(types, _odsPrinter); _odsPrinter << "
+            "\")\"; });\n",
             op.getGetterName(operand->getVar()->name));
         return;
       }

@@ -260,10 +260,11 @@ void OpEmitter::genTraits() {
 
 static bool hasDynamicIndices(Operator::const_value_range values) {
   return !values.empty() &&
-         llvm::any_of(llvm::make_range(values.begin(), values.end() - 1),
-                      [](const NamedTypeConstraint &value) {
-                        return value.isVariableLength();
-                      });
+         ((values.end() - 1)->isVariadicOfVariadic() ||
+          llvm::any_of(llvm::make_range(values.begin(), values.end() - 1),
+                       [](const NamedTypeConstraint &value) {
+                         return value.isVariableLength();
+                       }));
 }
 
 void OpEmitter::genSideEffectInterfaceMethods() {
@@ -832,6 +833,17 @@ void OpEmitter::genNamedAccessors() {
       if (value.name.empty())
         continue;
       std::string getter = op.getGetterName(value.name);
+      if (value.isVariadicOfVariadic()) {
+        auto segmentAttr = op.getGetterName(
+            value.constraint.getVariadicOfVariadicSegmentSizeAttr());
+        auto *method =
+            opClass.addInlineMethod("::bir::OperandRangeRange", getter);
+        if (!method)
+          PrintFatalError(op.getLoc(), "duplicate getter " + getter);
+        method->body() << "  return getODSOperands(" << i << ").split("
+                       << segmentAttr << "Attr());";
+        continue;
+      }
       if (dynamic) {
         std::string type =
             value.isVariadic()
@@ -1265,6 +1277,14 @@ void OpEmitter::genVerifier() {
       auto range =
           formatv("getODS{0}IndexAndLength({1})", getter.drop_front(3), i)
               .str();
+      if (value.isVariadicOfVariadic()) {
+        auto name = value.constraint.getVariadicOfVariadicSegmentSizeAttr();
+        body << "  if "
+                "(::llvm::failed(::bir::OpTrait::impl::verifyValueSizeAttr("
+                "getInstruction(), \""
+             << name << "\", \"operand\", " << range << ".second, "
+             << op.getGetterName(name) << "()))) return ::llvm::failure();\n";
+      }
       if (dynamic && !value.isVariableLength())
         body << "  if (" << range
              << ".second != 1) return emitOpError(\"expected one " << kind

@@ -9,10 +9,12 @@
 #ifndef BIR_IR_VALUERANGE_H
 #define BIR_IR_VALUERANGE_H
 
+#include "bir/IR/BuiltinAttributes.h"
 #include "bir/IR/Value.h"
 #include "llvm/ADT/PointerUnion.h"
 
 namespace bir {
+class OperandRangeRange;
 /// A view into an instruction's operands. Resizing the operands may
 /// invalidate this range.
 class OperandRange final : public llvm::detail::indexed_accessor_range_base<
@@ -24,6 +26,8 @@ public:
     return llvm::map_range(*this,
                            [](Value result) { return result.getType(); });
   }
+
+  OperandRangeRange split(DenseI32ArrayAttr segmentSizes) const;
 
   /// Return the operand index of the first element of this range. The range
   /// must not be empty.
@@ -43,6 +47,46 @@ private:
   }
 
   /// Allow access to `offset_base` and `dereference_iterator`.
+  friend RangeBaseT;
+};
+
+//===----------------------------------------------------------------------===//
+// OperandRangeRange
+//===----------------------------------------------------------------------===//
+
+/// This class represents a contiguous range of operand ranges, e.g. from a
+/// VariadicOfVariadic operand group.
+class OperandRangeRange final
+    : public llvm::indexed_accessor_range<
+          OperandRangeRange, std::pair<OpOperand *, Attribute>, OperandRange,
+          OperandRange, OperandRange> {
+  using OwnerT = std::pair<OpOperand *, Attribute>;
+  using RangeBaseT =
+      llvm::indexed_accessor_range<OperandRangeRange, OwnerT, OperandRange,
+                                   OperandRange, OperandRange>;
+
+public:
+  using RangeBaseT::RangeBaseT;
+
+  /// Returns the range of types of the values within this range.
+  auto getTypes() const {
+    return llvm::map_range(
+        *this, [](OperandRange operands) { return operands.getTypes(); });
+  }
+  auto getType() const { return getTypes(); }
+
+  /// Construct a range given a parent set of operands, and an I32 elements
+  /// attribute containing the sizes of the sub ranges.
+  OperandRangeRange(OperandRange operands, Attribute operandSegments);
+
+  /// Flatten all of the sub ranges into a single contiguous operand range.
+  OperandRange join() const;
+
+private:
+  /// See `llvm::indexed_accessor_range` for details.
+  static OperandRange dereference(const OwnerT &object, ptrdiff_t index);
+
+  /// Allow access to `dereference_iterator`.
   friend RangeBaseT;
 };
 

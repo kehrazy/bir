@@ -123,3 +123,8 @@ test.format_variadic_operands() mid() : (i16) -> i32
 
 // expected-error @+1 {{result count (1) does not match with the total size (0)}}
 "test.format_segments"(a) <{operandSegmentSizes = array<i32: 0, 1, 0>, resultSegmentSizes = array<i32: 0, 0>}> : (i16) -> i16
+
+// -----
+
+// expected-error @+1 {{operand count (1) does not match with the total size (2)}}
+"test.format_variadic_of_variadic_operand"(a) {operand_segments = array<i32: 2>} : (i16) -> ()

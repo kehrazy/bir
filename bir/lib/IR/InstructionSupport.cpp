@@ -415,3 +415,32 @@ void ResultRange::UseIterator::skipOverResultsWithNoUsers() {
   else
     use = (*it).use_begin();
 }
+
+OperandRangeRange OperandRange::split(DenseI32ArrayAttr segmentSizes) const {
+  return OperandRangeRange(*this, segmentSizes);
+}
+
+//===----------------------------------------------------------------------===//
+// OperandRangeRange
+//===----------------------------------------------------------------------===//
+
+OperandRangeRange::OperandRangeRange(OperandRange operands,
+                                     Attribute operandSegments)
+    : OperandRangeRange(
+          OwnerT(operands.getBase(), operandSegments), 0,
+          llvm::cast<DenseI32ArrayAttr>(operandSegments).asArrayRef().size()) {}
+
+OperandRange OperandRangeRange::join() const {
+  const OwnerT &owner = getBase();
+  ArrayRef<int32_t> sizeData =
+      llvm::cast<DenseI32ArrayAttr>(owner.second).asArrayRef();
+  return OperandRange(owner.first, llvm::sum_of(sizeData));
+}
+
+OperandRange OperandRangeRange::dereference(const OwnerT &object,
+                                            ptrdiff_t index) {
+  ArrayRef<int32_t> sizeData =
+      llvm::cast<DenseI32ArrayAttr>(object.second).asArrayRef();
+  uint32_t startIndex = llvm::sum_of(sizeData.take_front(index));
+  return OperandRange(object.first + startIndex, *(sizeData.begin() + index));
+}

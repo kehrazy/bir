@@ -192,3 +192,9 @@ def FormatExplicitSegmentsOp : TEST_Op<"format_explicit_segments",
     `(` operands `)` prop-dict attr-dict `:` functional-type(operands, results)
   }];
 }
+
+def FormatVariadicOfVariadicOperand : TEST_Op<"format_variadic_of_variadic_operand"> {
+  let arguments = (ins VariadicOfVariadic<AnyValue, "operand_segments">:$operand,
+                       BIR_DenseI32ArrayAttr:$operand_segments);
+  let assemblyFormat = [{ $operand `:` type($operand) attr-dict }];
+}
