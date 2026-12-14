@@ -34,14 +34,6 @@ foreach flag = ["CF", "PF", "AF", "ZF", "SF", "OF", "TF", "IF", "DF",
                 "FC0", "FC1", "FC2", "FC3"] in
   def X86_#flag : X86_Flag<flag, !tolower(flag)>;
 
-class X86_Condition<string name, string cc> : AttrDef<X86, name> {
-  let mnemonic = cc;
-}
-
-def X86_Equal : X86_Condition<"Equal", "e">;
-def X86_Below : X86_Condition<"Below", "b">;
-def X86_Less : X86_Condition<"Less", "l">;
-
 def X86_Flags : AttrDef<X86, "Flags", [
     DeclareAttrInterfaceMethods<FlagWriteAttrInterface,
         ["getReadFlags", "getUndefinedFlags", "isConditional"]>]> {
@@ -54,6 +46,38 @@ def X86_Flags : AttrDef<X86, "Flags", [
       "bool":$conditional);
   let hasCustomAssemblyFormat = 1;
 }
+
+class X86_Condition<string name, string cc, list<AttrDef> reads>
+    : AttrDef<X86, name, [FlagConditionAttrInterface]> {
+  let mnemonic = cc;
+  let extraClassDeclaration = [{
+    ::bir::FlagWriteAttrInterface getFlagEffects() const;
+  }];
+  let extraClassDefinition = [{
+    ::bir::FlagWriteAttrInterface $cppClass::getFlagEffects() const {
+      return FlagsAttr::get(getContext(), { }] #
+          !interleave(!foreach(flag, reads, flag.cppType # "::get(getContext())"), ", ") #
+          [{ }, {}, {}, false);
+    }
+  }];
+}
+
+def X86_Overflow : X86_Condition<"Overflow", "o", [X86_OF]>;
+def X86_NoOverflow : X86_Condition<"NoOverflow", "no", [X86_OF]>;
+def X86_Below : X86_Condition<"Below", "b", [X86_CF]>;
+def X86_AboveEqual : X86_Condition<"AboveEqual", "ae", [X86_CF]>;
+def X86_Equal : X86_Condition<"Equal", "e", [X86_ZF]>;
+def X86_NotEqual : X86_Condition<"NotEqual", "ne", [X86_ZF]>;
+def X86_BelowEqual : X86_Condition<"BelowEqual", "be", [X86_CF, X86_ZF]>;
+def X86_Above : X86_Condition<"Above", "a", [X86_CF, X86_ZF]>;
+def X86_Sign : X86_Condition<"Sign", "s", [X86_SF]>;
+def X86_NoSign : X86_Condition<"NoSign", "ns", [X86_SF]>;
+def X86_Parity : X86_Condition<"Parity", "p", [X86_PF]>;
+def X86_NoParity : X86_Condition<"NoParity", "np", [X86_PF]>;
+def X86_Less : X86_Condition<"Less", "l", [X86_SF, X86_OF]>;
+def X86_GreaterEqual : X86_Condition<"GreaterEqual", "ge", [X86_SF, X86_OF]>;
+def X86_LessEqual : X86_Condition<"LessEqual", "le", [X86_ZF, X86_SF, X86_OF]>;
+def X86_Greater : X86_Condition<"Greater", "g", [X86_ZF, X86_SF, X86_OF]>;
 
 //===----------------------------------------------------------------------===//
 // System instructions

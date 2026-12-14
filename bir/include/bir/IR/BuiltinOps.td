@@ -310,10 +310,22 @@ def BIR_Select : BIR_Op<"select", [NoMemoryEffect,
   let hasCustomAssemblyFormat = 1;
 }
 
+def BIR_FlagCondition : BIR_Op<"flag_condition", [FlagsInterface, NoMemoryEffect]> {
+  let summary = "Test the incoming flags against a target predicate";
+  let arguments = (ins FlagConditionAttrInterface:$predicate);
+  let results = (outs Bits<1>:$result);
+  let extraClassDeclaration = [{
+    ::bir::FlagWriteAttrInterface getFlagsAttr() {
+      return getPredicate().getFlagEffects();
+    }
+  }];
+  let hasCustomAssemblyFormat = 1;
+}
+
 def BIR_Jump : BIR_Op<"jump", [
     DeclareOpInterfaceMethods<ControlFlowInterface>]> {
   let summary = "Transfer control to a target address";
-  let arguments = (ins AnyBits:$target);
+  let arguments = (ins AnyBits:$target, Optional<Bits<1>>:$condition);
   let hasCustomAssemblyFormat = 1;
 }
 

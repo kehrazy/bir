@@ -44,6 +44,19 @@ def FlagWriteAttrInterface : AttrInterface<"FlagWriteAttrInterface"> {
   ];
 }
 
+def FlagConditionAttrInterface : AttrInterface<"FlagConditionAttrInterface"> {
+  let cppNamespace = "::bir";
+  let cppIncludes = ["bir/Interfaces/FlagInterfaces.h"];
+  let description = [{
+    A target predicate on the flags reaching an expression. The predicate
+    names its inputs without choosing a producer or evaluating it.
+  }];
+  let methods = [
+    InterfaceMethod<"Return the flags this predicate reads.",
+        "::bir::FlagWriteAttrInterface", "getFlagEffects">
+  ];
+}
+
 def FlagsInterface : OpInterface<"FlagsInterface"> {
   let cppNamespace = "::bir";
   let cppIncludes = ["bir/Interfaces/FlagInterfaces.h"];

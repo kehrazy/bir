@@ -18,6 +18,7 @@
 
 namespace bir {
 class AShr;
+class FlagCondition;
 class Add;
 class And;
 class Bitcast;
@@ -222,8 +223,10 @@ public:
   Sqrt sqrt(Value input, Value roundingMode = {});
   FMA fma(Value lhs, Value rhs, Value addend, Value roundingMode = {});
 
+  FlagCondition flagCondition(FlagConditionAttrInterface predicate);
+
   Jump jump(uint64_t address);
-  Jump jump(Value target);
+  Jump jump(Value target, Value condition = {});
   Return ret(Value value = {});
 
   Instruction *clone(Instruction &op, IRMapping &mapper) {

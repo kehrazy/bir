@@ -64,16 +64,30 @@ void Select::print(OpAsmPrinter &printer) {
           << getFalseValue() << ')';
 }
 
-ControlFlow Jump::getControlFlow() {
-  if (auto constant = getTarget().getOwner<Constant>()) {
-    const APInt &address = cast<IntegerAttr>(constant.getValue()).getValue();
-    if (address.getActiveBits() <= 64)
-      return ControlFlow::getJump(address.getZExtValue());
-  }
-  return ControlFlow::getJump();
+void FlagCondition::print(OpAsmPrinter &printer) {
+  printer << "test(" << getPredicate() << ')';
 }
 
-void Jump::print(OpAsmPrinter &printer) { printer << "jump " << getTarget(); }
+static std::optional<uint64_t> getConstantTarget(Value target) {
+  if (auto constant = target.getOwner<Constant>()) {
+    const APInt &address = cast<IntegerAttr>(constant.getValue()).getValue();
+    if (address.getActiveBits() <= 64)
+      return address.getZExtValue();
+  }
+  return std::nullopt;
+}
+
+ControlFlow Jump::getControlFlow() {
+  auto target = getConstantTarget(getTarget());
+  return getCondition() ? ControlFlow::getConditionalJump(target)
+                        : ControlFlow::getJump(target);
+}
+
+void Jump::print(OpAsmPrinter &printer) {
+  if (Value condition = getCondition())
+    printer << "if (" << condition << ") ";
+  printer << "jump " << getTarget();
+}
 
 ControlFlow Return::getControlFlow() { return ControlFlow::getReturn(); }
 
@@ -197,11 +211,17 @@ FMA OpBuilder::fma(Value lhs, Value rhs, Value addend, Value roundingMode) {
   return FMA::create(*this, lhs, rhs, addend, roundingMode);
 }
 
+FlagCondition OpBuilder::flagCondition(FlagConditionAttrInterface predicate) {
+  return FlagCondition::create(*this, predicate);
+}
+
 Jump OpBuilder::jump(uint64_t address) {
   return jump(constant(getIntegerAttr(getI64Type(), APInt(64, address))));
 }
 
-Jump OpBuilder::jump(Value target) { return Jump::create(*this, target); }
+Jump OpBuilder::jump(Value target, Value condition) {
+  return Jump::create(*this, target, condition);
+}
 
 Return OpBuilder::ret(Value value) { return Return::create(*this, value); }
 

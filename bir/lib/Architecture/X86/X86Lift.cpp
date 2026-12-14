@@ -996,6 +996,79 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VMOVUPD:
   case XED_ICLASS_VMOVUPS:
     return liftMove();
+  case XED_ICLASS_JO:
+    return b
+        .jump(readOperand(0), b.flagCondition(b.getAttr<x86::OverflowAttr>()))
+        .getInstruction();
+  case XED_ICLASS_JNO:
+    return b
+        .jump(readOperand(0), b.flagCondition(b.getAttr<x86::NoOverflowAttr>()))
+        .getInstruction();
+  case XED_ICLASS_JB:
+    return b.jump(readOperand(0), b.flagCondition(b.getAttr<x86::BelowAttr>()))
+        .getInstruction();
+  case XED_ICLASS_JNB:
+    return b
+        .jump(readOperand(0), b.flagCondition(b.getAttr<x86::AboveEqualAttr>()))
+        .getInstruction();
+  case XED_ICLASS_JZ:
+    return b.jump(readOperand(0), b.flagCondition(b.getAttr<x86::EqualAttr>()))
+        .getInstruction();
+  case XED_ICLASS_JNZ:
+    return b
+        .jump(readOperand(0), b.flagCondition(b.getAttr<x86::NotEqualAttr>()))
+        .getInstruction();
+  case XED_ICLASS_JBE:
+    return b
+        .jump(readOperand(0), b.flagCondition(b.getAttr<x86::BelowEqualAttr>()))
+        .getInstruction();
+  case XED_ICLASS_JNBE:
+    return b.jump(readOperand(0), b.flagCondition(b.getAttr<x86::AboveAttr>()))
+        .getInstruction();
+  case XED_ICLASS_JS:
+    return b.jump(readOperand(0), b.flagCondition(b.getAttr<x86::SignAttr>()))
+        .getInstruction();
+  case XED_ICLASS_JNS:
+    return b.jump(readOperand(0), b.flagCondition(b.getAttr<x86::NoSignAttr>()))
+        .getInstruction();
+  case XED_ICLASS_JP:
+    return b.jump(readOperand(0), b.flagCondition(b.getAttr<x86::ParityAttr>()))
+        .getInstruction();
+  case XED_ICLASS_JNP:
+    return b
+        .jump(readOperand(0), b.flagCondition(b.getAttr<x86::NoParityAttr>()))
+        .getInstruction();
+  case XED_ICLASS_JL:
+    return b.jump(readOperand(0), b.flagCondition(b.getAttr<x86::LessAttr>()))
+        .getInstruction();
+  case XED_ICLASS_JNL:
+    return b
+        .jump(readOperand(0),
+              b.flagCondition(b.getAttr<x86::GreaterEqualAttr>()))
+        .getInstruction();
+  case XED_ICLASS_JLE:
+    return b
+        .jump(readOperand(0), b.flagCondition(b.getAttr<x86::LessEqualAttr>()))
+        .getInstruction();
+  case XED_ICLASS_JNLE:
+    return b
+        .jump(readOperand(0), b.flagCondition(b.getAttr<x86::GreaterAttr>()))
+        .getInstruction();
+  case XED_ICLASS_JCXZ: {
+    Value count = b.load(inst.target->cx);
+    return b.jump(readOperand(0), b.eq(count, b.constant(count.getType(), 0)))
+        .getInstruction();
+  }
+  case XED_ICLASS_JECXZ: {
+    Value count = b.load(inst.target->ecx);
+    return b.jump(readOperand(0), b.eq(count, b.constant(count.getType(), 0)))
+        .getInstruction();
+  }
+  case XED_ICLASS_JRCXZ: {
+    Value count = b.load(inst.target->rcx);
+    return b.jump(readOperand(0), b.eq(count, b.constant(count.getType(), 0)))
+        .getInstruction();
+  }
   case XED_ICLASS_JMP:
     return b.jump(readOperand(0)).getInstruction();
   case XED_ICLASS_CPUID: {

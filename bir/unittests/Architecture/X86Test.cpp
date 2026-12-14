@@ -99,6 +99,59 @@ TEST(X86Test, LiftJump) {
   EXPECT_FALSE(jump.getControlFlow().getTarget());
 }
 
+TEST(X86Test, ConditionalJump) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  Attribute predicates[] = {
+      x86::OverflowAttr::get(&ctx),   x86::NoOverflowAttr::get(&ctx),
+      x86::BelowAttr::get(&ctx),      x86::AboveEqualAttr::get(&ctx),
+      x86::EqualAttr::get(&ctx),      x86::NotEqualAttr::get(&ctx),
+      x86::BelowEqualAttr::get(&ctx), x86::AboveAttr::get(&ctx),
+      x86::SignAttr::get(&ctx),       x86::NoSignAttr::get(&ctx),
+      x86::ParityAttr::get(&ctx),     x86::NoParityAttr::get(&ctx),
+      x86::LessAttr::get(&ctx),       x86::GreaterEqualAttr::get(&ctx),
+      x86::LessEqualAttr::get(&ctx),  x86::GreaterAttr::get(&ctx)};
+  for (uint8_t i = 0; i < 16; ++i) {
+    SCOPED_TRACE(i);
+    auto branch = target->decode({uint8_t(0x70 + i), 0xfc}, 0x1000);
+    ASSERT_TRUE(succeeded(branch));
+    auto result = branch->lift(b);
+    ASSERT_TRUE(succeeded(result));
+    ASSERT_TRUE(succeeded(verify(*result)));
+    auto jump = cast<Jump>(*result);
+    auto flow = cast<ControlFlowInterface>(*result).getControlFlow();
+    EXPECT_EQ(flow.getKind(), ControlFlow::Kind::ConditionalJump);
+    EXPECT_EQ(flow.getTarget(), 0xffeu);
+    auto test = jump.getCondition().getOwner<FlagCondition>();
+    ASSERT_TRUE(test);
+    EXPECT_EQ(test.getPredicate(), predicates[i]);
+    auto flags = cast<FlagsInterface>(test.getInstruction());
+    EXPECT_TRUE(flags.getWrittenFlags().empty());
+    EXPECT_EQ(flags.getReadFlags().size(),
+              branch->getFlags().getReadFlags().size());
+    for (Attribute flag : flags.getReadFlags())
+      EXPECT_TRUE(llvm::is_contained(branch->getFlags().getReadFlags(), flag));
+  }
+}
+
+TEST(X86Test, CounterJump) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  auto branch = target->decode({0x67, 0xe3, 0x05}, 0x1000);
+  ASSERT_TRUE(succeeded(branch));
+  auto result = branch->lift(b);
+  ASSERT_TRUE(succeeded(result));
+  ASSERT_TRUE(succeeded(verify(*result)));
+  auto jump = cast<Jump>(*result);
+  auto eq = jump.getCondition().getOwner<Eq>();
+  EXPECT_EQ(eq.getLhs().getOwner<Load>().getSource(), target->ecx);
+  EXPECT_EQ(eq.getRhs().getOwner<Constant>().getValue(),
+            b.getI32IntegerAttr(0));
+  EXPECT_EQ(jump.getControlFlow().getTarget(), 0x1008u);
+}
+
 TEST(X86Test, DecodeFailure) {
   BIRContext ctx;
   auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
