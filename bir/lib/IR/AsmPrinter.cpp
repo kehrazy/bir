@@ -86,6 +86,16 @@ void AsmPrinter::Impl::printAttribute(Attribute attr, bool elideType) {
     os << "unit";
     return;
   }
+  if (auto array = dyn_cast<DenseI32ArrayAttr>(attr)) {
+    os << "array<i32";
+    if (!array.asArrayRef().empty()) {
+      os << ": ";
+      llvm::interleaveComma(array.asArrayRef(), os);
+    }
+    os << '>';
+    return;
+  }
+
   if (auto array = dyn_cast<DenseI64ArrayAttr>(attr)) {
     os << "array<i64";
     if (!array.asArrayRef().empty()) {

@@ -31,6 +31,16 @@ public:
   using Base::Base;
 };
 
+class DenseI32ArrayAttr
+    : public Attribute::AttrBase<DenseI32ArrayAttr, Attribute,
+                                 detail::ArrayAttrStorage<int32_t>> {
+public:
+  using Base::Base;
+  using ValueType = ArrayRef<int32_t>;
+  static DenseI32ArrayAttr get(BIRContext *context, ArrayRef<int32_t> values);
+  ArrayRef<int32_t> asArrayRef() const;
+};
+
 class DenseI64ArrayAttr
     : public Attribute::AttrBase<DenseI64ArrayAttr, Attribute,
                                  detail::ArrayAttrStorage<int64_t>> {
@@ -116,6 +126,7 @@ public:
 };
 } // namespace bir
 
+MLIR_DECLARE_EXPLICIT_TYPE_ID(bir::DenseI32ArrayAttr)
 MLIR_DECLARE_EXPLICIT_TYPE_ID(bir::DenseI64ArrayAttr)
 MLIR_DECLARE_EXPLICIT_TYPE_ID(bir::DictionaryAttr)
 MLIR_DECLARE_EXPLICIT_TYPE_ID(bir::FloatAttr)

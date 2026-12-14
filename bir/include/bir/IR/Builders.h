@@ -101,6 +101,10 @@ public:
     return NamedAttribute(name, value);
   }
   UnitAttr getUnitAttr() { return UnitAttr::get(context); }
+  DenseI32ArrayAttr getDenseI32ArrayAttr(ArrayRef<int32_t> values) {
+    return DenseI32ArrayAttr::get(context, values);
+  }
+
   DenseI64ArrayAttr getDenseI64ArrayAttr(ArrayRef<int64_t> values) {
     return DenseI64ArrayAttr::get(context, values);
   }

@@ -202,10 +202,12 @@ ParseResult Parser::parseDictionary(DictionaryAttr &dict) {
 
 ParseResult Parser::parseArray(Attribute &attr) {
   if (failed(parseToken(Token::less, "expected '<'")) ||
-      parseToken(Token::inttype, "expected 'i64'"))
+      parseToken(Token::inttype, "expected integer type"))
     return failure();
-  if (getLastToken().getSpelling() != "i64")
-    return emitError(getLastToken().getLoc(), "expected 'i64'");
+  StringRef elementType = getLastToken().getSpelling();
+  if (elementType != "i64" && elementType != "i32")
+    return emitError(getLastToken().getLoc(), "expected 'i32' or 'i64'");
+  bool isI32 = elementType == "i32";
   SmallVector<int64_t> values;
   if (consumeIf(Token::colon)) {
     do {
@@ -215,13 +217,19 @@ ParseResult Parser::parseArray(Attribute &attr) {
       auto value = getToken().getUInt64IntegerValue();
       if (!value || *value > uint64_t(INT64_MAX) + negative)
         return emitError("expected a signed 64-bit integer");
+      if (isI32 && *value > uint64_t(INT32_MAX) + negative)
+        return emitError("expected a signed 32-bit integer");
       consumeToken();
       values.push_back(negative ? -*value : *value);
     } while (consumeIf(Token::comma));
   }
   if (failed(parseToken(Token::greater, "expected '>'")))
     return failure();
-  attr = DenseI64ArrayAttr::get(context, values);
+  if (isI32)
+    attr = builder.getDenseI32ArrayAttr(
+        SmallVector<int32_t>(values.begin(), values.end()));
+  else
+    attr = builder.getDenseI64ArrayAttr(values);
   return success();
 }
 

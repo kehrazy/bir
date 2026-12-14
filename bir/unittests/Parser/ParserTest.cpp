@@ -53,7 +53,7 @@ TEST(ParserTest, Attributes) {
         "-170141183460469231731687303715884105728 : i128", "0x7FC00001 : f32",
         "0xFC00 : f16", "1.0e-30 : f32", "2.0e+12 : f64", "-0.0 : f64",
         "0.1 : f16", R"("a\00\22\\b" : i8)", "array<i64>",
-        "array<i64: -1, 0, 3>",
+        "array<i32: -2147483648, 0, 2147483647>", "array<i64: -1, 0, 3>",
         R"({tag = {"a b" = "value"}, lane = 0 : i32})"}) {
     Attribute attr = parseAttribute(text, config);
     ASSERT_TRUE(attr) << text.str();

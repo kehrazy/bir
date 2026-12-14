@@ -46,6 +46,11 @@ class BIR_StringBasedAttr : BIR_Attr<"::bir::StringAttr", "string"> {
 def BIR_StringAttr : BIR_StringBasedAttr;
 def BIR_SymbolNameAttr : BIR_StringBasedAttr;
 
+def BIR_DenseI32ArrayAttr : BIR_Attr<"::bir::DenseI32ArrayAttr", "i32 array"> {
+  let returnType = "::llvm::ArrayRef<int32_t>";
+  let convertFromStorage = "$_self.asArrayRef()";
+}
+
 def BIR_DenseI64ArrayAttr : BIR_Attr<"::bir::DenseI64ArrayAttr", "i64 array"> {
   let returnType = "::llvm::ArrayRef<int64_t>";
   let convertFromStorage = "$_self.asArrayRef()";
