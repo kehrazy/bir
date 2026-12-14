@@ -34,13 +34,222 @@ namespace OpTrait {
 template <typename ConcreteType, template <typename> class TraitType>
 class TraitBase {
 protected:
-  Instruction *getInstruction() {
-    return static_cast<ConcreteType *>(this)->getInstruction();
+  Instruction *getInstruction() const {
+    return static_cast<const ConcreteType *>(this)->getInstruction();
+  }
+};
+
+//===----------------------------------------------------------------------===//
+// Operand Traits
+//===----------------------------------------------------------------------===//
+
+namespace detail {
+template <typename ConcreteType, template <typename> class TraitType>
+struct MultiOperandTraitBase : public TraitBase<ConcreteType, TraitType> {
+  using operand_iterator = Instruction::operand_iterator;
+  using operand_range = Instruction::operand_range;
+
+  unsigned getNumOperands() { return this->getInstruction()->getNumOperands(); }
+
+  OpResult getOperand(unsigned i) {
+    return this->getInstruction()->getOperand(i);
+  }
+
+  void setOperand(unsigned i, OpResult value) {
+    this->getInstruction()->setOperand(i, value);
+  }
+
+  operand_iterator operand_begin() {
+    return this->getInstruction()->operand_begin();
+  }
+  operand_iterator operand_end() {
+    return this->getInstruction()->operand_end();
+  }
+  operand_range getOperands() { return this->getInstruction()->getOperands(); }
+
+  auto getOperandTypes() { return this->getInstruction()->getOperandTypes(); }
+};
+} // namespace detail
+
+/// Place generated constraints after structural checks and before custom
+/// traits.
+template <typename ConcreteType>
+class OpInvariants : public TraitBase<ConcreteType, OpInvariants> {
+public:
+  static LogicalResult verifyTrait(Instruction *op) {
+    return cast<ConcreteType>(op).verifyInvariantsImpl();
   }
 };
 
 template <typename ConcreteType>
-class ZeroOperands : public TraitBase<ConcreteType, ZeroOperands> {};
+class ZeroOperands : public TraitBase<ConcreteType, ZeroOperands> {
+public:
+  static LogicalResult verifyTrait(Instruction *op) {
+    return success(op->getNumOperands() == 0);
+  }
+};
+
+template <typename ConcreteType>
+class OneOperand : public TraitBase<ConcreteType, OneOperand> {
+public:
+  OpResult getOperand() { return this->getInstruction()->getOperand(0); }
+
+  void setOperand(OpResult value) {
+    this->getInstruction()->setOperand(0, value);
+  }
+
+  static LogicalResult verifyTrait(Instruction *op) {
+    return success(op->getNumOperands() == 1);
+  }
+};
+
+template <unsigned N>
+class NOperands {
+public:
+  static_assert(N > 1, "use ZeroOperands/OneOperand for N < 2");
+
+  template <typename ConcreteType>
+  class Impl
+      : public detail::MultiOperandTraitBase<ConcreteType, NOperands<N>::Impl> {
+  public:
+    static LogicalResult verifyTrait(Instruction *op) {
+      return success(op->getNumOperands() == N);
+    }
+  };
+};
+
+template <unsigned N>
+class AtLeastNOperands {
+public:
+  template <typename ConcreteType>
+  class Impl : public detail::MultiOperandTraitBase<ConcreteType,
+                                                    AtLeastNOperands<N>::Impl> {
+  public:
+    static LogicalResult verifyTrait(Instruction *op) {
+      return success(op->getNumOperands() >= N);
+    }
+  };
+};
+
+template <typename ConcreteType>
+class VariadicOperands
+    : public detail::MultiOperandTraitBase<ConcreteType, VariadicOperands> {};
+
+//===----------------------------------------------------------------------===//
+// Result Traits
+//===----------------------------------------------------------------------===//
+
+template <typename ConcreteType>
+class ZeroResults : public TraitBase<ConcreteType, ZeroResults> {
+public:
+  static LogicalResult verifyTrait(Instruction *op) {
+    return success(op->getNumResults() == 0);
+  }
+};
+
+namespace detail {
+template <typename ConcreteType, template <typename> class TraitType>
+struct MultiResultTraitBase : public TraitBase<ConcreteType, TraitType> {
+  using result_iterator = Instruction::result_iterator;
+  using result_range = Instruction::result_range;
+
+  unsigned getNumResults() { return this->getInstruction()->getNumResults(); }
+
+  OpResult getResult(unsigned i) {
+    return this->getInstruction()->getResult(i);
+  }
+
+  Type getType(unsigned i) { return getResult(i).getType(); }
+
+  result_iterator result_begin() {
+    return this->getInstruction()->result_begin();
+  }
+  result_iterator result_end() { return this->getInstruction()->result_end(); }
+  result_range getResults() { return this->getInstruction()->getResults(); }
+
+  auto getResultTypes() { return this->getInstruction()->getResultTypes(); }
+};
+} // namespace detail
+
+template <typename ConcreteType>
+class OneResult : public TraitBase<ConcreteType, OneResult> {
+public:
+  void replaceAllUsesWith(OpResult newValue) {
+    this->getInstruction()->getResult(0).replaceAllUsesWith(newValue);
+  }
+
+  static LogicalResult verifyTrait(Instruction *op) {
+    return success(op->getNumResults() == 1);
+  }
+};
+
+/// Expose a single result as a statically typed slot.
+template <typename ResultType>
+class OneTypedResult {
+public:
+  template <typename ConcreteType>
+  class Impl
+      : public TraitBase<ConcreteType, OneTypedResult<ResultType>::Impl> {
+  public:
+    TypedValue<ResultType> getResult() const {
+      return cast<TypedValue<ResultType>>(this->getInstruction()->getResult(0));
+    }
+
+    operator TypedValue<ResultType>() const { return getResult(); }
+
+    ResultType getType() const { return getResult().getType(); }
+  };
+};
+
+template <unsigned N>
+class NResults {
+public:
+  static_assert(N > 1, "use ZeroResults/OneResult for N < 2");
+
+  template <typename ConcreteType>
+  class Impl
+      : public detail::MultiResultTraitBase<ConcreteType, NResults<N>::Impl> {
+  public:
+    static LogicalResult verifyTrait(Instruction *op) {
+      return success(op->getNumResults() == N);
+    }
+  };
+};
+
+template <unsigned N>
+class AtLeastNResults {
+public:
+  template <typename ConcreteType>
+  class Impl : public detail::MultiResultTraitBase<ConcreteType,
+                                                   AtLeastNResults<N>::Impl> {
+  public:
+    static LogicalResult verifyTrait(Instruction *op) {
+      return success(op->getNumResults() >= N);
+    }
+  };
+};
+
+template <typename ConcreteType>
+class VariadicResults
+    : public detail::MultiResultTraitBase<ConcreteType, VariadicResults> {};
+
+//===----------------------------------------------------------------------===//
+// Other Traits
+//===----------------------------------------------------------------------===//
+
+template <typename ConcreteType>
+class SameOperandsAndResultType
+    : public TraitBase<ConcreteType, SameOperandsAndResultType> {
+public:
+  static LogicalResult verifyTrait(Instruction *inst) {
+    if (!inst->getNumOperands() || !inst->getNumResults())
+      return failure();
+    Type type = inst->getOperand(0).getType();
+    auto matches = [type](OpResult value) { return value.getType() == type; };
+    return success(llvm::all_of(inst->getOperands(), matches) &&
+                   llvm::all_of(inst->getResults(), matches));
+  }
+};
 
 template <typename ConcreteType>
 class IsCommutative : public TraitBase<ConcreteType, IsCommutative> {};

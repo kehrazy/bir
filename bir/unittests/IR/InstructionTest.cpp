@@ -14,29 +14,19 @@
 
 using namespace bir;
 
-namespace test {
-template <typename ConcreteOp>
-struct RequiresResult : OpTrait::TraitBase<ConcreteOp, RequiresResult> {
-  static LogicalResult verifyTrait(Instruction *inst) {
-    return success(inst->getNumResults() > 0);
-  }
-};
-} // namespace test
-
 namespace {
-struct Split : Op<Split, OpTrait::ZeroOperands> {
+struct Split : Op<Split, OpTrait::ZeroOperands, OpTrait::VariadicResults> {
   MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(Split)
   using Op::Op;
   static StringRef getOperationName() { return "split"; }
 };
 
-struct Join : Op<Join, test::RequiresResult> {
+struct Join : Op<Join, OpTrait::VariadicOperands, OpTrait::OneResult,
+                 OpTrait::OneTypedResult<IntegerType>::Impl> {
   MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(Join)
   using Op::Op;
   static StringRef getOperationName() { return "join"; }
-  LogicalResult verify() {
-    return success(getInstruction()->getNumOperands() != 1);
-  }
+  LogicalResult verify() { return success(getNumOperands() != 1); }
 };
 
 static_assert(sizeof(TypedValue<IntegerType>) == sizeof(OpResult));
@@ -54,6 +44,11 @@ TEST(InstructionTest, VerifyTraitsAndCustomInvariants) {
   EXPECT_TRUE(failed(join->verifyInvariants()));
   join->insertOperands(1, source->getResult(0));
   EXPECT_TRUE(succeeded(join->verifyInvariants()));
+  auto typed = cast<Join>(join);
+  EXPECT_EQ(typed.getType().getWidth(), 32u);
+  OpResult result = typed;
+  EXPECT_EQ(result.getOwner(), join);
+  EXPECT_EQ(typed.getOperand(0), source->getResult(0));
 }
 
 TEST(InstructionTest, ShareRegistrationWithinContext) {
