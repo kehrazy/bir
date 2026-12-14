@@ -29,6 +29,8 @@ class CountTrailingZeros;
 class CtPop;
 class Deref;
 class Div;
+class DivSI;
+class DivUI;
 class Eq;
 class Exchange;
 class ExtF;
@@ -44,6 +46,8 @@ class MulSIExtended;
 class MulUIExtended;
 class Nop;
 class Or;
+class RemSI;
+class RemUI;
 class Return;
 class SExt;
 class SIToFP;
@@ -275,6 +279,10 @@ public:
                               FlagWriteAttrInterface flags = nullptr);
   MulUIExtended muluiExtended(Value lhs, Value rhs,
                               FlagWriteAttrInterface flags = nullptr);
+  DivSI divsi(Value lhs, Value rhs);
+  DivUI divui(Value lhs, Value rhs);
+  RemSI remsi(Value lhs, Value rhs);
+  RemUI remui(Value lhs, Value rhs);
   Eq eq(Value lhs, Value rhs);
   Lt lt(Value lhs, Value rhs);
   SLt slt(Value lhs, Value rhs);

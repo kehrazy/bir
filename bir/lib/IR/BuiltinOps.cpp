@@ -170,6 +170,22 @@ MulUIExtended OpBuilder::muluiExtended(Value lhs, Value rhs,
   return MulUIExtended::create(*this, lhs, rhs, flags);
 }
 
+DivSI OpBuilder::divsi(Value lhs, Value rhs) {
+  return DivSI::create(*this, lhs, rhs);
+}
+
+DivUI OpBuilder::divui(Value lhs, Value rhs) {
+  return DivUI::create(*this, lhs, rhs);
+}
+
+RemSI OpBuilder::remsi(Value lhs, Value rhs) {
+  return RemSI::create(*this, lhs, rhs);
+}
+
+RemUI OpBuilder::remui(Value lhs, Value rhs) {
+  return RemUI::create(*this, lhs, rhs);
+}
+
 Eq OpBuilder::eq(Value lhs, Value rhs) { return Eq::create(*this, lhs, rhs); }
 
 SLt OpBuilder::slt(Value lhs, Value rhs) {

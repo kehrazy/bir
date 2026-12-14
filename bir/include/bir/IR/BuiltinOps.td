@@ -222,6 +222,35 @@ def BIR_Div : BIR_ArithmeticOp<"div", "/", 6, [], BIR_FloatLike> {
   let summary = "Divide two floating-point values elementwise";
 }
 
+class BIR_IntegerDivisionOp<string mnemonic> : BIR_Op<mnemonic, [
+    NoMemoryEffect, SameOperandsAndResultType]> {
+  let description = [{
+    Divide elementwise, rounding the quotient toward zero. The remainder
+    has the sign of the dividend or is zero. Division by zero and signed
+    division of the minimum value by -1 are undefined. An architecture that
+    traps on these inputs must guard the operation.
+  }];
+  let arguments = (ins BitsLike:$lhs, BitsLike:$rhs);
+  let results = (outs BitsLike:$result);
+  let assemblyFormat = "`(` $lhs `,` $rhs `)` attr-dict";
+}
+
+def BIR_DivSI : BIR_IntegerDivisionOp<"divsi"> {
+  let summary = "Compute the signed integer quotient";
+}
+
+def BIR_DivUI : BIR_IntegerDivisionOp<"divui"> {
+  let summary = "Compute the unsigned integer quotient";
+}
+
+def BIR_RemSI : BIR_IntegerDivisionOp<"remsi"> {
+  let summary = "Compute the signed integer remainder";
+}
+
+def BIR_RemUI : BIR_IntegerDivisionOp<"remui"> {
+  let summary = "Compute the unsigned integer remainder";
+}
+
 class BIR_CarryOp<string mnemonic> : BIR_Op<mnemonic, [
     NoMemoryEffect, FlagsInterface, SupportedFlagWrite,
     PredOpTrait<"expected matching data operands and result",
