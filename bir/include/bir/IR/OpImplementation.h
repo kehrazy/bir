@@ -24,6 +24,8 @@ namespace bir {
 using llvm::SMLoc;
 class Builder;
 class DenseI64ArrayAttr;
+class ArrayAttr;
+class SymbolRefAttr;
 using OpAsmSetBlockNameFn = llvm::function_ref<void(Block *, StringRef)>;
 
 template <typename T, typename = void>
@@ -278,6 +280,18 @@ public:
   /// Parse an arbitrary optional attribute of a given type and return it in
   /// result.
   virtual OptionalParseResult parseOptionalAttribute(Attribute &result,
+                                                     Type type = {}) = 0;
+
+  /// Parse an optional array attribute and return it in result.
+  virtual OptionalParseResult parseOptionalAttribute(ArrayAttr &result,
+                                                     Type type = {}) = 0;
+
+  /// Parse an optional string attribute and return it in result.
+  virtual OptionalParseResult parseOptionalAttribute(StringAttr &result,
+                                                     Type type = {}) = 0;
+
+  /// Parse an optional symbol ref attribute and return it in result.
+  virtual OptionalParseResult parseOptionalAttribute(SymbolRefAttr &result,
                                                      Type type = {}) = 0;
 
   template <typename AttrType>

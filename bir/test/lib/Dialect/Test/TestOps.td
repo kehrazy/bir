@@ -303,3 +303,9 @@ def FormatFunctionalTypeSingleOp : TEST_Op<"format_functional_type_single"> {
   let results = (outs AnyValue:$result);
   let assemblyFormat = "$source attr-dict `:` functional-type($source, $result)";
 }
+
+def FormatAttributeListOp : TEST_Op<"format_attribute_list"> {
+  let arguments = (ins BIR_SymbolRefAttr:$callee, BIR_TypeAttr:$signature,
+                       OptionalAttr<BIR_ArrayAttr>:$params);
+  let assemblyFormat = "$callee `:` $signature ($params^)? attr-dict";
+}

@@ -14,6 +14,26 @@
 using namespace bir;
 using namespace bir::detail;
 
+/// Optionally parse a type.
+OptionalParseResult Parser::parseOptionalType(Type &type) {
+  // There are many different starting tokens for a type, check them here.
+  switch (getToken().getKind()) {
+  case Token::l_paren:
+  case Token::kw_vector:
+  case Token::kw_ref:
+  case Token::inttype:
+  case Token::kw_f16:
+  case Token::kw_f32:
+  case Token::kw_f64:
+  case Token::kw_none:
+  case Token::exclamation_identifier:
+    return failure(!(type = parseType()));
+
+  default:
+    return std::nullopt;
+  }
+}
+
 ParseResult
 Parser::parseFunctionResultTypes(llvm::SmallVectorImpl<Type> &elements) {
   if (getToken().is(Token::l_paren))

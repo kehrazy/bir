@@ -42,3 +42,11 @@ test.format_symbol @foo as @"two words"
 
 // CHECK: test.format_symbol @"quoted name"
 test.format_symbol @"quoted name"
+
+// CHECK: test.format_attribute_list @mod::@"a b" : (i16) -> i32 [unit, i8, {nested = @inner}]
+// GENERIC: "test.format_attribute_list"() {callee = @mod::@"a b", params = [unit, i8, {nested = @inner}], signature = (i16) -> i32}
+test.format_attribute_list @mod::@"a b" : (i16) -> i32 [unit, i8, {nested = @inner}]
+
+// CHECK: test.format_attribute_list @foo : i16
+// GENERIC: "test.format_attribute_list"() {callee = @foo, signature = i16}
+test.format_attribute_list @foo : i16

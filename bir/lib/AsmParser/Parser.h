@@ -26,7 +26,34 @@ public:
   Type parseFunctionType();
   ParseResult parseTypeListParens(llvm::SmallVectorImpl<Type> &types);
   ParseResult parseFunctionResultTypes(llvm::SmallVectorImpl<Type> &elements);
-  ParseResult parseAttribute(Attribute &attr, Type type = {});
+  OptionalParseResult parseOptionalType(Type &type);
+  Attribute parseAttribute(Type type = {});
+  ParseResult parseAttribute(Attribute &attr, Type type = {}) {
+    attr = parseAttribute(type);
+    return success(bool(attr));
+  }
+  /// Parse an optional attribute with the provided type.
+  OptionalParseResult parseOptionalAttribute(Attribute &attribute,
+                                             Type type = {});
+  OptionalParseResult parseOptionalAttribute(ArrayAttr &attribute, Type type);
+  OptionalParseResult parseOptionalAttribute(StringAttr &attribute, Type type);
+  OptionalParseResult parseOptionalAttribute(SymbolRefAttr &result, Type type);
+
+  /// Parse an optional attribute that is demarcated by a specific token.
+  template <typename AttributeT>
+  OptionalParseResult parseOptionalAttributeWithToken(Token::Kind kind,
+                                                      AttributeT &attr,
+                                                      Type type = {}) {
+    if (getToken().isNot(kind))
+      return std::nullopt;
+
+    if (Attribute parsedAttr = parseAttribute(type)) {
+      attr = cast<AttributeT>(parsedAttr);
+      return success();
+    }
+    return failure();
+  }
+
   ParseResult parseAttributeDict(NamedAttrList &attributes);
   ParseResult parseDictionary(DictionaryAttr &dict);
   /// Parse the body of a dialect symbol, which starts and ends with <>'s, and
@@ -48,10 +75,6 @@ public:
   Type parseType() {
     Type type;
     return failed(parseType(type)) ? Type() : type;
-  }
-  Attribute parseAttribute(Type type = {}) {
-    Attribute attr;
-    return failed(parseAttribute(attr, type)) ? Attribute() : attr;
   }
 
   //===--------------------------------------------------------------------===//
@@ -217,7 +240,7 @@ protected:
 
   ParseResult parseNumber(Attribute &attr, Type type = {},
                           Type *resultType = nullptr);
-  ParseResult parseArray(Attribute &attr);
+  ParseResult parseDenseArrayAttr(Attribute &attr);
   ParseResult parseLocation(Attribute &attr);
   ParseResult parseLocationInstance(LocationAttr &loc);
   ParseResult parseUInt64(uint64_t &value);

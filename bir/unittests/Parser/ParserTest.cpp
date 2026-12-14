@@ -84,6 +84,8 @@ TEST(ParserTest, Attributes) {
         "0xFC00 : f16", "1.0e-30 : f32", "2.0e+12 : f64", "-0.0 : f64",
         "0.1 : f16", R"("a\00\22\\b" : i8)", "array<i64>",
         "array<i32: -2147483648, 0, 2147483647>", "array<i64: -1, 0, 3>",
+        R"(@root::@"nested symbol")", "i32", "(i32) -> i1",
+        "[[], i32, {nested = @mod::@func}, unit]",
         R"({tag = {"a b" = "value"}, lane = 0 : i32})"}) {
     Attribute attr = parseAttribute(text, config);
     ASSERT_TRUE(attr) << text.str();
@@ -92,6 +94,18 @@ TEST(ParserTest, Attributes) {
     attr.print(os);
     EXPECT_EQ(parseAttribute(result, config), attr) << result;
   }
+}
+
+TEST(ParserTest, SymbolReferences) {
+  BIRContext ctx;
+  auto symbol = cast<SymbolRefAttr>(parseAttribute("@a::@b::@c", &ctx));
+  EXPECT_FALSE(isa<FlatSymbolRefAttr>(symbol));
+  EXPECT_EQ(symbol.getRootReference().getValue(), "a");
+  EXPECT_EQ(symbol.getLeafReference().getValue(), "c");
+  auto nested = symbol.getNestedReferences();
+  ASSERT_EQ(nested.size(), 2u);
+  EXPECT_EQ(nested.front(), FlatSymbolRefAttr::get(&ctx, "b"));
+  EXPECT_EQ(nested.back(), FlatSymbolRefAttr::get(&ctx, "c"));
 }
 
 TEST(ParserTest, ByteRange) {

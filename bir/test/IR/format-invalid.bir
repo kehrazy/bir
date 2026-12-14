@@ -219,3 +219,8 @@ nop {layout = #test.layout<name = "a", offset = 0, alignment = 3>}
 
 // expected-error @+1 {{expected a positive width}}
 test.format_qualified <name = "x", offset = 0>, #test.layout<name = "b", offset = 2> -> <0>, !test.width<8>
+
+// -----
+
+// expected-error @+1 {{expected nested symbol reference identifier}}
+nop {name = @mod::name}

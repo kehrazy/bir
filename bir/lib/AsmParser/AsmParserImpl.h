@@ -64,15 +64,23 @@ public:
   ParseResult parseAttribute(Attribute &attr, Type type = {}) override {
     return parser.parseAttribute(attr, type);
   }
-  OptionalParseResult parseOptionalAttribute(Attribute &attr,
+  OptionalParseResult parseOptionalAttribute(Attribute &result,
                                              Type type) override {
-    if (!parser.getToken().isAny(Token::string, Token::integer, Token::minus,
-                                 Token::floatliteral, Token::kw_array,
-                                 Token::kw_unit, Token::l_brace,
-                                 Token::hash_identifier, Token::kw_loc))
-      return std::nullopt;
-    return parser.parseAttribute(attr, type);
+    return parser.parseOptionalAttribute(result, type);
   }
+  OptionalParseResult parseOptionalAttribute(ArrayAttr &result,
+                                             Type type) override {
+    return parser.parseOptionalAttribute(result, type);
+  }
+  OptionalParseResult parseOptionalAttribute(StringAttr &result,
+                                             Type type) override {
+    return parser.parseOptionalAttribute(result, type);
+  }
+  OptionalParseResult parseOptionalAttribute(SymbolRefAttr &result,
+                                             Type type) override {
+    return parser.parseOptionalAttribute(result, type);
+  }
+
   ParseResult parseCustomAttributeWithFallback(
       Attribute &result, Type type,
       llvm::function_ref<ParseResult(Attribute &result, Type type)>
@@ -116,12 +124,7 @@ public:
 
   ParseResult parseType(Type &type) override { return parser.parseType(type); }
   OptionalParseResult parseOptionalType(Type &type) override {
-    if (!parser.getToken().isAny(
-            Token::l_paren, Token::inttype, Token::exclamation_identifier,
-            Token::kw_vector, Token::kw_ref, Token::kw_none, Token::kw_f16,
-            Token::kw_f32, Token::kw_f64))
-      return std::nullopt;
-    return parser.parseType(type);
+    return parser.parseOptionalType(type);
   }
   /// Parse a colon followed by a type.
   ParseResult parseColonType(Type &result) override {

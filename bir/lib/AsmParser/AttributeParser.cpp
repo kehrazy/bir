@@ -200,7 +200,8 @@ ParseResult Parser::parseDictionary(DictionaryAttr &dict) {
   return success();
 }
 
-ParseResult Parser::parseArray(Attribute &attr) {
+ParseResult Parser::parseDenseArrayAttr(Attribute &attr) {
+  consumeToken(Token::kw_array);
   if (failed(parseToken(Token::less, "expected '<'")) ||
       parseToken(Token::inttype, "expected integer type"))
     return failure();
@@ -233,46 +234,155 @@ ParseResult Parser::parseArray(Attribute &attr) {
   return success();
 }
 
-ParseResult Parser::parseAttribute(Attribute &attr, Type type) {
-  if (depth == maxDepth)
-    return emitError("exceeded maximum nesting depth");
+Attribute Parser::parseAttribute(Type type) {
+  if (depth == maxDepth) {
+    emitError("exceeded maximum nesting depth");
+    return {};
+  }
   llvm::SaveAndRestore<unsigned> guard(depth, depth + 1);
-  if (getToken().is(Token::string)) {
-    std::string value = getToken().getStringValue();
-    consumeToken();
-    if (!type) {
-      type = NoneType::get(context);
-      if (consumeIf(Token::colon) && failed(parseType(type)))
-        return failure();
+  switch (getToken().getKind()) {
+  // Parse an array attribute.
+  case Token::l_square: {
+    consumeToken(Token::l_square);
+    SmallVector<Attribute, 4> elements;
+    auto parseElt = [&]() -> ParseResult {
+      elements.push_back(parseAttribute());
+      return elements.back() ? success() : failure();
+    };
+
+    if (parseCommaSeparatedListUntil(Token::r_square, parseElt))
+      return {};
+    return builder.getArrayAttr(elements);
+  }
+
+  case Token::kw_array: {
+    Attribute attr;
+    return failed(parseDenseArrayAttr(attr)) ? Attribute() : attr;
+  }
+  // Parse a dictionary attribute.
+  case Token::l_brace: {
+    NamedAttrList elements;
+    if (parseAttributeDict(elements))
+      return {};
+    return elements.getDictionary(context);
+  }
+
+  // Parse an extended attribute, i.e. alias or dialect attribute.
+  case Token::hash_identifier:
+    return parseExtendedAttr(type);
+
+  case Token::floatliteral:
+  case Token::integer:
+  case Token::minus: {
+    Attribute attr;
+    return failed(parseNumber(attr, type)) ? Attribute() : attr;
+  }
+  case Token::kw_loc: {
+    Attribute attr;
+    return failed(parseLocation(attr)) ? Attribute() : attr;
+  }
+  // Parse a string attribute.
+  case Token::string: {
+    auto val = getToken().getStringValue();
+    consumeToken(Token::string);
+    // Parse the optional trailing colon type if one wasn't explicitly provided.
+    if (!type && consumeIf(Token::colon) && !(type = parseType()))
+      return Attribute();
+
+    return type ? StringAttr::get(val, type) : StringAttr::get(context, val);
+  }
+
+  // Parse a symbol reference attribute.
+  case Token::at_identifier: {
+    // Parse the top-level reference.
+    std::string nameStr = getToken().getSymbolReference();
+    consumeToken(Token::at_identifier);
+
+    // Parse any nested references.
+    std::vector<FlatSymbolRefAttr> nestedRefs;
+    while (getToken().is(Token::colon)) {
+      // Check for the '::' prefix.
+      const char *curPointer = getToken().getLoc().getPointer();
+      consumeToken(Token::colon);
+      if (!consumeIf(Token::colon)) {
+        resetToken(curPointer);
+        break;
+      }
+      // Parse the reference itself.
+      auto curLoc = getToken().getLoc();
+      if (getToken().isNot(Token::at_identifier)) {
+        emitError(curLoc, "expected nested symbol reference identifier");
+        return Attribute();
+      }
+
+      std::string nameStr = getToken().getSymbolReference();
+      consumeToken(Token::at_identifier);
+      nestedRefs.push_back(SymbolRefAttr::get(context, nameStr));
     }
-    attr = StringAttr::get(value, type);
-    return success();
+    SymbolRefAttr symbolRefAttr =
+        SymbolRefAttr::get(context, nameStr, nestedRefs);
+
+    return symbolRefAttr;
   }
-  if (getToken().is(Token::l_brace)) {
-    DictionaryAttr dict;
-    if (failed(parseDictionary(dict)))
-      return failure();
-    attr = dict;
-    return success();
+
+  // Parse a 'unit' attribute.
+  case Token::kw_unit:
+    consumeToken(Token::kw_unit);
+    return builder.getUnitAttr();
+
+    // Handle completion of an attribute.
+  case Token::code_complete:
+    if (getToken().isCodeCompletionFor(Token::hash_identifier))
+      return parseExtendedAttr(type);
+    return codeCompleteAttribute();
+
+  default:
+    // Parse a type attribute. We parse `Optional` here to allow for providing a
+    // better error message.
+    Type type;
+    OptionalParseResult result = parseOptionalType(type);
+    if (!result.has_value())
+      return emitWrongTokenError("expected attribute value"), Attribute();
+    return failed(*result) ? Attribute() : TypeAttr::get(type);
   }
-  if (getToken().isCodeCompletion() &&
-      !getToken().isCodeCompletionFor(Token::hash_identifier)) {
-    attr = codeCompleteAttribute();
-    return failure();
+}
+
+/// Parse an optional attribute with the provided type.
+OptionalParseResult Parser::parseOptionalAttribute(Attribute &attribute,
+                                                   Type type) {
+  switch (getToken().getKind()) {
+  case Token::at_identifier:
+  case Token::floatliteral:
+  case Token::integer:
+  case Token::hash_identifier:
+  case Token::kw_loc:
+  case Token::kw_array:
+  case Token::kw_unit:
+  case Token::l_brace:
+  case Token::l_square:
+  case Token::minus:
+  case Token::string:
+    attribute = parseAttribute(type);
+    return success(bool(attribute));
+
+  default:
+    // Parse an optional type attribute.
+    Type type;
+    OptionalParseResult result = parseOptionalType(type);
+    if (result.has_value() && succeeded(*result))
+      attribute = TypeAttr::get(type);
+    return result;
   }
-  if (getToken().isOrIsCodeCompletionFor(Token::hash_identifier)) {
-    attr = parseExtendedAttr(type);
-    return success(bool(attr));
-  }
-  if (getToken().is(Token::kw_loc))
-    return parseLocation(attr);
-  if (consumeIf(Token::kw_unit)) {
-    attr = UnitAttr::get(context);
-    return success();
-  }
-  if (consumeIf(Token::kw_array))
-    return parseArray(attr);
-  if (getToken().isNot(Token::integer, Token::floatliteral, Token::minus))
-    return emitWrongTokenError("expected attribute value");
-  return parseNumber(attr, type);
+}
+OptionalParseResult Parser::parseOptionalAttribute(ArrayAttr &attribute,
+                                                   Type type) {
+  return parseOptionalAttributeWithToken(Token::l_square, attribute, type);
+}
+OptionalParseResult Parser::parseOptionalAttribute(StringAttr &attribute,
+                                                   Type type) {
+  return parseOptionalAttributeWithToken(Token::string, attribute, type);
+}
+OptionalParseResult Parser::parseOptionalAttribute(SymbolRefAttr &result,
+                                                   Type type) {
+  return parseOptionalAttributeWithToken(Token::at_identifier, result, type);
 }
