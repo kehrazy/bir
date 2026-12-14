@@ -33,6 +33,7 @@ private:
   Instruction *writeComparison(Value predicate);
   Instruction *liftPackedCompare(bool isSigned);
   Instruction *liftMove();
+  Instruction *liftConditional(FlagConditionAttrInterface predicate);
   Instruction *liftShuffle(unsigned groupSize, unsigned start = 0);
   Value readShiftCount();
   Instruction *liftUnpack(bool high);
@@ -415,6 +416,25 @@ Instruction *X86::Lifter::liftBlend() {
   for (unsigned i = 0; i < lanes; ++i)
     indices.push_back((imm & (1u << (i % 8))) ? i + lanes : i);
   return writeOperand(0, b.create<vector::Shuffle>(lhs, rhs, indices));
+}
+
+Instruction *
+X86::Lifter::liftConditional(FlagConditionAttrInterface predicate) {
+  Value condition = b.flagCondition(predicate);
+  if (operands.outputs.empty())
+    return b.jump(readOperand(0), condition);
+
+  Value dest = getStorage(operands.outputs.front());
+  if (operands.inputs.empty())
+    return b.store(dest,
+                   b.zext(getElementTypeOrSelf(dest.getType()), condition));
+
+  // CMOV always reads the source, including a potentially faulting load.
+  // With a separate APX destination, the first source replaces the old value.
+  Value source = readOperand(operands.inputs.size() - 1);
+  Value previous =
+      operands.inputs.size() == 1 ? Value(b.load(dest)) : readOperand(0);
+  return b.store(dest, b.select(condition, source, previous));
 }
 
 Instruction *X86::Lifter::liftMove() {
@@ -997,63 +1017,69 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VMOVUPS:
     return liftMove();
   case XED_ICLASS_JO:
-    return b
-        .jump(readOperand(0), b.flagCondition(b.getAttr<x86::OverflowAttr>()))
-        .getInstruction();
+  case XED_ICLASS_SETO:
+  case XED_ICLASS_CMOVO:
+    return liftConditional(b.getAttr<x86::OverflowAttr>());
   case XED_ICLASS_JNO:
-    return b
-        .jump(readOperand(0), b.flagCondition(b.getAttr<x86::NoOverflowAttr>()))
-        .getInstruction();
+  case XED_ICLASS_SETNO:
+  case XED_ICLASS_CMOVNO:
+    return liftConditional(b.getAttr<x86::NoOverflowAttr>());
   case XED_ICLASS_JB:
-    return b.jump(readOperand(0), b.flagCondition(b.getAttr<x86::BelowAttr>()))
-        .getInstruction();
+  case XED_ICLASS_SETB:
+  case XED_ICLASS_CMOVB:
+    return liftConditional(b.getAttr<x86::BelowAttr>());
   case XED_ICLASS_JNB:
-    return b
-        .jump(readOperand(0), b.flagCondition(b.getAttr<x86::AboveEqualAttr>()))
-        .getInstruction();
+  case XED_ICLASS_SETNB:
+  case XED_ICLASS_CMOVNB:
+    return liftConditional(b.getAttr<x86::AboveEqualAttr>());
   case XED_ICLASS_JZ:
-    return b.jump(readOperand(0), b.flagCondition(b.getAttr<x86::EqualAttr>()))
-        .getInstruction();
+  case XED_ICLASS_SETZ:
+  case XED_ICLASS_CMOVZ:
+    return liftConditional(b.getAttr<x86::EqualAttr>());
   case XED_ICLASS_JNZ:
-    return b
-        .jump(readOperand(0), b.flagCondition(b.getAttr<x86::NotEqualAttr>()))
-        .getInstruction();
+  case XED_ICLASS_SETNZ:
+  case XED_ICLASS_CMOVNZ:
+    return liftConditional(b.getAttr<x86::NotEqualAttr>());
   case XED_ICLASS_JBE:
-    return b
-        .jump(readOperand(0), b.flagCondition(b.getAttr<x86::BelowEqualAttr>()))
-        .getInstruction();
+  case XED_ICLASS_SETBE:
+  case XED_ICLASS_CMOVBE:
+    return liftConditional(b.getAttr<x86::BelowEqualAttr>());
   case XED_ICLASS_JNBE:
-    return b.jump(readOperand(0), b.flagCondition(b.getAttr<x86::AboveAttr>()))
-        .getInstruction();
+  case XED_ICLASS_SETNBE:
+  case XED_ICLASS_CMOVNBE:
+    return liftConditional(b.getAttr<x86::AboveAttr>());
   case XED_ICLASS_JS:
-    return b.jump(readOperand(0), b.flagCondition(b.getAttr<x86::SignAttr>()))
-        .getInstruction();
+  case XED_ICLASS_SETS:
+  case XED_ICLASS_CMOVS:
+    return liftConditional(b.getAttr<x86::SignAttr>());
   case XED_ICLASS_JNS:
-    return b.jump(readOperand(0), b.flagCondition(b.getAttr<x86::NoSignAttr>()))
-        .getInstruction();
+  case XED_ICLASS_SETNS:
+  case XED_ICLASS_CMOVNS:
+    return liftConditional(b.getAttr<x86::NoSignAttr>());
   case XED_ICLASS_JP:
-    return b.jump(readOperand(0), b.flagCondition(b.getAttr<x86::ParityAttr>()))
-        .getInstruction();
+  case XED_ICLASS_SETP:
+  case XED_ICLASS_CMOVP:
+    return liftConditional(b.getAttr<x86::ParityAttr>());
   case XED_ICLASS_JNP:
-    return b
-        .jump(readOperand(0), b.flagCondition(b.getAttr<x86::NoParityAttr>()))
-        .getInstruction();
+  case XED_ICLASS_SETNP:
+  case XED_ICLASS_CMOVNP:
+    return liftConditional(b.getAttr<x86::NoParityAttr>());
   case XED_ICLASS_JL:
-    return b.jump(readOperand(0), b.flagCondition(b.getAttr<x86::LessAttr>()))
-        .getInstruction();
+  case XED_ICLASS_SETL:
+  case XED_ICLASS_CMOVL:
+    return liftConditional(b.getAttr<x86::LessAttr>());
   case XED_ICLASS_JNL:
-    return b
-        .jump(readOperand(0),
-              b.flagCondition(b.getAttr<x86::GreaterEqualAttr>()))
-        .getInstruction();
+  case XED_ICLASS_SETNL:
+  case XED_ICLASS_CMOVNL:
+    return liftConditional(b.getAttr<x86::GreaterEqualAttr>());
   case XED_ICLASS_JLE:
-    return b
-        .jump(readOperand(0), b.flagCondition(b.getAttr<x86::LessEqualAttr>()))
-        .getInstruction();
+  case XED_ICLASS_SETLE:
+  case XED_ICLASS_CMOVLE:
+    return liftConditional(b.getAttr<x86::LessEqualAttr>());
   case XED_ICLASS_JNLE:
-    return b
-        .jump(readOperand(0), b.flagCondition(b.getAttr<x86::GreaterAttr>()))
-        .getInstruction();
+  case XED_ICLASS_SETNLE:
+  case XED_ICLASS_CMOVNLE:
+    return liftConditional(b.getAttr<x86::GreaterAttr>());
   case XED_ICLASS_JCXZ: {
     Value count = b.load(inst.target->cx);
     return b.jump(readOperand(0), b.eq(count, b.constant(count.getType(), 0)))

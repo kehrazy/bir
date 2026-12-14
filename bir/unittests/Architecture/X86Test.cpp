@@ -99,7 +99,7 @@ TEST(X86Test, LiftJump) {
   EXPECT_FALSE(jump.getControlFlow().getTarget());
 }
 
-TEST(X86Test, ConditionalJump) {
+TEST(X86Test, ConditionCodes) {
   BIRContext ctx;
   OpBuilder b(&ctx);
   auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
@@ -132,7 +132,53 @@ TEST(X86Test, ConditionalJump) {
               branch->getFlags().getReadFlags().size());
     for (Attribute flag : flags.getReadFlags())
       EXPECT_TRUE(llvm::is_contained(branch->getFlags().getReadFlags(), flag));
+
+    auto set = target->decode({0x0f, uint8_t(0x90 + i), 0xc0}, 0);
+    ASSERT_TRUE(succeeded(set));
+    auto byte = set->lift(b);
+    ASSERT_TRUE(succeeded(byte));
+    ASSERT_TRUE(succeeded(verify(*byte)));
+    auto store = cast<Store>(*byte);
+    EXPECT_EQ(store.getDestination(), target->al);
+    auto bit = store.getSource().getOwner<ZExt>().getInput();
+    EXPECT_EQ(bit.getOwner<FlagCondition>().getPredicate(), predicates[i]);
+
+    auto move = target->decode({0x0f, uint8_t(0x40 + i), 0xc3}, 0);
+    ASSERT_TRUE(succeeded(move));
+    auto value = move->lift(b);
+    ASSERT_TRUE(succeeded(value));
+    ASSERT_TRUE(succeeded(verify(*value)));
+    store = cast<Store>(*value);
+    EXPECT_EQ(store.getDestination(), target->eax);
+    auto select = store.getSource().getOwner<Select>();
+    EXPECT_EQ(select.getCondition().getOwner<FlagCondition>().getPredicate(),
+              predicates[i]);
+    EXPECT_EQ(select.getTrueValue().getOwner<Load>().getSource(), target->ebx);
+    EXPECT_EQ(select.getFalseValue().getOwner<Load>().getSource(), target->eax);
   }
+}
+
+TEST(X86Test, ExtendedConditionCodes) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  auto set = target->decode({0x62, 0xf4, 0x7f, 0x18, 0x44, 0xc0}, 0);
+  ASSERT_TRUE(succeeded(set));
+  auto extended = set->lift(b);
+  ASSERT_TRUE(succeeded(extended));
+  ASSERT_TRUE(succeeded(verify(*extended)));
+  EXPECT_EQ(cast<Store>(*extended).getDestination(), target->rax);
+
+  auto move = target->decode({0x62, 0x54, 0xa4, 0x18, 0x44, 0xf9}, 0);
+  ASSERT_TRUE(succeeded(move));
+  auto value = move->lift(b);
+  ASSERT_TRUE(succeeded(value));
+  ASSERT_TRUE(succeeded(verify(*value)));
+  auto store = cast<Store>(*value);
+  EXPECT_EQ(store.getDestination(), target->r11);
+  auto select = store.getSource().getOwner<Select>();
+  EXPECT_EQ(select.getTrueValue().getOwner<Load>().getSource(), target->r9);
+  EXPECT_EQ(select.getFalseValue().getOwner<Load>().getSource(), target->r15);
 }
 
 TEST(X86Test, CounterJump) {

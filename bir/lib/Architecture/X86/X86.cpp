@@ -375,6 +375,9 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
     Storage storage;
     if (xed_operand_is_register(kind)) {
       auto reg = xed_decoded_inst_get_reg(xed, kind);
+      if (xed_decoded_inst_get_category(xed) == XED_CATEGORY_SETCC &&
+          xed_decoded_inst_is_apx_zu(xed))
+        reg = xed_get_largest_enclosing_register(reg);
       Value value = inst.target->getValue(reg);
       if (!value)
         return emitError(inst.loc)
