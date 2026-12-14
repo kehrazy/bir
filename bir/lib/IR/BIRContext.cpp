@@ -97,10 +97,11 @@ Architecture *BIRContext::getOrLoadArchitecture(
 }
 
 const AbstractAttribute &BIRContext::getOrCreateAbstractAttribute(
-    TypeID id, AbstractAttribute::HasTraitFn hasTrait) {
+    TypeID id, AbstractAttribute::HasTraitFn hasTrait,
+    mlir::detail::InterfaceMap (*getInterfaces)()) {
   auto *&info = impl->registeredAttributes[id];
   if (!info)
-    info = create<AbstractAttribute>(this, id, hasTrait);
+    info = create<AbstractAttribute>(this, id, hasTrait, getInterfaces());
   return *info;
 }
 

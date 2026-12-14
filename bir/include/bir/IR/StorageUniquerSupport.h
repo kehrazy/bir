@@ -13,6 +13,26 @@
 #include "mlir/Support/StorageUniquer.h"
 
 namespace bir::detail {
+//===----------------------------------------------------------------------===//
+// StorageUserTraitBase
+//===----------------------------------------------------------------------===//
+
+/// Helper class for implementing traits for storage classes. Clients are not
+/// expected to interact with this directly, so its members are all protected.
+template <typename ConcreteType, template <typename> class TraitType>
+class StorageUserTraitBase {
+protected:
+  /// Return the derived instance.
+  ConcreteType getInstance() const {
+    // We have to cast up to the trait type, then to the concrete type because
+    // the concrete type will multiply derive from the (content free) TraitBase
+    // class, and we need to be able to disambiguate the path for the C++
+    // compiler.
+    auto *trait = static_cast<const TraitType<ConcreteType> *>(this);
+    return *static_cast<const ConcreteType *>(trait);
+  }
+};
+
 /// Utility class for implementing users of storage classes uniqued by a
 /// StorageUniquer. Clients are not expected to interact with this class
 /// directly.

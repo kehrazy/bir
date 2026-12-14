@@ -23,8 +23,14 @@ class AbstractAttribute {
 public:
   using HasTraitFn = bool (*)(TypeID);
 
-  AbstractAttribute(BIRContext *context, TypeID typeID, HasTraitFn hasTrait)
-      : context(context), typeID(typeID), hasTraitFn(hasTrait) {}
+  AbstractAttribute(BIRContext *context, TypeID typeID, HasTraitFn hasTrait,
+                    mlir::detail::InterfaceMap &&interfaceMap)
+      : context(context), typeID(typeID), hasTraitFn(hasTrait),
+        interfaceMap(std::move(interfaceMap)) {}
+  template <typename T>
+  typename T::Concept *getInterface() const {
+    return interfaceMap.lookup<T>();
+  }
 
   TypeID getTypeID() const { return typeID; }
   BIRContext *getContext() const { return context; }
@@ -38,6 +44,7 @@ private:
   BIRContext *context;
   TypeID typeID;
   HasTraitFn hasTraitFn;
+  mlir::detail::InterfaceMap interfaceMap;
 };
 
 using AttributeStorageAllocator = mlir::StorageUniquer::StorageAllocator;
@@ -169,8 +176,8 @@ struct AttributeUniquer {
     auto &uniquer = ctx->getAttributeUniquer();
     TypeID id = T::getTypeID();
     auto initialize = [=](Storage *storage) {
-      storage->abstractAttribute =
-          &ctx->getOrCreateAbstractAttribute(id, T::getHasTraitFn());
+      storage->abstractAttribute = &ctx->getOrCreateAbstractAttribute(
+          id, T::getHasTraitFn(), &T::getInterfaceMap);
     };
     if constexpr (std::is_same_v<Storage, AttributeStorage>) {
       static_assert(sizeof...(Args) == 0,
@@ -187,6 +194,43 @@ struct AttributeUniquer {
   }
 };
 } // namespace detail
+
+//===----------------------------------------------------------------------===//
+// AttributeTraitBase
+//===----------------------------------------------------------------------===//
+
+namespace AttributeTrait {
+/// This class represents the base of an attribute trait.
+template <typename ConcreteType, template <typename> class TraitType>
+using TraitBase = detail::StorageUserTraitBase<ConcreteType, TraitType>;
+} // namespace AttributeTrait
+
+//===----------------------------------------------------------------------===//
+// AttributeInterface
+//===----------------------------------------------------------------------===//
+
+/// This class represents the base of an attribute interface. See the definition
+/// of `mlir::detail::Interface` for requirements on the `Traits` type.
+template <typename ConcreteType, typename Traits>
+class AttributeInterface
+    : public mlir::detail::Interface<ConcreteType, Attribute, Traits, Attribute,
+                                     AttributeTrait::TraitBase> {
+public:
+  using Base = AttributeInterface<ConcreteType, Traits>;
+  using InterfaceBase =
+      mlir::detail::Interface<ConcreteType, Attribute, Traits, Attribute,
+                              AttributeTrait::TraitBase>;
+  using InterfaceBase::InterfaceBase;
+
+protected:
+  /// Returns the impl interface instance for the given type.
+  static typename InterfaceBase::Concept *getInterfaceFor(Attribute attr) {
+    return attr.getAbstractAttribute().getInterface<ConcreteType>();
+  }
+
+  /// Allow access to 'getInterfaceFor'.
+  friend InterfaceBase;
+};
 } // namespace bir
 
 namespace llvm {

@@ -152,6 +152,23 @@ protected:
   tblgen::FmtContext extraDeclsFmt;
 };
 
+/// A specialized generator for attribute interfaces.
+struct AttrInterfaceGenerator : public InterfaceGenerator {
+  AttrInterfaceGenerator(const RecordKeeper &records, raw_ostream &os)
+      : InterfaceGenerator(getAllInterfaceDefinitions(records, "Attr"), os) {
+    valueType = "::bir::Attribute";
+    interfaceBaseType = "AttributeInterface";
+    interfaceBaseTypeInclude = "bir/IR/Attributes.h";
+    valueTemplate = "ConcreteAttr";
+    substVar = "_attr";
+    StringRef castCode = "(::llvm::cast<ConcreteAttr>(tablegen_opaque_val))";
+    nonStaticMethodFmt.addSubst(substVar, castCode).withSelf(castCode);
+    traitMethodFmt.addSubst(substVar,
+                            "(*static_cast<const ConcreteAttr *>(this))");
+    extraDeclsFmt.addSubst(substVar, "(*this)");
+  }
+};
+
 /// A specialized generator for operation interfaces.
 struct OpInterfaceGenerator : public InterfaceGenerator {
   OpInterfaceGenerator(const RecordKeeper &records, raw_ostream &os)
@@ -846,4 +863,6 @@ struct InterfaceGenRegistration {
 };
 } // namespace
 
+static InterfaceGenRegistration<AttrInterfaceGenerator> attrGen("attr",
+                                                                "attribute");
 static InterfaceGenRegistration<OpInterfaceGenerator> opGen("op", "op");
