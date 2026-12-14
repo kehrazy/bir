@@ -65,6 +65,50 @@ TEST_F(X86VectorTest, PackedAdd) {
         target->zmm2, 16);
 }
 
+TEST_F(X86VectorTest, Shuffle) {
+  // Reverse the dwords within each 128-bit lane, even across a 512-bit source.
+  auto packed = lift({0x62, 0x81, 0x7d, 0x48, 0x70, 0xd9, 0x1b});
+  ASSERT_TRUE(succeeded(packed));
+  auto bits = cast<Store>(*packed).getSource().getOwner<Bitcast>();
+  auto shuffle = bits.getInput().getOwner<vector::Shuffle>();
+  ASSERT_TRUE(shuffle);
+  EXPECT_EQ(shuffle.getV1(), shuffle.getV2());
+  EXPECT_EQ(shuffle.getMask(), ArrayRef<int64_t>({3, 2, 1, 0, 7, 6, 5, 4, 11,
+                                                  10, 9, 8, 15, 14, 13, 12}));
+
+  auto words = lift({0xf3, 0x0f, 0x70, 0xc1, 0x1b});
+  ASSERT_TRUE(succeeded(words));
+  bits = cast<Store>(*words).getSource().getOwner<Bitcast>();
+  shuffle = bits.getInput().getOwner<vector::Shuffle>();
+  EXPECT_EQ(shuffle.getMask(), ArrayRef<int64_t>({0, 1, 2, 3, 7, 6, 5, 4}));
+
+  auto pair = lift({0x62, 0x21, 0xbd, 0x48, 0xc6, 0xe6, 0x55});
+  ASSERT_TRUE(succeeded(pair));
+  bits = cast<Store>(*pair).getSource().getOwner<Bitcast>();
+  shuffle = bits.getInput().getOwner<vector::Shuffle>();
+  EXPECT_NE(shuffle.getV1(), shuffle.getV2());
+  EXPECT_EQ(shuffle.getMask(), ArrayRef<int64_t>({1, 8, 3, 10, 5, 12, 7, 14}));
+}
+
+TEST_F(X86VectorTest, MaskAfterShuffle) {
+  auto result = lift({0x62, 0xf1, 0x7d, 0x49, 0x70, 0x00, 0x1b});
+  ASSERT_TRUE(succeeded(result));
+  auto bits = cast<Store>(*result).getSource().getOwner<Bitcast>();
+  auto select = bits.getInput().getOwner<Select>();
+  auto shuffle = select.getTrueValue().getOwner<vector::Shuffle>();
+  ASSERT_TRUE(shuffle);
+  EXPECT_TRUE(shuffle.getV1().getOwner<Load>());
+  EXPECT_EQ(shuffle.getV1(), shuffle.getV2());
+}
+
+TEST_F(X86VectorTest, Blend) {
+  auto result = lift({0x66, 0x0f, 0x3a, 0x0c, 0xc1, 0x05});
+  ASSERT_TRUE(succeeded(result));
+  auto bits = cast<Store>(*result).getSource().getOwner<Bitcast>();
+  auto shuffle = bits.getInput().getOwner<vector::Shuffle>();
+  EXPECT_EQ(shuffle.getMask(), ArrayRef<int64_t>({4, 1, 6, 3}));
+}
+
 TEST_F(X86VectorTest, Broadcast) {
   auto reg = lift({0x62, 0x22, 0x7d, 0x48, 0x78, 0xcf});
   ASSERT_TRUE(succeeded(reg));

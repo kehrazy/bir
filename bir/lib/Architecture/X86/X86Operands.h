@@ -28,6 +28,7 @@ struct X86::Operands {
     unsigned scale;
     int64_t displacement;
     Value reference;
+    bool masked = false;
 
     LogicalResult decode(const DecodedInstruction &inst, unsigned number);
     Value getAddress(OpBuilder &b, IntegerType addressType) const;
@@ -36,6 +37,13 @@ struct X86::Operands {
   using Storage = llvm::PointerUnion<Value, MemoryOperand *>;
 
   LogicalResult decode(const DecodedInstruction &inst);
+
+  std::optional<uint8_t> getControlByte() const {
+    if (!inputs.empty())
+      if (auto *imm = std::get_if<IntegerAttr>(&inputs.back()))
+        return imm->getValue().getZExtValue();
+    return std::nullopt;
+  }
 
   SmallVector<std::variant<Storage, IntegerAttr>, 2> inputs;
   SmallVector<Storage, 1> outputs;

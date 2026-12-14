@@ -346,7 +346,10 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
   }
   if (vectorType && memory.elementType) {
     broadcast = xed_decoded_inst_is_broadcast(xed);
-    if (broadcast && mask)
+    // A writemask need not suppress reads of inactive source elements.
+    memory.masked = mask && xed_decoded_inst_get_attribute(
+                                xed, XED_ATTRIBUTE_MEMORY_FAULT_SUPPRESSION);
+    if (broadcast && memory.masked)
       memory.elementType = b.getVectorType({1}, vectorType.getElementType());
     else if (!broadcast && haveSameBitWidth(memory.elementType, vectorType))
       memory.elementType = vectorType;

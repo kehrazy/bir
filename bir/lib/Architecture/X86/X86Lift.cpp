@@ -29,6 +29,8 @@ private:
   Instruction *writeComparison(Value predicate);
   Instruction *liftPackedCompare(bool isSigned);
   Instruction *liftMove();
+  Instruction *liftShuffle(unsigned groupSize, unsigned start = 0);
+  Instruction *liftBlend();
   Instruction *writeOperand(unsigned index, Value value);
 
   const DecodedInstruction &inst;
@@ -117,7 +119,7 @@ Value X86::Lifter::readOperand(unsigned index, VectorType type) {
   }
 
   Value value;
-  if (operands.mask) {
+  if (operands.memory.masked) {
     Value active = getMask();
     if (operands.broadcast) {
       // The scalar is fetched once, and only if a lane uses it.
@@ -194,8 +196,7 @@ Instruction *X86::Lifter::writeComparison(Value predicate) {
 
 Instruction *X86::Lifter::liftPackedCompare(bool isSigned) {
   Value lhs = readOperand(0), rhs = readOperand(1);
-  unsigned predicate =
-      std::get<IntegerAttr>(operands.inputs[2]).getValue().getZExtValue() & 7;
+  unsigned predicate = *operands.getControlByte() & 7;
   auto less = [&](Value x, Value y) -> Value {
     if (isSigned)
       return b.slt(x, y);
@@ -227,9 +228,43 @@ Instruction *X86::Lifter::liftPackedCompare(bool isSigned) {
   return writeComparison(result);
 }
 
+/// Permute groups of two or four elements using an immediate control byte.
+/// Word shuffles select only one half of each eight-element group.
+Instruction *X86::Lifter::liftShuffle(unsigned groupSize, unsigned start) {
+  Value lhs = readOperand(0);
+  bool binary = operands.inputs.size() == 3;
+  Value rhs = binary ? readOperand(1) : lhs;
+  unsigned imm = *operands.getControlByte();
+  unsigned lanes = operands.vectorType.getShape().front();
+  SmallVector<int64_t, 16> indices;
+  for (unsigned i = 0; i < lanes; ++i) {
+    unsigned lane = i % groupSize;
+    if (lane < start || lane >= start + 4) {
+      indices.push_back(i);
+      continue;
+    }
+    unsigned offset =
+        groupSize == 2 ? (imm >> i) & 1 : (imm >> (2 * (lane - start))) & 3;
+    unsigned base = i - lane + start;
+    if (binary && lane >= groupSize / 2)
+      base += lanes;
+    indices.push_back(base + offset);
+  }
+  return writeOperand(0, b.create<vector::Shuffle>(lhs, rhs, indices));
+}
+
+Instruction *X86::Lifter::liftBlend() {
+  Value lhs = readOperand(0), rhs = readOperand(1);
+  unsigned imm = *operands.getControlByte();
+  unsigned lanes = operands.vectorType.getShape().front();
+  SmallVector<int64_t, 16> indices;
+  for (unsigned i = 0; i < lanes; ++i)
+    indices.push_back((imm & (1u << (i % 8))) ? i + lanes : i);
+  return writeOperand(0, b.create<vector::Shuffle>(lhs, rhs, indices));
+}
+
 Instruction *X86::Lifter::liftMove() {
-  if (operands.mask && operands.memory.elementType &&
-      isa<Value>(operands.outputs[0])) {
+  if (operands.memory.masked && isa<Value>(operands.outputs[0])) {
     Value dest = cast<Value>(operands.outputs[0]);
     Value ref = getStorage(&operands.memory);
     Value value =
@@ -430,6 +465,39 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VPMULLD:
   case XED_ICLASS_VPMULLQ:
     return writeOperand(0, b.mul(readOperand(0), readOperand(1)));
+  case XED_ICLASS_PSHUFW:
+  case XED_ICLASS_PSHUFD:
+  case XED_ICLASS_VPSHUFD:
+  case XED_ICLASS_SHUFPS:
+  case XED_ICLASS_VSHUFPS:
+    return liftShuffle(4);
+  case XED_ICLASS_SHUFPD:
+  case XED_ICLASS_VSHUFPD:
+    return liftShuffle(2);
+  case XED_ICLASS_PSHUFHW:
+  case XED_ICLASS_VPSHUFHW:
+    return liftShuffle(8, 4);
+  case XED_ICLASS_PSHUFLW:
+  case XED_ICLASS_VPSHUFLW:
+    return liftShuffle(8);
+  case XED_ICLASS_VPERMILPS:
+  case XED_ICLASS_VPERMQ:
+  case XED_ICLASS_VPERMPD:
+    if (!operands.getControlByte())
+      return b.emitError() << "cannot lift " << inst.getIFormName();
+    return liftShuffle(4);
+  case XED_ICLASS_VPERMILPD:
+    if (!operands.getControlByte())
+      return b.emitError() << "cannot lift " << inst.getIFormName();
+    return liftShuffle(2);
+  case XED_ICLASS_BLENDPS:
+  case XED_ICLASS_BLENDPD:
+  case XED_ICLASS_PBLENDW:
+  case XED_ICLASS_VBLENDPS:
+  case XED_ICLASS_VBLENDPD:
+  case XED_ICLASS_VPBLENDD:
+  case XED_ICLASS_VPBLENDW:
+    return liftBlend();
   case XED_ICLASS_VBROADCASTSS:
   case XED_ICLASS_VBROADCASTSD:
   case XED_ICLASS_VPBROADCASTB:
