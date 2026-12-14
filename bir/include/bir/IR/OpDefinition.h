@@ -411,6 +411,16 @@ public:
   }
 
   template <typename T>
+  using has_parse = decltype(T::parse(std::declval<OpAsmParser &>(),
+                                      std::declval<InstructionState &>()));
+
+  static constexpr InstructionName::ParseAssemblyFn getParseAssemblyFn() {
+    if constexpr (llvm::is_detected<has_parse, ConcreteType>::value)
+      return &ConcreteType::parse;
+    return nullptr;
+  }
+
+  template <typename T>
   using has_print =
       decltype(std::declval<T>().print(std::declval<OpAsmPrinter &>()));
 

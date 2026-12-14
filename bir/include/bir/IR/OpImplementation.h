@@ -26,6 +26,9 @@ public:
   virtual bool parseOptionalKeyword(StringRef keyword) = 0;
   virtual InFlightDiagnostic emitError(const Twine &message) = 0;
 
+  LogicalResult parseLParen() { return parseKeyword("("); }
+  LogicalResult parseRParen() { return parseKeyword(")"); }
+  LogicalResult parseColon() { return parseKeyword(":"); }
   LogicalResult parseLess() { return parseKeyword("<"); }
   LogicalResult parseGreater() { return parseKeyword(">"); }
   LogicalResult parseEqual() { return parseKeyword("="); }
@@ -33,6 +36,17 @@ public:
   bool parseOptionalComma() { return parseOptionalKeyword(","); }
   LogicalResult parseLSquare() { return parseKeyword("["); }
   LogicalResult parseRSquare() { return parseKeyword("]"); }
+};
+
+/// Custom operation parsers receive the input immediately after the mnemonic.
+class OpAsmParser : public AsmParser {
+public:
+  virtual LogicalResult parseOperand(Value &value, Type expected = {}) = 0;
+  virtual LogicalResult
+  parseOperandList(llvm::SmallVectorImpl<Value> &operands) = 0;
+  virtual LogicalResult parseRegion(Region &region) = 0;
+  virtual bool isEndOfStatement() const = 0;
+  virtual Type getExpectedType() const = 0;
 };
 
 class AsmPrinter {
@@ -187,6 +201,8 @@ public:
   virtual void printCustomOrGenericOp(Instruction *op) = 0;
   virtual void printGenericOp(Instruction *op, bool printOpName = true) = 0;
   virtual void printOptionalLocationSpecifier(Location loc) = 0;
+  /// Print an operation as a named function of its operand expressions.
+  void printFunctionalOp(Instruction *op);
   void printFunctionalType(Instruction *op);
   using AsmPrinter::printFunctionalType;
 };

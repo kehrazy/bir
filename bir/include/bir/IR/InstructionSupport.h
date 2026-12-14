@@ -23,7 +23,9 @@ class BitVector;
 
 namespace bir {
 class Instruction;
+class OpAsmParser;
 class OpAsmPrinter;
+struct InstructionState;
 
 class OpPrintingFlags {
 public:
@@ -127,6 +129,9 @@ public:
     return impl->verifyInvariants(inst);
   }
 
+  using ParseAssemblyFn = LogicalResult (*)(OpAsmParser &, InstructionState &);
+  ParseAssemblyFn getParseAssemblyFn() const { return impl->parseAssembly; }
+
   using PrintAssemblyFn = void (*)(Instruction *, OpAsmPrinter &);
   PrintAssemblyFn getPrintAssemblyFn() const { return impl->printAssembly; }
   void printProperties(Instruction *op, OpAsmPrinter &printer) const {
@@ -186,6 +191,7 @@ private:
     virtual bool hasTrait(TypeID id) const = 0;
     virtual LogicalResult verifyInvariants(Instruction *inst) const = 0;
 
+    ParseAssemblyFn parseAssembly = nullptr;
     PrintAssemblyFn printAssembly = nullptr;
     virtual void printProperties(Instruction *, OpAsmPrinter &) const {}
     virtual LogicalResult setPropertiesFromAttr(Instruction *,
@@ -211,6 +217,7 @@ private:
     explicit Model(AbstractObject &object)
         : Impl(object, ConcreteOp::getOperationName(),
                ConcreteOp::getInterfaceMap()) {
+      parseAssembly = ConcreteOp::getParseAssemblyFn();
       printAssembly = ConcreteOp::getPrintAssemblyFn();
       propertiesTypeID = TypeID::get<Properties>();
     }

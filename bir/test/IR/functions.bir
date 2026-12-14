@@ -1,0 +1,17 @@
+// RUN: bir-opt --verify-roundtrip %s | FileCheck %s
+
+// CHECK: vector.step() : vector<8xi16>
+vector.step() : vector<8xi16>
+
+// CHECK: (vector.shuffle(? : vector<2x8xi16>, ? : vector<1x8xi16>) : vector<4x8xi16> {mask = array<i64: 2, 0, 2, -1>})
+vector.shuffle(? : vector<2x8xi16>, ? : vector<1x8xi16>) : vector<4x8xi16>
+    {mask = array<i64: 2, 0, 2, -1>}
+
+// CHECK: zext(a : i8) : i32
+zext(a : i8) : i32
+
+// CHECK: add(x : f32, y : f32, 1 : i2) : f32
+add(x : f32, y : f32, 1 : i2) : f32
+
+// CHECK: python.binary_add(left : !python.object, right : !python.object) : !python.object
+python.binary_add(left : !python.object, right : !python.object) : !python.object

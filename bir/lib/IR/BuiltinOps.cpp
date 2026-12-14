@@ -39,40 +39,6 @@ void Store::print(OpAsmPrinter &printer) {
                        getElementTypeOrSelf(getDestination().getType()));
 }
 
-void Exchange::print(OpAsmPrinter &printer) {
-  printer << "exchange(" << getLhs() << ", " << getRhs() << ')';
-}
-
-void Sqrt::print(OpAsmPrinter &printer) {
-  printer << "sqrt(" << getInput() << ')';
-}
-
-void FMA::print(OpAsmPrinter &printer) {
-  printer << "fma(" << getLhs() << ", " << getRhs() << ", " << getAddend()
-          << ')';
-}
-
-void ZExt::print(OpAsmPrinter &printer) {
-  printer << "zext(" << getInput() << ')';
-}
-
-void SExt::print(OpAsmPrinter &printer) {
-  printer << "sext(" << getInput() << ')';
-}
-
-void Trunc::print(OpAsmPrinter &printer) {
-  printer << "trunc(" << getInput() << ')';
-}
-
-void Bitcast::print(OpAsmPrinter &printer) {
-  printer << "bitcast(" << getInput() << ')';
-}
-
-void Select::print(OpAsmPrinter &printer) {
-  printer << "select(" << getCondition() << ", " << getTrueValue() << ", "
-          << getFalseValue() << ')';
-}
-
 static std::optional<uint64_t> getConstantTarget(Value target) {
   if (auto constant = target.getOwner<Constant>()) {
     const APInt &address = cast<IntegerAttr>(constant.getValue()).getValue();

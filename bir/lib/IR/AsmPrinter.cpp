@@ -230,6 +230,21 @@ void OpAsmPrinter::printBinaryOp(Value lhs, StringRef symbol, Value rhs,
   printChild(rhs, true);
 }
 
+void OpAsmPrinter::printFunctionalOp(Instruction *op) {
+  *this << op->getName().getStringRef() << '(' << op->getOperands() << ')';
+  if (!op->getNumResults() ||
+      op->hasTrait<OpTrait::SameOperandsAndResultType>())
+    return;
+  if (op->getNumResults() == 1) {
+    if (getExpectedType() != op->getResultType(0))
+      *this << " : " << op->getResultType(0);
+    return;
+  }
+  *this << " : (";
+  llvm::interleaveComma(op->getResultTypes(), *this);
+  *this << ')';
+}
+
 void OpAsmPrinter::printFunctionalType(Instruction *op) {
   auto types = llvm::map_range(op->getOperands(), [](Value value) {
     return value ? value.getType() : Type();
@@ -274,14 +289,19 @@ public:
       return;
     }
     auto print = op->getName().getPrintAssemblyFn();
-    if (print && !flags.shouldPrintGenericOpForm()) {
+    bool functional = op->getName().isRegistered() && !op->getNumRegions() &&
+                      !op->getPropertiesStorageSize();
+    if ((print || functional) && !flags.shouldPrintGenericOpForm()) {
       bool grouped =
           op->getNumResults() &&
           (!op->getAttrs().empty() ||
            (flags.shouldPrintDebugInfo() && !isa<UnknownLoc>(op->getLoc())));
       if (grouped)
         os << '(';
-      print(op, *this);
+      if (print)
+        print(op, *this);
+      else
+        printFunctionalOp(op);
       if (!op->getAttrs().empty()) {
         os << ' ';
         printAttribute(op->getAttrDictionary());

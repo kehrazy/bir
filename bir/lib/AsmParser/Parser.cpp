@@ -52,7 +52,7 @@ void ParserConfig::addOperation(InstructionName name) {
 }
 
 namespace {
-class Parser final : public AsmParser {
+class Parser final : public OpAsmParser {
 public:
   Parser(StringRef source, const ParserConfig &config,
          StringRef sourceName = "<string>")
@@ -87,10 +87,14 @@ private:
   }
 
   void skipTrivia() {
+    StringRef start = input;
     input = input.ltrim();
     while (input.starts_with("//"))
       input = input.drop_until([](char c) { return c == '\n' || c == '\r'; })
                   .ltrim();
+    lineBreak =
+        start.take_front(start.size() - input.size()).find_first_of("\r\n") !=
+        StringRef::npos;
   }
   bool consume(StringRef spelling) {
     if (!input.consume_front(spelling))
@@ -135,7 +139,29 @@ private:
   LogicalResult parseOperand(Block &block, Operand &operand);
   LogicalResult resolveOperands(InstructionState &state,
                                 ArrayRef<Operand> operands);
-  LogicalResult parseRegion(Region &region);
+  LogicalResult parseRegion(Region &region) override;
+  LogicalResult parseOperand(Value &value, Type expected) override {
+    return parseExpression(*currentBlock, value, expected);
+  }
+  LogicalResult
+  parseOperandList(llvm::SmallVectorImpl<Value> &operands) override {
+    if (input.starts_with(")"))
+      return success();
+    do {
+      if (failed(parseExpression(*currentBlock, operands.emplace_back())))
+        return failure();
+    } while (consume(","));
+    return success();
+  }
+  bool isEndOfStatement() const override {
+    return input.empty() || input.starts_with("}") ||
+           input.starts_with("^bb") || input.starts_with("{") ||
+           input.starts_with("loc(") || lineBreak;
+  }
+  Type getExpectedType() const override { return expectedType; }
+  LogicalResult parseCustomOperation(Block &block, InstructionState &state,
+                                     Instruction *&op, Type expected = {});
+  LogicalResult parseResult(Instruction *op, StringRef start, Value &result);
   LogicalResult parseExpression(Block &block, Value &value, Type expected = {},
                                 unsigned minPrecedence = 0);
   LogicalResult parsePrimary(Block &block, Value &value, Type expected);
@@ -147,6 +173,9 @@ private:
   LogicalResult parseOperation(Block &block, StringRef start, StringRef name,
                                Instruction *&op);
 
+  Block *currentBlock = nullptr;
+  Type expectedType;
+  bool lineBreak = false;
   const ParserConfig &config;
   llvm::StringMap<Value> inputs;
   SmallVector<std::pair<Instruction *, Location>> locations;
@@ -526,6 +555,11 @@ LogicalResult Parser::parseOperand(Block &block, Operand &operand) {
   Instruction *owner;
   if (failed(parseOperation(block, operand.start, operand.name, owner)))
     return failure();
+  return parseResult(owner, operand.start, operand.value);
+}
+
+LogicalResult Parser::parseResult(Instruction *owner, StringRef start,
+                                  Value &result) {
   unsigned index = 0;
   if (consume("#")) {
     if (input.consumeInteger(10, index))
@@ -535,10 +569,10 @@ LogicalResult Parser::parseOperand(Block &block, Operand &operand) {
     return emitError("expected '#<index>' to select a result");
   }
   if (index >= owner->getNumResults())
-    return bir::emitError(getLoc(operand.start))
+    return bir::emitError(getLoc(start))
            << "result #" << index << " out of range for '" << owner->getName()
            << "'";
-  operand.value = owner->getResult(index);
+  result = owner->getResult(index);
   return success();
 }
 
@@ -680,6 +714,42 @@ Instruction *Parser::create(Block &block, InstructionState &state) {
   return op;
 }
 
+LogicalResult Parser::parseCustomOperation(Block &block,
+                                           InstructionState &state,
+                                           Instruction *&op, Type expected) {
+  llvm::SaveAndRestore<Block *> insertion(currentBlock, &block);
+  llvm::SaveAndRestore<Type> guard(expectedType, expected);
+  auto parse = state.name.getParseAssemblyFn();
+  if (parse) {
+    if (failed(parse(*this, state)))
+      return failure();
+  } else {
+    if (!state.name.isRegistered() && !config.allowsUnregisteredDialects())
+      return bir::emitError(state.location)
+             << "unregistered operation '" << state.name << "'";
+    if (failed(parseLParen()) || failed(parseOperandList(state.operands)) ||
+        failed(parseRParen()))
+      return failure();
+    if (consume(":")) {
+      if (input.starts_with("(")) {
+        if (failed(parseTypeList(state.types)))
+          return failure();
+      } else if (failed(parseType(state.types.emplace_back()))) {
+        return failure();
+      }
+    } else if (!state.name.hasTrait<OpTrait::ZeroResults>()) {
+      if (state.name.hasTrait<OpTrait::SameOperandsAndResultType>() &&
+          !state.operands.empty())
+        expected = state.operands.front().getType();
+      if (!expected)
+        return emitError("expected result type");
+      state.types.push_back(expected);
+    }
+  }
+  op = create(block, state);
+  return success(op != nullptr);
+}
+
 LogicalResult Parser::parsePrimary(Block &block, Value &value, Type expected) {
   StringRef start = input;
   if (consume("(")) {
@@ -743,6 +813,13 @@ LogicalResult Parser::parsePrimary(Block &block, Value &value, Type expected) {
     state.types.push_back(getElementTypeOrSelf(source.getType()));
     value = create(block, state)->getResult(0);
     return success();
+  }
+  if (input.starts_with("(")) {
+    InstructionState state(getLoc(start), operand.name);
+    Instruction *owner;
+    if (failed(parseCustomOperation(block, state, owner, expected)))
+      return failure();
+    return parseResult(owner, start, value);
   }
   Type type;
   if (consume(":") && failed(parseType(type)))
@@ -843,6 +920,12 @@ LogicalResult Parser::parseStatementImpl(Block &block, Instruction *&op) {
       InstructionState state(getLoc(start), InstructionName::get<Nop>(context));
       op = create(block, state);
       return success();
+    }
+    InstructionName opName(name, context);
+    if ((opName.getParseAssemblyFn() && !input.starts_with("(")) ||
+        (input.starts_with("(") && !opName.hasTrait<OpTrait::OneResult>())) {
+      InstructionState state(getLoc(start), opName);
+      return parseCustomOperation(block, state, op);
     }
     if (input.starts_with("{") && config.allowsUnregisteredDialects()) {
       InstructionState state(getLoc(start), name);

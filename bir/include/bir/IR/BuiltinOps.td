@@ -96,7 +96,6 @@ def BIR_Exchange : BIR_Op<"exchange", [
   }];
   let arguments = (ins Arg<AnyValue, "left location", [MemRead, MemWrite]>:$lhs,
                        Arg<AnyValue, "right location", [MemRead, MemWrite]>:$rhs);
-  let hasCustomAssemblyFormat = 1;
 }
 
 class BIR_InfixOp<string mnemonic, string symbol, int precedence,
@@ -109,6 +108,8 @@ class BIR_InfixOp<string mnemonic, string symbol, int precedence,
   }] # declarations;
   let extraClassDefinition = [{
     void $_cppClass::print(::bir::OpAsmPrinter &printer) {
+      if (getInstruction()->getNumOperands() != 2)
+        return printer.printFunctionalOp(getInstruction());
       printer.printBinaryOp(getLhs(), getAsmOperator(), getRhs(),
                             getAsmPrecedence());
     }
@@ -194,13 +195,6 @@ class BIR_CarryOp<string mnemonic> : BIR_Op<mnemonic, [
       build($_builder, $_state, lhs.getType(), lhs, rhs, carry, flags);
     }]>
   ];
-  let hasCustomAssemblyFormat = 1;
-  let extraClassDefinition = [{
-    void $_cppClass::print(::bir::OpAsmPrinter &printer) {
-      printer << "}] # mnemonic # [{(" << getLhs() << ", " << getRhs()
-              << ", " << getCarry() << ')';
-    }
-  }];
 }
 
 def BIR_AddCarry : BIR_CarryOp<"addcarry"> {
@@ -216,12 +210,6 @@ class BIR_CountOp<string mnemonic> : BIR_Op<mnemonic, [
     SupportedFlagWrite]> {
   let arguments = (ins BitsLike:$input, OptionalAttr<FlagWriteAttrInterface>:$flags);
   let results = (outs BitsLike:$result);
-  let hasCustomAssemblyFormat = 1;
-  let extraClassDefinition = [{
-    void $_cppClass::print(::bir::OpAsmPrinter &printer) {
-      printer << "}] # mnemonic # [{(" << getInput() << ')';
-    }
-  }];
 }
 
 def BIR_CountLeadingZeros : BIR_CountOp<"ctlz"> {
@@ -278,7 +266,6 @@ def BIR_Sqrt : BIR_Op<"sqrt", [NoMemoryEffect,
     PredOpTrait<"expected matching input and result types",
       CPred<"$input.getType() == $result.getType()">>]> {
   let results = (outs BIR_FloatLike:$result);
-  let hasCustomAssemblyFormat = 1;
   let summary = "Compute the square root of each floating-point element";
   let arguments = (ins BIR_FloatLike:$input, Optional<Bits<2>>:$roundingMode);
   let builders = [
@@ -294,7 +281,6 @@ def BIR_FMA : BIR_Op<"fma", [NoMemoryEffect,
             "$lhs.getType() == $addend.getType() && "
             "$lhs.getType() == $result.getType()">>]> {
   let results = (outs BIR_FloatLike:$result);
-  let hasCustomAssemblyFormat = 1;
   let summary = "Multiply and add floating-point elements with a single rounding";
   let arguments = (ins BIR_FloatLike:$lhs, BIR_FloatLike:$rhs, BIR_FloatLike:$addend,
                        Optional<Bits<2>>:$roundingMode);
@@ -352,7 +338,6 @@ class BIR_Extend<string mnemonic> : BIR_Op<mnemonic, [NoMemoryEffect,
                 CPred<"::bir::isIntegerExtension($input.getType(), $result.getType())">>]> {
   let arguments = (ins BitsLike:$input);
   let results = (outs BitsLike:$result);
-  let hasCustomAssemblyFormat = 1;
 }
 
 def BIR_ZExt : BIR_Extend<"zext"> {
@@ -369,7 +354,6 @@ def BIR_Trunc : BIR_Op<"trunc", [NoMemoryEffect,
   let summary = "Keep the low bits of each element";
   let arguments = (ins BitsLike:$input);
   let results = (outs BitsLike:$result);
-  let hasCustomAssemblyFormat = 1;
 }
 
 class BIR_CastOp<string mnemonic, Type from, Type to,
@@ -380,12 +364,6 @@ class BIR_CastOp<string mnemonic, Type from, Type to,
               "::bir::getMaskType($result.getType())">>], traits)> {
   let arguments = (ins from:$input, Optional<Bits<2>>:$roundingMode);
   let results = (outs to:$result);
-  let hasCustomAssemblyFormat = 1;
-  let extraClassDefinition = [{
-    void $_cppClass::print(::bir::OpAsmPrinter &printer) {
-      printer << "}] # mnemonic # [{(" << getInput() << ')';
-    }
-  }];
 }
 
 def BIR_ExtF : BIR_CastOp<"extf", BIR_FloatLike, BIR_FloatLike, [
@@ -434,7 +412,6 @@ def BIR_Bitcast : BIR_Op<"bitcast", [NoMemoryEffect,
   let summary = "Reinterpret bits with element zero in the low bits";
   let arguments = (ins BIR_Numeric:$input);
   let results = (outs BIR_Numeric:$result);
-  let hasCustomAssemblyFormat = 1;
 }
 
 def BIR_Select : BIR_Op<"select", [NoMemoryEffect,
@@ -452,7 +429,6 @@ def BIR_Select : BIR_Op<"select", [NoMemoryEffect,
       build($_builder, $_state, trueValue.getType(), condition, trueValue, falseValue);
     }]>
   ];
-  let hasCustomAssemblyFormat = 1;
 }
 
 def BIR_Nop : BIR_Op<"nop", [NoMemoryEffect]> {

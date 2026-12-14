@@ -18,9 +18,7 @@ def Vector : Dialect {
 }
 
 class Vector_Op<string mnemonic, list<Trait> traits = []>
-    : Op<Vector, mnemonic, traits> {
-  let hasCustomAssemblyFormat = 1;
-}
+    : Op<Vector, mnemonic, traits>;
 
 def Vector_Broadcast : Vector_Op<"broadcast", [NoMemoryEffect]> {
   let summary = "Broadcast a scalar or lower-rank vector";
