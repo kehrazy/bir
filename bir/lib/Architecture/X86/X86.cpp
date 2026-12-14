@@ -296,6 +296,8 @@ static unsigned getElementWidth(const xed_decoded_inst_t *inst, unsigned i) {
   case XED_ICLASS_PUNPCKLWD:
   case XED_ICLASS_PMULLW:
     return 16;
+  case XED_ICLASS_VMASKMOVPS:
+  case XED_ICLASS_VPMASKMOVD:
   case XED_ICLASS_MOVSLDUP:
   case XED_ICLASS_VMOVSLDUP:
   case XED_ICLASS_MOVSHDUP:
@@ -326,6 +328,8 @@ static unsigned getElementWidth(const xed_decoded_inst_t *inst, unsigned i) {
   case XED_ICLASS_PUNPCKHDQ:
   case XED_ICLASS_PUNPCKLDQ:
     return 32;
+  case XED_ICLASS_VMASKMOVPD:
+  case XED_ICLASS_VPMASKMOVQ:
   case XED_ICLASS_MOVDDUP:
   case XED_ICLASS_VMOVDDUP:
   case XED_ICLASS_HADDPD:
@@ -492,6 +496,18 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
       inputs.emplace_back(storage);
     if (xed_operand_written(operand))
       outputs.push_back(storage);
+  }
+  // MASKMOV uses a suppressed memory operand based on (E)DI or RDI.
+  switch (inst.getIClass()) {
+  case XED_ICLASS_MASKMOVQ:
+  case XED_ICLASS_MASKMOVDQU:
+  case XED_ICLASS_VMASKMOVDQU:
+    if (failed(memory.decode(inst, 0)))
+      return failure();
+    outputs.push_back(&memory);
+    break;
+  default:
+    break;
   }
   // Scalar VEX and EVEX operations copy the high XMM lanes from the first
   // source. In legacy arithmetic and FMA3 this is the old destination.

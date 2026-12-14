@@ -403,6 +403,32 @@ TEST_F(X86VectorTest, TransferSubvector) {
             b.getVectorType({8}, b.getI1Type()));
 }
 
+TEST_F(X86VectorTest, SignMaskedTransfer) {
+  auto load = lift({0xc4, 0x62, 0x01, 0x2c, 0x3a});
+  ASSERT_TRUE(succeeded(load));
+  auto bits = cast<Store>(*load).getSource().getOwner<Bitcast>();
+  auto read = bits.getInput().getOwner<vector::MaskedLoad>();
+  EXPECT_TRUE(read.getPassThru().getOwner<Constant>());
+  EXPECT_TRUE(read.getMask().getOwner<SLt>());
+  EXPECT_EQ(read.getMask().getType(), b.getVectorType({4}, b.getI1Type()));
+  auto store = lift({0xc4, 0x62, 0xb5, 0x8e, 0x0a});
+  ASSERT_TRUE(succeeded(store));
+  auto write = cast<vector::MaskedStore>(*store);
+  EXPECT_EQ(write.getValueToStore().getType(),
+            b.getVectorType({4}, b.getI64Type()));
+
+  auto implicit = lift({0x66, 0x0f, 0xf7, 0xc1});
+  ASSERT_TRUE(succeeded(implicit));
+  write = cast<vector::MaskedStore>(*implicit);
+  auto address = write.getBase().getOwner<Deref>().getAddress();
+  EXPECT_EQ(address.getOwner<Load>().getSource(), target->rdi);
+  auto mask = write.getMask().getOwner<SLt>().getLhs();
+  EXPECT_EQ(mask.getOwner<Bitcast>().getInput().getOwner<Load>().getSource(),
+            target->xmm1);
+  EXPECT_EQ(write.getValueToStore().getType(),
+            b.getVectorType({16}, b.getI8Type()));
+}
+
 TEST_F(X86VectorTest, ScalarMove) {
   auto reg = lift({0xf3, 0x0f, 0x10, 0xc1});
   ASSERT_TRUE(succeeded(reg));

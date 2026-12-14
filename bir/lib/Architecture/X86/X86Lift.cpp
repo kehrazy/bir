@@ -54,6 +54,7 @@ private:
   Instruction *liftPackedCompare(bool isSigned, bool xop = false);
   Instruction *liftTernaryLogic();
   Instruction *liftMove();
+  Instruction *liftMaskMove(unsigned maskIndex);
   Instruction *liftInsert(unsigned width, unsigned count = 1);
   Instruction *liftExtract(unsigned width, unsigned count = 1);
   Instruction *liftInsertPS();
@@ -875,6 +876,16 @@ Instruction *X86::Lifter::liftLowMove(unsigned width) {
   if (type != result)
     value = b.zext(result, value);
   return b.store(dest, value);
+}
+
+Instruction *X86::Lifter::liftMaskMove(unsigned maskIndex) {
+  Value zero = b.constant(operands.vectorType, 0);
+  Value active = b.slt(readOperand(maskIndex), zero);
+  Value ref = getStorage(&operands.memory);
+  if (!isa<Value>(operands.outputs.front()))
+    return b.create<vector::MaskedStore>(ref, active,
+                                         readOperand(1 - maskIndex));
+  return writeOperand(0, b.create<vector::MaskedLoad>(ref, active, zero));
 }
 
 Instruction *X86::Lifter::liftMove() {
@@ -1737,6 +1748,15 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return liftNarrow(64, 32, NarrowKind::Unsigned);
   case XED_ICLASS_VPMOVSSDB:
     return liftNarrow(32, 8, NarrowKind::Symmetric);
+  case XED_ICLASS_VMASKMOVPS:
+  case XED_ICLASS_VMASKMOVPD:
+  case XED_ICLASS_VPMASKMOVD:
+  case XED_ICLASS_VPMASKMOVQ:
+    return liftMaskMove(0);
+  case XED_ICLASS_MASKMOVQ:
+  case XED_ICLASS_MASKMOVDQU:
+  case XED_ICLASS_VMASKMOVDQU:
+    return liftMaskMove(1);
   case XED_ICLASS_VMOVW:
     return liftLowMove(16);
   case XED_ICLASS_MOVD:
