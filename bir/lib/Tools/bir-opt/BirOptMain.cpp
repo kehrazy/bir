@@ -57,9 +57,13 @@ static SourceMgr::DiagKind getDiagKind(DiagnosticSeverity severity) {
   llvm_unreachable("unknown diagnostic severity");
 }
 
-static void printBlock(Block &block, raw_ostream &os, bool generic) {
+static void printBlock(Block &block, raw_ostream &os, bool generic,
+                       bool inputTypes) {
   OpPrintingFlags flags;
-  flags.assumeVerified().printGenericOpForm(generic).enableDebugInfo(generic);
+  flags.assumeVerified()
+      .printGenericOpForm(generic)
+      .enableDebugInfo()
+      .printInputTypes(inputTypes);
   for (Instruction &op : block) {
     if (!op.use_empty())
       continue;
@@ -138,7 +142,7 @@ bir::BirOptMain(int argc, char **argv, StringRef toolName,
       return success(verifier->verify(llvm::errs(), mgr));
     if (failed(parsed))
       return failure();
-    printBlock(block, os, printGeneric);
+    printBlock(block, os, printGeneric, !config.hasInputResolver());
     return success();
   };
 

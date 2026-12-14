@@ -82,15 +82,8 @@ LogicalResult vector::Shuffle::verify() {
 }
 
 void vector::Shuffle::print(OpAsmPrinter &printer) {
-  printer << "shuffle(" << getV1() << ", " << getV2() << ", ";
-  if (auto mask = getMask()) {
-    printer << '[';
-    llvm::interleaveComma(*mask, printer);
-    printer << ']';
-  } else {
-    printer << getIndices();
-  }
-  printer << ')';
+  printer << "vector.shuffle(" << getInstruction()->getOperands()
+          << ") : " << getType();
 }
 
 void vector::MaskedLoad::print(OpAsmPrinter &printer) {

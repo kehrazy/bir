@@ -54,7 +54,9 @@ TEST(VectorOpsTest, Shuffle) {
   EXPECT_EQ(shuffle.getMask(), ArrayRef<int64_t>({2, 0, 2, -1}));
   std::string pretty;
   llvm::raw_string_ostream(pretty) << shuffle;
-  EXPECT_EQ(pretty, "shuffle(?, ?, [2, 0, 2, -1])");
+  EXPECT_EQ(pretty,
+            "(vector.shuffle(? : vector<2x8xi16>, ? : vector<1x8xi16>) : "
+            "vector<4x8xi16> {mask = array<i64: 2, 0, 2, -1>})");
   ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
   auto reject = [&](ArrayRef<int64_t> mask) {
     shuffle.setMaskAttr(b.getDenseI64ArrayAttr(mask));
@@ -85,7 +87,8 @@ TEST(VectorOpsTest, DynamicShuffle) {
   EXPECT_EQ(shuffle.getType(), b.getVectorType({6, 2}, b.getI16Type()));
   std::string pretty;
   llvm::raw_string_ostream(pretty) << shuffle;
-  EXPECT_EQ(pretty, "shuffle(?, ?, ?)");
+  EXPECT_EQ(pretty, "vector.shuffle(? : vector<4x2xi16>, ? : vector<8x2xi16>, "
+                    "? : vector<6xi8>) : vector<6x2xi16>");
   ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
   shuffle.setMaskAttr(b.getDenseI64ArrayAttr({0, 1, 2, 3, 4, 5}));
   EXPECT_TRUE(failed(verify(shuffle)));

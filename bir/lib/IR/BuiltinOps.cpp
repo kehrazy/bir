@@ -13,25 +13,30 @@
 
 using namespace bir;
 
-void Unknown::print(OpAsmPrinter &printer) { printer << '?'; }
+void Unknown::print(OpAsmPrinter &printer) {
+  printer << '?';
+  if (getType() != printer.getExpectedType())
+    printer << " : " << getType();
+}
 
 void Constant::print(OpAsmPrinter &printer) {
   printer.printAttributeWithoutType(getValue());
+  if (getType() != printer.getExpectedType())
+    printer << " : " << getType();
 }
 
 void Deref::print(OpAsmPrinter &printer) {
-  printer << '[' << getAddress() << ']';
+  printer << '[' << getAddress() << "] : " << getType().getElementType();
 }
 
 void Load::print(OpAsmPrinter &printer) {
-  if (getSource().getOwner() && !isa<RefType>(getSource().getType()))
-    printer << "load(" << getSource() << ')';
-  else
-    printer << getSource();
+  printer << "load(" << getSource() << ')';
 }
 
 void Store::print(OpAsmPrinter &printer) {
-  printer << getDestination() << " = " << getSource();
+  printer << getDestination() << " = ";
+  printer.printOperand(getSource(),
+                       getElementTypeOrSelf(getDestination().getType()));
 }
 
 void Exchange::print(OpAsmPrinter &printer) {

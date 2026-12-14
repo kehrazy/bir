@@ -155,7 +155,9 @@ class OpAsmPrinter : public AsmPrinter {
 public:
   using AsmPrinter::AsmPrinter;
   ~OpAsmPrinter() override;
-  virtual void printOperand(Value value) = 0;
+  /// The enclosing expression may already determine the type of this operand.
+  virtual void printOperand(Value value, Type expected = {}) = 0;
+  virtual Type getExpectedType() const = 0;
   void printOperands(OperandRange operands);
   void printRegion(Region &region, bool printBlockTerminators = true);
   /// Print a left-associative binary expression, preserving the grouping of

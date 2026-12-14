@@ -1,8 +1,8 @@
 // RUN: bir-opt %s | FileCheck %s
-// RUN: bir-opt --bir-print-op-generic %s -o %t
+// RUN: bir-opt %s | bir-opt --bir-print-op-generic -o %t
 // RUN: bir-opt --bir-print-op-generic < %t | FileCheck %s --check-prefix=GENERIC
 
-// CHECK: esp = esp + 4
+// CHECK: esp : i32 = load(esp : i32) + 4 {tag = "update"} loc(bytes<"image", 0x40, 4>)
 // GENERIC: "store"(esp, "add"("load"(esp) : (i32) -> i32,
 // GENERIC-SAME: "constant"() <{value = 4 : i32}> : () -> i32) : (i32, i32) -> i32)
 // GENERIC-SAME: {tag = "update"} : (i32, i32) -> () loc(bytes<"image", 0x40, 4>)
@@ -11,5 +11,5 @@
               : (i32, i32) -> i32)
     {tag = "update"} : (i32, i32) -> () loc(bytes<"image", 0x40, 4>)
 
-// CHECK-NEXT: esp = 5
+// CHECK-NEXT: esp : i32 = 5
 "store"(esp, "constant"() <{value = 5 : i32}> : () -> i32) : (i32, i32) -> ()

@@ -81,7 +81,8 @@ private:
   LogicalResult parseVectorType(Type &type);
   LogicalResult parseString(std::string &value);
   LogicalResult parseName(std::string &name);
-  LogicalResult parseNumber(Attribute &attr, Type type = {});
+  LogicalResult parseNumber(Attribute &attr, Type type = {},
+                            Type *resultType = nullptr);
   LogicalResult parseDictionary(DictionaryAttr &dict);
   LogicalResult parseArray(Attribute &attr);
   LogicalResult parseLocation(Attribute &attr);
@@ -113,6 +114,8 @@ private:
                                 unsigned minPrecedence = 0);
   LogicalResult parsePrimary(Block &block, Value &value, Type expected);
   LogicalResult parseStatement(Block &block, Instruction *&op);
+  LogicalResult parseStatementImpl(Block &block, Instruction *&op);
+  LogicalResult parseSuffix(Instruction *op);
   Instruction *create(Block &block, InstructionState &state);
   LogicalResult parseOperation(Block &block, Instruction *&op);
   LogicalResult parseOperation(Block &block, StringRef start, StringRef name,
@@ -257,7 +260,8 @@ LogicalResult Parser::parseName(std::string &name) {
   return success();
 }
 
-LogicalResult Parser::parseNumber(Attribute &attr, Type type) {
+LogicalResult Parser::parseNumber(Attribute &attr, Type type,
+                                  Type *resultType) {
   StringRef start = input;
   input.consume_front("-");
   if (input.consume_front("0x")) {
@@ -283,6 +287,10 @@ LogicalResult Parser::parseNumber(Attribute &attr, Type type) {
     return error("expected a type for the literal");
   }
 
+  if (resultType) {
+    *resultType = type;
+    type = getLiteralType(type);
+  }
   if (auto integer = dyn_cast<IntegerType>(type)) {
     bool negative = number.consume_front("-");
     unsigned radix = number.consume_front("0x") ? 16 : 10;
@@ -617,20 +625,33 @@ LogicalResult Parser::parsePrimary(Block &block, Value &value, Type expected) {
   if (consume("(")) {
     if (failed(parseExpression(block, value, expected)))
       return failure();
+    if (value.getOwner() && failed(parseSuffix(value.getOwner())))
+      return failure();
     return expect(")");
+  }
+  if (consume("[")) {
+    Value address;
+    Type element;
+    if (failed(parseExpression(block, address)) || failed(expect("]")) ||
+        failed(expect(":")) || failed(parseType(element)))
+      return failure();
+    InstructionState state(getLoc(start), InstructionName::get<Deref>(context));
+    state.operands.push_back(address);
+    state.types.push_back(RefType::get(element));
+    value = create(block, state)->getResult(0);
+    return success();
   }
   if (input.empty())
     return error("expected expression");
   if (llvm::isDigit(input.front()) || input.front() == '-') {
     Attribute attr;
-    if (failed(parseNumber(attr, expected ? getLiteralType(expected) : Type())))
+    Type type;
+    if (failed(parseNumber(attr, expected, &type)))
       return failure();
     InstructionState state(getLoc(start),
                            InstructionName::get<Constant>(context));
     state.getOrAddProperties<Constant::Properties>().setValue(attr);
-    Type type = getLiteralType(attr);
-    state.types.push_back(
-        expected && getLiteralType(expected) == type ? expected : type);
+    state.types.push_back(type);
     value = create(block, state)->getResult(0);
     return success();
   }
@@ -651,6 +672,16 @@ LogicalResult Parser::parsePrimary(Block &block, Value &value, Type expected) {
     return failure();
   if (operand.value) {
     value = operand.value;
+    return success();
+  }
+  if (operand.name == Load::getOperationName() && consume("(")) {
+    Value source;
+    if (failed(parseExpression(block, source)) || failed(expect(")")))
+      return failure();
+    InstructionState state(getLoc(start), InstructionName::get<Load>(context));
+    state.operands.push_back(source);
+    state.types.push_back(getElementTypeOrSelf(source.getType()));
+    value = create(block, state)->getResult(0);
     return success();
   }
   Type type;
@@ -705,7 +736,37 @@ LogicalResult Parser::parseExpression(Block &block, Value &value, Type expected,
   }
 }
 
+LogicalResult Parser::parseSuffix(Instruction *op) {
+  if (input.starts_with("{")) {
+    DictionaryAttr attrs;
+    if (failed(parseDictionary(attrs)))
+      return failure();
+    for (NamedAttribute attr : attrs) {
+      if (op->getAttr(attr.getName()))
+        return error("duplicate attribute '")
+               << attr.getName().getValue() << "'";
+      op->setAttr(attr.getName(), attr.getValue());
+    }
+  }
+  if (input.starts_with("loc(")) {
+    Attribute loc;
+    if (failed(parseLocation(loc)))
+      return failure();
+    if (locations.empty() || locations.back().first != op ||
+        !isa<UnknownLoc>(locations.back().second))
+      return error("unexpected location");
+    locations.back().second = cast<LocationAttr>(loc);
+  }
+  return success();
+}
+
 LogicalResult Parser::parseStatement(Block &block, Instruction *&op) {
+  if (failed(parseStatementImpl(block, op)))
+    return failure();
+  return parseSuffix(op);
+}
+
+LogicalResult Parser::parseStatementImpl(Block &block, Instruction *&op) {
   StringRef start = input;
   if (input.starts_with("\""))
     return parseOperation(block, op);

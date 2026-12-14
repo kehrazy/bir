@@ -35,6 +35,10 @@ public:
     verified = enable;
     return *this;
   }
+  OpPrintingFlags &printInputTypes(bool enable = true) {
+    inputTypes = enable;
+    return *this;
+  }
   OpPrintingFlags &enableDebugInfo(bool enable = true) {
     debugInfo = enable;
     return *this;
@@ -42,12 +46,14 @@ public:
 
   bool shouldPrintGenericOpForm() const { return printGeneric; }
   bool shouldAssumeVerified() const { return verified; }
+  bool shouldPrintInputTypes() const { return inputTypes; }
   bool shouldPrintDebugInfo() const { return debugInfo; }
 
 private:
   bool printGeneric = false;
   bool verified = false;
   bool debugInfo = false;
+  bool inputTypes = false;
 };
 struct EmptyProperties;
 

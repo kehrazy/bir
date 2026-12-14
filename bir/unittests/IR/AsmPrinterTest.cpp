@@ -105,9 +105,9 @@ TEST(InstructionPrintTest, PrettyForm) {
   EXPECT_EQ(print(b.store(esp, esp + 4)), "esp = esp + 4");
   auto two = b.constant(b.getI32Type(), 2);
   auto sum = b.add(b.mul(two, 4), b.sub(two, 1));
-  EXPECT_EQ(print(sum), "2 * 4 + (2 - 1)");
-  EXPECT_EQ(print(b.sub(b.add(two, 3), 1)), "2 + 3 - 1");
-  EXPECT_EQ(print(b.sub(two, b.sub(two, 1))), "2 - (2 - 1)");
+  EXPECT_EQ(print(sum), "2 : i32 * 4 + (2 - 1)");
+  EXPECT_EQ(print(b.sub(b.add(two, 3), 1)), "2 : i32 + 3 - 1");
+  EXPECT_EQ(print(b.sub(two, b.sub(two, 1))), "2 : i32 - (2 - 1)");
   auto shared = b.add(arch->a, arch->b);
   auto root = b.mul(shared, shared);
   EXPECT_EQ(print(root), "(a + b) * (a + b)");

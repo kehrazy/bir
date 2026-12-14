@@ -15,6 +15,10 @@
 using namespace bir;
 
 namespace {
+constexpr StringRef arithmeticFlags =
+    " {flags = #x86.flags<read = [], written = [#x86.cf, #x86.pf, #x86.af, "
+    "#x86.zf, #x86.sf, #x86.of], undefined = []>}";
+
 TEST(X86Test, Decode) {
   BIRContext ctx;
   OpBuilder b(&ctx);
@@ -814,7 +818,7 @@ TEST(X86Test, PrintCPUID) {
   std::string text;
   llvm::raw_string_ostream os(text);
   os << write;
-  EXPECT_EQ(text, "ecx = cpuid(eax, ecx)#2");
+  EXPECT_EQ(text, "ecx = cpuid(load(eax), load(ecx))#2");
   text.clear();
   cpuid->print(os, OpPrintingFlags().printGenericOpForm());
   EXPECT_EQ(text, R"("x86.cpuid"("load"(eax) : (i32) -> i32, )"
@@ -970,7 +974,7 @@ TEST(X86Test, WriteFlagsOnArithmeticOnly) {
   EXPECT_EQ(write.getLoc(), add->loc);
   std::string pretty;
   llvm::raw_string_ostream(pretty) << write;
-  EXPECT_EQ(pretty, "esp = esp + 4");
+  EXPECT_EQ(pretty, ("esp = (load(esp) + 4" + arithmeticFlags + ")").str());
   ASSERT_TRUE(succeeded(verify(write)));
   EXPECT_EQ(write.getSource().getOwner<Add>().getFlagsAttr(), add->getFlags());
   EXPECT_EQ(sum.getLhs().getOwner<Load>().getSource(), x86->esp);
@@ -1088,7 +1092,9 @@ TEST(X86Test, LiftReadModifyWrite) {
   std::string text;
   llvm::raw_string_ostream os(text);
   os << store;
-  EXPECT_EQ(text, "[rax] = [rax] + 4");
+  EXPECT_EQ(text, ("[load(rax)] : i32 = (load([load(rax)] : i32) + 4" +
+                   arithmeticFlags + ")")
+                      .str());
 }
 
 TEST(X86Test, ReuseMemoryReadForFlags) {
@@ -1135,12 +1141,20 @@ TEST(X86Test, LiftMemoryOperands) {
     EXPECT_EQ(text, expected) << inst->getText();
   };
 
-  check({0x89, 0x03}, "[rbx] = eax");
-  check({0x03, 0x03}, "eax = eax + [rbx]");
-  check({0x83, 0x3b, 4}, "[rbx] - 4");
-  check({0xff, 0x03}, "[rbx] = [rbx] + 1");
+  check({0x89, 0x03}, "[load(rbx)] : i32 = load(eax)");
+  check({0x03, 0x03},
+        ("eax = (load(eax) + load([load(rbx)] : i32)" + arithmeticFlags + ")")
+            .str());
+  check({0x83, 0x3b, 4},
+        ("(load([load(rbx)] : i32) - 4" + arithmeticFlags + ")").str());
+  check({0xff, 0x03},
+        "[load(rbx)] : i32 = (load([load(rbx)] : i32) + 1 "
+        "{flags = #x86.flags<read = [], written = [#x86.pf, #x86.af, #x86.zf, "
+        "#x86.sf, #x86.of], undefined = []>})");
   check({0x62, 0xd4, 0x74, 0x18, 0x83, 0x84, 0x80, 0x23, 1, 0, 0, 0x7b},
-        "ecx = [r8 + rax * 4 + 291] + 123");
+        ("ecx = (load([load(r8) + load(rax) * 4 + 291] : i32) + 123" +
+         arithmeticFlags + ")")
+            .str());
 }
 
 TEST(X86Test, LiftAddress) {
@@ -1157,7 +1171,7 @@ TEST(X86Test, LiftAddress) {
   std::string text;
   llvm::raw_string_ostream os(text);
   os << store;
-  EXPECT_EQ(text, "edx = [rbx + rcx * 4 - 8]");
+  EXPECT_EQ(text, "edx = load([load(rbx) + load(rcx) * 4 - 8] : i32)");
   auto address = store.getSource()
                      .getOwner<Load>()
                      .getSource()

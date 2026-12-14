@@ -14,6 +14,7 @@
 #include "llvm/ADT/APFloat.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/StringExtras.h"
+#include "llvm/Support/SaveAndRestore.h"
 
 #include "bir/IR/OpAsmInterface.cpp.inc"
 
@@ -220,7 +221,7 @@ void OpAsmPrinter::printBinaryOp(Value lhs, StringRef symbol, Value rhs,
     }
     if (group)
       getStream() << '(';
-    printOperand(child);
+    printOperand(child, right ? lhs.getType() : getExpectedType());
     if (group)
       getStream() << ')';
   };
@@ -247,7 +248,10 @@ public:
   using OpAsmPrinter::printAttribute;
   using OpAsmPrinter::printType;
 
-  void printOperand(Value value) override {
+  Type getExpectedType() const override { return expectedType; }
+
+  void printOperand(Value value, Type expected = {}) override {
+    llvm::SaveAndRestore<Type> guard(expectedType, expected);
     if (!value) {
       os << "<<NULL VALUE>>";
       return;
@@ -260,6 +264,8 @@ public:
       return;
     }
     printKeywordOrString(value.getName());
+    if (flags.shouldPrintInputTypes() && !flags.shouldPrintGenericOpForm())
+      os << " : " << value.getType();
   }
 
   void printCustomOrGenericOp(Instruction *op) override {
@@ -269,7 +275,22 @@ public:
     }
     auto print = op->getName().getPrintAssemblyFn();
     if (print && !flags.shouldPrintGenericOpForm()) {
+      bool grouped =
+          op->getNumResults() &&
+          (!op->getAttrs().empty() ||
+           (flags.shouldPrintDebugInfo() && !isa<UnknownLoc>(op->getLoc())));
+      if (grouped)
+        os << '(';
       print(op, *this);
+      if (!op->getAttrs().empty()) {
+        os << ' ';
+        printAttribute(op->getAttrDictionary());
+      }
+      printOptionalLocationSpecifier(op->getLoc());
+      if (grouped)
+        os << ')';
+      active.erase(op);
+      return;
     } else if (!flags.shouldPrintGenericOpForm() &&
                !op->getName().isRegistered() &&
                isBareIdentifier(op->getName().getStringRef()) &&
@@ -285,6 +306,8 @@ public:
   }
 
   void printGenericOp(Instruction *op, bool printOpName = true) override {
+    llvm::SaveAndRestore<OpPrintingFlags> guard(flags);
+    flags.printGenericOpForm();
     if (printOpName)
       printString(op->getName().getStringRef());
     os << '(';
@@ -312,6 +335,7 @@ public:
 
 private:
   OpPrintingFlags flags;
+  Type expectedType;
   llvm::SmallPtrSet<Instruction *, 8> active;
 };
 } // namespace

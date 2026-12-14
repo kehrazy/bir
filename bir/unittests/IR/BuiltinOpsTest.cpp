@@ -75,7 +75,7 @@ TEST(BuiltinOpsTest, ControlFlow) {
   std::string text;
   llvm::raw_string_ostream os(text);
   os << jump << ", " << ret << ", " << value;
-  EXPECT_EQ(text, "jump a, return, return a");
+  EXPECT_EQ(text, "jump load(a), return, return a");
 }
 
 TEST(BuiltinOpsTest, CarryInput) {
@@ -108,7 +108,7 @@ TEST(BuiltinOpsTest, BitCounts) {
   std::string text;
   llvm::raw_string_ostream os(text);
   os << b.ctlz(b.cttz(b.ctpop(x)));
-  EXPECT_EQ(text, "ctlz(cttz(ctpop(?)))");
+  EXPECT_EQ(text, "ctlz(cttz(ctpop(? : i32)))");
   ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
   EXPECT_TRUE(failed(verify(b.ctlz(b.constant(1.0)))));
   EXPECT_TRUE(failed(verify(CtPop::create(b, b.getI16Type(), x))));
@@ -324,7 +324,7 @@ TEST(BuiltinOpsTest, SharedDereference) {
   llvm::raw_string_ostream os(pretty), genericOS(generic);
   os << store;
   store->print(genericOS, OpPrintingFlags().printGenericOpForm());
-  EXPECT_EQ(pretty, "[a] = [a] + 4");
+  EXPECT_EQ(pretty, "[load(a)] : i32 = load([load(a)] : i32) + 4");
   EXPECT_NE(generic.find("ref<i32>"), std::string::npos);
 }
 
@@ -460,7 +460,7 @@ TEST(BuiltinOpsTest, FractionalLiterals) {
   ASSERT_TRUE(succeeded(verify(quotient.getOwner())));
   std::string text;
   llvm::raw_string_ostream(text) << quotient;
-  EXPECT_EQ(text, "(0.25 - (1.0 + 2.5)) * 1.5 / 0.125");
+  EXPECT_EQ(text, "(0.25 : f64 - (1.0 + 2.5)) * 1.5 / 0.125");
 
   auto type = b.getVectorType({4}, b.getF32Type());
   auto v = b.constant(type, 1.25);
@@ -486,7 +486,7 @@ TEST(BuiltinOpsTest, FloatingPointExpression) {
   EXPECT_TRUE(succeeded(verify(add)));
   std::string text;
   llvm::raw_string_ostream(text) << sum;
-  EXPECT_EQ(text, "1.0 + 2.0");
+  EXPECT_EQ(text, "1.0 : f64 + 2.0");
   std::string generic;
   llvm::raw_string_ostream os(generic);
   add->print(os, OpPrintingFlags().printGenericOpForm());
@@ -543,7 +543,7 @@ TEST(BuiltinOpsTest, BitwiseArithmetic) {
   EXPECT_EQ(x.getType(), type);
   std::string text;
   llvm::raw_string_ostream(text) << x;
-  EXPECT_EQ(text, "? & (? | ? ^ ? + 1)");
+  EXPECT_EQ(text, "? : vector<16xi8> & (? | ? ^ ? + 1)");
   ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
   EXPECT_TRUE(failed(verify(b.bitXor(a, b.unknown(b.getI8Type())))));
 }

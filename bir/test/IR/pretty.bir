@@ -14,3 +14,6 @@ eax = eax - (ebx - ecx)
 
 // CHECK-NEXT: eax = eax + ebx * 3 << 4
 eax=eax+ebx*3<<4
+
+// CHECK-NEXT: [rax] : i32 = load([rax] : i32) + 4
+[rax] : i32 = load([rax] : i32) + 4

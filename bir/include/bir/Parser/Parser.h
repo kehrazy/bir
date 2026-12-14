@@ -28,6 +28,7 @@ public:
   void setInputResolver(InputResolver resolver) {
     resolveInput = std::move(resolver);
   }
+  bool hasInputResolver() const { return bool(resolveInput); }
   Value lookupInput(StringRef name) const {
     return resolveInput ? resolveInput(name) : Value();
   }
