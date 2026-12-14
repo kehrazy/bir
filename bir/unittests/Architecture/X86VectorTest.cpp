@@ -33,6 +33,22 @@ protected:
   }
 };
 
+TEST_F(X86VectorTest, ReverseBytes) {
+  auto check = [&](ArrayRef<uint8_t> bytes, ArrayRef<int64_t> order) {
+    auto root = lift(bytes);
+    ASSERT_TRUE(succeeded(root));
+    auto bits = cast<Store>(*root).getSource().getOwner<Bitcast>();
+    auto swap = bits.getInput().getOwner<vector::Shuffle>();
+    ASSERT_TRUE(swap);
+    EXPECT_EQ(swap.getMask(), order);
+    EXPECT_EQ(swap.getV1(), swap.getV2());
+    EXPECT_TRUE(swap.getV1().getOwner<Bitcast>().getInput().getOwner<Load>());
+  };
+  check({0x48, 0x0f, 0xc8}, {7, 6, 5, 4, 3, 2, 1, 0});
+  check({0x0f, 0x38, 0xf0, 0x00}, {3, 2, 1, 0});
+  check({0x66, 0x0f, 0x38, 0xf1, 0x00}, {1, 0});
+}
+
 TEST_F(X86VectorTest, ScalarMove) {
   auto reg = lift({0xf3, 0x0f, 0x10, 0xc1});
   ASSERT_TRUE(succeeded(reg));

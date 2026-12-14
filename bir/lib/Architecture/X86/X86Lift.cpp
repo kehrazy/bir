@@ -1006,6 +1006,20 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     Value bits = b.bitAnd(readOperand(0), readOperand(1));
     return writeComparison(b.eq(bits, b.constant(bits.getType(), 0)));
   }
+  case XED_ICLASS_BSWAP:
+  case XED_ICLASS_MOVBE: {
+    Value value = readOperand(0);
+    auto type = cast<IntegerType>(value.getType());
+    if (type.getWidth() == 16 && inst.getIClass() == XED_ICLASS_BSWAP)
+      return writeOperand(0, b.unknown(type));
+    unsigned count = type.getWidth() / 8;
+    Value bytes = b.bitcast(b.getVectorType({count}, b.getI8Type()), value);
+    SmallVector<int64_t, 8> indices;
+    for (unsigned i = count; i; --i)
+      indices.push_back(i - 1);
+    Value reversed = b.create<vector::Shuffle>(bytes, bytes, indices);
+    return writeOperand(0, b.bitcast(type, reversed));
+  }
   case XED_ICLASS_CBW:
     return b
         .store(inst.target->ax, b.sext(b.getI16Type(), b.load(inst.target->al)))
