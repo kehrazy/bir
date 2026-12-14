@@ -1,4 +1,5 @@
 add_bir_unittest(BIRArchitectureTests
+  ArchitectureTest.cpp
   PythonTest.cpp
   RISCVTest.cpp
   X86Test.cpp
