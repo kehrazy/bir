@@ -14,7 +14,6 @@
 #include "bir/IR/Verifier.h"
 #include "llvm/ADT/APFloat.h"
 #include "llvm/ADT/ScopeExit.h"
-#include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/SaveAndRestore.h"
@@ -404,12 +403,110 @@ Type bir::parseType(StringRef text, const ParserConfig &config) {
 // Attributes
 //===----------------------------------------------------------------------===//
 
+ParseResult Parser::parseFloatFromLiteral(std::optional<APFloat> &result,
+                                          const Token &tok, bool isNegative,
+                                          const llvm::fltSemantics &semantics) {
+  // Check for a floating point value.
+  if (tok.is(Token::floatliteral)) {
+    // Parse with the requested semantics directly. Going through a double
+    // first would lose range and precision for wider semantics, such as f80.
+    APFloat value(semantics);
+    auto status = value.convertFromString(tok.getSpelling(),
+                                          APFloat::rmNearestTiesToEven);
+    if (!status)
+      return emitError(tok.getLoc(), llvm::toString(status.takeError()));
+    if (*status & APFloat::opOverflow)
+      return emitError(tok.getLoc(), "floating-point literal out of range");
+
+    if (isNegative)
+      value.changeSign();
+    result.emplace(std::move(value));
+    return success();
+  }
+
+  // Check for a hexadecimal float value.
+  if (tok.is(Token::integer))
+    return parseFloatFromIntegerLiteral(result, tok, isNegative, semantics);
+
+  return emitError(tok.getLoc()) << "expected floating point literal";
+}
+
+/// Parse a floating point value from an integer literal token.
+ParseResult
+Parser::parseFloatFromIntegerLiteral(std::optional<APFloat> &result,
+                                     const Token &tok, bool isNegative,
+                                     const llvm::fltSemantics &semantics) {
+  StringRef spelling = tok.getSpelling();
+  bool isHex = spelling.size() > 1 && spelling[1] == 'x';
+  if (!isHex) {
+    return emitError(tok.getLoc(), "unexpected decimal integer literal for a "
+                                   "floating point value")
+               .attachNote()
+           << "add a trailing dot to make the literal a float";
+  }
+  if (isNegative) {
+    return emitError(tok.getLoc(),
+                     "hexadecimal float literal should not have a "
+                     "leading minus");
+  }
+
+  APInt intValue;
+  tok.getSpelling().getAsInteger(isHex ? 0 : 10, intValue);
+  auto typeSizeInBits = APFloat::semanticsSizeInBits(semantics);
+  if (intValue.getActiveBits() > typeSizeInBits) {
+    return emitError(tok.getLoc(),
+                     "hexadecimal float constant out of range for type");
+  }
+
+  APInt truncatedValue(typeSizeInBits,
+                       ArrayRef(intValue.getRawData(), intValue.getNumWords()));
+  result.emplace(semantics, truncatedValue);
+  return success();
+}
+
+/// Construct an APInt from a parsed value, a known attribute type and
+/// sign.
+static std::optional<APInt>
+buildAttributeAPInt(IntegerType type, bool isNegative, StringRef spelling) {
+  // Parse the integer value into an APInt that is big enough to hold the value.
+  APInt result;
+  bool isHex = spelling.size() > 1 && spelling[1] == 'x';
+  if (spelling.getAsInteger(isHex ? 0 : 10, result))
+    return std::nullopt;
+
+  // Extend or truncate the bitwidth to the right size.
+  unsigned width = type.getWidth();
+
+  if (width > result.getBitWidth()) {
+    result = result.zext(width);
+  } else if (width < result.getBitWidth()) {
+    // The parser can return an unnecessarily wide result with leading zeros.
+    // This isn't a problem, but truncating off bits is bad.
+    if (result.countl_zero() < result.getBitWidth() - width)
+      return std::nullopt;
+
+    result = result.trunc(width);
+  }
+
+  if (isNegative) {
+    // The value is negative, we have an overflow if the sign bit is not set
+    // in the negated apInt.
+    result.negate();
+    if (!result.isSignBitSet())
+      return std::nullopt;
+  }
+
+  return result;
+}
+
+/// Parse a decimal or a hexadecimal literal, which can be either an integer
+/// or a float attribute.
 ParseResult Parser::parseNumber(Attribute &attr, Type type, Type *resultType) {
   SMLoc start = getToken().getLoc();
   bool negative = consumeIf(Token::minus);
   if (getToken().isNot(Token::integer, Token::floatliteral))
     return emitError("expected numeric literal");
-  StringRef number = getTokenSpelling();
+  Token tok = getToken();
   consumeToken();
   if (consumeIf(Token::colon)) {
     if (failed(parseType(type)))
@@ -423,46 +520,22 @@ ParseResult Parser::parseNumber(Attribute &attr, Type type, Type *resultType) {
     type = getLiteralType(type);
   }
   if (auto integer = dyn_cast<IntegerType>(type)) {
-    unsigned radix = number.consume_front("0x") ? 16 : 10;
-    APInt bits;
-    if (number.getAsInteger(radix, bits))
-      return bir::emitError(getEncodedSourceLocation(start),
-                            "invalid integer literal");
-    unsigned width = integer.getWidth();
-    if (!bits.isIntN(width) ||
-        (negative && bits.getActiveBits() == width && !bits.isPowerOf2()))
-      return bir::emitError(getEncodedSourceLocation(start))
-             << "integer literal out of range for " << type;
-    bits = bits.zextOrTrunc(width);
-    attr = IntegerAttr::get(integer, negative ? -bits : bits);
+    if (tok.isNot(Token::integer))
+      return emitError(start, "expected integer literal");
+    auto bits = buildAttributeAPInt(integer, negative, tok.getSpelling());
+    if (!bits)
+      return emitError(start, "integer literal out of range for ") << type;
+    attr = IntegerAttr::get(integer, *bits);
     return success();
   }
 
   auto fp = dyn_cast<FloatType>(type);
   if (!fp)
-    return bir::emitError(getEncodedSourceLocation(start),
-                          "expected an integer or floating-point type");
-  if (number.consume_front("0x")) {
-    APInt bits;
-    if (negative || number.getAsInteger(16, bits) ||
-        !bits.isIntN(fp.getWidth()))
-      return bir::emitError(getEncodedSourceLocation(start),
-                            "invalid floating-point bit pattern");
-    attr = FloatAttr::get(
-        fp, APFloat(fp.getFloatSemantics(), bits.zextOrTrunc(fp.getWidth())));
-    return success();
-  }
-  APFloat value(fp.getFloatSemantics());
-  auto status = value.convertFromString(number, APFloat::rmNearestTiesToEven);
-  if (!status)
-    return bir::emitError(getEncodedSourceLocation(start),
-                          llvm::toString(status.takeError()));
-  if (*status & APFloat::opOverflow)
-    return bir::emitError(getEncodedSourceLocation(start))
-           << "floating-point literal out of range for " << type;
-  if (negative)
-    value.changeSign();
-  attr = FloatAttr::get(fp, value);
+    return emitError(start, "expected an integer or floating-point type");
+  std::optional<APFloat> result;
+  if (parseFloatFromLiteral(result, tok, negative, fp.getFloatSemantics()))
+    return failure();
+  attr = FloatAttr::get(fp, *result);
   return success();
 }
 

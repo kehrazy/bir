@@ -53,3 +53,14 @@ scf.if (eax == 0) -> i32 { yield eax }
 
 // expected-error @+1 {{'scf.if' op expected yielded types to match result types}}
 scf.if (eax == 0) -> i32 { yield eax } else { yield al }
+
+// -----
+
+// expected-error @+2 {{unexpected decimal integer literal for a floating point value}}
+// expected-note @+1 {{add a trailing dot to make the literal a float}}
+1 : f32
+
+// -----
+
+// expected-error @+1 {{floating-point literal out of range}}
+1.0e+99 : f32

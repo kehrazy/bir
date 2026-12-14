@@ -139,6 +139,16 @@ private:
   ParseResult parseXInDimensionList();
   ParseResult parseVectorType(Type &type);
   ParseResult parseName(std::string &name);
+  /// Parse a floating point value from a literal.
+  ParseResult parseFloatFromLiteral(std::optional<APFloat> &result,
+                                    const Token &tok, bool isNegative,
+                                    const llvm::fltSemantics &semantics);
+
+  /// Parse a floating point value from an integer literal token.
+  ParseResult parseFloatFromIntegerLiteral(std::optional<APFloat> &result,
+                                           const Token &tok, bool isNegative,
+                                           const llvm::fltSemantics &semantics);
+
   ParseResult parseNumber(Attribute &attr, Type type = {},
                           Type *resultType = nullptr);
   ParseResult parseArray(Attribute &attr);
