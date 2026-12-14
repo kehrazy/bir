@@ -26,6 +26,7 @@ namespace detail {
 struct AttributeUniquer;
 } // namespace detail
 class BIRContextImpl;
+class DiagnosticEngine;
 class Instruction;
 
 /// Owns the classes used to interpret objects in one analysis.
@@ -34,6 +35,7 @@ public:
   BIRContext();
   ~BIRContext();
 
+  DiagnosticEngine &getDiagEngine();
   mlir::StorageUniquer &getAttributeUniquer();
   mlir::StorageUniquer &getTypeUniquer();
 

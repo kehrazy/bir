@@ -9,6 +9,7 @@
 #include "bir/IR/BIRContext.h"
 #include "bir/IR/Architecture.h"
 #include "bir/IR/Attributes.h"
+#include "bir/IR/Diagnostics.h"
 #include "bir/IR/Instruction.h"
 #include "mlir/Support/StorageUniquer.h"
 #include "llvm/ADT/DenseMap.h"
@@ -42,6 +43,7 @@ public:
   };
 
   llvm::BumpPtrAllocator allocator;
+  DiagnosticEngine diagEngine;
   mlir::StorageUniquer typeUniquer;
   mlir::StorageUniquer attributeUniquer;
   llvm::DenseMap<TypeID, std::unique_ptr<Architecture>> loadedArchitectures;
@@ -65,6 +67,8 @@ BIRContext::~BIRContext() {
   for (auto &entry : llvm::reverse(impl->destructors))
     entry.destroy(entry.object);
 }
+
+DiagnosticEngine &BIRContext::getDiagEngine() { return impl->diagEngine; }
 
 mlir::StorageUniquer &BIRContext::getAttributeUniquer() {
   return impl->attributeUniquer;

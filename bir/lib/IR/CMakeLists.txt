@@ -6,6 +6,7 @@ llvm_add_library(BIRIR
   BuiltinAttributes.cpp
   BuiltinOps.cpp
   BuiltinTypes.cpp
+  Diagnostics.cpp
   Instruction.cpp
   InstructionSupport.cpp
   Location.cpp
