@@ -10,5 +10,12 @@ set(BIR_TOOLS_INSTALL_DIR "${CMAKE_INSTALL_BINDIR}" CACHE PATH
 
 get_target_property(MLIR_SOURCE_DIR mlir-headers SOURCE_DIR)
 include_directories(${MLIR_SOURCE_DIR}/include)
+include_directories(${BIR_SOURCE_DIR}/include)
+include_directories(${BIR_BINARY_DIR}/include)
 
 add_subdirectory(tools/bir-tblgen)
+add_subdirectory(lib)
+
+if(LLVM_INCLUDE_TESTS)
+  add_subdirectory(unittests)
+endif()

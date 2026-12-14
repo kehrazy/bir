@@ -2,7 +2,7 @@
 # See https://llvm.org/LICENSE.txt for license information.
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-load("@rules_cc//cc:defs.bzl", "cc_binary")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
 
 package(
     default_visibility = ["//visibility:public"],
@@ -13,6 +13,30 @@ package(
 )
 
 licenses(["notice"])
+
+cc_library(
+    name = "Support",
+    hdrs = ["include/bir/Support/LLVM.h"],
+    includes = ["include"],
+    deps = [
+        "//llvm:Support",
+        "//mlir:Support",
+    ],
+)
+
+cc_library(
+    name = "IR",
+    srcs = ["lib/IR/BIRContext.cpp"],
+    hdrs = [
+        "include/bir/IR/BIRContext.h",
+        "include/bir/IR/Object.h",
+    ],
+    includes = ["include"],
+    deps = [
+        ":Support",
+        "//llvm:Support",
+    ],
+)
 
 cc_binary(
     name = "bir-tblgen",
