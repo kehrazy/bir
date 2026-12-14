@@ -22,3 +22,10 @@ nop {tag = "escaped\"quote"} // The comment ends at the newline.
 
 // CHECK-NEXT: "nop" : i8 = "load" : i8
 "nop" : i8 = "load" : i8
+
+// CHECK-NEXT: 1.0 : f32
+// CHECK-NEXT: -2.0 : f32
+// CHECK-NEXT: -3 : i32 - 4
+"constant"() <{value = 1.0 : f32}> : () -> f32
+"constant"() <{value = -2.0 : f32}> : () -> f32
+-3 : i32 - 4

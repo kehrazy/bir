@@ -67,6 +67,14 @@ public:
   /// Return the last parsed token.
   const Token &getLastToken() const { return state.lastToken; }
 
+  bool isAtStartOfLine() const {
+    if (getLastToken().is(Token::error))
+      return true;
+    const char *end = getLastToken().getEndLoc().getPointer();
+    const char *next = getToken().getLoc().getPointer();
+    return StringRef(end, next - end).find_first_of("\r\n") != StringRef::npos;
+  }
+
   /// If the current token has the specified kind, consume it and return true.
   /// If not, return false.
   bool consumeIf(Token::Kind kind) {

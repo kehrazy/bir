@@ -929,9 +929,7 @@ public:
                                 Token::caret_identifier, Token::l_brace,
                                 Token::kw_loc))
       return true;
-    const char *end = parser.getLastToken().getEndLoc().getPointer();
-    const char *next = parser.getToken().getLoc().getPointer();
-    return StringRef(end, next - end).find_first_of("\r\n") != StringRef::npos;
+    return parser.isAtStartOfLine();
   }
 
   Type getExpectedType() const override { return expected; }
@@ -1022,7 +1020,7 @@ ParseResult Parser::parsePrimary(Block &block, Value &value, Type expected) {
     return success();
   }
   auto opName = quoted ? std::nullopt : parseCustomOperationName(operand.name);
-  if (getToken().is(Token::l_paren) ||
+  if ((getToken().is(Token::l_paren) && !isAtStartOfLine()) ||
       (opName && opName->getParseAssemblyFn() &&
        getToken().isNot(Token::colon, Token::equal))) {
     if (!opName)
@@ -1063,6 +1061,9 @@ ParseResult Parser::parseExpression(Block &block, Value &value, Type expected,
     return failure();
 
   while (true) {
+    // A minus at the beginning of a line starts a new negative literal.
+    if (getToken().is(Token::minus) && isAtStartOfLine())
+      return success();
     auto op = config.getInfixOperator(getTokenSpelling());
     if (!op || OpAsmOpInterface::getAsmPrecedence(*op) < minPrecedence)
       return success();
