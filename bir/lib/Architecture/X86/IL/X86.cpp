@@ -159,24 +159,57 @@ Value x86::getShiftFlag(OpBuilder &b, Instruction *shift, Attribute flag) {
   return b.trunc(b.getI1Type(), bits);
 }
 
-FailureOr<Value>
-x86::FlagsAttr::materializeCondition(OpBuilder &builder, Instruction *producer,
-                                     Attribute condition) const {
-  if (!producer || !condition || builder.getContext() != getContext() ||
-      producer->getContext() != getContext() ||
-      condition.getContext() != getContext() || isConditional() ||
-      !supportsProducer(producer) ||
+/// A producer must determine every flag used by the condition.
+static bool canMaterialize(FlagWriteAttrInterface flags, OpBuilder &builder,
+                           Instruction *producer, Attribute condition) {
+  auto *ctx = flags.getContext();
+  if (!producer || !condition || builder.getContext() != ctx ||
+      producer->getContext() != ctx || condition.getContext() != ctx ||
+      flags.isConditional() || !flags.supportsProducer(producer) ||
       failed(verify(producer, /*verifyRecursively=*/false)))
-    return failure();
+    return false;
 
   auto effects = dyn_cast<FlagsInterface>(producer);
   auto predicate = dyn_cast<FlagConditionAttrInterface>(condition);
-  if (!effects || effects.getFlagsAttr() != *this || !predicate)
-    return failure();
+  if (!effects || effects.getFlagsAttr() != flags || !predicate)
+    return false;
   for (Attribute flag : predicate.getFlagEffects().getReadFlags())
-    if (!llvm::is_contained(getWrittenFlags(), flag) ||
-        llvm::is_contained(getUndefinedFlags(), flag))
-      return failure();
+    if (!llvm::is_contained(flags.getWrittenFlags(), flag) ||
+        llvm::is_contained(flags.getUndefinedFlags(), flag))
+      return false;
+  return true;
+}
+
+bool x86::MaskTestFlagsAttr::supportsProducer(Instruction *producer) const {
+  return llvm::isa_and_present<And, Or>(producer) &&
+         producer->getNumResults() == 1 &&
+         isa<IntegerType>(producer->getResult(0).getType());
+}
+
+FailureOr<Value> x86::MaskTestFlagsAttr::materializeCondition(
+    OpBuilder &builder, Instruction *producer, Attribute condition) const {
+  if (!canMaterialize(*this, builder, producer, condition))
+    return failure();
+  ImplicitLocOpBuilder b(producer->getLoc(), builder);
+  Value result = producer->getResult(0);
+  Type type = result.getType();
+  return buildCondition(b, condition, [&](Attribute flag) -> Value {
+    if (isa<ZFAttr>(flag))
+      return b.eq(result, b.constant(type, 0));
+    if (!isa<CFAttr>(flag))
+      return b.constant(b.getI1Type(), 0);
+    if (isa<Or>(producer))
+      return b.eq(result, b.constant(type, -1));
+    // The intersection equals the second operand iff it is a subset.
+    return b.eq(result, producer->getOperand(1));
+  });
+}
+
+FailureOr<Value>
+x86::FlagsAttr::materializeCondition(OpBuilder &builder, Instruction *producer,
+                                     Attribute condition) const {
+  if (!canMaterialize(*this, builder, producer, condition))
+    return failure();
 
   ImplicitLocOpBuilder b(producer->getLoc(), builder);
   Value result = producer->getResult(0);

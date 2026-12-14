@@ -2064,6 +2064,22 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_NEG_LOCK:
   case XED_ICLASS_NEG:
     return writeOperand(0, b.sub(0, readOperand(0), flags));
+  case XED_ICLASS_KTESTB:
+  case XED_ICLASS_KTESTW:
+  case XED_ICLASS_KTESTD:
+  case XED_ICLASS_KTESTQ:
+    return b
+        .bitAnd(readOperand(0), readOperand(1),
+                b.getAttr<x86::MaskTestFlagsAttr>())
+        .getInstruction();
+  case XED_ICLASS_KORTESTB:
+  case XED_ICLASS_KORTESTW:
+  case XED_ICLASS_KORTESTD:
+  case XED_ICLASS_KORTESTQ:
+    return b
+        .bitOr(readOperand(0), readOperand(1),
+               b.getAttr<x86::MaskTestFlagsAttr>())
+        .getInstruction();
   case XED_ICLASS_TEST:
     return b.bitAnd(readOperand(0), readOperand(1), flags).getInstruction();
   case XED_ICLASS_PADDSB:
