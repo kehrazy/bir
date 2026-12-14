@@ -1,4 +1,4 @@
-// RUN: bir-opt --arch=python --allow-unregistered-dialect %s | FileCheck %s --strict-whitespace
+// RUN: bir-opt --verify-roundtrip --arch=python --allow-unregistered-dialect %s | FileCheck %s --strict-whitespace
 
 // CHECK:{{^}}test.regions {
 // CHECK-NEXT:{{^}}^bb0:

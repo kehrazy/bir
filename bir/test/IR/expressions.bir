@@ -1,4 +1,4 @@
-// RUN: bir-opt %s | FileCheck %s
+// RUN: bir-opt --verify-roundtrip %s | FileCheck %s
 // RUN: bir-opt %s | bir-opt --bir-print-op-generic -o %t
 // RUN: bir-opt --bir-print-op-generic < %t | FileCheck %s --check-prefix=GENERIC
 

@@ -30,6 +30,9 @@ cl::opt<std::string> outputFilename("o", cl::desc("Output filename"),
 cl::opt<bool>
     printGeneric("bir-print-op-generic",
                  cl::desc("Print generic assembly with types and locations"));
+cl::opt<bool> verifyRoundtrip(
+    "verify-roundtrip",
+    cl::desc("Reparse the output and compare the full typed IR"));
 cl::opt<bool> verifyDiagnostics(
     "verify-diagnostics",
     cl::desc("Check emitted diagnostics against expected-* comments"));
@@ -142,7 +145,35 @@ bir::BirOptMain(int argc, char **argv, StringRef toolName,
       return success(verifier->verify(llvm::errs(), mgr));
     if (failed(parsed))
       return failure();
-    printBlock(block, os, printGeneric, !config.hasInputResolver());
+    if (!verifyRoundtrip) {
+      printBlock(block, os, printGeneric, !config.hasInputResolver());
+      return success();
+    }
+
+    std::string text;
+    llvm::raw_string_ostream printed(text);
+    printBlock(block, printed, printGeneric, !config.hasInputResolver());
+    BIRContext freshContext;
+    ParserConfig freshConfig(&freshContext);
+    freshConfig.allowUnregisteredDialects(allowUnregistered);
+    if (failed(configure(freshConfig)))
+      return failure();
+    Block copy;
+    if (failed(parseSourceString(text, &copy, freshConfig, "<roundtrip>"))) {
+      llvm::errs() << "failed to parse printed assembly:\n" << text;
+      return failure();
+    }
+    std::string before, after;
+    llvm::raw_string_ostream original(before), reparsed(after);
+    printBlock(block, original, true, false);
+    printBlock(copy, reparsed, true, false);
+    if (before != after) {
+      llvm::errs() << "round-trip changed the IR\nbefore:\n"
+                   << before << "after:\n"
+                   << after;
+      return failure();
+    }
+    os << text;
     return success();
   };
 

@@ -1,4 +1,4 @@
-// RUN: bir-opt --arch=x86 --mode=long64 %s | FileCheck %s
+// RUN: bir-opt --verify-roundtrip --arch=x86 --mode=long64 %s | FileCheck %s
 // RUN: bir-opt --arch=x86 --mode=long64 --bir-print-op-generic %s | FileCheck %s --check-prefix=GENERIC
 
 // CHECK: esp = esp + 4
