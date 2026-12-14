@@ -8,8 +8,8 @@
 
 #include "bir/IR/Value.h"
 #include "bir/IR/Builders.h"
+#include "bir/IR/BuiltinTypes.h"
 #include "bir/IR/InstructionSupport.h"
-#include "bir/IR/Types.h"
 #include "gtest/gtest.h"
 
 using namespace bir;

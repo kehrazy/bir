@@ -76,22 +76,7 @@ protected:
         uniquer.get<StorageType>(initialize, id, std::forward<Args>(args)...));
   }
 };
-
-namespace detail {
-struct IntegerTypeStorage;
-} // namespace detail
-
-/// A fixed-width bit string. Signedness is a property of the operation.
-class IntegerType
-    : public Type::TypeBase<IntegerType, detail::IntegerTypeStorage> {
-public:
-  using Base::Base;
-  static IntegerType get(BIRContext *context, unsigned width);
-  unsigned getWidth() const;
-};
 } // namespace bir
-
-MLIR_DECLARE_EXPLICIT_TYPE_ID(bir::IntegerType)
 
 namespace llvm {
 template <>

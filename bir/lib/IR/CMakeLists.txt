@@ -1,9 +1,9 @@
 llvm_add_library(BIRIR
   BIRContext.cpp
   BuiltinOps.cpp
+  BuiltinTypes.cpp
   Instruction.cpp
   InstructionSupport.cpp
-  Types.cpp
   Value.cpp
   Verifier.cpp
 

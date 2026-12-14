@@ -10,6 +10,7 @@
 #define BIR_IR_BUILDERS_H
 
 #include "bir/IR/BIRContext.h"
+#include "bir/IR/BuiltinTypes.h"
 #include "bir/IR/Instruction.h"
 
 namespace bir {

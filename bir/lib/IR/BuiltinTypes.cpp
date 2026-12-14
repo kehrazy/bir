@@ -1,4 +1,4 @@
-//===- Types.cpp - Expression result types --------------------------------===//
+//===- BuiltinTypes.cpp - Built-in expression types -----------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -6,7 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "bir/IR/Types.h"
+#include "bir/IR/BuiltinTypes.h"
 
 using namespace bir;
 

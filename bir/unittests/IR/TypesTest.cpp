@@ -6,7 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "bir/IR/Types.h"
+#include "bir/IR/BuiltinTypes.h"
 #include "gtest/gtest.h"
 
 using namespace bir;

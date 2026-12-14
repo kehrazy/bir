@@ -30,9 +30,9 @@ cc_library(
     srcs = [
         "lib/IR/BIRContext.cpp",
         "lib/IR/BuiltinOps.cpp",
+        "lib/IR/BuiltinTypes.cpp",
         "lib/IR/Instruction.cpp",
         "lib/IR/InstructionSupport.cpp",
-        "lib/IR/Types.cpp",
         "lib/IR/Value.cpp",
         "lib/IR/Verifier.cpp",
     ],
@@ -40,6 +40,7 @@ cc_library(
         "include/bir/IR/BIRContext.h",
         "include/bir/IR/Builders.h",
         "include/bir/IR/BuiltinOps.h",
+        "include/bir/IR/BuiltinTypes.h",
         "include/bir/IR/Instruction.h",
         "include/bir/IR/InstructionSupport.h",
         "include/bir/IR/Interface.h",
