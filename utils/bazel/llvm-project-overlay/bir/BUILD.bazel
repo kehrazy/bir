@@ -244,6 +244,17 @@ gentbl_cc_library(
 )
 
 cc_library(
+    name = "Parser",
+    srcs = ["lib/AsmParser/Parser.cpp"],
+    hdrs = ["include/bir/Parser/Parser.h"],
+    includes = ["include"],
+    deps = [
+        ":IR",
+        "//llvm:Support",
+    ],
+)
+
+cc_library(
     name = "Rewrite",
     srcs = [
         "lib/Rewrite/FrozenRewritePatternSet.cpp",
