@@ -230,13 +230,19 @@ static unsigned getElementWidth(const xed_decoded_inst_t *inst, unsigned i) {
   switch (xed_decoded_inst_get_iclass(inst)) {
   case XED_ICLASS_PADDB:
   case XED_ICLASS_PSUBB:
+  case XED_ICLASS_PCMPEQB:
+  case XED_ICLASS_PCMPGTB:
     return 8;
   case XED_ICLASS_PADDW:
   case XED_ICLASS_PSUBW:
+  case XED_ICLASS_PCMPEQW:
+  case XED_ICLASS_PCMPGTW:
   case XED_ICLASS_PMULLW:
     return 16;
   case XED_ICLASS_PADDD:
   case XED_ICLASS_PSUBD:
+  case XED_ICLASS_PCMPEQD:
+  case XED_ICLASS_PCMPGTD:
     return 32;
   default:
     return xed_decoded_inst_operand_element_size_bits(inst, i);
@@ -277,8 +283,9 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
                << "cannot lift register " << StringRef(xed_reg_enum_t2str(reg));
       // The EVEX writemask qualifies the access. It does not occupy a
       // source slot, even in the unmasked (k0) encoding.
-      if (xed_operand_width(operand) == XED_OPERAND_WIDTH_MSKW ||
-          xed_operand_width(operand) == XED_OPERAND_WIDTH_ZMSKW) {
+      if (i == 1 &&
+          xed_decoded_inst_get_attribute(xed, XED_ATTRIBUTE_MASKOP_EVEX) &&
+          xed_reg_class(reg) == XED_REG_CLASS_MASK) {
         if (xed_decoded_inst_masking(xed)) {
           mask = value;
           zeroing = xed_decoded_inst_zeroing(xed);
@@ -286,6 +293,9 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
         continue;
       }
       switch (xed_reg_class(reg)) {
+      case XED_REG_CLASS_MASK:
+        maskDestination = xed_operand_written(operand);
+        break;
       case XED_REG_CLASS_MMX:
       case XED_REG_CLASS_XMM:
       case XED_REG_CLASS_YMM:

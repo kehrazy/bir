@@ -42,6 +42,7 @@ struct X86::Operands {
   MemoryOperand memory;
   VectorType vectorType;
   Value mask;
+  bool maskDestination = false;
   bool zeroing = false;
   bool broadcast = false;
 };

@@ -65,6 +65,53 @@ TEST_F(X86VectorTest, PackedAdd) {
         target->zmm2, 16);
 }
 
+TEST_F(X86VectorTest, PackedComparison) {
+  auto packed = lift({0x66, 0x0f, 0x76, 0xc1});
+  ASSERT_TRUE(succeeded(packed));
+  auto bits = cast<Store>(*packed).getSource().getOwner<Bitcast>();
+  auto select = bits.getInput().getOwner<Select>();
+  ASSERT_TRUE(select);
+  EXPECT_EQ(select.getCondition().getType(),
+            b.getVectorType({4}, b.getI1Type()));
+  EXPECT_TRUE(select.getTrueValue()
+                  .getOwner<Constant>()
+                  .getValue()
+                  .getValue()
+                  .isAllOnes());
+
+  // vpcmpeqd k5{k4}, zmm8, zmm21
+  auto masked = lift({0x62, 0xb1, 0x3d, 0x4c, 0x76, 0xed});
+  ASSERT_TRUE(succeeded(masked));
+  auto store = cast<Store>(*masked);
+  EXPECT_EQ(store.getDestination(), target->k5);
+  auto extend = store.getSource().getOwner<ZExt>();
+  auto active =
+      extend.getInput().getOwner<Bitcast>().getInput().getOwner<And>();
+  ASSERT_TRUE(active);
+  EXPECT_TRUE(active.getLhs().getOwner<Eq>());
+  EXPECT_EQ(active.getRhs()
+                .getOwner<Bitcast>()
+                .getInput()
+                .getOwner<Trunc>()
+                .getInput()
+                .getOwner<Load>()
+                .getSource(),
+            target->k4);
+}
+
+TEST_F(X86VectorTest, CompareImmediate) {
+  for (uint8_t predicate = 0; predicate < 8; ++predicate) {
+    auto result = lift({0x62, 0xf3, 0x75, 0x48, 0x1e, 0xc2, predicate});
+    ASSERT_TRUE(succeeded(result));
+    auto dest = cast<Store>(*result);
+    EXPECT_EQ(dest.getDestination(), target->k0);
+    auto bits = dest.getSource().getOwner<ZExt>().getInput();
+    EXPECT_EQ(bits.getType(), b.getI16Type());
+    if (predicate == 1)
+      EXPECT_TRUE(bits.getOwner<Bitcast>().getInput().getOwner<ULt>());
+  }
+}
+
 TEST_F(X86VectorTest, MaskedXor) {
   auto result = lift({0x62, 0xf1, 0x75, 0x49, 0xef, 0xc2});
   ASSERT_TRUE(succeeded(result));

@@ -24,6 +24,8 @@ private:
   Value getMask();
   Value getPassThru(Value dest);
   Value readOperand(unsigned index);
+  Instruction *writeComparison(Value predicate);
+  Instruction *liftPackedCompare(bool isSigned);
   Instruction *liftMove();
   Instruction *writeOperand(unsigned index, Value value);
 
@@ -134,6 +136,59 @@ Instruction *X86::Lifter::writeOperand(unsigned index, Value value) {
   return b.store(dest, b.bitcast(dest.getType(), value));
 }
 
+Instruction *X86::Lifter::writeComparison(Value predicate) {
+  VectorType type = operands.vectorType;
+  if (!operands.maskDestination)
+    return writeOperand(
+        0, b.select(predicate, b.constant(type, -1), b.constant(type, 0)));
+
+  // Comparisons writing a mask always clear inactive and high bits.
+  if (operands.mask)
+    predicate = b.bitAnd(predicate, getMask());
+  Value dest = getStorage(operands.outputs[0]);
+  auto destType = cast<IntegerType>(dest.getType());
+  auto bits = b.getIntegerType(type.getShape().front());
+  Value packed = b.bitcast(bits, predicate);
+  if (bits != destType)
+    packed = b.zext(destType, packed);
+  return b.store(dest, packed);
+}
+
+Instruction *X86::Lifter::liftPackedCompare(bool isSigned) {
+  Value lhs = readOperand(0), rhs = readOperand(1);
+  unsigned predicate =
+      std::get<IntegerAttr>(operands.inputs[2]).getValue().getZExtValue() & 7;
+  auto less = [&](Value x, Value y) -> Value {
+    if (isSigned)
+      return b.slt(x, y);
+    return b.ult(x, y);
+  };
+  Value result;
+  switch (predicate) {
+  case 0:
+  case 4:
+    result = b.eq(lhs, rhs);
+    break;
+  case 1:
+  case 5:
+    result = less(lhs, rhs);
+    break;
+  case 2:
+  case 6:
+    result = less(rhs, lhs);
+    break;
+  case 3:
+  case 7:
+    // Preserve the memory operand even for a constant predicate.
+    result =
+        b.bitAnd(b.eq(lhs, rhs), b.constant(getMaskType(lhs.getType()), 0));
+    break;
+  }
+  if (predicate == 2 || predicate == 4 || predicate == 5 || predicate == 7)
+    result = b.bitXor(result, b.constant(result.getType(), 1));
+  return writeComparison(result);
+}
+
 Instruction *X86::Lifter::liftMove() {
   if (operands.mask && operands.memory.elementType &&
       isa<Value>(operands.outputs[0])) {
@@ -227,6 +282,48 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return writeOperand(0, b.sub(0, readOperand(0), flags));
   case XED_ICLASS_TEST:
     return b.bitAnd(readOperand(0), readOperand(1), flags).getInstruction();
+  case XED_ICLASS_PCMPEQB:
+  case XED_ICLASS_PCMPEQW:
+  case XED_ICLASS_PCMPEQD:
+  case XED_ICLASS_PCMPEQQ:
+  case XED_ICLASS_VPCMPEQB:
+  case XED_ICLASS_VPCMPEQW:
+  case XED_ICLASS_VPCMPEQD:
+  case XED_ICLASS_VPCMPEQQ:
+    return writeComparison(b.eq(readOperand(0), readOperand(1)));
+  case XED_ICLASS_PCMPGTB:
+  case XED_ICLASS_PCMPGTW:
+  case XED_ICLASS_PCMPGTD:
+  case XED_ICLASS_PCMPGTQ:
+  case XED_ICLASS_VPCMPGTB:
+  case XED_ICLASS_VPCMPGTW:
+  case XED_ICLASS_VPCMPGTD:
+  case XED_ICLASS_VPCMPGTQ:
+    return writeComparison(b.slt(readOperand(1), readOperand(0)));
+  case XED_ICLASS_VPCMPB:
+  case XED_ICLASS_VPCMPW:
+  case XED_ICLASS_VPCMPD:
+  case XED_ICLASS_VPCMPQ:
+    return liftPackedCompare(/*isSigned=*/true);
+  case XED_ICLASS_VPCMPUB:
+  case XED_ICLASS_VPCMPUW:
+  case XED_ICLASS_VPCMPUD:
+  case XED_ICLASS_VPCMPUQ:
+    return liftPackedCompare(/*isSigned=*/false);
+  case XED_ICLASS_VPTESTMB:
+  case XED_ICLASS_VPTESTMW:
+  case XED_ICLASS_VPTESTMD:
+  case XED_ICLASS_VPTESTMQ: {
+    Value bits = b.bitAnd(readOperand(0), readOperand(1));
+    return writeComparison(b.ult(b.constant(bits.getType(), 0), bits));
+  }
+  case XED_ICLASS_VPTESTNMB:
+  case XED_ICLASS_VPTESTNMW:
+  case XED_ICLASS_VPTESTNMD:
+  case XED_ICLASS_VPTESTNMQ: {
+    Value bits = b.bitAnd(readOperand(0), readOperand(1));
+    return writeComparison(b.eq(bits, b.constant(bits.getType(), 0)));
+  }
   case XED_ICLASS_CMP:
     return b.sub(readOperand(0), readOperand(1), flags).getInstruction();
   case XED_ICLASS_INC:
