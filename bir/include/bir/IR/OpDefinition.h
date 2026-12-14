@@ -21,6 +21,8 @@ public:
   Instruction *getInstruction() const { return state; }
   BIRContext *getContext() const { return state->getContext(); }
 
+  LogicalResult verify() { return success(); }
+
 protected:
   explicit OpState(Instruction *state) : state(state) {}
 
@@ -44,6 +46,34 @@ template <typename ConcreteType>
 class IsCommutative : public TraitBase<ConcreteType, IsCommutative> {};
 } // namespace OpTrait
 
+namespace op_definition_impl {
+/// Trait to check if T provides a `verifyTrait` method.
+template <typename T, typename... Args>
+using has_verify_trait =
+    decltype(T::verifyTrait(std::declval<Instruction *>()));
+template <typename T>
+using detect_has_verify_trait = llvm::is_detected<has_verify_trait, T>;
+
+/// Verify the given trait if it provides a verifier.
+template <typename T>
+LogicalResult verifyTrait(Instruction *op) {
+  if constexpr (detect_has_verify_trait<T>::value)
+    return T::verifyTrait(op);
+  else
+    return success();
+}
+
+/// Given a set of traits, return the result of verifying the given operation.
+template <typename... Ts>
+LogicalResult verifyTraits(Instruction *op) {
+  // Avoid instantiating an identical no-op verifier for each absent hook.
+  return success(
+      (succeeded(verifyTrait<std::conditional_t<
+                     detect_has_verify_trait<Ts>::value, Ts, void>>(op)) &&
+       ...));
+}
+} // namespace op_definition_impl
+
 /// Concrete operations supply a name and a set of traits. All instance data
 /// belongs to the underlying instruction.
 template <typename ConcreteType, template <typename> class... Traits>
@@ -63,8 +93,17 @@ public:
     return mlir::detail::InterfaceMap::get<Traits<ConcreteType>...>();
   }
 
-  static InstructionName::HasTraitFn getHasTraitFn() {
-    return [](TypeID id) { return ((id == TypeID::get<Traits>()) || ...); };
+  static bool hasTrait(TypeID id) {
+    return ((id == TypeID::get<Traits>()) || ...);
+  }
+
+  static LogicalResult verifyInvariants(Instruction *inst) {
+    static_assert(sizeof(ConcreteType) == sizeof(Instruction *),
+                  "operation classes must not have data members");
+    return failure(
+        failed(
+            op_definition_impl::verifyTraits<Traits<ConcreteType>...>(inst)) ||
+        failed(cast<ConcreteType>(inst).verify()));
   }
 
   template <typename... Models>

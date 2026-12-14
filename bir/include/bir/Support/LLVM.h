@@ -11,16 +11,23 @@
 
 #include "mlir/Support/TypeID.h"
 #include "llvm/Support/Casting.h"
+#include "llvm/Support/LogicalResult.h"
 
 namespace bir {
 using llvm::ArrayRef;
 using llvm::cast;
 using llvm::dyn_cast;
 using llvm::dyn_cast_if_present;
+using llvm::failed;
+using llvm::failure;
+using llvm::FailureOr;
 using llvm::isa;
+using llvm::LogicalResult;
 using llvm::MutableArrayRef;
 using llvm::SmallVector;
 using llvm::StringRef;
+using llvm::succeeded;
+using llvm::success;
 using mlir::TypeID;
 } // namespace bir
 

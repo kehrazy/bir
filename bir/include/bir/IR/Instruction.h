@@ -35,6 +35,9 @@ public:
     return name.hasTrait<Trait>();
   }
 
+  /// Check this instruction's traits and custom verifier.
+  LogicalResult verifyInvariants() { return name.verifyInvariants(this); }
+
   unsigned getNumOperands() const {
     return LLVM_LIKELY(hasOperandStorage) ? getOperandStorage().size() : 0;
   }

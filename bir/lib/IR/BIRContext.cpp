@@ -29,18 +29,6 @@ public:
   InstructionName::Impl *instruction = nullptr;
 };
 
-struct InstructionName::Impl {
-  Impl(AbstractObject &object, StringRef name, HasTraitFn hasTrait,
-       InterfaceMap interfaces)
-      : object(object), name(name), hasTrait(hasTrait),
-        interfaces(std::move(interfaces)) {}
-
-  AbstractObject &object;
-  StringRef name;
-  HasTraitFn hasTrait;
-  InterfaceMap interfaces;
-};
-
 class BIRContextImpl {
 public:
   struct Destructor {
@@ -93,24 +81,13 @@ void BIRContext::addDestructor(void *object, void (*destroy)(void *)) {
 // InstructionName
 //===----------------------------------------------------------------------===//
 
-InstructionName InstructionName::get(BIRContext *context, TypeID typeID,
-                                     StringRef name, HasTraitFn hasTrait,
-                                     InterfaceMap (*getInterfaces)()) {
-  AbstractObject *object = context->getOrCreateAbstractObject(typeID);
-  if (!object->instruction)
-    object->instruction =
-        context->create<Impl>(*object, name, hasTrait, getInterfaces());
-  return InstructionName(object->instruction);
+InstructionName::Impl *&InstructionName::getImpl(AbstractObject &object) {
+  return object.instruction;
 }
 
 BIRContext *InstructionName::getContext() const { return impl->object.context; }
 TypeID InstructionName::getTypeID() const { return impl->object.typeID; }
 StringRef InstructionName::getStringRef() const { return impl->name; }
-bool InstructionName::hasTrait(TypeID id) const { return impl->hasTrait(id); }
-
-const InstructionName::InterfaceMap &InstructionName::getInterfaceMap() const {
-  return impl->interfaces;
-}
 
 const InstructionName::InterfaceMap &InstructionName::getExtensions() const {
   return impl->object.interfaceMap;

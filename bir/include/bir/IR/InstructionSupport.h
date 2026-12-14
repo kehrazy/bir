@@ -23,14 +23,16 @@ class Instruction;
 /// A context-local handle to the traits and interfaces of an instruction kind.
 class InstructionName {
 public:
-  using HasTraitFn = bool (*)(TypeID);
   using InterfaceMap = mlir::detail::InterfaceMap;
 
   template <typename ConcreteOp>
   static InstructionName get(BIRContext *context) {
-    return get(context, TypeID::get<ConcreteOp>(),
-               ConcreteOp::getOperationName(), ConcreteOp::getHasTraitFn(),
-               &ConcreteOp::getInterfaceMap);
+    auto *object =
+        context->getOrCreateAbstractObject(TypeID::get<ConcreteOp>());
+    auto *&impl = getImpl(*object);
+    if (!impl)
+      impl = context->create<Model<ConcreteOp>>(*object);
+    return InstructionName(impl);
   }
 
   BIRContext *getContext() const;
@@ -40,7 +42,11 @@ public:
   bool operator==(InstructionName other) const { return impl == other.impl; }
   bool operator!=(InstructionName other) const { return impl != other.impl; }
 
-  bool hasTrait(TypeID id) const;
+  LogicalResult verifyInvariants(Instruction *inst) const {
+    return impl->verifyInvariants(inst);
+  }
+
+  bool hasTrait(TypeID id) const { return impl->hasTrait(id); }
   template <template <typename> class Trait>
   bool hasTrait() const {
     return hasTrait(TypeID::get<Trait>());
@@ -50,7 +56,7 @@ public:
   typename Interface::Concept *getInterface() const {
     if (auto *slot = getExtensions().lookup<detail::InterfaceSlot<Interface>>())
       return slot->model;
-    return getInterfaceMap().lookup<Interface>();
+    return impl->interfaceMap.lookup<Interface>();
   }
 
   template <typename Interface>
@@ -59,12 +65,32 @@ public:
   }
 
 private:
-  struct Impl;
+  /// Type-erased hooks shared by all instances of a registered operation.
+  struct Impl {
+    Impl(AbstractObject &object, StringRef name, InterfaceMap interfaces)
+        : object(object), name(name), interfaceMap(std::move(interfaces)) {}
+    virtual ~Impl() = default;
+    virtual bool hasTrait(TypeID id) const = 0;
+    virtual LogicalResult verifyInvariants(Instruction *inst) const = 0;
+
+    AbstractObject &object;
+    StringRef name;
+    InterfaceMap interfaceMap;
+  };
+
+  template <typename ConcreteOp>
+  struct Model final : Impl {
+    explicit Model(AbstractObject &object)
+        : Impl(object, ConcreteOp::getOperationName(),
+               ConcreteOp::getInterfaceMap()) {}
+    bool hasTrait(TypeID id) const final { return ConcreteOp::hasTrait(id); }
+    LogicalResult verifyInvariants(Instruction *inst) const final {
+      return ConcreteOp::verifyInvariants(inst);
+    }
+  };
+
   explicit InstructionName(Impl *impl) : impl(impl) {}
-  static InstructionName get(BIRContext *context, TypeID typeID, StringRef name,
-                             HasTraitFn hasTrait,
-                             InterfaceMap (*getInterfaces)());
-  const InterfaceMap &getInterfaceMap() const;
+  static Impl *&getImpl(AbstractObject &object);
   const InterfaceMap &getExtensions() const;
 
   Impl *impl;

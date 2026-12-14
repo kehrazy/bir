@@ -14,6 +14,15 @@
 
 using namespace bir;
 
+namespace test {
+template <typename ConcreteOp>
+struct RequiresResult : OpTrait::TraitBase<ConcreteOp, RequiresResult> {
+  static LogicalResult verifyTrait(Instruction *inst) {
+    return success(inst->getNumResults() > 0);
+  }
+};
+} // namespace test
+
 namespace {
 struct Split : Op<Split, OpTrait::ZeroOperands> {
   MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(Split)
@@ -21,15 +30,31 @@ struct Split : Op<Split, OpTrait::ZeroOperands> {
   static StringRef getOperationName() { return "split"; }
 };
 
-struct Join : Op<Join> {
+struct Join : Op<Join, test::RequiresResult> {
   MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(Join)
   using Op::Op;
   static StringRef getOperationName() { return "join"; }
+  LogicalResult verify() {
+    return success(getInstruction()->getNumOperands() != 1);
+  }
 };
 
 static_assert(sizeof(TypedValue<IntegerType>) == sizeof(OpResult));
 static_assert(sizeof(OpResult) == sizeof(void *));
 static_assert(sizeof(Split) == sizeof(Instruction *));
+
+TEST(InstructionTest, VerifyTraitsAndCustomInvariants) {
+  BIRContext context;
+  OpBuilder builder(&context);
+  Type type = builder.getIntegerType(32);
+  Instruction *source = builder.create<Split>({type}, {});
+  Instruction *missingResult = builder.create<Join>({}, {});
+  EXPECT_TRUE(failed(missingResult->verifyInvariants()));
+  Instruction *join = builder.create<Join>({type}, {source});
+  EXPECT_TRUE(failed(join->verifyInvariants()));
+  join->insertOperands(1, source->getResult(0));
+  EXPECT_TRUE(succeeded(join->verifyInvariants()));
+}
 
 TEST(InstructionTest, ShareRegistrationWithinContext) {
   BIRContext first, second;
