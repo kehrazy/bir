@@ -24,3 +24,7 @@ nop loc(#later)
 #later = loc(bytes<0x40, 4>)
 // CHECK: nop loc(bytes<0x40, 4>)
 nop loc(#later)
+
+!signature = (i16) -> ((i8) -> i32)
+// CHECK: test.format_functional_type(x) : (i16) -> ((i8) -> i32)
+test.format_functional_type(x) : !signature

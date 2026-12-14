@@ -757,9 +757,11 @@ const char *const qualifiedTypeParserCode = R"(
 /// {0}: The name for the input type list.
 /// {1}: The name for the result type list.
 const char *const functionalTypeParserCode = R"(
-  if (parser.parseTypeListParens({0}Types) ||
-      parser.parseArrowTypeList({1}Types))
+  ::bir::FunctionType {0}__{1}_functionType;
+  if (parser.parseType({0}__{1}_functionType))
     return ::bir::failure();
+  {0}Types = {0}__{1}_functionType.getInputs();
+  {1}Types = {0}__{1}_functionType.getResults();
 )";
 
 /// The code snippet used to generate a parser call to infer return types.
@@ -1076,9 +1078,9 @@ static void genElementParserStorage(FormatElement *element, const Operator &op,
                   name);
   } else if (auto *dir = dyn_cast<FunctionalTypeDirective>(element)) {
     ArgumentLengthKind ignored;
-    body << "  ::llvm::SmallVector<::bir::Type> "
+    body << "  ::llvm::ArrayRef<::bir::Type> "
          << getTypeListName(dir->getInputs(), ignored) << "Types;\n";
-    body << "  ::llvm::SmallVector<::bir::Type> "
+    body << "  ::llvm::ArrayRef<::bir::Type> "
          << getTypeListName(dir->getResults(), ignored) << "Types;\n";
   }
 }
