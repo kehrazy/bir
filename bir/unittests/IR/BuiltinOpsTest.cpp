@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/IR/BuiltinOps.h"
+#include "TestArchitecture.h"
 #include "bir/IR/Verifier.h"
 #include "gtest/gtest.h"
 
@@ -48,12 +49,12 @@ TEST(BuiltinOpsTest, BuildExpression) {
 TEST(BuiltinOpsTest, AssignmentOwnsTheSumOperand) {
   BIRContext context;
   OpBuilder builder(&context);
-  auto type = builder.getIntegerType(32);
-  auto destination = Place::create(builder, type, "a");
-  auto a = Read::create(builder, destination);
-  auto b = Read::create(builder, Place::create(builder, type, "b"));
+  auto *arch = context.getOrLoadArchitecture<test::TestArchitecture>();
+  auto destination = arch->a;
+  auto a = Load::create(builder, destination);
+  auto b = Load::create(builder, arch->b);
   auto sum = Add::create(builder, a, b);
-  auto assign = Assign::create(builder, destination, sum);
+  auto assign = Store::create(builder, destination, sum);
   ASSERT_TRUE(succeeded(verify(assign)));
   EXPECT_EQ(assign->getNumResults(), 0u);
   EXPECT_EQ(assign.getSource().getOwner(), sum.getInstruction());
@@ -62,24 +63,23 @@ TEST(BuiltinOpsTest, AssignmentOwnsTheSumOperand) {
   EXPECT_EQ(*a.getResult().user_begin(), sum.getInstruction());
   EXPECT_EQ(*b.getResult().user_begin(), sum.getInstruction());
   EXPECT_NE(assign.getDestination(), sum.getLhs());
-  EXPECT_EQ(assign.getDestination(), a.getPlace());
-  EXPECT_EQ(destination.getName().getValue(), "a");
-  EXPECT_TRUE(failed(verify(Assign::create(builder, a, sum))));
-  EXPECT_TRUE(failed(verify(Assign::create(
-      builder, Place::create(builder, builder.getIntegerType(64), "a"), sum))));
+  EXPECT_EQ(assign.getDestination(), a.getSource());
+  EXPECT_EQ(destination.getName(), "a");
+  EXPECT_TRUE(failed(verify(Store::create(builder, a, sum))));
+  EXPECT_TRUE(failed(verify(Store::create(builder, arch->wide, sum))));
 }
 
 TEST(BuiltinOpsTest, StackPointerAdjustment) {
   BIRContext ctx;
   OpBuilder b(&ctx);
-  auto esp = Place::create(b, b.getI32Type(), "esp");
-  auto read = Read::create(b, esp);
+  Value esp = ctx.getOrLoadArchitecture<test::TestArchitecture>()->esp;
+  auto read = Load::create(b, esp);
   auto four = Constant::create(b, b.getI32Type(), 4);
   auto sum = Add::create(b, read, four);
-  auto write = Assign::create(b, esp, sum);
+  auto write = Store::create(b, esp, sum);
   ASSERT_TRUE(succeeded(verify(write)));
-  EXPECT_EQ(write.getDestination(), read.getPlace());
-  EXPECT_NE(read.getResult(), Read::create(b, esp).getResult());
+  EXPECT_EQ(write.getDestination(), read.getSource());
+  EXPECT_NE(read.getResult(), Load::create(b, esp).getResult());
   EXPECT_TRUE(four->hasTrait<OpTrait::ConstantLike>());
   EXPECT_EQ(four.getValue(), b.getI32IntegerAttr(4));
   EXPECT_EQ(Constant::create(b, b.getI32IntegerAttr(4)).getValue(),

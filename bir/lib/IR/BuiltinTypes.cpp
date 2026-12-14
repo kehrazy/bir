@@ -12,7 +12,6 @@ using namespace bir;
 
 MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::IntegerType)
 MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::NoneType)
-MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::PlaceType)
 
 namespace bir::detail {
 struct IntegerTypeStorage : TypeStorage {
@@ -30,18 +29,6 @@ struct IntegerTypeStorage : TypeStorage {
 
   unsigned width;
 };
-
-struct PlaceTypeStorage : TypeStorage {
-  using KeyTy = Type;
-  explicit PlaceTypeStorage(Type elementType) : elementType(elementType) {}
-  bool operator==(KeyTy key) const { return elementType == key; }
-  static PlaceTypeStorage *construct(TypeStorageAllocator &allocator,
-                                     KeyTy key) {
-    return new (allocator.allocate<PlaceTypeStorage>()) PlaceTypeStorage(key);
-  }
-
-  Type elementType;
-};
 } // namespace bir::detail
 
 IntegerType IntegerType::get(BIRContext *context, unsigned width) {
@@ -50,9 +37,3 @@ IntegerType IntegerType::get(BIRContext *context, unsigned width) {
 }
 
 unsigned IntegerType::getWidth() const { return getImpl()->width; }
-
-PlaceType PlaceType::get(Type elementType) {
-  return Base::get(elementType.getContext(), elementType);
-}
-
-Type PlaceType::getElementType() const { return getImpl()->elementType; }
