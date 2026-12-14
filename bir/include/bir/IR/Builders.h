@@ -18,10 +18,13 @@
 namespace bir {
 class Add;
 class Constant;
+class Eq;
 class Load;
 class Mul;
+class SLt;
 class Store;
 class Sub;
+class ULt;
 class Unknown;
 
 class Builder {
@@ -135,6 +138,10 @@ public:
   Mul mul(Value lhs, Value rhs);
   Mul mul(Value lhs, int64_t rhs);
   Mul mul(int64_t lhs, Value rhs);
+
+  Eq eq(Value lhs, Value rhs);
+  SLt slt(Value lhs, Value rhs);
+  ULt ult(Value lhs, Value rhs);
 
   Instruction *clone(Instruction &op, IRMapping &mapper) {
     return op.clone(mapper);

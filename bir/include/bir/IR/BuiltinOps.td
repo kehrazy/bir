@@ -49,10 +49,9 @@ def BIR_Store : BIR_Op<"store", [SameTypeOperands]> {
   let arguments = (ins AnyValue:$destination, AnyValue:$source);
 }
 
-class BIR_BinaryOp<string mnemonic, string symbol, int precedence,
-                   list<Trait> traits = []>
-    : BIR_Op<mnemonic, !listconcat([SameOperandsAndResultType,
-                                    OpAsmOpInterface], traits)> {
+class BIR_InfixOp<string mnemonic, string symbol, int precedence,
+                  list<Trait> traits>
+    : BIR_Op<mnemonic, !listconcat([OpAsmOpInterface], traits)> {
   let hasCustomAssemblyFormat = 1;
   let extraClassDeclaration = [{
     unsigned getAsmPrecedence() { return }] # precedence # [{; }
@@ -64,6 +63,12 @@ class BIR_BinaryOp<string mnemonic, string symbol, int precedence,
     }
   }];
   let arguments = (ins AnyBits:$lhs, AnyBits:$rhs);
+}
+
+class BIR_BinaryOp<string mnemonic, string symbol, int precedence,
+                   list<Trait> traits = []>
+    : BIR_InfixOp<mnemonic, symbol, precedence,
+                  !listconcat([SameOperandsAndResultType], traits)> {
   let results = (outs AnyBits:$result);
 }
 
@@ -77,6 +82,24 @@ def BIR_Sub : BIR_BinaryOp<"sub", "-", 1> {
 
 def BIR_Mul : BIR_BinaryOp<"mul", "*", 2, [Commutative]> {
   let summary = "Multiply modulo the result width";
+}
+
+class BIR_Compare<string mnemonic, string symbol, list<Trait> traits = []>
+    : BIR_InfixOp<mnemonic, symbol, 0,
+                  !listconcat([SameTypeOperands], traits)> {
+  let results = (outs Bits<1>:$result);
+}
+
+def BIR_Eq : BIR_Compare<"eq", "==", [Commutative]> {
+  let summary = "Compare two bit strings for equality";
+}
+
+def BIR_SLt : BIR_Compare<"slt", "s<"> {
+  let summary = "Compare two signed integers";
+}
+
+def BIR_ULt : BIR_Compare<"ult", "u<"> {
+  let summary = "Compare two unsigned integers";
 }
 
 #endif // BIR_IR_BUILTINOPS_TD

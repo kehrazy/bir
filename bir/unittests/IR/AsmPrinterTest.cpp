@@ -115,6 +115,19 @@ TEST(InstructionPrintTest, PrettyForm) {
   EXPECT_EQ(print(root), "(a + 2) * (a + 2)");
 }
 
+TEST(InstructionPrintTest, Comparisons) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *arch = ctx.getOrLoadArchitecture<test::TestArchitecture>();
+  auto sum = b.add(arch->a, 4);
+  auto eq = b.eq(sum, arch->b);
+  EXPECT_EQ(eq.getType(), b.getI1Type());
+  EXPECT_EQ(print(eq), "a + 4 == b");
+  EXPECT_EQ(print(b.slt(sum, arch->b)), "a + 4 s< b");
+  EXPECT_EQ(print(b.ult(sum, arch->b)), "a + 4 u< b");
+  EXPECT_EQ(print(b.add(eq, 1)), "(a + 4 == b) + true");
+}
+
 TEST(InstructionPrintTest, Cycle) {
   BIRContext ctx;
   OpBuilder b(&ctx);

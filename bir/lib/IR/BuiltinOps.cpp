@@ -88,6 +88,18 @@ Mul OpBuilder::mul(int64_t lhs, Value rhs) {
   return mul(constant(rhs.getType(), lhs), rhs);
 }
 
+Eq OpBuilder::eq(Value lhs, Value rhs) {
+  return Eq::create(*this, readOperand(*this, lhs), readOperand(*this, rhs));
+}
+
+SLt OpBuilder::slt(Value lhs, Value rhs) {
+  return SLt::create(*this, readOperand(*this, lhs), readOperand(*this, rhs));
+}
+
+ULt OpBuilder::ult(Value lhs, Value rhs) {
+  return ULt::create(*this, readOperand(*this, lhs), readOperand(*this, rhs));
+}
+
 Value bir::operator+(Value lhs, Value rhs) {
   return OpBuilder(lhs.getContext()).add(lhs, rhs);
 }
