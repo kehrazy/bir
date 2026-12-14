@@ -82,6 +82,7 @@ cc_library(
 cc_binary(
     name = "bir-tblgen",
     srcs = [
+        "tools/bir-tblgen/AttrOrTypeDefGen.cpp",
         "tools/bir-tblgen/CppGenUtilities.cpp",
         "tools/bir-tblgen/CppGenUtilities.h",
         "tools/bir-tblgen/InterfaceGen.cpp",
