@@ -2063,10 +2063,26 @@ void OperationFormat::genElementParser(FormatElement *element, MethodBody &body,
           });
     }
   } else if (auto *dir = dyn_cast<FunctionalTypeDirective>(element)) {
-    ArgumentLengthKind ignored;
-    body << formatv(functionalTypeParserCode,
-                    getTypeListName(dir->getInputs(), ignored),
-                    getTypeListName(dir->getResults(), ignored));
+    ArgumentLengthKind inputKind, resultKind;
+    StringRef inputs = getTypeListName(dir->getInputs(), inputKind);
+    StringRef results = getTypeListName(dir->getResults(), resultKind);
+    body << formatv(functionalTypeParserCode, inputs, results);
+
+    // A type resolver may index the first type of a fixed argument before
+    // the operation verifier can check the signature.
+    auto checkLength = [&](StringRef name, ArgumentLengthKind kind) {
+      if (kind != ArgumentLengthKind::Single &&
+          kind != ArgumentLengthKind::Optional)
+        return;
+      bool optional = kind == ArgumentLengthKind::Optional;
+      body << "  if (" << name << "Types.size() " << (optional ? ">" : "!=")
+           << " 1)\n"
+           << "    return parser.emitError(parser.getNameLoc(), \"expected "
+           << (optional ? "at most " : "") << "one type for '" << name
+           << "' in functional type\");\n";
+    };
+    checkLength(inputs, inputKind);
+    checkLength(results, resultKind);
   } else {
     llvm_unreachable("unknown format element");
   }

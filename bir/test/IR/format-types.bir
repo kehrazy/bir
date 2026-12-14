@@ -26,3 +26,7 @@ test.format_optional_result -> i8
 
 // CHECK: test.format_optional_result{{$}}
 test.format_optional_result
+
+// CHECK: test.format_functional_type_single x : (i16) -> i32
+// GENERIC: "test.format_functional_type_single"(x) : (i16) -> i32
+test.format_functional_type_single x : (i16) -> i32

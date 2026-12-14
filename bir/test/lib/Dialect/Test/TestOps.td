@@ -294,3 +294,9 @@ def TestCustomFloatAttr : AttrDef<Test_Dialect, "TestCustomFloat"> {
     `<` custom<CustomFloatAttr>($type_str, $value) `>`
   }];
 }
+
+def FormatFunctionalTypeSingleOp : TEST_Op<"format_functional_type_single"> {
+  let arguments = (ins AnyValue:$source);
+  let results = (outs AnyValue:$result);
+  let assemblyFormat = "$source attr-dict `:` functional-type($source, $result)";
+}

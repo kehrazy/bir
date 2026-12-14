@@ -189,3 +189,18 @@ nop {attr = #test.custom_float<"fp80" : 0x7FC0000007FC0000007FC000000>}
 
 // expected-error @+1 {{expected floating point literal}}
 nop {attr = #test.custom_float<"float" : "blabla">}
+
+// -----
+
+// expected-error @+1 {{expected one type for 'source' in functional type}}
+test.format_functional_type_single x : () -> i32
+
+// -----
+
+// expected-error @+1 {{expected one type for 'result' in functional type}}
+test.format_functional_type_single x : (i16) -> ()
+
+// -----
+
+// expected-error @+1 {{expected one type for 'result' in functional type}}
+test.format_functional_type_single x : (i16) -> (i8, i16)
