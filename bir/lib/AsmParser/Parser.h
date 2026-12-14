@@ -32,6 +32,8 @@ public:
   ParseResult parseAttribute(Attribute &attr, Type type = {});
   ParseResult parseDictionary(DictionaryAttr &dict);
   ParseResult parseRegion(Region &region);
+  ParseResult parseSuccessor(Block *&dest);
+  ParseResult parseSuccessors(llvm::SmallVectorImpl<Block *> &destinations);
   ParseResult parseExpression(Block &block, Value &value, Type expected = {},
                               unsigned minPrecedence = 0,
                               Operand *unresolved = nullptr);
@@ -189,6 +191,9 @@ private:
   ParseResult parseOperation(Block &block, SMLoc start, StringRef name,
                              Instruction *&op);
 
+  struct BlockScope;
+  BlockScope *blockScope = nullptr;
+  Block *getBlockNamed(StringRef name, SMLoc loc);
   llvm::StringMap<Value> inputs;
   SmallVector<std::pair<Instruction *, Location>> locations;
   unsigned depth = 0;

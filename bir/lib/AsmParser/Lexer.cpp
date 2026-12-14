@@ -182,7 +182,7 @@ Token Lexer::lexToken() {
     case '!':
       return lexPrefixedIdentifier(tokStart);
     case '^':
-      if (peek() == 'b' && peek(1) == 'b' && isdigit(peek(2)))
+      if (isalpha(peek()) || isdigit(peek()) || isPunct(peek()))
         return lexPrefixedIdentifier(tokStart);
       return formToken(Token::caret, tokStart);
     case '"':

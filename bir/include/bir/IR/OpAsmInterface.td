@@ -15,6 +15,10 @@ def OpAsmOpInterface : OpInterface<"OpAsmOpInterface"> {
   let cppNamespace = "::bir";
   let cppIncludes = ["bir/IR/OpImplementation.h"];
   let methods = [
+    InterfaceMethod<[{
+      Provide names for the blocks in the regions of this operation.
+    }], "void", "getAsmBlockNames",
+      (ins "::bir::OpAsmSetBlockNameFn":$setNameFn), "", ";">,
     StaticInterfaceMethod<[{
       Return the default dialect for operations nested in this operation.
     }], "::llvm::StringRef", "getDefaultDialect", (ins), "", "return \"\";">,

@@ -32,6 +32,7 @@ public:
   Block &front() { return blocks.front(); }
   Block &back() { return blocks.back(); }
   Block &emplaceBlock();
+  void push_back(Block *block);
   void takeBody(Region &other);
   void cloneInto(Region *dest, IRMapping &mapper);
   void dropAllReferences();

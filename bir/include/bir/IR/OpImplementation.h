@@ -12,12 +12,14 @@
 #include "bir/IR/Location.h"
 #include "bir/IR/OpDefinition.h"
 #include "bir/IR/ValueRange.h"
+#include "llvm/Support/Allocator.h"
 #include "llvm/Support/SMLoc.h"
 #include "llvm/Support/raw_ostream.h"
 
 namespace bir {
 using llvm::SMLoc;
 class Builder;
+using OpAsmSetBlockNameFn = llvm::function_ref<void(Block *, StringRef)>;
 
 template <typename T, typename = void>
 struct HasStaticName : std::false_type {};
@@ -565,6 +567,8 @@ public:
   virtual ParseResult
   parseOperandList(llvm::SmallVectorImpl<Value> &operands) = 0;
 
+  virtual ParseResult parseSuccessor(Block *&dest) = 0;
+  virtual OptionalParseResult parseOptionalSuccessor(Block *&dest) = 0;
   virtual ParseResult parseRegion(Region &region) = 0;
   virtual OptionalParseResult parseOptionalRegion(Region &region) = 0;
   virtual OptionalParseResult
@@ -811,6 +815,7 @@ public:
                              ArrayRef<StringRef> elidedAttrs = {});
   void printOptionalAttrDictWithKeyword(ArrayRef<NamedAttribute> attrs,
                                         ArrayRef<StringRef> elidedAttrs = {});
+  void printSuccessor(Block *block);
   void printRegion(Region &region, bool printBlockTerminators = true);
   /// Print a left-associative binary expression, preserving the grouping of
   /// both operands even for mathematically associative operators.
@@ -825,9 +830,25 @@ public:
   void printFunctionalType(Instruction *op);
   using AsmPrinter::printFunctionalType;
 
+protected:
+  void numberBlocks(Instruction &op, bool printGenericOpForm);
+  void printBlockName(Block *block);
+
 private:
+  struct BlockInfo {
+    int ordering;
+    StringRef name;
+  };
+  BlockInfo getBlockInfo(Block *block);
+  llvm::DenseMap<Block *, BlockInfo> blockNames;
+  llvm::BumpPtrAllocator usedNameAllocator;
   SmallVector<StringRef> defaultDialectStack{""};
 };
+
+inline OpAsmPrinter &operator<<(OpAsmPrinter &p, Block *block) {
+  p.printSuccessor(block);
+  return p;
+}
 
 inline OpAsmPrinter &operator<<(OpAsmPrinter &p, Value value) {
   p.printOperand(value);

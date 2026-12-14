@@ -12,6 +12,7 @@
 #include "bir/IR/BuiltinOps.h"
 #include "bir/IR/Diagnostics.h"
 #include "bir/IR/Verifier.h"
+#include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringMap.h"
@@ -408,31 +409,95 @@ ParseResult Parser::resolveOperand(const Operand &operand, Type type,
   return success();
 }
 
+struct Parser::BlockScope {
+  llvm::StringMap<Block *> blocks;
+  llvm::SmallMapVector<Block *, SMLoc, 2> forwardRefs;
+
+  ~BlockScope() {
+    for (auto &ref : forwardRefs) {
+      ref.first->dropAllUses();
+      delete ref.first;
+    }
+  }
+};
+
+Block *Parser::getBlockNamed(StringRef name, SMLoc loc) {
+  auto &block = blockScope->blocks[name];
+  if (!block) {
+    block = new Block();
+    blockScope->forwardRefs.insert({block, loc});
+  }
+  return block;
+}
+
+///
+///   successor ::= block-id
+///
+ParseResult Parser::parseSuccessor(Block *&dest) {
+  if (!blockScope)
+    return emitError("successor outside of a region");
+
+  // Verify branch is identifier and get the matching block.
+  if (!getToken().is(Token::caret_identifier))
+    return emitWrongTokenError("expected block name");
+  dest = getBlockNamed(getTokenSpelling(), getToken().getLoc());
+  consumeToken();
+  return success();
+}
+
+/// Parse a comma-separated list of operation successors in brackets.
+///
+///   successor-list ::= `[` successor (`,` successor )* `]`
+///
+ParseResult
+Parser::parseSuccessors(llvm::SmallVectorImpl<Block *> &destinations) {
+  if (parseToken(Token::l_square, "expected '['"))
+    return failure();
+
+  auto parseElt = [this, &destinations] {
+    Block *dest = nullptr;
+    ParseResult res = parseSuccessor(dest);
+    destinations.push_back(dest);
+    return res;
+  };
+  return parseCommaSeparatedListUntil(Token::r_square, parseElt,
+                                      /*allowEmptyList=*/false);
+}
+
 ParseResult Parser::parseRegion(Region &region) {
   if (failed(parseToken(Token::l_brace, "expected '{'")))
     return failure();
   if (consumeIf(Token::r_brace))
     return success();
 
-  unsigned blockNumber = 0;
+  BlockScope scope;
+  llvm::SaveAndRestore<BlockScope *> guard(blockScope, &scope);
   do {
+    Block *block = nullptr;
     if (getToken().is(Token::caret_identifier)) {
-      unsigned number;
-      if (getTokenSpelling().drop_front(3).getAsInteger(10, number) ||
-          number != blockNumber)
-        return emitError("expected block number ") << blockNumber;
+      StringRef name = getTokenSpelling();
+      auto &definition = scope.blocks[name];
+      if (!definition)
+        definition = new Block();
+      else if (!scope.forwardRefs.erase(definition))
+        return emitError("redefinition of block '") << name << "'";
+      block = definition;
+      region.push_back(block);
       consumeToken(Token::caret_identifier);
       if (failed(parseToken(Token::colon, "expected ':'")))
         return failure();
+    } else {
+      block = &region.emplaceBlock();
     }
-    Block &block = region.emplaceBlock();
-    ++blockNumber;
     while (getToken().isNot(Token::caret_identifier, Token::r_brace)) {
       Instruction *op;
-      if (failed(parseStatement(block, op)))
+      if (failed(parseStatement(*block, op)))
         return failure();
     }
   } while (!consumeIf(Token::r_brace));
+  if (!scope.forwardRefs.empty())
+    return emitError(scope.forwardRefs.front().second,
+                     "reference to an undefined block");
   return success();
 }
 
@@ -456,6 +521,8 @@ ParseResult Parser::parseOperation(Block &block, SMLoc start, StringRef name,
       })))
     return failure();
 
+  if (getToken().is(Token::l_square) && parseSuccessors(state.successors))
+    return failure();
   DictionaryAttr properties;
   if (consumeIf(Token::less)) {
     if (failed(parseDictionary(properties)) ||
@@ -567,6 +634,16 @@ public:
       return success();
     return parser.parseCommaSeparatedList(
         [&] { return parseOperand(operands.emplace_back()); });
+  }
+
+  ParseResult parseSuccessor(Block *&dest) override {
+    return parser.parseSuccessor(dest);
+  }
+
+  OptionalParseResult parseOptionalSuccessor(Block *&dest) override {
+    if (parser.getToken().isNot(Token::caret_identifier))
+      return std::nullopt;
+    return parser.parseSuccessor(dest);
   }
 
   ParseResult parseRegion(Region &region) override {

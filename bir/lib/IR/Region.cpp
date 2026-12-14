@@ -104,9 +104,14 @@ Region::~Region() { dropAllReferences(); }
 
 Block &Region::emplaceBlock() {
   auto *block = new Block();
+  push_back(block);
+  return *block;
+}
+
+void Region::push_back(Block *block) {
+  assert(!block->getParent() && "block already has a parent");
   block->parent = this;
   blocks.push_back(block);
-  return *block;
 }
 
 void Region::takeBody(Region &other) {
