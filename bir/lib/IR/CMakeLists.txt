@@ -2,6 +2,7 @@ llvm_add_library(BIRIR
   BIRContext.cpp
   Instruction.cpp
   Types.cpp
+  Value.cpp
 
   ADDITIONAL_HEADER_DIRS
   ${BIR_SOURCE_DIR}/include/bir/IR

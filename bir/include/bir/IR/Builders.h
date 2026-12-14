@@ -55,7 +55,7 @@ public:
   }
 
   template <typename OpTy>
-  OpTy create(ArrayRef<Type> resultTypes, ArrayRef<Result> operands) {
+  OpTy create(ArrayRef<Type> resultTypes, ArrayRef<OpResult> operands) {
     static_assert(sizeof(OpTy) == sizeof(Instruction *),
                   "operation classes must not have data members");
     InstructionState state(InstructionName::get<OpTy>(getContext()));

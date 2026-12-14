@@ -26,6 +26,7 @@ struct Join : Op<Join> {
   static StringRef getOperationName() { return "join"; }
 };
 
+static_assert(sizeof(OpResult) == sizeof(void *));
 static_assert(sizeof(Split) == sizeof(Instruction *));
 
 TEST(InstructionTest, ShareRegistrationWithinContext) {
@@ -37,14 +38,30 @@ TEST(InstructionTest, ShareRegistrationWithinContext) {
   EXPECT_NE(name, InstructionName::get<Join>(&first));
 }
 
+TEST(InstructionTest, OutOfLineResults) {
+  BIRContext context;
+  InstructionState state(InstructionName::get<Split>(&context));
+  for (unsigned width = 1; width != 14; ++width)
+    state.types.push_back(IntegerType::get(&context, width));
+  Instruction *inst = Instruction::create(state);
+  unsigned index = 0;
+  for (OpResult result : inst->getResults()) {
+    EXPECT_EQ(result.getOwner(), inst);
+    EXPECT_EQ(result.getResultNumber(), index);
+    EXPECT_EQ(result.getType(), state.types[index]);
+    ++index;
+  }
+  EXPECT_EQ(index, 13u);
+}
+
 TEST(InstructionTest, PreserveResultSelection) {
   BIRContext context;
   OpBuilder builder(&context);
   Type low = IntegerType::get(&context, 8);
   Type high = IntegerType::get(&context, 24);
   Split split = builder.create<Split>({low, high}, {});
-  Result first = split->getResult(0);
-  Result second = split->getResult(1);
+  OpResult first = split->getResult(0);
+  OpResult second = split->getResult(1);
   Instruction *join =
       builder.create<Join>({IntegerType::get(&context, 32)}, {second, first});
   for (int i = 0; i != 1024; ++i)

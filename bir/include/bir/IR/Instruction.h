@@ -11,14 +11,14 @@
 
 #include "bir/IR/InstructionSupport.h"
 #include "llvm/ADT/ArrayRef.h"
-#include "llvm/ADT/StringRef.h"
+#include "llvm/ADT/Sequence.h"
 #include "llvm/Support/TrailingObjects.h"
 
 namespace bir {
-/// The immutable node in an expression tree. Result types and compact child
-/// references follow the header in the context's arena.
-class Instruction final
-    : private llvm::TrailingObjects<Instruction, Type, uint32_t> {
+/// Results precede the instruction in reverse order. Operands follow it in
+/// source order. The entire node is allocated in one context allocation.
+class alignas(8) Instruction final
+    : private llvm::TrailingObjects<Instruction, OpResult> {
 public:
   Instruction(const Instruction &) = delete;
   Instruction &operator=(const Instruction &) = delete;
@@ -35,21 +35,31 @@ public:
   }
 
   unsigned getNumOperands() const { return numOperands; }
-  Result getOperandResult(unsigned index) const;
+  OpResult getOperandResult(unsigned index) const {
+    return getTrailingObjects(numOperands)[index];
+  }
   Instruction *getOperand(unsigned index) const {
-    return getOperandResult(index).getInstruction();
+    return getOperandResult(index).getOwner();
   }
 
   unsigned getNumResults() const { return numResults; }
-  Result getResult(unsigned index) {
+  OpResult getResult(unsigned index) {
     assert(index < numResults && "invalid result number");
-    return Result(this, index);
+    unsigned maxInline = detail::OpResultImpl::getMaxInlineResults();
+    if (index < maxInline)
+      return OpResult(getInlineOpResult(index));
+    return OpResult(getOutOfLineOpResult(index - maxInline));
   }
-  ArrayRef<Type> getResultTypes() const {
-    return getTrailingObjects<Type>(numResults);
+  auto getResults() {
+    return llvm::map_range(llvm::seq(0u, numResults),
+                           [this](unsigned index) { return getResult(index); });
   }
-  Type getResultType(unsigned index) const { return getResultTypes()[index]; }
-  Type getType() const {
+  auto getResultTypes() {
+    return llvm::map_range(getResults(),
+                           [](OpResult result) { return result.getType(); });
+  }
+  Type getResultType(unsigned index) { return getResult(index).getType(); }
+  Type getType() {
     assert(numResults == 1 && "expected a single result");
     return getResultType(0);
   }
@@ -58,24 +68,25 @@ private:
   Instruction(InstructionName name, unsigned numOperands, unsigned numResults)
       : name(name), numOperands(numOperands), numResults(numResults) {}
 
-  size_t numTrailingObjects(OverloadToken<Type>) const { return numResults; }
+  static size_t prefixAllocSize(unsigned numOutOfLine, unsigned numInline) {
+    return sizeof(detail::OutOfLineOpResult) * numOutOfLine +
+           sizeof(detail::InlineOpResult) * numInline;
+  }
+  detail::InlineOpResult *getInlineOpResult(unsigned number) {
+    return reinterpret_cast<detail::InlineOpResult *>(this) - number - 1;
+  }
+  detail::OutOfLineOpResult *getOutOfLineOpResult(unsigned number) {
+    auto *end =
+        getInlineOpResult(detail::OpResultImpl::getMaxInlineResults() - 1);
+    return reinterpret_cast<detail::OutOfLineOpResult *>(end) - number - 1;
+  }
 
   InstructionName name;
-  uint32_t firstResult;
   uint32_t numOperands;
   uint32_t numResults;
 
   friend TrailingObjects;
 };
-
-inline Result::Result(Instruction *instruction) : Result(instruction, 0) {
-  assert(instruction && instruction->getNumResults() == 1 &&
-         "expected a single result");
-}
-
-inline Type Result::getType() const {
-  return instruction->getResultType(number);
-}
 } // namespace bir
 
 namespace llvm {

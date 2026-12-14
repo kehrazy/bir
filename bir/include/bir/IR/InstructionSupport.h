@@ -1,5 +1,4 @@
-//===- InstructionSupport.h - Instruction support ----------------*- C++
-//-*-===//
+//===- InstructionSupport.h - Instruction support ---------------*- C++ -*-===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -10,7 +9,7 @@
 #ifndef BIR_IR_INSTRUCTIONSUPPORT_H
 #define BIR_IR_INSTRUCTIONSUPPORT_H
 
-#include "bir/IR/Types.h"
+#include "bir/IR/Value.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 
@@ -69,36 +68,11 @@ private:
   friend class AbstractObject;
 };
 
-/// A particular output of a child instruction. The slot number belongs to
-/// the edge, so two operands can select different outputs of the same child.
-class Result {
-public:
-  Result(Instruction *instruction);
-
-  Instruction *getInstruction() const { return instruction; }
-  unsigned getResultNumber() const { return number; }
-  Type getType() const;
-
-  bool operator==(Result other) const {
-    return instruction == other.instruction && number == other.number;
-  }
-  bool operator!=(Result other) const { return !(*this == other); }
-
-private:
-  Result(Instruction *instruction, unsigned number)
-      : instruction(instruction), number(number) {}
-
-  Instruction *instruction;
-  unsigned number;
-  friend class Instruction;
-};
-
-/// Mutable builder state. Final instructions store their types and operands
-/// inline and retain no references to these vectors.
+/// Mutable builder state consumed when an instruction is allocated.
 struct InstructionState {
   explicit InstructionState(InstructionName name) : name(name) {}
 
-  void addOperands(ArrayRef<Result> values) {
+  void addOperands(ArrayRef<OpResult> values) {
     operands.append(values.begin(), values.end());
   }
   void addTypes(ArrayRef<Type> resultTypes) {
@@ -106,7 +80,7 @@ struct InstructionState {
   }
 
   InstructionName name;
-  SmallVector<Result, 4> operands;
+  SmallVector<OpResult, 4> operands;
   SmallVector<Type, 2> types;
 };
 } // namespace bir

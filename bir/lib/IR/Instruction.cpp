@@ -20,24 +20,28 @@ Instruction *Instruction::create(const InstructionState &state) {
              state.types,
              [&](Type type) { return type && type.getContext() == context; }) &&
          "expected result types in this context");
-  size_t size = totalSizeToAlloc<Type, uint32_t>(state.types.size(),
-                                                 state.operands.size());
-  auto *inst = new (context->allocate(size, alignof(Instruction)))
+  unsigned numInline = OpResult::getNumInline(state.types.size());
+  unsigned numTrailing = OpResult::getNumTrailing(state.types.size());
+  size_t prefix = prefixAllocSize(numTrailing, numInline);
+  size_t size = totalSizeToAlloc<OpResult>(state.operands.size());
+  auto *storage = static_cast<char *>(
+      context->allocate(prefix + size, alignof(Instruction)));
+  auto *inst = new (storage + prefix)
       Instruction(state.name, state.operands.size(), state.types.size());
-  llvm::uninitialized_copy(state.types, inst->getTrailingObjects<Type>());
-  auto *indices = inst->getTrailingObjects<uint32_t>();
-  for (Result operand : state.operands) {
-    auto *child = operand.getInstruction();
-    assert(child->getContext() == context && "expected a local operand");
-    *indices++ = child->firstResult + operand.getResultNumber();
-  }
-  inst->firstResult = context->registerResults(inst);
-  return inst;
-}
 
-Result Instruction::getOperandResult(unsigned index) const {
-  assert(index < numOperands && "invalid operand number");
-  uint32_t slot = getTrailingObjects<uint32_t>()[index];
-  auto *owner = getContext()->getResultOwner(slot);
-  return owner->getResult(slot - owner->firstResult);
+  auto type = state.types.begin();
+  for (unsigned i = 0; i < numInline; ++i, ++type)
+    new (inst->getInlineOpResult(i)) detail::InlineOpResult(*type, i);
+  for (unsigned i = 0; i < numTrailing; ++i, ++type)
+    new (inst->getOutOfLineOpResult(i)) detail::OutOfLineOpResult(*type, i);
+
+  assert(llvm::all_of(state.operands,
+                      [&](OpResult operand) {
+                        return operand &&
+                               operand.getOwner()->getContext() == context;
+                      }) &&
+         "expected operands in this context");
+  llvm::uninitialized_copy(state.operands,
+                           inst->getTrailingObjects());
+  return inst;
 }

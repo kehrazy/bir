@@ -53,7 +53,6 @@ public:
   llvm::BumpPtrAllocator allocator;
   mlir::StorageUniquer typeUniquer;
   llvm::DenseMap<TypeID, AbstractObject *> registeredObjects;
-  llvm::SmallVector<Instruction *, 0> resultOwners;
   llvm::SmallVector<Object, 0> expressions;
   llvm::SmallVector<Destructor, 0> destructors;
 };
@@ -130,16 +129,4 @@ const InstructionName::InterfaceMap &InstructionName::getInterfaceMap() const {
 
 const InstructionName::InterfaceMap &InstructionName::getExtensions() const {
   return impl->object.interfaceMap;
-}
-
-uint32_t BIRContext::registerResults(Instruction *inst) {
-  if (inst->getNumResults() > UINT32_MAX - impl->resultOwners.size())
-    llvm::report_fatal_error("exhausted instruction operand indices");
-  uint32_t first = impl->resultOwners.size();
-  impl->resultOwners.append(inst->getNumResults(), inst);
-  return first;
-}
-
-Instruction *BIRContext::getResultOwner(uint32_t slot) const {
-  return impl->resultOwners[slot];
 }

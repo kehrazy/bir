@@ -94,6 +94,15 @@ public:
 MLIR_DECLARE_EXPLICIT_TYPE_ID(bir::IntegerType)
 
 namespace llvm {
+template <>
+struct PointerLikeTypeTraits<bir::Type> {
+  static void *getAsVoidPointer(bir::Type type) { return type.getImpl(); }
+  static bir::Type getFromVoidPointer(void *ptr) {
+    return bir::Type(static_cast<bir::TypeStorage *>(ptr));
+  }
+  static constexpr int NumLowBitsAvailable = 3;
+};
+
 template <typename To, typename From>
 struct CastInfo<To, From, std::enable_if_t<std::is_base_of_v<bir::Type, From>>>
     : NullableValueCastFailed<To>,
