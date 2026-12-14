@@ -32,6 +32,7 @@ Type getMaskType(Type type);
 
 bool isBitsLike(Type type);
 bool isFloatLike(Type type);
+unsigned getFloatWidth(Type type);
 
 /// Return true if the shape is preserved and each element grows wider.
 bool isIntegerExtension(Type input, Type result);

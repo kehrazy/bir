@@ -233,6 +233,30 @@ Nop OpBuilder::nop() { return Nop::create(*this); }
 
 Trap OpBuilder::trap(Value code) { return Trap::create(*this, code); }
 
+ExtF OpBuilder::extf(Type type, Value input) {
+  return ExtF::create(*this, type, input);
+}
+
+TruncF OpBuilder::truncf(Type type, Value input, Value roundingMode) {
+  return TruncF::create(*this, type, input, roundingMode);
+}
+
+SIToFP OpBuilder::sitofp(Type type, Value input, Value roundingMode) {
+  return SIToFP::create(*this, type, input, roundingMode);
+}
+
+UIToFP OpBuilder::uitofp(Type type, Value input, Value roundingMode) {
+  return UIToFP::create(*this, type, input, roundingMode);
+}
+
+FPToSI OpBuilder::fptosi(Type type, Value input, Value roundingMode) {
+  return FPToSI::create(*this, type, input, roundingMode);
+}
+
+FPToUI OpBuilder::fptoui(Type type, Value input, Value roundingMode) {
+  return FPToUI::create(*this, type, input, roundingMode);
+}
+
 Jump OpBuilder::jump(uint64_t address) {
   return jump(constant(getIntegerAttr(getI64Type(), APInt(64, address))));
 }

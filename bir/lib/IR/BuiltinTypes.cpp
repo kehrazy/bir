@@ -95,6 +95,10 @@ bool bir::isFloatLike(Type type) {
   return isa<FloatType>(type);
 }
 
+unsigned bir::getFloatWidth(Type type) {
+  return cast<FloatType>(getLiteralType(type)).getWidth();
+}
+
 bool bir::isIntegerExtension(Type input, Type result) {
   if (auto from = dyn_cast<VectorType>(input)) {
     auto to = dyn_cast<VectorType>(result);

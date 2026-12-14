@@ -78,6 +78,31 @@ TEST(BuiltinOpsTest, ControlFlow) {
   EXPECT_EQ(text, "jump a, return, return a");
 }
 
+TEST(BuiltinOpsTest, NumericCasts) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto floats = b.getVectorType({4}, b.getF32Type());
+  auto halves = b.getVectorType({4}, b.getF16Type());
+  auto ints = b.getVectorType({4}, b.getI32Type());
+  Value rounding = b.constant(b.getI2Type(), 2);
+  Value x = b.unknown(ints);
+  Value y = b.sitofp(floats, x, rounding);
+  EXPECT_TRUE(succeeded(verify(b.fptosi(ints, y))));
+  EXPECT_TRUE(succeeded(verify(b.fptoui(ints, b.uitofp(floats, x), rounding))));
+  auto narrow = b.truncf(halves, y, rounding);
+  EXPECT_EQ(narrow.getRoundingMode(), rounding);
+  EXPECT_TRUE(succeeded(verify(b.extf(floats, narrow))));
+  EXPECT_TRUE(succeeded(verify(b.fptosi(b.getI32Type(), b.constant(1.0)))));
+  ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
+  EXPECT_TRUE(failed(verify(b.extf(halves, y))));
+  EXPECT_TRUE(failed(verify(b.truncf(floats, y))));
+  EXPECT_TRUE(failed(verify(b.truncf(halves, y, x))));
+  EXPECT_TRUE(failed(verify(b.sitofp(floats, y))));
+  EXPECT_TRUE(failed(verify(b.fptoui(b.getI32Type(), y))));
+  EXPECT_TRUE(
+      failed(verify(b.fptosi(b.getVectorType({8}, b.getI32Type()), y))));
+}
+
 TEST(BuiltinOpsTest, ReturnTarget) {
   BIRContext ctx;
   OpBuilder b(&ctx);

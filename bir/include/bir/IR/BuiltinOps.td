@@ -297,6 +297,62 @@ def BIR_Trunc : BIR_Op<"trunc", [NoMemoryEffect,
   let hasCustomAssemblyFormat = 1;
 }
 
+class BIR_CastOp<string mnemonic, Type from, Type to,
+                 list<Trait> traits = []>
+    : BIR_Op<mnemonic, !listconcat([NoMemoryEffect, PredOpTrait<
+        "expected the same input and result shapes",
+        CPred<"::bir::getMaskType($input.getType()) == "
+              "::bir::getMaskType($result.getType())">>], traits)> {
+  let arguments = (ins from:$input, Optional<Bits<2>>:$roundingMode);
+  let results = (outs to:$result);
+  let hasCustomAssemblyFormat = 1;
+  let extraClassDefinition = [{
+    void $_cppClass::print(::bir::OpAsmPrinter &printer) {
+      printer << "}] # mnemonic # [{(" << getInput() << ')';
+    }
+  }];
+}
+
+def BIR_ExtF : BIR_CastOp<"extf", BIR_FloatLike, BIR_FloatLike, [
+    PredOpTrait<"expected wider floating-point elements",
+      CPred<"::bir::getFloatWidth($input.getType()) < "
+            "::bir::getFloatWidth($result.getType())">>]> {
+  let summary = "Extend each floating-point element exactly";
+  let arguments = (ins BIR_FloatLike:$input);
+}
+
+def BIR_TruncF : BIR_CastOp<"truncf", BIR_FloatLike, BIR_FloatLike, [
+    PredOpTrait<"expected narrower floating-point elements",
+      CPred<"::bir::getFloatWidth($input.getType()) > "
+            "::bir::getFloatWidth($result.getType())">>]> {
+  let summary = "Round each element to a narrower floating-point format";
+}
+
+def BIR_SIToFP : BIR_CastOp<"sitofp", BitsLike, BIR_FloatLike> {
+  let summary = "Convert signed integer elements to floating-point";
+}
+
+def BIR_UIToFP : BIR_CastOp<"uitofp", BitsLike, BIR_FloatLike> {
+  let summary = "Convert unsigned integer elements to floating-point";
+}
+
+class BIR_FPToIntOp<string mnemonic>
+    : BIR_CastOp<mnemonic, BIR_FloatLike, BitsLike> {
+  let description = [{
+    Round each element toward zero unless an explicit rounding direction
+    is supplied. For a NaN or an out-of-range result, return the signed
+    minimum for signed conversions and all ones for unsigned conversions.
+  }];
+}
+
+def BIR_FPToSI : BIR_FPToIntOp<"fptosi"> {
+  let summary = "Round floating-point elements to signed integers";
+}
+
+def BIR_FPToUI : BIR_FPToIntOp<"fptoui"> {
+  let summary = "Round floating-point elements to unsigned integers";
+}
+
 def BIR_Bitcast : BIR_Op<"bitcast", [NoMemoryEffect,
     PredOpTrait<"input and result must have the same bit width",
       CPred<"::bir::haveSameBitWidth($input.getType(), $result.getType())">>]> {

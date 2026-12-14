@@ -18,6 +18,12 @@
 
 namespace bir {
 class AShr;
+class ExtF;
+class TruncF;
+class SIToFP;
+class UIToFP;
+class FPToSI;
+class FPToUI;
 class Add;
 class And;
 class Bitcast;
@@ -279,6 +285,13 @@ public:
   Call call(Value target);
   Nop nop();
   Trap trap(Value code);
+
+  ExtF extf(Type type, Value input);
+  TruncF truncf(Type type, Value input, Value roundingMode = {});
+  SIToFP sitofp(Type type, Value input, Value roundingMode = {});
+  UIToFP uitofp(Type type, Value input, Value roundingMode = {});
+  FPToSI fptosi(Type type, Value input, Value roundingMode = {});
+  FPToUI fptoui(Type type, Value input, Value roundingMode = {});
 
   Jump jump(uint64_t address);
   Jump jump(Value target);
