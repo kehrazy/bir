@@ -48,6 +48,8 @@ private:
   liftConditionalFaultingMove(FlagConditionAttrInterface predicate);
   FailureOr<Instruction *>
   liftConditional(FlagConditionAttrInterface predicate);
+  Instruction *liftByteShift(bool left);
+  Instruction *liftAlign(bool bytes);
   Instruction *liftShuffle(unsigned groupSize, unsigned start = 0);
   Value readShiftCount();
   Instruction *liftUnpack(bool high);
@@ -433,6 +435,51 @@ Instruction *X86::Lifter::liftPackedCompare(bool isSigned) {
   if (predicate == 2 || predicate == 4 || predicate == 5 || predicate == 7)
     result = b.bitXor(result, b.constant(result.getType(), 1));
   return writeComparison(result);
+}
+
+Instruction *X86::Lifter::liftByteShift(bool left) {
+  Value input = readOperand(0);
+  unsigned count = *operands.getControlByte();
+  unsigned lanes = operands.vectorType.getShape().front();
+  SmallVector<int64_t, 64> indices;
+  for (unsigned i = 0; i < lanes; ++i) {
+    unsigned lane = i % 16;
+    unsigned source = left ? lane - count : lane + count;
+    indices.push_back(source < 16 ? i - lane + source : lanes);
+  }
+  Value zero = b.constant(operands.vectorType, 0);
+  return writeOperand(0, b.create<vector::Shuffle>(input, zero, indices));
+}
+
+Instruction *X86::Lifter::liftAlign(bool bytes) {
+  Value high = readOperand(0), low = readOperand(1);
+  unsigned lanes = operands.vectorType.getShape().front();
+  unsigned group = bytes ? std::min(lanes, 16u) : lanes;
+  unsigned offset = *operands.getControlByte();
+  if (!bytes)
+    offset %= lanes;
+  // PALIGNR shifts past the first half into the high source, then zero.
+  // VALIGND/Q wrap the count across the full vector instead.
+  if (offset >= group) {
+    // Keep the memory read even if the immediate selects only high bytes.
+    if (operands.memory.elementType && offset < 2 * group) {
+      SmallVector<int64_t, 64> upper;
+      for (unsigned i = 0; i < lanes; ++i)
+        upper.push_back(lanes + i);
+      low = b.create<vector::Shuffle>(low, high, upper);
+    } else if (offset < 2 * group) {
+      low = high;
+    }
+    high = b.constant(operands.vectorType, 0);
+    offset = std::min(offset - group, group);
+  }
+  SmallVector<int64_t, 64> indices;
+  for (unsigned i = 0; i < lanes; ++i) {
+    unsigned source = i % group + offset;
+    indices.push_back(i - i % group + source % group +
+                      (source >= group ? lanes : 0));
+  }
+  return writeOperand(0, b.create<vector::Shuffle>(low, high, indices));
 }
 
 /// Permute groups of two or four elements using an immediate control byte.
@@ -1203,6 +1250,18 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VSHUFI64X2:
   case XED_ICLASS_VSHUFF64X2:
     return liftBlockShuffle();
+  case XED_ICLASS_PSLLDQ:
+  case XED_ICLASS_VPSLLDQ:
+    return liftByteShift(/*left=*/true);
+  case XED_ICLASS_PSRLDQ:
+  case XED_ICLASS_VPSRLDQ:
+    return liftByteShift(/*left=*/false);
+  case XED_ICLASS_PALIGNR:
+  case XED_ICLASS_VPALIGNR:
+    return liftAlign(/*bytes=*/true);
+  case XED_ICLASS_VALIGND:
+  case XED_ICLASS_VALIGNQ:
+    return liftAlign(/*bytes=*/false);
   case XED_ICLASS_PSHUFW:
   case XED_ICLASS_PSHUFD:
   case XED_ICLASS_VPSHUFD:

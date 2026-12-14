@@ -183,6 +183,34 @@ TEST_F(X86VectorTest, HighProduct) {
   EXPECT_EQ(low.getType(), b.getVectorType({4}, b.getI32Type()));
 }
 
+TEST_F(X86VectorTest, ByteGroups) {
+  auto shift = lift({0xc5, 0xfd, 0x73, 0xf9, 0x03});
+  ASSERT_TRUE(succeeded(shift));
+  auto bits = cast<Store>(*shift).getSource().getOwner<Bitcast>();
+  auto indices = bits.getInput().getOwner<vector::Shuffle>().getMask();
+  EXPECT_EQ(indices.take_front(5), ArrayRef<int64_t>({32, 32, 32, 0, 1}));
+  EXPECT_EQ(indices.slice(15, 5), ArrayRef<int64_t>({12, 32, 32, 32, 16}));
+
+  auto check = [&](uint8_t offset, ArrayRef<int64_t> expected) {
+    auto root = lift({0x0f, 0x3a, 0x0f, 0xc1, offset});
+    ASSERT_TRUE(succeeded(root));
+    auto bits = cast<Store>(*root).getSource().getOwner<Bitcast>();
+    auto align = bits.getInput().getOwner<vector::Shuffle>();
+    EXPECT_EQ(align.getMask(), expected);
+    if (offset >= 8)
+      EXPECT_TRUE(align.getV2().getOwner<Constant>());
+  };
+  check(5, {5, 6, 7, 8, 9, 10, 11, 12});
+  check(12, {4, 5, 6, 7, 8, 9, 10, 11});
+  check(255, {8, 9, 10, 11, 12, 13, 14, 15});
+  auto wide = lift({0x62, 0xf3, 0x75, 0x48, 0x03, 0xc2, 0x15});
+  ASSERT_TRUE(succeeded(wide));
+  bits = cast<Store>(*wide).getSource().getOwner<Bitcast>();
+  indices = bits.getInput().getOwner<vector::Shuffle>().getMask();
+  EXPECT_EQ(indices.front(), 5);
+  EXPECT_EQ(indices.back(), 20);
+}
+
 TEST_F(X86VectorTest, ScalarMove) {
   auto reg = lift({0xf3, 0x0f, 0x10, 0xc1});
   ASSERT_TRUE(succeeded(reg));

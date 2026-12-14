@@ -231,6 +231,12 @@ x86::FlagsAttr X86::DecodedInstruction::getFlags() const {
 // XED describes several MMX operands as undivided quadwords.
 static unsigned getElementWidth(const xed_decoded_inst_t *inst, unsigned i) {
   switch (xed_decoded_inst_get_iclass(inst)) {
+  case XED_ICLASS_PSLLDQ:
+  case XED_ICLASS_PSRLDQ:
+  case XED_ICLASS_VPSLLDQ:
+  case XED_ICLASS_VPSRLDQ:
+  case XED_ICLASS_PALIGNR:
+  case XED_ICLASS_VPALIGNR:
   case XED_ICLASS_PAVGB:
   case XED_ICLASS_VPAVGB:
   case XED_ICLASS_PMOVMSKB:
