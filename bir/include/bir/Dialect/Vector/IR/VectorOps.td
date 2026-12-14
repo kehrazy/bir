@@ -14,6 +14,7 @@ include "bir/Interfaces/SideEffectInterfaces.td"
 
 def Vector : Dialect {
   let name = "vector";
+  let useStrictPropertiesInAssemblyFormat = 0;
   let cppNamespace = "::bir::vector";
 }
 

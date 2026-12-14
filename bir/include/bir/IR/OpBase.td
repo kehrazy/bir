@@ -15,6 +15,7 @@ include "mlir/IR/OpBase.td"
 // registration itself is per concrete type in the BIR context.
 def BIR : Dialect {
   let name = "";
+  let useStrictPropertiesInAssemblyFormat = 0;
   let cppNamespace = "::bir";
 }
 
