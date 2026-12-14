@@ -111,6 +111,9 @@ def MemoryEffectsOpInterface
     An interface used to query information about the memory effects applied by
     an operation.
   }];
+  let verify = [{
+    return ::bir::detail::verifyMemoryEffectOpInterface($_insn);
+  }];
   let cppNamespace = "::bir";
   let cppIncludes = ["bir/Interfaces/SideEffectInterfaces.h"];
 }

@@ -11,8 +11,6 @@
 
 #include "bir/IR/Attributes.h"
 #include "bir/IR/OpDefinition.h"
-#include "llvm/ADT/Twine.h"
-#include "llvm/Support/ErrorHandling.h"
 #include <optional>
 
 namespace bir {
@@ -132,24 +130,22 @@ public:
   /// pointer-based memory). Default is true.
   virtual bool isAddressable() const { return true; }
 
-  /// Returns true if this resource is a subresource of (or equal to) another.
-  bool isSubresourceOf(const Resource *other) const {
-    for (const Resource *r = this; r != nullptr; r = r->getParent())
-      if (r == other)
-        return true;
-    return false;
-  }
+  /// Validate the complete chain, including the parent of the root.
+  LogicalResult verify(Location loc) const;
 
-  /// Returns true if this resource is disjoint from another. Two resources are
-  /// disjoint if neither is an ancestor of the other.
-  bool isDisjointFrom(const Resource *other) const {
-    return !isSubresourceOf(other) && !other->isSubresourceOf(this);
-  }
+  /// Return whether this resource is the same as or nested under another.
+  bool isSubresourceOf(const Resource *other) const;
+
+  /// Invalid hierarchies can never prove disjointness.
+  bool isDisjointFrom(const Resource *other) const;
 
 protected:
   Resource(TypeID id) : id(id) {}
 
 private:
+  FailureOr<bool> checkSubresourceOf(const Resource *other,
+                                     std::optional<Location> loc) const;
+
   /// The id of the derived resource class.
   TypeID id;
 };
@@ -197,18 +193,14 @@ public:
   EffectInstance(EffectT *effect, T value,
                  Resource *resource = DefaultResource::get())
       : effect(effect), resource(resource), value(value), stage(0),
-        effectOnFullRegion(false) {
-    checkResourceAllowsValue();
-  }
+        effectOnFullRegion(false) {}
   template <typename T,
             std::enable_if_t<llvm::is_one_of<T, OpOperand *, Value>::value,
                              bool> = true>
   EffectInstance(EffectT *effect, T value, int stage, bool effectOnFullRegion,
                  Resource *resource = DefaultResource::get())
       : effect(effect), resource(resource), value(value), stage(stage),
-        effectOnFullRegion(effectOnFullRegion) {
-    checkResourceAllowsValue();
-  }
+        effectOnFullRegion(effectOnFullRegion) {}
   EffectInstance(EffectT *effect, Attribute parameters,
                  Resource *resource = DefaultResource::get())
       : effect(effect), resource(resource), parameters(parameters), stage(0),
@@ -224,9 +216,7 @@ public:
   EffectInstance(EffectT *effect, T value, Attribute parameters,
                  Resource *resource = DefaultResource::get())
       : effect(effect), resource(resource), value(value),
-        parameters(parameters), stage(0), effectOnFullRegion(false) {
-    checkResourceAllowsValue();
-  }
+        parameters(parameters), stage(0), effectOnFullRegion(false) {}
   template <typename T,
             std::enable_if_t<llvm::is_one_of<T, OpOperand *, Value>::value,
                              bool> = true>
@@ -235,9 +225,7 @@ public:
                  Resource *resource = DefaultResource::get())
       : effect(effect), resource(resource), value(value),
         parameters(parameters), stage(stage),
-        effectOnFullRegion(effectOnFullRegion) {
-    checkResourceAllowsValue();
-  }
+        effectOnFullRegion(effectOnFullRegion) {}
 
   /// Return the effect being applied.
   EffectT *getEffect() const { return effect; }
@@ -271,15 +259,19 @@ public:
   /// Return whether the effect covers the full resource.
   bool getEffectOnFullRegion() const { return effectOnFullRegion; }
 
-private:
-  /// Effect on a non-addressable resource cannot have an associated Value.
-  void checkResourceAllowsValue() {
-    if (value && resource && !resource->isAddressable())
-      llvm::report_fatal_error(
-          llvm::Twine("EffectInstance: resource '") + resource->getName() +
-          "' is non-addressable and cannot have an associated Value");
+  LogicalResult verify(Location loc) const {
+    if (!resource)
+      return emitError(loc, "expected an effect resource");
+    if (failed(resource->verify(loc)))
+      return failure();
+    if (value && !resource->isAddressable())
+      return emitError(loc)
+             << "non-addressable resource '" << resource->getName()
+             << "' cannot have an associated value";
+    return success();
   }
 
+private:
   /// The specific effect being applied.
   EffectT *effect;
 
@@ -337,6 +329,10 @@ struct Read : public Effect::Base<Read> {};
 /// dereference or read.
 struct Write : public Effect::Base<Write> {};
 } // namespace MemoryEffects
+
+namespace detail {
+LogicalResult verifyMemoryEffectOpInterface(Instruction *inst);
+} // namespace detail
 } // namespace bir
 
 #include "bir/Interfaces/SideEffectInterfaces.h.inc"

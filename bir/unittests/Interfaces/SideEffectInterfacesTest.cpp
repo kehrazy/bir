@@ -8,6 +8,7 @@
 
 #include "bir/Interfaces/SideEffectInterfaces.h"
 #include "TestOps.h"
+#include "bir/IR/Verifier.h"
 #include "llvm/Support/Casting.h"
 #include "gtest/gtest.h"
 
@@ -156,3 +157,54 @@ TEST(MemoryEffectOpInterfaceTest, MixedArchitectures) {
   EXPECT_TRUE(cast<MemoryEffectOpInterface>(ops[2]).hasNoEffect());
   EXPECT_FALSE(isa<MemoryEffectOpInterface>(ops[3]));
 }
+
+namespace {
+struct StateResource : Resource::Base<StateResource> {
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(StateResource)
+  StringRef getName() const override { return "state"; }
+  bool isAddressable() const override { return false; }
+};
+
+struct InvalidChild : Resource::Base<InvalidChild> {
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(InvalidChild)
+  StringRef getName() const override { return "child"; }
+  Resource *getParent() const override { return StateResource::get(); }
+};
+
+struct CyclicResource : Resource::Base<CyclicResource> {
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(CyclicResource)
+  StringRef getName() const override { return "cycle"; }
+  Resource *getParent() const override { return get(); }
+};
+
+TEST(MemoryEffectOpInterfaceTest, InvalidResource) {
+  BIRContext ctx;
+  OpBuilder builder(&ctx);
+  Location loc = ByteRangeLoc::get(&ctx, 16, 2);
+  auto op = test::native::Write::create(builder, loc);
+  auto *target = ctx.getOrLoadArchitecture<test::native::Target>();
+  SmallVector<std::string> messages;
+  ScopedDiagnosticHandler handler(&ctx, [&](Diagnostic &diag) {
+    EXPECT_EQ(diag.getLocation(), loc);
+    EXPECT_EQ(diag.getSeverity(), DiagnosticSeverity::Error);
+    messages.push_back(diag.str());
+  });
+
+  target->resource = InvalidChild::get();
+  EXPECT_FALSE(target->resource->isSubresourceOf(StateResource::get()));
+  EXPECT_FALSE(target->resource->isDisjointFrom(TestRootResource::get()));
+  EXPECT_TRUE(failed(verify(op)));
+  target->resource = StateResource::get();
+  EXPECT_TRUE(failed(verify(op)));
+  target->resource = CyclicResource::get();
+  EXPECT_TRUE(failed(verify(op)));
+  target->resource = DefaultResource::get();
+  EXPECT_TRUE(succeeded(verify(op)));
+  ASSERT_EQ(messages.size(), 3u);
+  EXPECT_EQ(messages[0],
+            "addressable resource 'child' has non-addressable parent 'state'");
+  EXPECT_EQ(messages[1],
+            "non-addressable resource 'state' cannot have an associated value");
+  EXPECT_EQ(messages[2], "cycle in resource hierarchy at 'cycle'");
+}
+} // namespace

@@ -9,6 +9,55 @@
 #include "bir/Interfaces/SideEffectInterfaces.h"
 
 using namespace bir;
+using namespace bir::SideEffects;
+
+FailureOr<bool>
+Resource::checkSubresourceOf(const Resource *other,
+                             std::optional<Location> loc) const {
+  llvm::SmallPtrSet<const Resource *, 4> visited;
+  bool found = false;
+  for (const Resource *r = this; r;) {
+    if (!visited.insert(r).second) {
+      if (loc)
+        emitError(*loc) << "cycle in resource hierarchy at '" << r->getName()
+                        << "'";
+      return failure();
+    }
+    const Resource *parent = r->getParent();
+    if (parent && r->isAddressable() && !parent->isAddressable()) {
+      if (loc)
+        emitError(*loc) << "addressable resource '" << r->getName()
+                        << "' has non-addressable parent '" << parent->getName()
+                        << "'";
+      return failure();
+    }
+    found |= r == other;
+    r = parent;
+  }
+  return found;
+}
+
+LogicalResult Resource::verify(Location loc) const {
+  return checkSubresourceOf(this, loc);
+}
+
+bool Resource::isSubresourceOf(const Resource *other) const {
+  return checkSubresourceOf(other, std::nullopt).value_or(false);
+}
+
+bool Resource::isDisjointFrom(const Resource *other) const {
+  return !checkSubresourceOf(other, std::nullopt).value_or(true) &&
+         !other->checkSubresourceOf(this, std::nullopt).value_or(true);
+}
+
+LogicalResult bir::detail::verifyMemoryEffectOpInterface(Instruction *inst) {
+  SmallVector<MemoryEffects::EffectInstance> effects;
+  cast<MemoryEffectOpInterface>(inst).getEffects(effects);
+  for (const auto &effect : effects)
+    if (failed(effect.verify(inst->getLoc())))
+      return failure();
+  return success();
+}
 
 bool MemoryEffects::Effect::classof(const SideEffects::Effect *effect) {
   return isa<Allocate, Free, Read, Write>(effect);

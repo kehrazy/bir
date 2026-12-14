@@ -29,10 +29,11 @@ public:
   void getEffects(
       Write,
       llvm::SmallVectorImpl<MemoryEffects::EffectInstance> &effects) const {
-    effects.emplace_back(MemoryEffects::Write::get(), memory);
+    effects.emplace_back(MemoryEffects::Write::get(), memory, resource);
   }
 
   Value memory;
+  SideEffects::Resource *resource = SideEffects::DefaultResource::get();
 };
 } // namespace bir::test::native
 
