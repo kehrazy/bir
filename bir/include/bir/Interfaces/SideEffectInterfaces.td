@@ -86,4 +86,9 @@ class MemWriteAt<int stage, EffectRange range = PartialEffect>
 // Op has no effect on memory but may have undefined behavior.
 def NoMemoryEffect : MemoryEffects<[]>;
 
+def RecursiveMemoryEffects : NativeOpTrait<"HasRecursiveMemoryEffects"> {
+  let cppNamespace = "::bir::OpTrait";
+  let cppIncludes = ["bir/Interfaces/SideEffectInterfaces.h"];
+}
+
 #endif // BIR_INTERFACES_SIDEEFFECTINTERFACES_TD

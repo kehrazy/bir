@@ -59,6 +59,26 @@ LogicalResult bir::detail::verifyMemoryEffectOpInterface(Instruction *inst) {
   return success();
 }
 
+std::optional<SmallVector<MemoryEffects::EffectInstance>>
+bir::getEffectsRecursively(Instruction *root) {
+  SmallVector<MemoryEffects::EffectInstance> effects;
+  SmallVector<Instruction *> worklist(1, root);
+  while (!worklist.empty()) {
+    Instruction *op = worklist.pop_back_val();
+    bool recursive = op->hasTrait<OpTrait::HasRecursiveMemoryEffects>();
+    if (recursive)
+      for (Region &region : op->getRegions())
+        for (Block &block : region)
+          for (Instruction &nested : block)
+            worklist.push_back(&nested);
+    if (auto iface = dyn_cast<MemoryEffectOpInterface>(op))
+      iface.getEffects(effects);
+    else if (!recursive)
+      return std::nullopt;
+  }
+  return effects;
+}
+
 bool MemoryEffects::Effect::classof(const SideEffects::Effect *effect) {
   return isa<Allocate, Free, Read, Write>(effect);
 }

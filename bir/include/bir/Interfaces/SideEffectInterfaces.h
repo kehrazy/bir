@@ -330,6 +330,16 @@ struct Read : public Effect::Base<Read> {};
 struct Write : public Effect::Base<Write> {};
 } // namespace MemoryEffects
 
+namespace OpTrait {
+template <typename ConcreteType>
+class HasRecursiveMemoryEffects
+    : public TraitBase<ConcreteType, HasRecursiveMemoryEffects> {};
+} // namespace OpTrait
+
+/// Collect possible memory effects, or return nullopt if they are unknown.
+std::optional<SmallVector<MemoryEffects::EffectInstance>>
+getEffectsRecursively(Instruction *root);
+
 namespace detail {
 LogicalResult verifyMemoryEffectOpInterface(Instruction *inst);
 } // namespace detail
