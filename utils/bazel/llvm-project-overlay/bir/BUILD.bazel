@@ -258,6 +258,42 @@ cc_library(
 )
 
 td_library(
+    name = "VectorOpsTdFiles",
+    srcs = ["include/bir/Dialect/Vector/IR/VectorOps.td"],
+    includes = ["include"],
+    deps = [
+        ":BuiltinTypesTdFiles",
+        ":SideEffectInterfacesTdFiles",
+    ],
+)
+
+gentbl_cc_library(
+    name = "VectorIncGen",
+    tbl_outs = {
+        "include/bir/Dialect/Vector/IR/VectorOps.h.inc": ["-gen-op-decls"],
+        "include/bir/Dialect/Vector/IR/VectorOps.cpp.inc": ["-gen-op-defs"],
+    },
+    tblgen = ":bir-tblgen",
+    td_file = "include/bir/Dialect/Vector/IR/VectorOps.td",
+    deps = [
+        ":BuiltinTypesTdFiles",
+        ":SideEffectInterfacesTdFiles",
+    ],
+)
+
+cc_library(
+    name = "Vector",
+    srcs = ["lib/Dialect/Vector/IR/VectorOps.cpp"],
+    hdrs = ["include/bir/Dialect/Vector/IR/VectorOps.h"],
+    includes = ["include"],
+    deps = [
+        ":IR",
+        ":VectorIncGen",
+        "//llvm:Support",
+    ],
+)
+
+td_library(
     name = "X86TdFiles",
     srcs = ["include/bir/Architecture/X86/IL/X86.td"],
     includes = ["include"],

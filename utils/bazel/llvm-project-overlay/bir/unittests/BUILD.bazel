@@ -128,3 +128,15 @@ cc_test(
         "//third-party/unittest:gtest_main",
     ],
 )
+
+cc_test(
+    name = "vector_tests",
+    size = "small",
+    srcs = ["Dialect/Vector/VectorOpsTest.cpp"],
+    deps = [
+        "//bir:IR",
+        "//bir:Vector",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
