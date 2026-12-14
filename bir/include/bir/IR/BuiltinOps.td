@@ -16,6 +16,11 @@ def BIR_Unknown : BIR_Op<"unknown"> {
   let results = (outs AnyValue:$value);
 }
 
+def BIR_Assign : BIR_Op<"assign", [SameTypeOperands]> {
+  let summary = "Write the source expression to the destination";
+  let arguments = (ins AnyValue:$destination, AnyValue:$source);
+}
+
 class BIR_BinaryOp<string mnemonic, list<Trait> traits = []>
     : BIR_Op<mnemonic, !listconcat([SameOperandsAndResultType], traits)> {
   let arguments = (ins AnyBits:$lhs, AnyBits:$rhs);

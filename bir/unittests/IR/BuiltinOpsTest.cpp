@@ -34,7 +34,8 @@ TEST(BuiltinOpsTest, BuildExpression) {
   EXPECT_EQ(sum.getLhs().getOwner(), product.getInstruction());
   EXPECT_EQ(sum.getRhs().getOwner(), difference.getInstruction());
   EXPECT_EQ(sum.getResult().getType(), type);
-  EXPECT_EQ(sum.getLhs().getOwner<Mul>().getInstruction(), product.getInstruction());
+  EXPECT_EQ(sum.getLhs().getOwner<Mul>().getInstruction(),
+            product.getInstruction());
   EXPECT_FALSE(sum.getLhs().getOwner<Sub>());
   EXPECT_EQ(sum.getLhsMutable().getOwner(), root);
   EXPECT_EQ(sum.getLhsMutable().getOperandNumber(), 0u);
@@ -42,6 +43,27 @@ TEST(BuiltinOpsTest, BuildExpression) {
   sum.getLhsMutable().set(difference);
   EXPECT_TRUE(product.getResult().use_empty());
   EXPECT_EQ(llvm::range_size(difference.getResult().getUses()), 2u);
+}
+
+TEST(BuiltinOpsTest, AssignmentOwnsTheSumOperand) {
+  BIRContext context;
+  OpBuilder builder(&context);
+  auto type = builder.getIntegerType(32);
+  auto destination = Unknown::create(builder, type);
+  auto a = Unknown::create(builder, type);
+  auto b = Unknown::create(builder, type);
+  auto sum = Add::create(builder, a, b);
+  auto assign = Assign::create(builder, destination, sum);
+  ASSERT_TRUE(succeeded(verify(assign)));
+  EXPECT_EQ(assign->getNumResults(), 0u);
+  EXPECT_EQ(assign.getSource().getOwner(), sum.getInstruction());
+  ASSERT_TRUE(sum.getResult().hasOneUse());
+  EXPECT_EQ(sum.getResult().use_begin()->getOwner(), assign.getInstruction());
+  EXPECT_EQ(*a.getResult().user_begin(), sum.getInstruction());
+  EXPECT_EQ(*b.getResult().user_begin(), sum.getInstruction());
+  EXPECT_NE(assign.getDestination(), sum.getLhs());
+  EXPECT_TRUE(failed(verify(Assign::create(
+      builder, Unknown::create(builder, builder.getIntegerType(64)), sum))));
 }
 
 TEST(BuiltinOpsTest, EraseSharedExpression) {

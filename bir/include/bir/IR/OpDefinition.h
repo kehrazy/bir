@@ -234,6 +234,20 @@ class VariadicResults
 //===----------------------------------------------------------------------===//
 
 template <typename ConcreteType>
+class SameTypeOperands : public TraitBase<ConcreteType, SameTypeOperands> {
+public:
+  static LogicalResult verifyTrait(Instruction *op) {
+    if (op->getNumOperands() < 2)
+      return success();
+    auto type = op->getOperand(0).getType();
+    for (auto opType : llvm::drop_begin(op->getOperandTypes(), 1))
+      if (opType != type)
+        return failure();
+    return success();
+  }
+};
+
+template <typename ConcreteType>
 class SameOperandsAndResultType
     : public TraitBase<ConcreteType, SameOperandsAndResultType> {
 public:
