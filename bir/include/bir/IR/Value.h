@@ -152,6 +152,9 @@ public:
   constexpr Value(std::nullptr_t) : impl(nullptr) {}
   Value(Instruction *inst);
 
+  /// Create a distinct named input in the type's context.
+  static Value createInput(StringRef name, Type type);
+
   explicit operator bool() const { return impl; }
   bool operator==(const Value &other) const { return impl == other.impl; }
   bool operator!=(const Value &other) const { return !(*this == other); }

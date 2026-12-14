@@ -7,10 +7,33 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/IR/Value.h"
+#include "bir/IR/BuiltinAttributes.h"
 #include "bir/IR/Instruction.h"
 
 using namespace bir;
 using namespace bir::detail;
+
+namespace bir::detail {
+struct ArgumentImpl final : ValueImpl {
+  ArgumentImpl(Type type, StringAttr name)
+      : ValueImpl(type, Kind::Argument), name(name) {}
+
+  ~ArgumentImpl() { dropAllUses(); }
+
+  StringAttr name;
+};
+} // namespace bir::detail
+
+Value Value::createInput(StringRef name, Type type) {
+  BIRContext *context = type.getContext();
+  return context->create<ArgumentImpl>(type, StringAttr::get(context, name));
+}
+
+StringRef Value::getName() const {
+  if (impl->getKind() == detail::ValueImpl::Kind::Argument)
+    return static_cast<detail::ArgumentImpl *>(impl)->name.getValue();
+  return {};
+}
 
 Instruction *OpResultImpl::getOwner() const {
   // Results immediately precede the instruction in reverse order.

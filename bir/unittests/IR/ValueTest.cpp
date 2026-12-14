@@ -21,6 +21,16 @@ static Instruction *createOp(BIRContext *context, ArrayRef<Value> operands = {},
 }
 
 namespace {
+TEST(ValueTest, NamedInput) {
+  BIRContext ctx;
+  Type type = Builder(&ctx).getI32Type();
+  Value input = Value::createInput("a", type);
+  EXPECT_EQ(input.getName(), "a");
+  EXPECT_EQ(input.getType(), type);
+  EXPECT_EQ(input.getOwner(), nullptr);
+  EXPECT_NE(input, Value::createInput("a", type));
+}
+
 TEST(ValueTest, ResultUsers) {
   BIRContext ctx;
   SmallVector<Type> types(9, Builder(&ctx).getI32Type());

@@ -95,9 +95,9 @@ public:
 private:
   friend struct detail::AttributeUniquer;
   friend struct detail::TypeUniquer;
-  friend class Architecture;
   friend class Instruction;
   friend class InstructionName;
+  friend class Value;
 
   Architecture *getLoadedArchitecture(TypeID typeID,
                                       const llvm::FoldingSetNodeID &id) const;
