@@ -34,6 +34,14 @@ TEST(ObjectTest, DistinguishContexts) {
   EXPECT_EQ(cast<int>(second.bind(value)), &value);
 }
 
+TEST(ObjectTest, OwnNonTrivialValue) {
+  BIRContext context;
+  auto first = context.own<std::string>(128, 'a');
+  auto second = context.own<std::string>(128, 'a');
+  EXPECT_NE(first, second);
+  EXPECT_EQ(*cast<std::string>(first), std::string(128, 'a'));
+}
+
 TEST(ObjectTest, NullView) {
   Object object;
   EXPECT_FALSE(object);

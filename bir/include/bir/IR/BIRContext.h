@@ -20,8 +20,6 @@ class StorageUniquer;
 
 namespace bir {
 class BIRContextImpl;
-class Builder;
-class Expr;
 class Instruction;
 
 /// Owns the classes used to interpret objects in one analysis.
@@ -38,6 +36,12 @@ public:
     return Object(
         getOrCreateAbstractObject(TypeID::get<std::remove_const_t<T>>()),
         std::addressof(value));
+  }
+
+  /// Construct a native object whose lifetime is tied to this context.
+  template <typename T, typename... Args>
+  Object own(Args &&...args) {
+    return bind(*create<T>(std::forward<Args>(args)...));
   }
 
   /// Install a model for all objects of its native type in this context.
@@ -59,12 +63,8 @@ public:
   }
 
 private:
-  friend class Builder;
-  friend class Expr;
   friend class Instruction;
   friend class InstructionName;
-
-  Expr appendExpression(Object object);
 
   AbstractObject *getOrCreateAbstractObject(TypeID typeID);
   mlir::detail::InterfaceMap &getInterfaceMap(TypeID typeID);

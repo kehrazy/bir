@@ -10,7 +10,6 @@
 #define BIR_IR_BUILDERS_H
 
 #include "bir/IR/BIRContext.h"
-#include "bir/IR/Expression.h"
 #include "bir/IR/Instruction.h"
 
 namespace bir {
@@ -20,28 +19,11 @@ public:
 
   BIRContext *getContext() const { return context; }
 
-  /// Construct a native operation. Expression arguments become compact
-  /// operands. All children must belong to this builder's context.
-  template <typename Op, typename... Args>
-  Expr create(Args &&...args) {
-    auto *op =
-        context->create<Op>(Op{getArgument(std::forward<Args>(args))...});
-    return context->appendExpression(context->bind(*op));
+  IntegerType getIntegerType(unsigned width) const {
+    return IntegerType::get(context, width);
   }
 
 private:
-  template <typename T>
-  decltype(auto) getArgument(T &&arg) {
-    if constexpr (std::is_same_v<std::decay_t<T>, Expr>) {
-      assert(arg.getContext() == context && "expected a local expression");
-      return arg.operand;
-    } else {
-      static_assert(!std::is_same_v<std::decay_t<T>, Operand>,
-                    "pass a resolved expression to the builder");
-      return std::forward<T>(arg);
-    }
-  }
-
   BIRContext *context;
 };
 
