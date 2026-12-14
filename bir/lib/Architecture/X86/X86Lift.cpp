@@ -1145,6 +1145,15 @@ FailureOr<Instruction *> X86::Lifter::lift() {
       return writeOperand(0, b.zext(dest, value));
     return writeOperand(0, b.sext(dest, value));
   }
+  case XED_ICLASS_MOVSS:
+  case XED_ICLASS_MOVSD_XMM:
+    if (!operands.memory.elementType)
+      operands.upperSource = cast<Value>(operands.outputs.front());
+    return writeOperand(0, readOperand(0));
+  case XED_ICLASS_VMOVSH:
+  case XED_ICLASS_VMOVSS:
+  case XED_ICLASS_VMOVSD:
+    return writeOperand(0, readOperand(operands.inputs.size() - 1));
   case XED_ICLASS_KMOVB:
   case XED_ICLASS_KMOVW:
   case XED_ICLASS_KMOVD:

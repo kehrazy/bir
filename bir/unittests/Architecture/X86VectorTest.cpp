@@ -33,6 +33,37 @@ protected:
   }
 };
 
+TEST_F(X86VectorTest, ScalarMove) {
+  auto reg = lift({0xf3, 0x0f, 0x10, 0xc1});
+  ASSERT_TRUE(succeeded(reg));
+  auto bits = cast<Store>(*reg).getSource().getOwner<Bitcast>();
+  auto merge = bits.getInput().getOwner<vector::Shuffle>();
+  EXPECT_EQ(
+      merge.getV2().getOwner<Bitcast>().getInput().getOwner<Load>().getSource(),
+      target->xmm0);
+  auto mem = lift({0xf2, 0x0f, 0x10, 0x00});
+  ASSERT_TRUE(succeeded(mem));
+  bits = cast<Store>(*mem).getSource().getOwner<Bitcast>();
+  merge = bits.getInput().getOwner<vector::Shuffle>();
+  EXPECT_TRUE(merge.getV2().getOwner<Constant>());
+  EXPECT_TRUE(merge.getV1().getOwner<Load>());
+  EXPECT_EQ(merge.getMask().size(), 2u);
+
+  auto masked = lift({0x62, 0x71, 0x7e, 0x0a, 0x10, 0x3a});
+  ASSERT_TRUE(succeeded(masked));
+  bits = cast<Store>(*masked).getSource().getOwner<Bitcast>();
+  merge = bits.getInput().getOwner<vector::Shuffle>();
+  EXPECT_TRUE(merge.getV2().getOwner<Constant>());
+  auto select = merge.getV1().getOwner<Select>();
+  EXPECT_TRUE(select.getTrueValue().getOwner<vector::MaskedLoad>());
+
+  auto store = lift({0x62, 0x45, 0x7e, 0x09, 0x11, 0x31});
+  ASSERT_TRUE(succeeded(store));
+  auto write = cast<vector::MaskedStore>(*store);
+  EXPECT_EQ(write.getValueToStore().getType(),
+            b.getVectorType({1}, b.getI16Type()));
+}
+
 TEST_F(X86VectorTest, ScalarArithmetic) {
   auto legacy = lift({0xf3, 0x0f, 0x58, 0xc1});
   ASSERT_TRUE(succeeded(legacy));
