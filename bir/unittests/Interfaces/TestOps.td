@@ -45,21 +45,27 @@ let cppNamespace = "::bir::test" in {
   }
 }
 
-class Test_MemoryOp<string mnemonic> : BIR_Op<mnemonic, [
-    DeclareOpInterfaceMethods<MemoryEffectsOpInterface>]> {
-  let extraClassDefinition = [{
-    void $_cppClass::getEffects(
-        ::llvm::SmallVectorImpl<::bir::MemoryEffects::EffectInstance> &effects) {
-      getContext()->getOrLoadArchitecture<Target>()->getEffects(*this, effects);
-    }
-  }];
+def StateResource : Resource<"::bir::test::StateResource">;
+
+let cppNamespace = "::bir::test" in {
+  def Test_WriteState : BIR_Op<"test.write_state"> {
+    let arguments = (ins Arg<AnyValue, "", [MemWrite<StateResource>]>:$target);
+  }
+  def Test_Copy : BIR_Op<"test.copy", [MemoryEffects<[MemRead]>]> {
+    let arguments = (ins Arg<Variadic<AnyValue>, "", [MemRead]>:$sources);
+    let results = (outs Res<AnyValue, "", [MemWriteAt<1, FullEffect>]>:$dest);
+  }
 }
 
 let cppNamespace = "::bir::test::native" in {
-  def Native_CPUID : Test_MemoryOp<"native.cpuid">;
-  def Native_Write : Test_MemoryOp<"native.write">;
+  def Native_CPUID : BIR_Op<"native.cpuid", [NoMemoryEffect]>;
+  def Native_Write : BIR_Op<"native.write"> {
+    let arguments = (ins Arg<AnyValue, "", [MemWrite]>:$destination);
+  }
 }
 
 let cppNamespace = "::bir::test::bytecode" in {
-  def Bytecode_ReadLocal : Test_MemoryOp<"bytecode.read_local">;
+  def Bytecode_ReadLocal : BIR_Op<"bytecode.read_local"> {
+    let arguments = (ins Arg<AnyValue, "", [MemRead]>:$local);
+  }
 }

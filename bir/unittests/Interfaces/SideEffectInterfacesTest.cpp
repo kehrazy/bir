@@ -131,10 +131,10 @@ TEST(MemoryEffectOpInterfaceTest, MixedArchitectures) {
   OpBuilder builder(&context);
   auto *native = context.getOrLoadArchitecture<test::native::Target>();
   auto *bytecode = context.getOrLoadArchitecture<test::bytecode::Target>();
-  Instruction *ops[] = {test::native::Write::create(builder),
-                        test::bytecode::ReadLocal::create(builder),
-                        test::native::CPUID::create(builder),
-                        test::Repeat::create(builder)};
+  Instruction *ops[] = {
+      test::native::Write::create(builder, native->memory),
+      test::bytecode::ReadLocal::create(builder, bytecode->local),
+      test::native::CPUID::create(builder), test::Repeat::create(builder)};
 
   SmallVector<MemoryEffects::EffectInstance> effects;
   unsigned unknown = 0, pure = 0;
@@ -158,12 +158,28 @@ TEST(MemoryEffectOpInterfaceTest, MixedArchitectures) {
   EXPECT_FALSE(isa<MemoryEffectOpInterface>(ops[3]));
 }
 
+TEST(MemoryEffectOpInterfaceTest, StaticAndValueEffects) {
+  BIRContext ctx;
+  OpBuilder builder(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<test::native::Target>();
+  Value source = target->memory;
+  auto copy = test::Copy::create(builder, source.getType(), {source, source});
+  ASSERT_TRUE(succeeded(verify(copy)));
+  SmallVector<MemoryEffects::EffectInstance> effects;
+  cast<MemoryEffectOpInterface>(copy.getInstruction()).getEffects(effects);
+  ASSERT_EQ(effects.size(), 4u);
+  EXPECT_TRUE(isa<MemoryEffects::Read>(effects[0].getEffect()));
+  EXPECT_FALSE(effects[0].getValue());
+  EXPECT_EQ(effects[1].getEffectValue<OpOperand *>(), &copy->getOpOperand(0));
+  EXPECT_EQ(effects[2].getEffectValue<OpOperand *>(), &copy->getOpOperand(1));
+  EXPECT_TRUE(isa<MemoryEffects::Write>(effects[3].getEffect()));
+  EXPECT_EQ(effects[3].getValue(), copy.getDest());
+  EXPECT_EQ(effects[3].getStage(), 1);
+  EXPECT_TRUE(effects[3].getEffectOnFullRegion());
+}
+
 namespace {
-struct StateResource : Resource::Base<StateResource> {
-  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(StateResource)
-  StringRef getName() const override { return "state"; }
-  bool isAddressable() const override { return false; }
-};
+using test::StateResource;
 
 struct InvalidChild : Resource::Base<InvalidChild> {
   MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(InvalidChild)
@@ -181,8 +197,8 @@ TEST(MemoryEffectOpInterfaceTest, InvalidResource) {
   BIRContext ctx;
   OpBuilder builder(&ctx);
   Location loc = ByteRangeLoc::get(&ctx, 16, 2);
-  auto op = test::native::Write::create(builder, loc);
-  auto *target = ctx.getOrLoadArchitecture<test::native::Target>();
+  Value memory = ctx.getOrLoadArchitecture<test::native::Target>()->memory;
+  auto op = test::WriteState::create(builder, loc, memory);
   SmallVector<std::string> messages;
   ScopedDiagnosticHandler handler(&ctx, [&](Diagnostic &diag) {
     EXPECT_EQ(diag.getLocation(), loc);
@@ -190,16 +206,13 @@ TEST(MemoryEffectOpInterfaceTest, InvalidResource) {
     messages.push_back(diag.str());
   });
 
-  target->resource = InvalidChild::get();
-  EXPECT_FALSE(target->resource->isSubresourceOf(StateResource::get()));
-  EXPECT_FALSE(target->resource->isDisjointFrom(TestRootResource::get()));
+  EXPECT_FALSE(InvalidChild::get()->isSubresourceOf(StateResource::get()));
+  EXPECT_FALSE(InvalidChild::get()->isDisjointFrom(TestRootResource::get()));
+  EXPECT_TRUE(failed(InvalidChild::get()->verify(loc)));
   EXPECT_TRUE(failed(verify(op)));
-  target->resource = StateResource::get();
-  EXPECT_TRUE(failed(verify(op)));
-  target->resource = CyclicResource::get();
-  EXPECT_TRUE(failed(verify(op)));
-  target->resource = DefaultResource::get();
-  EXPECT_TRUE(succeeded(verify(op)));
+  EXPECT_TRUE(failed(CyclicResource::get()->verify(loc)));
+  EXPECT_TRUE(
+      succeeded(verify(test::native::Write::create(builder, loc, memory))));
   ASSERT_EQ(messages.size(), 3u);
   EXPECT_EQ(messages[0],
             "addressable resource 'child' has non-addressable parent 'state'");

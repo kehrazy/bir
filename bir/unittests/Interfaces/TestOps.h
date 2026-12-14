@@ -18,6 +18,14 @@
 #define GET_OP_CLASSES
 #include "TestOps.h.inc"
 
+namespace bir::test {
+struct StateResource : SideEffects::Resource::Base<StateResource> {
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(StateResource)
+  StringRef getName() const override { return "state"; }
+  bool isAddressable() const override { return false; }
+};
+} // namespace bir::test
+
 namespace bir::test::native {
 class Target : public Architecture {
 public:
@@ -26,17 +34,7 @@ public:
       : Architecture("native", ctx, TypeID::get<Target>()),
         memory(addValue("memory", IntegerType::get(ctx, 64))) {}
 
-  void
-  getEffects(CPUID,
-             llvm::SmallVectorImpl<MemoryEffects::EffectInstance> &) const {}
-  void getEffects(
-      Write,
-      llvm::SmallVectorImpl<MemoryEffects::EffectInstance> &effects) const {
-    effects.emplace_back(MemoryEffects::Write::get(), memory, resource);
-  }
-
   Value memory;
-  SideEffects::Resource *resource = SideEffects::DefaultResource::get();
 };
 } // namespace bir::test::native
 
@@ -47,12 +45,6 @@ public:
   explicit Target(BIRContext *ctx)
       : Architecture("bytecode", ctx, TypeID::get<Target>()),
         local(addValue("local", IntegerType::get(ctx, 32))) {}
-
-  void getEffects(
-      ReadLocal,
-      llvm::SmallVectorImpl<MemoryEffects::EffectInstance> &effects) const {
-    effects.emplace_back(MemoryEffects::Read::get(), local);
-  }
 
   Value local;
 };
