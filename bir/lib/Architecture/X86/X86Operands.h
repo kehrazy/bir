@@ -53,6 +53,8 @@ struct X86::Operands {
   IntegerType maskType;
   VectorType vectorType;
   Value mask;
+  bool scalar = false;
+  Value upperSource;
   bool maskAsControl = false;
   bool maskDestination = false;
   bool zeroing = false;

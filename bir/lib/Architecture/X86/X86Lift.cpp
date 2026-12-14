@@ -26,6 +26,8 @@ private:
   Value getRoundingMode();
   Value getMask();
   Value getPassThru(Value dest);
+  Value readVector(Value source, VectorType type);
+  Value mergeUpperLanes(Value value, Type destType);
   Value readOperand(unsigned index, VectorType type = {});
   enum class FMAKind { Add, Sub, NegAdd, NegSub, AddSub, SubAdd };
   Instruction *liftFMA(FMAKind kind, unsigned x, unsigned y, unsigned z);
@@ -52,6 +54,7 @@ private:
   InstructionStream &stream;
   Operands operands;
   Value maskBits, mask;
+  Value upperBits;
 };
 
 Value X86::Operands::MemoryOperand::getAddress(OpBuilder &b,
@@ -119,7 +122,45 @@ Value X86::Lifter::getPassThru(Value dest) {
     return b.constant(operands.vectorType, 0);
   if (operands.maskAsControl)
     return readOperand(0);
-  return b.bitcast(operands.vectorType, b.load(dest));
+  return readVector(dest, operands.vectorType);
+}
+
+static unsigned getElementWidth(VectorType type) {
+  if (auto fp = dyn_cast<FloatType>(type.getElementType()))
+    return fp.getWidth();
+  return cast<IntegerType>(type.getElementType()).getWidth();
+}
+
+Value X86::Lifter::readVector(Value source, VectorType type) {
+  Value bits;
+  if (operands.upperSource == source) {
+    if (!upperBits)
+      upperBits = b.load(source);
+    bits = upperBits;
+  } else {
+    bits = b.load(source);
+  }
+  if (!haveSameBitWidth(type, bits.getType()))
+    bits = b.trunc(
+        b.getIntegerType(getElementWidth(type) * type.getShape().front()),
+        bits);
+  return b.bitcast(type, bits);
+}
+
+Value X86::Lifter::mergeUpperLanes(Value value, Type destType) {
+  VectorType type = operands.vectorType;
+  unsigned lanes =
+      cast<IntegerType>(destType).getWidth() / getElementWidth(type);
+  VectorType fullType = b.getVectorType({lanes}, type.getElementType());
+  Value upper;
+  if (operands.upperSource)
+    upper = readVector(operands.upperSource, fullType);
+  else
+    upper = b.constant(fullType, 0);
+  SmallVector<int64_t, 8> indices{0};
+  for (unsigned i = 1; i < lanes; ++i)
+    indices.push_back(i + 1);
+  return b.create<vector::Shuffle>(value, upper, indices);
 }
 
 Value X86::Lifter::readOperand(unsigned index, VectorType type) {
@@ -139,14 +180,8 @@ Value X86::Lifter::readOperand(unsigned index, VectorType type) {
     return value;
   }
   auto ref = dyn_cast<RefType>(source.getType());
-  if (!ref) {
-    Value value = b.load(source);
-    if (!haveSameBitWidth(type, value.getType())) {
-      unsigned width = cast<IntegerType>(type.getElementType()).getWidth();
-      value = b.trunc(b.getIntegerType(width * type.getShape().front()), value);
-    }
-    return b.bitcast(type, value);
-  }
+  if (!ref)
+    return readVector(source, type);
 
   Value value;
   if (operands.memory.masked) {
@@ -185,6 +220,8 @@ Instruction *X86::Lifter::writeOperand(unsigned index, Value value,
       previous = getPassThru(dest);
     value = b.select(getMask(), value, previous);
   }
+  if (operands.scalar)
+    value = mergeUpperLanes(value, dest.getType());
   return b.store(dest, b.bitcast(dest.getType(), value));
 }
 
@@ -590,40 +627,66 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VFMSUBADDPS:
   case XED_ICLASS_VFMSUBADDPD:
     return liftFMA(FMAKind::SubAdd, 0, 1, 2);
+  case XED_ICLASS_ADDSS:
   case XED_ICLASS_ADDPS:
+  case XED_ICLASS_ADDSD:
   case XED_ICLASS_ADDPD:
+  case XED_ICLASS_VADDSH:
   case XED_ICLASS_VADDPH:
+  case XED_ICLASS_VADDSS:
   case XED_ICLASS_VADDPS:
+  case XED_ICLASS_VADDSD:
   case XED_ICLASS_VADDPD:
     return writeOperand(
         0, b.add(readOperand(0), readOperand(1), getRoundingMode()));
+  case XED_ICLASS_SUBSS:
   case XED_ICLASS_SUBPS:
+  case XED_ICLASS_SUBSD:
   case XED_ICLASS_SUBPD:
+  case XED_ICLASS_VSUBSH:
   case XED_ICLASS_VSUBPH:
+  case XED_ICLASS_VSUBSS:
   case XED_ICLASS_VSUBPS:
+  case XED_ICLASS_VSUBSD:
   case XED_ICLASS_VSUBPD:
     return writeOperand(
         0, b.sub(readOperand(0), readOperand(1), getRoundingMode()));
+  case XED_ICLASS_MULSS:
   case XED_ICLASS_MULPS:
+  case XED_ICLASS_MULSD:
   case XED_ICLASS_MULPD:
+  case XED_ICLASS_VMULSH:
   case XED_ICLASS_VMULPH:
+  case XED_ICLASS_VMULSS:
   case XED_ICLASS_VMULPS:
+  case XED_ICLASS_VMULSD:
   case XED_ICLASS_VMULPD:
     return writeOperand(
         0, b.mul(readOperand(0), readOperand(1), getRoundingMode()));
+  case XED_ICLASS_DIVSS:
   case XED_ICLASS_DIVPS:
+  case XED_ICLASS_DIVSD:
   case XED_ICLASS_DIVPD:
+  case XED_ICLASS_VDIVSH:
   case XED_ICLASS_VDIVPH:
+  case XED_ICLASS_VDIVSS:
   case XED_ICLASS_VDIVPS:
+  case XED_ICLASS_VDIVSD:
   case XED_ICLASS_VDIVPD:
     return writeOperand(
         0, b.div(readOperand(0), readOperand(1), getRoundingMode()));
+  case XED_ICLASS_SQRTSS:
   case XED_ICLASS_SQRTPS:
+  case XED_ICLASS_SQRTSD:
   case XED_ICLASS_SQRTPD:
+  case XED_ICLASS_VSQRTSH:
   case XED_ICLASS_VSQRTPH:
+  case XED_ICLASS_VSQRTSS:
   case XED_ICLASS_VSQRTPS:
+  case XED_ICLASS_VSQRTSD:
   case XED_ICLASS_VSQRTPD:
-    return writeOperand(0, b.sqrt(readOperand(0), getRoundingMode()));
+    return writeOperand(
+        0, b.sqrt(readOperand(operands.inputs.size() - 1), getRoundingMode()));
   case XED_ICLASS_PADDB:
   case XED_ICLASS_PADDW:
   case XED_ICLASS_PADDD:

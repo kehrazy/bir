@@ -33,6 +33,57 @@ protected:
   }
 };
 
+TEST_F(X86VectorTest, ScalarArithmetic) {
+  auto legacy = lift({0xf3, 0x0f, 0x58, 0xc1});
+  ASSERT_TRUE(succeeded(legacy));
+  auto bits = cast<Store>(*legacy).getSource().getOwner<Bitcast>();
+  auto merge = bits.getInput().getOwner<vector::Shuffle>();
+  ASSERT_TRUE(merge);
+  EXPECT_EQ(merge.getMask(), ArrayRef<int64_t>({0, 2, 3, 4}));
+  auto add = merge.getV1().getOwner<Add>();
+  ASSERT_TRUE(add);
+  EXPECT_EQ(add.getType(), b.getVectorType({1}, b.getF32Type()));
+  auto old = merge.getV2().getOwner<Bitcast>().getInput();
+  EXPECT_EQ(old.getOwner<Load>().getSource(), target->xmm0);
+  EXPECT_EQ(
+      add.getLhs().getOwner<Bitcast>().getInput().getOwner<Trunc>().getInput(),
+      old);
+
+  auto vex = lift({0xc5, 0xf3, 0x51, 0xc2});
+  ASSERT_TRUE(succeeded(vex));
+  bits = cast<Store>(*vex).getSource().getOwner<Bitcast>();
+  merge = bits.getInput().getOwner<vector::Shuffle>();
+  EXPECT_EQ(merge.getMask(), ArrayRef<int64_t>({0, 2}));
+  auto sqrt = merge.getV1().getOwner<Sqrt>();
+  EXPECT_EQ(sqrt.getType(), b.getVectorType({1}, b.getF64Type()));
+  EXPECT_EQ(
+      merge.getV2().getOwner<Bitcast>().getInput().getOwner<Load>().getSource(),
+      target->xmm1);
+  EXPECT_EQ(sqrt.getInput()
+                .getOwner<Bitcast>()
+                .getInput()
+                .getOwner<Trunc>()
+                .getInput()
+                .getOwner<Load>()
+                .getSource(),
+            target->xmm2);
+}
+
+TEST_F(X86VectorTest, MaskedScalarArithmetic) {
+  auto half = lift({0x62, 0x45, 0x16, 0x01, 0x58, 0x31});
+  ASSERT_TRUE(succeeded(half));
+  auto bits = cast<Store>(*half).getSource().getOwner<Bitcast>();
+  auto merge = bits.getInput().getOwner<vector::Shuffle>();
+  EXPECT_EQ(merge.getMask().size(), 8u);
+  auto select = merge.getV1().getOwner<Select>();
+  auto add = select.getTrueValue().getOwner<Add>();
+  EXPECT_EQ(add.getType(), b.getVectorType({1}, b.getF16Type()));
+  auto load = add.getRhs().getOwner<vector::MaskedLoad>();
+  ASSERT_TRUE(load);
+  EXPECT_EQ(load.getMask(), select.getCondition());
+  EXPECT_EQ(load.getMask().getType(), b.getVectorType({1}, b.getI1Type()));
+}
+
 TEST_F(X86VectorTest, FusedOperands) {
   auto input = [](Value value) {
     return value.getOwner<Bitcast>().getInput().getOwner<Load>().getSource();

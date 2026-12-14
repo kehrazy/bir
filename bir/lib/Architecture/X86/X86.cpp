@@ -351,6 +351,7 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
   const auto *xed = &inst.xed;
   const auto *instruction = xed_decoded_inst_inst(xed);
   maskType = getMaskOperandType(b, inst.getIClass());
+  scalar = xed_decoded_inst_get_attribute(xed, XED_ATTRIBUTE_SIMD_SCALAR);
   if (unsigned control = xed3_operand_get_roundc(xed))
     roundingMode = b.getIntegerAttr(b.getI2Type(), control - 1);
   for (unsigned i = 0, e = xed_inst_noperands(instruction); i != e; ++i) {
@@ -416,7 +417,7 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
         if (xed_decoded_inst_get_attribute(xed, XED_ATTRIBUTE_MXCSR) &&
             (bits == 16 || bits == 32 || bits == 64))
           element = FloatType::get(b.getContext(), bits);
-        vectorType = b.getVectorType({width / bits}, element);
+        vectorType = b.getVectorType({scalar ? 1u : width / bits}, element);
         break;
       }
       default:
@@ -436,6 +437,12 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
     if (xed_operand_written(operand))
       outputs.push_back(storage);
   }
+  // Scalar VEX and EVEX operations copy the high XMM lanes from the first
+  // source. In legacy arithmetic and FMA3 this is the old destination.
+  if (scalar && vectorType && inputs.size() >= 2 &&
+      xed_decoded_inst_get_category(xed) != XED_CATEGORY_FMA4)
+    if (auto *source = std::get_if<Storage>(&inputs.front()))
+      upperSource = dyn_cast<Value>(*source);
   if (vectorType && memory.elementType) {
     broadcast = xed_decoded_inst_is_broadcast(xed);
     // A writemask need not suppress reads of inactive source elements.
