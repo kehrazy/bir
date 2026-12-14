@@ -9,6 +9,9 @@
 #ifndef BIR_ARCHITECTURE_X86_IL_X86_H
 #define BIR_ARCHITECTURE_X86_IL_X86_H
 
+#define GET_ATTRDEF_CLASSES
+#include "bir/Architecture/X86/IL/X86Attributes.h.inc"
+
 #define GET_OP_CLASSES
 #include "bir/Architecture/X86/IL/X86Ops.h.inc"
 

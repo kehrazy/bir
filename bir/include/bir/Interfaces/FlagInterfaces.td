@@ -39,6 +39,7 @@ class FlagWriteAttr<Dialect dialect, string name, string attrMnemonic,
                     list<AttrDef> flags, string target>
     : AttrDef<dialect, name, [FlagWriteAttrInterface]> {
   let mnemonic = attrMnemonic;
+  let summary = attrMnemonic # " flag write";
   let parameters = (ins ArrayRefParameter<"::bir::Attribute">:$writtenFlags);
   let skipDefaultBuilders = 1;
   let builders = [

@@ -21,6 +21,15 @@ public:
   Value rax, rcx, rdx, rbx, rsp, rbp, rsi, rdi, r8, r9, r10, r11, r12, r13, r14,
       r15;
 
+  FailureOr<Value> materializeCondition(x86::SubFlagsAttr flags,
+                                        OpBuilder &builder,
+                                        Instruction *producer,
+                                        Attribute condition) const;
+  FailureOr<Value> materializeCondition(x86::AddFlagsAttr flags,
+                                        OpBuilder &builder,
+                                        Instruction *producer,
+                                        Attribute condition) const;
+
   void getEffects(
       x86::CPUID,
       llvm::SmallVectorImpl<MemoryEffects::EffectInstance> &effects) const;

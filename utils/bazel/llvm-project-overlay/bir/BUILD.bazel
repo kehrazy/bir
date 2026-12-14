@@ -256,6 +256,7 @@ td_library(
     includes = ["include"],
     deps = [
         ":ControlFlowInterfacesTdFiles",
+        ":FlagInterfacesTdFiles",
         ":OpBaseTdFiles",
         ":SideEffectInterfacesTdFiles",
     ],
@@ -264,6 +265,8 @@ td_library(
 gentbl_cc_library(
     name = "X86IncGen",
     tbl_outs = {
+        "include/bir/Architecture/X86/IL/X86Attributes.h.inc": ["-gen-attrdef-decls"],
+        "include/bir/Architecture/X86/IL/X86Attributes.cpp.inc": ["-gen-attrdef-defs"],
         "include/bir/Architecture/X86/IL/X86Ops.h.inc": ["-gen-op-decls"],
         "include/bir/Architecture/X86/IL/X86Ops.cpp.inc": ["-gen-op-defs"],
     },
@@ -271,6 +274,7 @@ gentbl_cc_library(
     td_file = "include/bir/Architecture/X86/IL/X86.td",
     deps = [
         ":ControlFlowInterfacesTdFiles",
+        ":FlagInterfacesTdFiles",
         ":OpBaseTdFiles",
         ":SideEffectInterfacesTdFiles",
     ],
@@ -286,6 +290,7 @@ cc_library(
     includes = ["include"],
     deps = [
         ":ControlFlowInterfaces",
+        ":FlagInterfaces",
         ":IR",
         ":SideEffectInterfaces",
         ":X86IncGen",
