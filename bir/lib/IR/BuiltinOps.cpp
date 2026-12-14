@@ -13,6 +13,10 @@
 
 using namespace bir;
 
+Constant OpBuilder::constant(Type type, int64_t value) {
+  return Constant::create(*this, type, value);
+}
+
 Load OpBuilder::load(Value source) { return Load::create(*this, source); }
 
 static Value readOperand(OpBuilder &builder, Value value) {
@@ -25,50 +29,74 @@ Store OpBuilder::store(Value destination, Value source) {
   return Store::create(*this, destination, readOperand(*this, source));
 }
 
-template <typename BinaryOp>
-static Value buildBinaryOp(Value lhs, Value rhs) {
-  OpBuilder builder(lhs.getContext());
-  return BinaryOp::create(builder, readOperand(builder, lhs),
-                          readOperand(builder, rhs));
+Add OpBuilder::add(Value lhs, Value rhs) {
+  return Add::create(*this, readOperand(*this, lhs), readOperand(*this, rhs));
 }
 
-static Value buildConstant(Type type, int64_t value) {
-  OpBuilder builder(type.getContext());
-  return Constant::create(builder, type, value);
+Add OpBuilder::add(Value lhs, int64_t rhs) {
+  return add(lhs, constant(lhs.getType(), rhs));
+}
+
+Add OpBuilder::add(int64_t lhs, Value rhs) {
+  return add(constant(rhs.getType(), lhs), rhs);
+}
+
+Sub OpBuilder::sub(Value lhs, Value rhs) {
+  return Sub::create(*this, readOperand(*this, lhs), readOperand(*this, rhs));
+}
+
+Sub OpBuilder::sub(Value lhs, int64_t rhs) {
+  return sub(lhs, constant(lhs.getType(), rhs));
+}
+
+Sub OpBuilder::sub(int64_t lhs, Value rhs) {
+  return sub(constant(rhs.getType(), lhs), rhs);
+}
+
+Mul OpBuilder::mul(Value lhs, Value rhs) {
+  return Mul::create(*this, readOperand(*this, lhs), readOperand(*this, rhs));
+}
+
+Mul OpBuilder::mul(Value lhs, int64_t rhs) {
+  return mul(lhs, constant(lhs.getType(), rhs));
+}
+
+Mul OpBuilder::mul(int64_t lhs, Value rhs) {
+  return mul(constant(rhs.getType(), lhs), rhs);
 }
 
 Value bir::operator+(Value lhs, Value rhs) {
-  return buildBinaryOp<Add>(lhs, rhs);
+  return OpBuilder(lhs.getContext()).add(lhs, rhs);
 }
 
 Value bir::operator+(Value lhs, int64_t rhs) {
-  return lhs + buildConstant(lhs.getType(), rhs);
+  return OpBuilder(lhs.getContext()).add(lhs, rhs);
 }
 
 Value bir::operator+(int64_t lhs, Value rhs) {
-  return buildConstant(rhs.getType(), lhs) + rhs;
+  return OpBuilder(rhs.getContext()).add(lhs, rhs);
 }
 
 Value bir::operator-(Value lhs, Value rhs) {
-  return buildBinaryOp<Sub>(lhs, rhs);
+  return OpBuilder(lhs.getContext()).sub(lhs, rhs);
 }
 
 Value bir::operator-(Value lhs, int64_t rhs) {
-  return lhs - buildConstant(lhs.getType(), rhs);
+  return OpBuilder(lhs.getContext()).sub(lhs, rhs);
 }
 
 Value bir::operator-(int64_t lhs, Value rhs) {
-  return buildConstant(rhs.getType(), lhs) - rhs;
+  return OpBuilder(rhs.getContext()).sub(lhs, rhs);
 }
 
 Value bir::operator*(Value lhs, Value rhs) {
-  return buildBinaryOp<Mul>(lhs, rhs);
+  return OpBuilder(lhs.getContext()).mul(lhs, rhs);
 }
 
 Value bir::operator*(Value lhs, int64_t rhs) {
-  return lhs * buildConstant(lhs.getType(), rhs);
+  return OpBuilder(lhs.getContext()).mul(lhs, rhs);
 }
 
 Value bir::operator*(int64_t lhs, Value rhs) {
-  return buildConstant(rhs.getType(), lhs) * rhs;
+  return OpBuilder(rhs.getContext()).mul(lhs, rhs);
 }

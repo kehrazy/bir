@@ -16,8 +16,12 @@
 #include "bir/IR/Location.h"
 
 namespace bir {
+class Add;
+class Constant;
 class Load;
+class Mul;
 class Store;
+class Sub;
 
 class Builder {
 public:
@@ -67,8 +71,19 @@ class OpBuilder : public Builder {
 public:
   using Builder::Builder;
 
+  Constant constant(Type type, int64_t value);
   Load load(Value source);
   Store store(Value destination, Value source);
+
+  Add add(Value lhs, Value rhs);
+  Add add(Value lhs, int64_t rhs);
+  Add add(int64_t lhs, Value rhs);
+  Sub sub(Value lhs, Value rhs);
+  Sub sub(Value lhs, int64_t rhs);
+  Sub sub(int64_t lhs, Value rhs);
+  Mul mul(Value lhs, Value rhs);
+  Mul mul(Value lhs, int64_t rhs);
+  Mul mul(int64_t lhs, Value rhs);
 
   Instruction *create(const InstructionState &state) {
     assert(state.name.getContext() == getContext() && "foreign instruction");

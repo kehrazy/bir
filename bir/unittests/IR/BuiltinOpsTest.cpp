@@ -169,6 +169,28 @@ TEST(BuiltinOpsTest, StoreExpression) {
   EXPECT_EQ(builder.store(a, b).getSource().getOwner<Load>().getSource(), b);
 }
 
+TEST(BuiltinOpsTest, ArithmeticBuilders) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *arch = ctx.getOrLoadArchitecture<test::TestArchitecture>();
+  auto sum = b.add(arch->a, 4);
+  auto square = b.mul(sum, sum);
+  auto write = b.store(arch->a, b.sub(1, square));
+  ASSERT_TRUE(succeeded(verify(write)));
+  EXPECT_EQ(sum.getLhs().getOwner<Load>().getSource(), arch->a);
+  EXPECT_EQ(sum.getRhs().getOwner<Constant>().getValue(),
+            b.getI32IntegerAttr(4));
+  EXPECT_EQ(square.getLhs(), sum.getResult());
+  EXPECT_EQ(square.getRhs(), sum.getResult());
+  EXPECT_TRUE(sum.getResult().hasNUses(2));
+  auto difference = write.getSource().getOwner<Sub>();
+  EXPECT_EQ(difference.getLhs().getOwner<Constant>().getValue(),
+            b.getI32IntegerAttr(1));
+  EXPECT_EQ(difference.getRhs(), square.getResult());
+  auto two = b.constant(b.getI32Type(), 2);
+  EXPECT_TRUE(succeeded(verify(b.add(b.mul(two, 4), b.sub(two, 1)))));
+}
+
 TEST(BuiltinOpsTest, ReuseExpression) {
   BIRContext ctx;
   auto *arch = ctx.getOrLoadArchitecture<test::TestArchitecture>();
