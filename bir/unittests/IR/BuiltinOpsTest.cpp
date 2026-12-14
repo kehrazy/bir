@@ -88,6 +88,50 @@ TEST(BuiltinOpsTest, StackPointerAdjustment) {
   EXPECT_TRUE(failed(verify(write)));
 }
 
+TEST(BuiltinOpsTest, StoreExpression) {
+  BIRContext ctx;
+  OpBuilder builder(&ctx);
+  auto *arch = ctx.getOrLoadArchitecture<test::TestArchitecture>();
+  Value a = arch->a, b = arch->b;
+  auto write = builder.store(a, a + b);
+  ASSERT_TRUE(succeeded(verify(write)));
+  auto sum = write.getSource().getOwner<Add>();
+  ASSERT_TRUE(sum);
+  EXPECT_EQ(write.getDestination(), a);
+  EXPECT_EQ(sum.getLhs().getOwner<Load>().getSource(), a);
+  EXPECT_EQ(sum.getRhs().getOwner<Load>().getSource(), b);
+  EXPECT_TRUE(a.hasNUses(2));
+  EXPECT_TRUE(b.hasOneUse());
+
+  Value esp = arch->esp;
+  auto adjust = builder.store(esp, esp + 4);
+  ASSERT_TRUE(succeeded(verify(adjust)));
+  auto increment = adjust.getSource().getOwner<Add>();
+  EXPECT_EQ(increment.getRhs().getOwner<Constant>().getValue(),
+            builder.getI32IntegerAttr(4));
+  EXPECT_TRUE(failed(verify(builder.store(a, a + arch->wide))));
+  EXPECT_EQ(builder.store(a, b).getSource().getOwner<Load>().getSource(), b);
+}
+
+TEST(BuiltinOpsTest, ReuseExpression) {
+  BIRContext ctx;
+  auto *arch = ctx.getOrLoadArchitecture<test::TestArchitecture>();
+  Value sum = arch->a + arch->b;
+  Value product = sum * sum;
+  auto mul = product.getOwner<Mul>();
+  EXPECT_EQ(mul.getLhs(), sum);
+  EXPECT_EQ(mul.getRhs(), sum);
+  EXPECT_TRUE(sum.hasNUses(2));
+  Value difference = 4 - arch->a;
+  sum.getOwner<Add>().getRhsMutable().set(difference);
+  EXPECT_EQ(mul.getLhs().getOwner<Add>().getRhs(), difference);
+  EXPECT_EQ(mul.getRhs().getOwner<Add>().getRhs(), difference);
+  mul.getLhsMutable().set(difference);
+  EXPECT_EQ(mul.getLhs(), difference);
+  EXPECT_EQ(mul.getRhs(), sum);
+  EXPECT_TRUE(sum.hasOneUse());
+}
+
 TEST(BuiltinOpsTest, EraseSharedExpression) {
   BIRContext context;
   OpBuilder b(&context);

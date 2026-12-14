@@ -15,6 +15,9 @@
 #include "bir/IR/Instruction.h"
 
 namespace bir {
+class Load;
+class Store;
+
 class Builder {
 public:
   explicit Builder(BIRContext *context) : context(context) {}
@@ -60,6 +63,9 @@ private:
 class OpBuilder : public Builder {
 public:
   using Builder::Builder;
+
+  Load load(Value source);
+  Store store(Value destination, Value source);
 
   Instruction *create(const InstructionState &state) {
     assert(state.name.getContext() == getContext() && "foreign instruction");
