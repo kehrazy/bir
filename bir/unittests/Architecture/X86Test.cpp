@@ -765,6 +765,27 @@ TEST(X86Test, RejectUnrelatedFlags) {
   EXPECT_EQ(errors.size(), 2u);
 }
 
+TEST(X86Test, ExtendOnMove) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  auto movzx = target->decode({0x0f, 0xb6, 0x00}, 0);
+  auto movsxd = target->decode({0x48, 0x63, 0xc3}, 3);
+  ASSERT_TRUE(succeeded(movzx) && succeeded(movsxd));
+  auto narrow = movzx->lift(b);
+  auto wide = movsxd->lift(b);
+  ASSERT_TRUE(succeeded(narrow) && succeeded(wide));
+  EXPECT_TRUE(succeeded(verify(*narrow)));
+  EXPECT_TRUE(succeeded(verify(*wide)));
+  auto extend = cast<Store>(*narrow).getSource().getOwner<ZExt>();
+  EXPECT_EQ(extend.getInput().getOwner<Load>().getSource().getType(),
+            RefType::get(b.getI8Type()));
+  EXPECT_EQ(extend.getType(), b.getI32Type());
+  auto sign = cast<Store>(*wide).getSource().getOwner<SExt>();
+  EXPECT_EQ(sign.getInput().getOwner<Load>().getSource(), target->ebx);
+  EXPECT_EQ(sign.getType(), b.getI64Type());
+}
+
 TEST(X86Test, ExtendedDestination) {
   BIRContext ctx;
   OpBuilder b(&ctx);

@@ -955,6 +955,17 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_PMOVZXDQ:
   case XED_ICLASS_VPMOVZXDQ:
     return liftExtension(/*isSigned=*/false, 32);
+  case XED_ICLASS_MOVSX:
+  case XED_ICLASS_MOVSXD:
+  case XED_ICLASS_MOVZX: {
+    Value value = readOperand(0);
+    Type dest = getStorage(operands.outputs[0]).getType();
+    if (dest == value.getType())
+      return writeOperand(0, value);
+    if (inst.getIClass() == XED_ICLASS_MOVZX)
+      return writeOperand(0, b.zext(dest, value));
+    return writeOperand(0, b.sext(dest, value));
+  }
   case XED_ICLASS_KMOVB:
   case XED_ICLASS_KMOVW:
   case XED_ICLASS_KMOVD:
