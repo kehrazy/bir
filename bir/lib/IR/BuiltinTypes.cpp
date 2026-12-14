@@ -79,6 +79,19 @@ Type bir::getMaskType(Type type) {
   return bit;
 }
 
+bool bir::isIntegerExtension(Type input, Type result) {
+  if (auto from = dyn_cast<VectorType>(input)) {
+    auto to = dyn_cast<VectorType>(result);
+    if (!to || from.getShape() != to.getShape())
+      return false;
+    input = from.getElementType();
+    result = to.getElementType();
+  }
+  auto narrow = dyn_cast<IntegerType>(input);
+  auto wide = dyn_cast<IntegerType>(result);
+  return narrow && wide && narrow.getWidth() < wide.getWidth();
+}
+
 static std::optional<int64_t> getBitWidth(Type type) {
   if (auto bits = dyn_cast<IntegerType>(type))
     return bits.getWidth();

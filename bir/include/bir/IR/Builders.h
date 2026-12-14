@@ -161,10 +161,10 @@ public:
   Eq eq(Value lhs, Value rhs);
   SLt slt(Value lhs, Value rhs);
   ULt ult(Value lhs, Value rhs);
-  ZExt zext(IntegerType type, Value input);
+  ZExt zext(Type type, Value input);
 
-  SExt sext(IntegerType type, Value input);
-  Trunc trunc(IntegerType type, Value input);
+  SExt sext(Type type, Value input);
+  Trunc trunc(Type type, Value input);
   Bitcast bitcast(Type type, Value input);
   Select select(Value condition, Value trueValue, Value falseValue);
 

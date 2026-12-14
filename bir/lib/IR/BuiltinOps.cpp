@@ -140,15 +140,15 @@ ULt OpBuilder::ult(Value lhs, Value rhs) {
   return ULt::create(*this, lhs, rhs);
 }
 
-ZExt OpBuilder::zext(IntegerType type, Value input) {
+ZExt OpBuilder::zext(Type type, Value input) {
   return ZExt::create(*this, type, input);
 }
 
-SExt OpBuilder::sext(IntegerType type, Value input) {
+SExt OpBuilder::sext(Type type, Value input) {
   return SExt::create(*this, type, input);
 }
 
-Trunc OpBuilder::trunc(IntegerType type, Value input) {
+Trunc OpBuilder::trunc(Type type, Value input) {
   return Trunc::create(*this, type, input);
 }
 

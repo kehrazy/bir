@@ -356,6 +356,21 @@ TEST(BuiltinOpsTest, ElementwiseComparison) {
   EXPECT_TRUE(failed(verify(b.slt(x, b.unknown(b.getI16Type())))));
 }
 
+TEST(BuiltinOpsTest, ElementwiseCasts) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto bytes = b.getVectorType({-1, 4}, b.getI8Type());
+  auto words = b.getVectorType({-1, 4}, b.getI16Type());
+  auto x = b.unknown(bytes);
+  EXPECT_TRUE(succeeded(verify(b.trunc(bytes, b.sext(words, x)))));
+  EXPECT_TRUE(succeeded(verify(b.zext(words, x))));
+  ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
+  EXPECT_TRUE(failed(verify(b.zext(b.getI16Type(), x))));
+  EXPECT_TRUE(failed(verify(b.sext(b.getVectorType({4}, b.getI16Type()), x))));
+  EXPECT_TRUE(failed(verify(b.trunc(words, x))));
+  EXPECT_TRUE(failed(verify(b.zext(words, b.unknown(b.getI8Type())))));
+}
+
 TEST(BuiltinOpsTest, VectorSelection) {
   BIRContext ctx;
   OpBuilder b(&ctx);

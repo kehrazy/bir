@@ -158,11 +158,10 @@ def BIR_ULt : BIR_Compare<"ult", "u<"> {
 }
 
 class BIR_Extend<string mnemonic> : BIR_Op<mnemonic, [NoMemoryEffect,
-    PredOpTrait<"result must be wider than the input",
-                CPred<"$_insn.getType().getWidth() > "
-                      "$_insn.getInput().getType().getWidth()">>]> {
-  let arguments = (ins AnyBits:$input);
-  let results = (outs AnyBits:$result);
+    PredOpTrait<"expected the same shape and wider elements",
+                CPred<"::bir::isIntegerExtension($input.getType(), $result.getType())">>]> {
+  let arguments = (ins BitsLike:$input);
+  let results = (outs BitsLike:$result);
   let hasCustomAssemblyFormat = 1;
 }
 
@@ -175,12 +174,11 @@ def BIR_SExt : BIR_Extend<"sext"> {
 }
 
 def BIR_Trunc : BIR_Op<"trunc", [NoMemoryEffect,
-    PredOpTrait<"result must be narrower than the input",
-                CPred<"$_insn.getType().getWidth() < "
-                      "$_insn.getInput().getType().getWidth()">>]> {
-  let summary = "Keep the low bits of a bit string";
-  let arguments = (ins AnyBits:$input);
-  let results = (outs AnyBits:$result);
+    PredOpTrait<"expected the same shape and narrower elements",
+                CPred<"::bir::isIntegerExtension($result.getType(), $input.getType())">>]> {
+  let summary = "Keep the low bits of each element";
+  let arguments = (ins BitsLike:$input);
+  let results = (outs BitsLike:$result);
   let hasCustomAssemblyFormat = 1;
 }
 

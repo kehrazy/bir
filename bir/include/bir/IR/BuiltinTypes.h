@@ -30,6 +30,9 @@ Type getLiteralType(Type type);
 /// Return the mask with one bit per element of the given type.
 Type getMaskType(Type type);
 
+/// Return true if the shape is preserved and each element grows wider.
+bool isIntegerExtension(Type input, Type result);
+
 /// Require the same statically known number of bits.
 bool haveSameBitWidth(Type lhs, Type rhs);
 
