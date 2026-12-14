@@ -33,6 +33,7 @@ cc_library(
         "lib/IR/InstructionSupport.cpp",
         "lib/IR/Types.cpp",
         "lib/IR/Value.cpp",
+        "lib/IR/Verifier.cpp",
     ],
     hdrs = [
         "include/bir/IR/BIRContext.h",
@@ -46,6 +47,7 @@ cc_library(
         "include/bir/IR/UseDefLists.h",
         "include/bir/IR/Value.h",
         "include/bir/IR/ValueRange.h",
+        "include/bir/IR/Verifier.h",
     ],
     includes = ["include"],
     deps = [

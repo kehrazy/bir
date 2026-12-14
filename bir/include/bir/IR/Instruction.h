@@ -39,9 +39,6 @@ public:
     return name.hasTrait<Trait>();
   }
 
-  /// Check this instruction's traits and custom verifier.
-  LogicalResult verifyInvariants() { return name.verifyInvariants(this); }
-
   unsigned getNumOperands() const {
     return LLVM_LIKELY(hasOperandStorage) ? getOperandStorage().size() : 0;
   }
@@ -52,7 +49,6 @@ public:
   }
   OpOperand &getOpOperand(unsigned index) { return getOpOperands()[index]; }
   OpResult getOperand(unsigned index) { return getOpOperand(index).get(); }
-  Instruction *getChild(unsigned index) { return getOperand(index).getOwner(); }
   using operand_range = OperandRange;
   using operand_iterator = operand_range::iterator;
   operand_range getOperands() {

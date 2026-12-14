@@ -9,6 +9,7 @@
 #include "bir/IR/Instruction.h"
 #include "bir/IR/Builders.h"
 #include "bir/IR/OpDefinition.h"
+#include "bir/IR/Verifier.h"
 #include "llvm/ADT/BitVector.h"
 #include "gtest/gtest.h"
 
@@ -41,12 +42,12 @@ TEST(InstructionTest, VerifyTraitsAndCustomInvariants) {
       InstructionState(InstructionName::get<Split>(&context), {}, {type}));
   Instruction *missingResult = builder.create(
       InstructionState(InstructionName::get<Join>(&context), {}, {}));
-  EXPECT_TRUE(failed(missingResult->verifyInvariants()));
+  EXPECT_TRUE(failed(verify(missingResult)));
   Instruction *join = builder.create(
       InstructionState(InstructionName::get<Join>(&context), {source}, {type}));
-  EXPECT_TRUE(failed(join->verifyInvariants()));
+  EXPECT_TRUE(failed(verify(join)));
   join->insertOperands(1, source->getResult(0));
-  EXPECT_TRUE(succeeded(join->verifyInvariants()));
+  EXPECT_TRUE(succeeded(verify(join)));
   auto typed = cast<Join>(join);
   EXPECT_EQ(typed.getType().getWidth(), 32u);
   OpResult result = typed;
@@ -118,7 +119,7 @@ TEST(InstructionTest, PreserveResultSelection) {
                                     {low, high}));
   ASSERT_TRUE(isa<Join>(join));
   EXPECT_FALSE(dyn_cast<Split>(join));
-  EXPECT_EQ(join->getChild(0), split);
+  EXPECT_EQ(join->getOperand(0).getOwner(), split);
   EXPECT_EQ(join->getOperand(0), second);
   EXPECT_EQ(join->getOperand(0).getType(), high);
   EXPECT_EQ(join->getOperand(1), first);

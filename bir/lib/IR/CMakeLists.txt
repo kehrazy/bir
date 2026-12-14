@@ -4,6 +4,7 @@ llvm_add_library(BIRIR
   InstructionSupport.cpp
   Types.cpp
   Value.cpp
+  Verifier.cpp
 
   ADDITIONAL_HEADER_DIRS
   ${BIR_SOURCE_DIR}/include/bir/IR

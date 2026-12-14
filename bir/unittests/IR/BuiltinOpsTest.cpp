@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/IR/BuiltinOps.h"
+#include "bir/IR/Verifier.h"
 #include "gtest/gtest.h"
 
 using namespace bir;
@@ -26,7 +27,7 @@ TEST(BuiltinOpsTest, BuildExpression) {
   auto difference = Sub::create(b, lhs, rhs);
   auto sum = Add::create(b, product, difference);
   Instruction *root = sum;
-  EXPECT_TRUE(succeeded(root->verifyInvariants()));
+  EXPECT_TRUE(succeeded(verify(root)));
   EXPECT_TRUE(isa<Add>(root));
   EXPECT_TRUE(root->hasTrait<OpTrait::IsCommutative>());
   EXPECT_EQ(root->getName().getStringRef(), "add");
@@ -56,6 +57,32 @@ TEST(BuiltinOpsTest, EraseSharedExpression) {
   EXPECT_TRUE(leaf->use_empty());
 }
 
+TEST(BuiltinOpsTest, VerifyNestedExpressions) {
+  BIRContext context;
+  OpBuilder b(&context);
+  auto a = Unknown::create(b, b.getIntegerType(32));
+  auto b64 = Unknown::create(b, b.getIntegerType(64));
+  auto child = Add::create(b, a, b64);
+  auto root = Mul::create(b, child, child);
+  EXPECT_TRUE(succeeded(verify(root, /*verifyRecursively=*/false)));
+  EXPECT_TRUE(failed(verify(root)));
+  child.getRhsMutable().set(a);
+  EXPECT_TRUE(succeeded(verify(root)));
+  child.getRhsMutable().set(root);
+  EXPECT_TRUE(failed(verify(root)));
+  child.getRhsMutable().drop();
+  EXPECT_TRUE(failed(verify(root)));
+}
+
+TEST(BuiltinOpsTest, VerifyDeepSharedExpressions) {
+  BIRContext context;
+  OpBuilder b(&context);
+  Instruction *root = Unknown::create(b, b.getIntegerType(32));
+  for (int i = 0; i != 10000; ++i)
+    root = Add::create(b, root, root);
+  EXPECT_TRUE(succeeded(verify(root)));
+}
+
 TEST(BuiltinOpsTest, CheckOperandAndResultTypes) {
   BIRContext context;
   OpBuilder b(&context);
@@ -63,8 +90,8 @@ TEST(BuiltinOpsTest, CheckOperandAndResultTypes) {
   auto b64 = b.getIntegerType(64);
   Instruction *lhs = Unknown::create(b, b32);
   Instruction *rhs = Unknown::create(b, b64);
-  EXPECT_TRUE(failed(Add::create(b, lhs, rhs)->verifyInvariants()));
-  EXPECT_TRUE(failed(Add::create(b, b64, lhs, lhs)->verifyInvariants()));
-  EXPECT_TRUE(succeeded(Add::create(b, b32, lhs, lhs)->verifyInvariants()));
+  EXPECT_TRUE(failed(verify(Add::create(b, lhs, rhs))));
+  EXPECT_TRUE(failed(verify(Add::create(b, b64, lhs, lhs))));
+  EXPECT_TRUE(succeeded(verify(Add::create(b, b32, lhs, lhs))));
 }
 } // namespace
