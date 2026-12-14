@@ -25,6 +25,8 @@ private:
   Value getMask();
   Value getPassThru(Value dest);
   Value readOperand(unsigned index, VectorType type = {});
+  enum class FMAKind { Add, Sub, NegAdd, NegSub, AddSub, SubAdd };
+  Instruction *liftFMA(FMAKind kind, unsigned x, unsigned y, unsigned z);
   Instruction *liftBroadcast(unsigned sourceWidth = 0);
   Instruction *liftSaturating(bool isSigned, bool subtract);
   Instruction *liftExtension(bool isSigned, unsigned sourceWidth);
@@ -36,7 +38,7 @@ private:
   Instruction *liftUnpack(bool high);
   Instruction *liftBlockShuffle();
   Instruction *liftBlend();
-  Instruction *writeOperand(unsigned index, Value value);
+  Instruction *writeOperand(unsigned index, Value value, Value previous = {});
 
   const DecodedInstruction &inst;
   ImplicitLocOpBuilder b;
@@ -154,7 +156,8 @@ Value X86::Lifter::readOperand(unsigned index, VectorType type) {
   return value;
 }
 
-Instruction *X86::Lifter::writeOperand(unsigned index, Value value) {
+Instruction *X86::Lifter::writeOperand(unsigned index, Value value,
+                                       Value previous) {
   Value dest = getStorage(operands.outputs[index]);
   if (!operands.vectorType) {
     Type type = getElementTypeOrSelf(dest.getType());
@@ -167,9 +170,41 @@ Instruction *X86::Lifter::writeOperand(unsigned index, Value value) {
       return b.create<vector::MaskedStore>(dest, getMask(), value);
     return b.store(dest, value);
   }
-  if (operands.mask)
-    value = b.select(getMask(), value, getPassThru(dest));
+  if (operands.mask) {
+    if (!previous || operands.zeroing)
+      previous = getPassThru(dest);
+    value = b.select(getMask(), value, previous);
+  }
   return b.store(dest, b.bitcast(dest.getType(), value));
+}
+
+Instruction *X86::Lifter::liftFMA(FMAKind kind, unsigned x, unsigned y,
+                                  unsigned z) {
+  Value inputs[] = {readOperand(0), readOperand(1), readOperand(2)};
+  Value lhs = inputs[x], rhs = inputs[y], addend = inputs[z];
+  VectorType type = operands.vectorType;
+  auto negate = [&](Value value) -> Value {
+    unsigned width = cast<IntegerType>(type.getElementType()).getWidth();
+    int64_t sign = APInt::getSignMask(width).getSExtValue();
+    return b.bitXor(value, b.constant(type, sign));
+  };
+  if (kind == FMAKind::NegAdd || kind == FMAKind::NegSub)
+    lhs = negate(lhs);
+  if (kind == FMAKind::Sub || kind == FMAKind::NegSub)
+    addend = negate(addend);
+  if (kind == FMAKind::AddSub || kind == FMAKind::SubAdd) {
+    unsigned lanes = type.getShape().front();
+    SmallVector<int64_t, 16> indices;
+    for (unsigned i = 0; i < lanes; ++i) {
+      bool subtract = (i % 2 == 0) == (kind == FMAKind::AddSub);
+      indices.push_back(subtract ? i + lanes : i);
+    }
+    addend = b.create<vector::Shuffle>(addend, negate(addend), indices);
+  }
+  Value result = b.fma(lhs, rhs, addend, getRoundingMode());
+  // Only FMA3 forms can carry a writemask. Their first read is the old
+  // destination regardless of the multiply/add operand order.
+  return writeOperand(0, result, inputs[0]);
 }
 
 Instruction *X86::Lifter::liftBroadcast(unsigned sourceWidth) {
@@ -395,6 +430,96 @@ FailureOr<Instruction *> X86::Lifter::lift() {
 
   auto flags = inst.getFlags();
   switch (inst.getIClass()) {
+  case XED_ICLASS_VFMADD132PH:
+  case XED_ICLASS_VFMADD132PS:
+  case XED_ICLASS_VFMADD132PD:
+    return liftFMA(FMAKind::Add, 0, 2, 1);
+  case XED_ICLASS_VFMADD213PH:
+  case XED_ICLASS_VFMADD213PS:
+  case XED_ICLASS_VFMADD213PD:
+    return liftFMA(FMAKind::Add, 1, 0, 2);
+  case XED_ICLASS_VFMADD231PH:
+  case XED_ICLASS_VFMADD231PS:
+  case XED_ICLASS_VFMADD231PD:
+    return liftFMA(FMAKind::Add, 1, 2, 0);
+  case XED_ICLASS_VFMADDPS:
+  case XED_ICLASS_VFMADDPD:
+    return liftFMA(FMAKind::Add, 0, 1, 2);
+  case XED_ICLASS_VFMSUB132PH:
+  case XED_ICLASS_VFMSUB132PS:
+  case XED_ICLASS_VFMSUB132PD:
+    return liftFMA(FMAKind::Sub, 0, 2, 1);
+  case XED_ICLASS_VFMSUB213PH:
+  case XED_ICLASS_VFMSUB213PS:
+  case XED_ICLASS_VFMSUB213PD:
+    return liftFMA(FMAKind::Sub, 1, 0, 2);
+  case XED_ICLASS_VFMSUB231PH:
+  case XED_ICLASS_VFMSUB231PS:
+  case XED_ICLASS_VFMSUB231PD:
+    return liftFMA(FMAKind::Sub, 1, 2, 0);
+  case XED_ICLASS_VFMSUBPS:
+  case XED_ICLASS_VFMSUBPD:
+    return liftFMA(FMAKind::Sub, 0, 1, 2);
+  case XED_ICLASS_VFNMADD132PH:
+  case XED_ICLASS_VFNMADD132PS:
+  case XED_ICLASS_VFNMADD132PD:
+    return liftFMA(FMAKind::NegAdd, 0, 2, 1);
+  case XED_ICLASS_VFNMADD213PH:
+  case XED_ICLASS_VFNMADD213PS:
+  case XED_ICLASS_VFNMADD213PD:
+    return liftFMA(FMAKind::NegAdd, 1, 0, 2);
+  case XED_ICLASS_VFNMADD231PH:
+  case XED_ICLASS_VFNMADD231PS:
+  case XED_ICLASS_VFNMADD231PD:
+    return liftFMA(FMAKind::NegAdd, 1, 2, 0);
+  case XED_ICLASS_VFNMADDPS:
+  case XED_ICLASS_VFNMADDPD:
+    return liftFMA(FMAKind::NegAdd, 0, 1, 2);
+  case XED_ICLASS_VFNMSUB132PH:
+  case XED_ICLASS_VFNMSUB132PS:
+  case XED_ICLASS_VFNMSUB132PD:
+    return liftFMA(FMAKind::NegSub, 0, 2, 1);
+  case XED_ICLASS_VFNMSUB213PH:
+  case XED_ICLASS_VFNMSUB213PS:
+  case XED_ICLASS_VFNMSUB213PD:
+    return liftFMA(FMAKind::NegSub, 1, 0, 2);
+  case XED_ICLASS_VFNMSUB231PH:
+  case XED_ICLASS_VFNMSUB231PS:
+  case XED_ICLASS_VFNMSUB231PD:
+    return liftFMA(FMAKind::NegSub, 1, 2, 0);
+  case XED_ICLASS_VFNMSUBPS:
+  case XED_ICLASS_VFNMSUBPD:
+    return liftFMA(FMAKind::NegSub, 0, 1, 2);
+  case XED_ICLASS_VFMADDSUB132PH:
+  case XED_ICLASS_VFMADDSUB132PS:
+  case XED_ICLASS_VFMADDSUB132PD:
+    return liftFMA(FMAKind::AddSub, 0, 2, 1);
+  case XED_ICLASS_VFMADDSUB213PH:
+  case XED_ICLASS_VFMADDSUB213PS:
+  case XED_ICLASS_VFMADDSUB213PD:
+    return liftFMA(FMAKind::AddSub, 1, 0, 2);
+  case XED_ICLASS_VFMADDSUB231PH:
+  case XED_ICLASS_VFMADDSUB231PS:
+  case XED_ICLASS_VFMADDSUB231PD:
+    return liftFMA(FMAKind::AddSub, 1, 2, 0);
+  case XED_ICLASS_VFMADDSUBPS:
+  case XED_ICLASS_VFMADDSUBPD:
+    return liftFMA(FMAKind::AddSub, 0, 1, 2);
+  case XED_ICLASS_VFMSUBADD132PH:
+  case XED_ICLASS_VFMSUBADD132PS:
+  case XED_ICLASS_VFMSUBADD132PD:
+    return liftFMA(FMAKind::SubAdd, 0, 2, 1);
+  case XED_ICLASS_VFMSUBADD213PH:
+  case XED_ICLASS_VFMSUBADD213PS:
+  case XED_ICLASS_VFMSUBADD213PD:
+    return liftFMA(FMAKind::SubAdd, 1, 0, 2);
+  case XED_ICLASS_VFMSUBADD231PH:
+  case XED_ICLASS_VFMSUBADD231PS:
+  case XED_ICLASS_VFMSUBADD231PD:
+    return liftFMA(FMAKind::SubAdd, 1, 2, 0);
+  case XED_ICLASS_VFMSUBADDPS:
+  case XED_ICLASS_VFMSUBADDPD:
+    return liftFMA(FMAKind::SubAdd, 0, 1, 2);
   case XED_ICLASS_ADDPS:
   case XED_ICLASS_ADDPD:
   case XED_ICLASS_VADDPH:

@@ -33,6 +33,45 @@ protected:
   }
 };
 
+TEST_F(X86VectorTest, FusedOperands) {
+  auto input = [](Value value) {
+    return value.getOwner<Bitcast>().getInput().getOwner<Load>().getSource();
+  };
+  auto check = [&](uint8_t opcode, Value x, Value y, Value z) {
+    auto result = lift({0x62, 0x02, 0x1d, 0x13, opcode, 0xd9});
+    ASSERT_TRUE(succeeded(result));
+    auto bits = cast<Store>(*result).getSource().getOwner<Bitcast>();
+    auto select = bits.getInput().getOwner<Select>();
+    ASSERT_TRUE(select);
+    auto fused = select.getTrueValue().getOwner<FMA>();
+    ASSERT_TRUE(fused);
+    EXPECT_EQ(input(fused.getLhs()), x);
+    EXPECT_EQ(input(fused.getRhs()), y);
+    EXPECT_EQ(input(fused.getAddend()), z);
+    EXPECT_EQ(input(select.getFalseValue()), target->zmm27);
+    EXPECT_TRUE(
+        llvm::is_contained(fused->getOperands(), select.getFalseValue()));
+  };
+  check(0x98, target->zmm27, target->zmm25, target->zmm28);
+  check(0xa8, target->zmm28, target->zmm27, target->zmm25);
+  check(0xb8, target->zmm28, target->zmm25, target->zmm27);
+}
+
+TEST_F(X86VectorTest, FusedSigns) {
+  auto result = lift({0x62, 0x06, 0x15, 0x10, 0x9e, 0xf4});
+  ASSERT_TRUE(succeeded(result));
+  auto bits = cast<Store>(*result).getSource().getOwner<Bitcast>();
+  auto fused = bits.getInput().getOwner<FMA>();
+  EXPECT_TRUE(fused.getLhs().getOwner<Xor>());
+  EXPECT_TRUE(fused.getAddend().getOwner<Xor>());
+  auto alternating = lift({0x62, 0x32, 0x35, 0x18, 0x96, 0xd4});
+  ASSERT_TRUE(succeeded(alternating));
+  bits = cast<Store>(*alternating).getSource().getOwner<Bitcast>();
+  auto addend =
+      bits.getInput().getOwner<FMA>().getAddend().getOwner<vector::Shuffle>();
+  EXPECT_EQ(addend.getMask().take_front(4), ArrayRef<int64_t>({16, 1, 18, 3}));
+}
+
 TEST_F(X86VectorTest, FloatingPointRounding) {
   auto dynamic = lift({0x62, 0xf1, 0x74, 0x49, 0x58, 0xc2});
   ASSERT_TRUE(succeeded(dynamic));
