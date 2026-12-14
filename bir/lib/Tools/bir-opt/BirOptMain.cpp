@@ -1,0 +1,129 @@
+//===- BirOptMain.cpp - BIR optimizer driver ------------------------------===//
+//
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+
+#include "bir/Tools/bir-opt/BirOptMain.h"
+#include "bir/IR/Instruction.h"
+#include "bir/Parser/Parser.h"
+#include "mlir/Support/FileUtilities.h"
+#include "mlir/Support/ToolUtilities.h"
+#include "llvm/Support/CommandLine.h"
+#include "llvm/Support/InitLLVM.h"
+#include "llvm/Support/MemoryBuffer.h"
+#include "llvm/Support/SourceMgr.h"
+#include "llvm/Support/ToolOutputFile.h"
+
+using namespace bir;
+using llvm::SourceMgr;
+namespace cl = llvm::cl;
+
+namespace {
+cl::opt<std::string>
+    inputFilename(cl::Positional, cl::desc("<input .bir file>"), cl::init("-"));
+cl::opt<std::string> outputFilename("o", cl::desc("Output filename"),
+                                    cl::value_desc("filename"), cl::init("-"));
+cl::opt<bool>
+    printGeneric("bir-print-op-generic",
+                 cl::desc("Print generic assembly with types and locations"));
+cl::opt<bool> allowUnregistered("allow-unregistered-dialect",
+                                cl::desc("Allow unregistered operations"));
+cl::opt<std::string> splitInputFile(
+    "split-input-file", cl::ValueOptional,
+    cl::desc("Split input at the specified marker (default: // -----)"));
+cl::opt<std::string> outputSplitMarker("output-split-marker",
+                                       cl::desc("Separator for output chunks"),
+                                       cl::init(mlir::kDefaultSplitMarker));
+} // namespace
+
+static SourceMgr::DiagKind getDiagKind(DiagnosticSeverity severity) {
+  switch (severity) {
+  case DiagnosticSeverity::Error:
+    return SourceMgr::DK_Error;
+  case DiagnosticSeverity::Warning:
+    return SourceMgr::DK_Warning;
+  case DiagnosticSeverity::Remark:
+    return SourceMgr::DK_Remark;
+  case DiagnosticSeverity::Note:
+    return SourceMgr::DK_Note;
+  }
+  llvm_unreachable("unknown diagnostic severity");
+}
+
+static void printBlock(Block &block, raw_ostream &os, bool generic) {
+  OpPrintingFlags flags;
+  flags.assumeVerified().printGenericOpForm(generic).enableDebugInfo(generic);
+  for (Instruction &op : block) {
+    if (!op.use_empty())
+      continue;
+    op.print(os, flags);
+    os << '\n';
+  }
+}
+
+LogicalResult
+bir::BirOptMain(int argc, char **argv, StringRef toolName,
+                llvm::function_ref<LogicalResult(ParserConfig &)> configure) {
+  llvm::InitLLVM init(argc, argv);
+  cl::ParseCommandLineOptions(argc, argv, toolName);
+  if (splitInputFile.getNumOccurrences() && splitInputFile.empty())
+    splitInputFile = mlir::kDefaultSplitMarker;
+  if (!splitInputFile.empty() && splitInputFile.size() < 3) {
+    llvm::errs() << "split marker must have at least three characters\n";
+    return failure();
+  }
+
+  std::string message;
+  auto input = mlir::openInputFile(inputFilename, &message);
+  if (!input) {
+    llvm::errs() << message << '\n';
+    return failure();
+  }
+  auto output = mlir::openOutputFile(outputFilename, &message);
+  if (!output) {
+    llvm::errs() << message << '\n';
+    return failure();
+  }
+
+  auto processBuffer = [&](std::unique_ptr<llvm::MemoryBuffer> buffer,
+                           raw_ostream &os) -> LogicalResult {
+    SourceMgr mgr;
+    const auto *source = buffer.get();
+    mgr.AddNewSourceBuffer(std::move(buffer), llvm::SMLoc());
+    BIRContext context;
+    ParserConfig config(&context);
+    config.allowUnregisteredDialects(allowUnregistered);
+    if (failed(configure(config)))
+      return failure();
+
+    auto report = [&](Diagnostic &diag) {
+      llvm::SMLoc loc;
+      if (auto range = dyn_cast<ByteRangeLoc>(diag.getLocation()))
+        if (range.getOffset() <= source->getBufferSize())
+          loc = llvm::SMLoc::getFromPointer(source->getBufferStart() +
+                                            range.getOffset());
+      mgr.PrintMessage(loc, getDiagKind(diag.getSeverity()), diag.str());
+    };
+    ScopedDiagnosticHandler handler(&context, [&](Diagnostic &diag) {
+      report(diag);
+      for (Diagnostic &note : diag.getNotes())
+        report(note);
+    });
+    Block block;
+    if (failed(parseSourceString(source->getBuffer(), &block, config,
+                                 source->getBufferIdentifier())))
+      return failure();
+    printBlock(block, os, printGeneric);
+    return success();
+  };
+
+  if (failed(mlir::splitAndProcessBuffer(std::move(input), processBuffer,
+                                         output->os(), splitInputFile,
+                                         outputSplitMarker)))
+    return failure();
+  output->keep();
+  return success();
+}

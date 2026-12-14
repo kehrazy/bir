@@ -8,7 +8,7 @@ from lit.llvm.subst import ToolSubst
 
 config.name = "BIR"
 config.test_format = lit.formats.ShTest()
-config.suffixes = [".td"]
+config.suffixes = [".bir", ".td"]
 config.excludes = ["Inputs"]
 config.test_source_root = os.path.dirname(__file__)
 config.test_exec_root = os.path.join(config.bir_obj_root, "test")
@@ -17,6 +17,7 @@ llvm_config.use_default_substitutions()
 llvm_config.with_environment("PATH", config.llvm_tools_dir, append_path=True)
 llvm_config.add_tool_substitutions(
     [
+        "bir-opt",
         ToolSubst(
             "bir-tblgen",
             extra_args=[

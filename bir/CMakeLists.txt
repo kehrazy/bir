@@ -18,6 +18,7 @@ add_subdirectory(tools/bir-tblgen)
 add_subdirectory(include/bir)
 add_subdirectory(third-party)
 add_subdirectory(lib)
+add_subdirectory(tools/bir-opt)
 
 if(LLVM_INCLUDE_TESTS)
   add_subdirectory(unittests)

@@ -467,3 +467,30 @@ cc_library(
         "//llvm:Support",
     ],
 )
+
+cc_library(
+    name = "BirOptLib",
+    srcs = ["lib/Tools/bir-opt/BirOptMain.cpp"],
+    hdrs = ["include/bir/Tools/bir-opt/BirOptMain.h"],
+    includes = ["include"],
+    deps = [
+        ":IR",
+        ":Parser",
+        ":Support",
+        "//llvm:Support",
+        "//mlir:Support",
+    ],
+)
+
+cc_binary(
+    name = "bir-opt",
+    srcs = ["tools/bir-opt/bir-opt.cpp"],
+    deps = [
+        ":BirOptLib",
+        ":Parser",
+        ":SCF",
+        ":SCFIncGen",
+        ":Vector",
+        ":VectorIncGen",
+    ],
+)
