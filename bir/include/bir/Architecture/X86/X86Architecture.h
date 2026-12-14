@@ -46,6 +46,9 @@ public:
   x86::Mode getMode() const { return mode; }
   bool is64Bit() const { return mode == x86::Mode::Long64; }
 
+  /// Look up an input in this machine mode's assembly scope.
+  Value lookupInput(StringRef name) const;
+
   Value getStackPointer() const { return stackPointer; }
   Value getFramePointer() const { return framePointer; }
 

@@ -10,6 +10,7 @@
 #define BIR_PARSER_PARSER_H
 
 #include "bir/IR/InstructionSupport.h"
+#include <functional>
 
 namespace bir {
 class ParserConfig {
@@ -18,7 +19,17 @@ public:
 
   template <typename... Ops>
   void addOperations() {
-    (InstructionName::get<Ops>(context), ...);
+    (addOperation(InstructionName::get<Ops>(context)), ...);
+  }
+
+  ArrayRef<InstructionName> getInfixOperators() const { return infixOperators; }
+
+  using InputResolver = std::function<Value(StringRef)>;
+  void setInputResolver(InputResolver resolver) {
+    resolveInput = std::move(resolver);
+  }
+  Value lookupInput(StringRef name) const {
+    return resolveInput ? resolveInput(name) : Value();
   }
 
   void allowUnregisteredDialects(bool allow = true) {
@@ -28,6 +39,9 @@ public:
   BIRContext *getContext() const { return context; }
 
 private:
+  void addOperation(InstructionName name);
+  SmallVector<InstructionName> infixOperators;
+  InputResolver resolveInput;
   BIRContext *context;
   bool allowUnregistered = false;
 };

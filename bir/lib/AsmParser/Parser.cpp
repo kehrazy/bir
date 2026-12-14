@@ -26,6 +26,12 @@ ParserConfig::ParserConfig(BIRContext *context) : context(context) {
       >();
 }
 
+void ParserConfig::addOperation(InstructionName name) {
+  if (auto *syntax = name.getInterface<OpAsmOpInterface>())
+    if (!syntax->getAsmOperator().empty())
+      infixOperators.push_back(name);
+}
+
 namespace {
 class Parser {
 public:
@@ -75,7 +81,7 @@ private:
   LogicalResult parseVectorType(Type &type);
   LogicalResult parseString(std::string &value);
   LogicalResult parseName(std::string &name);
-  LogicalResult parseNumber(Attribute &attr);
+  LogicalResult parseNumber(Attribute &attr, Type type = {});
   LogicalResult parseDictionary(DictionaryAttr &dict);
   LogicalResult parseArray(Attribute &attr);
   LogicalResult parseLocation(Attribute &attr);
@@ -103,6 +109,11 @@ private:
   LogicalResult resolveOperands(InstructionState &state,
                                 ArrayRef<Operand> operands);
   LogicalResult parseRegion(Region &region);
+  LogicalResult parseExpression(Block &block, Value &value, Type expected = {},
+                                unsigned minPrecedence = 0);
+  LogicalResult parsePrimary(Block &block, Value &value, Type expected);
+  LogicalResult parseStatement(Block &block, Instruction *&op);
+  Instruction *create(Block &block, InstructionState &state);
   LogicalResult parseOperation(Block &block, Instruction *&op);
   LogicalResult parseOperation(Block &block, StringRef start, StringRef name,
                                Instruction *&op);
@@ -246,18 +257,31 @@ LogicalResult Parser::parseName(std::string &name) {
   return success();
 }
 
-LogicalResult Parser::parseNumber(Attribute &attr) {
+LogicalResult Parser::parseNumber(Attribute &attr, Type type) {
   StringRef start = input;
-  StringRef number = input.take_while([](char c) {
-    return llvm::isAlnum(c) || c == '-' || c == '+' || c == '.';
-  });
+  input.consume_front("-");
+  if (input.consume_front("0x")) {
+    input = input.drop_while(llvm::isHexDigit);
+  } else {
+    input = input.drop_while(llvm::isDigit);
+    if (input.consume_front("."))
+      input = input.drop_while(llvm::isDigit);
+    if (input.consume_front("e") || input.consume_front("E")) {
+      if (!input.consume_front("+"))
+        input.consume_front("-");
+      input = input.drop_while(llvm::isDigit);
+    }
+  }
+  StringRef number = start.take_front(start.size() - input.size());
   if (number.empty())
-    return error("expected attribute");
-  input = input.drop_front(number.size());
+    return error("expected numeric literal");
   skipTrivia();
-  Type type;
-  if (failed(expect(":")) || failed(parseType(type)))
-    return failure();
+  if (consume(":")) {
+    if (failed(parseType(type)))
+      return failure();
+  } else if (!type) {
+    return error("expected a type for the literal");
+  }
 
   if (auto integer = dyn_cast<IntegerType>(type)) {
     bool negative = number.consume_front("-");
@@ -467,6 +491,8 @@ LogicalResult Parser::resolveOperands(InstructionState &state,
     if (!value) {
       Value &input = inputs[operand.name];
       if (!input)
+        input = config.lookupInput(operand.name);
+      if (!input)
         input = Value::createInput(operand.name, type);
       value = input;
     }
@@ -498,7 +524,7 @@ LogicalResult Parser::parseRegion(Region &region) {
     ++blockNumber;
     while (!input.starts_with("^bb") && !input.starts_with("}")) {
       Instruction *op;
-      if (failed(parseOperation(block, op)))
+      if (failed(parseStatement(block, op)))
         return failure();
     }
   } while (!consume("}"));
@@ -573,10 +599,162 @@ LogicalResult Parser::parseOperation(Block &block, StringRef start,
   return success();
 }
 
+//===----------------------------------------------------------------------===//
+// Custom expression assembly
+//===----------------------------------------------------------------------===//
+
+Instruction *Parser::create(Block &block, InstructionState &state) {
+  Instruction *op = Instruction::create(state);
+  if (op) {
+    block.push_back(op);
+    locations.emplace_back(op, UnknownLoc::get(context));
+  }
+  return op;
+}
+
+LogicalResult Parser::parsePrimary(Block &block, Value &value, Type expected) {
+  StringRef start = input;
+  if (consume("(")) {
+    if (failed(parseExpression(block, value, expected)))
+      return failure();
+    return expect(")");
+  }
+  if (input.empty())
+    return error("expected expression");
+  if (llvm::isDigit(input.front()) || input.front() == '-') {
+    Attribute attr;
+    if (failed(parseNumber(attr, expected ? getLiteralType(expected) : Type())))
+      return failure();
+    InstructionState state(getLoc(start),
+                           InstructionName::get<Constant>(context));
+    state.getOrAddProperties<Constant::Properties>().setValue(attr);
+    Type type = getLiteralType(attr);
+    state.types.push_back(
+        expected && getLiteralType(expected) == type ? expected : type);
+    value = create(block, state)->getResult(0);
+    return success();
+  }
+  if (consume("?")) {
+    if (consume(":") && failed(parseType(expected)))
+      return failure();
+    if (!expected)
+      return error("expected a type for '?'");
+    InstructionState state(getLoc(start),
+                           InstructionName::get<Unknown>(context));
+    state.types.push_back(expected);
+    value = create(block, state)->getResult(0);
+    return success();
+  }
+
+  Operand operand;
+  if (failed(parseOperand(block, operand)))
+    return failure();
+  if (operand.value) {
+    value = operand.value;
+    return success();
+  }
+  Type type;
+  if (consume(":") && failed(parseType(type)))
+    return failure();
+  Value &binding = inputs[operand.name];
+  if (!binding)
+    binding = config.lookupInput(operand.name);
+  if (!binding && type)
+    binding = Value::createInput(operand.name, type);
+  if (!binding)
+    return emitError(getLoc(start)) << "unknown input '" << operand.name << "'";
+  if (type && type != binding.getType())
+    return emitError(getLoc(start))
+           << "input '" << operand.name << "' has type " << binding.getType()
+           << ", expected " << type;
+  value = binding;
+  return success();
+}
+
+LogicalResult Parser::parseExpression(Block &block, Value &value, Type expected,
+                                      unsigned minPrecedence) {
+  if (depth == maxDepth)
+    return error("exceeded maximum nesting depth");
+  llvm::SaveAndRestore<unsigned> guard(depth, depth + 1);
+  if (failed(parsePrimary(block, value, expected)))
+    return failure();
+
+  while (true) {
+    // Match the longest operator first, e.g. '<<' before '<'.
+    std::optional<InstructionName> op;
+    StringRef symbol;
+    for (InstructionName candidate : config.getInfixOperators()) {
+      StringRef spelling = OpAsmOpInterface::getAsmOperator(candidate);
+      if (spelling.size() > symbol.size() && input.starts_with(spelling)) {
+        symbol = spelling;
+        op = candidate;
+      }
+    }
+    if (!op || OpAsmOpInterface::getAsmPrecedence(*op) < minPrecedence)
+      return success();
+    unsigned precedence = OpAsmOpInterface::getAsmPrecedence(*op);
+    InstructionState state(getLoc(input), *op);
+    consume(symbol);
+    Value rhs;
+    if (failed(parseExpression(block, rhs, value.getType(), precedence + 1)))
+      return failure();
+    state.addOperands({value, rhs});
+    state.types.push_back(
+        OpAsmOpInterface::getAsmResultType(*op, value.getType()));
+    value = create(block, state)->getResult(0);
+  }
+}
+
+LogicalResult Parser::parseStatement(Block &block, Instruction *&op) {
+  StringRef start = input;
+  if (input.starts_with("\""))
+    return parseOperation(block, op);
+  if (depth == maxDepth)
+    return error("exceeded maximum nesting depth");
+  llvm::SaveAndRestore<unsigned> guard(depth, depth + 1);
+
+  if (!input.empty() && llvm::isAlpha(input.front())) {
+    std::string name;
+    if (failed(parseName(name)))
+      return failure();
+    if (name == Nop::getOperationName()) {
+      InstructionState state(getLoc(start), InstructionName::get<Nop>(context));
+      op = create(block, state);
+      return success();
+    }
+    if (input.starts_with("{") && config.allowsUnregisteredDialects()) {
+      InstructionState state(getLoc(start), name);
+      if (failed(parseRegion(*state.addRegion())))
+        return failure();
+      op = create(block, state);
+      return success(op != nullptr);
+    }
+    input = start;
+  }
+
+  Value lhs;
+  if (failed(parseExpression(block, lhs)))
+    return failure();
+  if (consume("=")) {
+    Value rhs;
+    if (failed(
+            parseExpression(block, rhs, getElementTypeOrSelf(lhs.getType()))))
+      return failure();
+    InstructionState state(getLoc(start), InstructionName::get<Store>(context));
+    state.addOperands({lhs, rhs});
+    op = create(block, state);
+    return success();
+  }
+  op = lhs.getOwner();
+  if (!op)
+    return error("expected '=' or an expression");
+  return success();
+}
+
 LogicalResult Parser::parseBlock(Block &block) {
   while (!input.empty()) {
     Instruction *root;
-    if (failed(parseOperation(block, root)) || failed(verify(root)))
+    if (failed(parseStatement(block, root)) || failed(verify(root)))
       return failure();
     // Verifier diagnostics refer to the assembly. Preserve the program's
     // byte ranges, including unknown locations, in the resulting IR.

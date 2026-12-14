@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/Architecture/X86/X86Architecture.h"
+#include "llvm/ADT/StringSwitch.h"
 
 using namespace bir;
 
@@ -47,4 +48,17 @@ X86::X86(BIRContext *context, x86::Mode mode, x86::Features features)
   }
   fsbase = addValue("fsbase", linearAddressType);
   gsbase = addValue("gsbase", linearAddressType);
+}
+
+Value X86::lookupInput(StringRef name) const {
+  return llvm::StringSwitch<Value>(name)
+#define X86_VALUE(name, reg, width) .Case(#name, name)
+#include "bir/Architecture/X86/X86Values.def"
+      .Case("csbase", csbase)
+      .Case("dsbase", dsbase)
+      .Case("esbase", esbase)
+      .Case("ssbase", ssbase)
+      .Case("fsbase", fsbase)
+      .Case("gsbase", gsbase)
+      .Default({});
 }

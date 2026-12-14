@@ -487,10 +487,15 @@ cc_binary(
     srcs = ["tools/bir-opt/bir-opt.cpp"],
     deps = [
         ":BirOptLib",
+        ":IR",
         ":Parser",
+        ":Python",
+        ":RISCV",
         ":SCF",
         ":SCFIncGen",
         ":Vector",
         ":VectorIncGen",
+        ":X86Architecture",
+        "//llvm:Support",
     ],
 )

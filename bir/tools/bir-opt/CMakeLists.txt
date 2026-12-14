@@ -10,6 +10,9 @@ add_bir_tool(bir-opt
 
 target_link_libraries(bir-opt PRIVATE
   BIROptLib
+  BIRPython
+  BIRRISCV
+  BIRX86Architecture
   BIRSCF
   BIRVector
   )
