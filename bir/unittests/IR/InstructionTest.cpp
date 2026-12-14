@@ -28,6 +28,15 @@ struct Join : Op<Join> {
 
 static_assert(sizeof(Split) == sizeof(Instruction *));
 
+TEST(InstructionTest, ShareRegistrationWithinContext) {
+  BIRContext first, second;
+  InstructionName name = InstructionName::get<Split>(&first);
+  EXPECT_EQ(name.getStringRef(), "split");
+  EXPECT_EQ(name, InstructionName::get<Split>(&first));
+  EXPECT_NE(name, InstructionName::get<Split>(&second));
+  EXPECT_NE(name, InstructionName::get<Join>(&first));
+}
+
 TEST(InstructionTest, PreserveResultSelection) {
   BIRContext context;
   OpBuilder builder(&context);

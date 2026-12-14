@@ -62,6 +62,10 @@ private:
   friend class Builder;
   friend class Expr;
   friend class Instruction;
+  friend class InstructionName;
+
+  uint32_t registerResults(Instruction *inst);
+  Instruction *getResultOwner(uint32_t slot) const;
 
   Expr appendExpression(Object object);
 

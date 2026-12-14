@@ -29,6 +29,7 @@ cc_library(
     name = "IR",
     srcs = [
         "lib/IR/BIRContext.cpp",
+        "lib/IR/Instruction.cpp",
         "lib/IR/Types.cpp",
     ],
     hdrs = [
@@ -36,6 +37,7 @@ cc_library(
         "include/bir/IR/Builders.h",
         "include/bir/IR/Expression.h",
         "include/bir/IR/Instruction.h",
+        "include/bir/IR/InstructionSupport.h",
         "include/bir/IR/Interface.h",
         "include/bir/IR/Object.h",
         "include/bir/IR/OpDefinition.h",

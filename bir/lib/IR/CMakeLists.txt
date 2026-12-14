@@ -1,5 +1,6 @@
 llvm_add_library(BIRIR
   BIRContext.cpp
+  Instruction.cpp
   Types.cpp
 
   ADDITIONAL_HEADER_DIRS

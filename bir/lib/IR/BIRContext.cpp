@@ -22,16 +22,25 @@ namespace bir {
 /// Information shared by all objects of a given native type in one context.
 class AbstractObject {
 public:
-  explicit AbstractObject(TypeID typeID) : typeID(typeID) {}
+  AbstractObject(BIRContext *context, TypeID typeID)
+      : context(context), typeID(typeID) {}
 
-  const TypeID typeID;
-  mlir::detail::InterfaceMap interfaceMap;
-};
-
-struct Instruction::AbstractInstruction {
   BIRContext *context;
   TypeID typeID;
+  mlir::detail::InterfaceMap interfaceMap;
+  InstructionName::Impl *instruction = nullptr;
+};
+
+struct InstructionName::Impl {
+  Impl(AbstractObject &object, StringRef name, HasTraitFn hasTrait,
+       InterfaceMap interfaces)
+      : object(object), name(name), hasTrait(hasTrait),
+        interfaces(std::move(interfaces)) {}
+
+  AbstractObject &object;
   StringRef name;
+  HasTraitFn hasTrait;
+  InterfaceMap interfaces;
 };
 
 class BIRContextImpl {
@@ -44,8 +53,6 @@ public:
   llvm::BumpPtrAllocator allocator;
   mlir::StorageUniquer typeUniquer;
   llvm::DenseMap<TypeID, AbstractObject *> registeredObjects;
-  llvm::DenseMap<TypeID, Instruction::AbstractInstruction *>
-      registeredInstructions;
   llvm::SmallVector<Instruction *, 0> resultOwners;
   llvm::SmallVector<Object, 0> expressions;
   llvm::SmallVector<Destructor, 0> destructors;
@@ -70,7 +77,7 @@ mlir::StorageUniquer &BIRContext::getTypeUniquer() { return impl->typeUniquer; }
 AbstractObject *BIRContext::getOrCreateAbstractObject(TypeID typeID) {
   auto &info = impl->registeredObjects[typeID];
   if (!info)
-    info = create<AbstractObject>(typeID);
+    info = create<AbstractObject>(this, typeID);
   return info;
 }
 
@@ -99,47 +106,40 @@ Object Expr::getObject() const {
 }
 
 //===----------------------------------------------------------------------===//
-// Instruction
+// InstructionName
 //===----------------------------------------------------------------------===//
 
-BIRContext *Instruction::getContext() const { return info->context; }
-TypeID Instruction::getTypeID() const { return info->typeID; }
-StringRef Instruction::getName() const { return info->name; }
-
-Instruction *Instruction::create(BIRContext *context, TypeID typeID,
-                                 StringRef name, ArrayRef<Type> resultTypes,
-                                 ArrayRef<Result> operands) {
-  auto &impl = *context->impl;
-  auto &info = impl.registeredInstructions[typeID];
-  if (!info)
-    info = context->create<AbstractInstruction>(
-        AbstractInstruction{context, typeID, name});
-
-  if (resultTypes.size() > UINT32_MAX - impl.resultOwners.size() ||
-      operands.size() > UINT32_MAX)
-    llvm::report_fatal_error("exhausted instruction operand indices");
-  size_t size =
-      totalSizeToAlloc<Type, uint32_t>(resultTypes.size(), operands.size());
-  auto *inst = new (context->allocate(size, alignof(Instruction))) Instruction(
-      info, impl.resultOwners.size(), operands.size(), resultTypes.size());
-  assert(llvm::all_of(
-             resultTypes,
-             [&](Type type) { return type && type.getContext() == context; }) &&
-         "expected result types in this context");
-  llvm::uninitialized_copy(resultTypes, inst->getTrailingObjects<Type>());
-  auto *indices = inst->getTrailingObjects<uint32_t>();
-  for (Result operand : operands) {
-    auto *child = operand.getInstruction();
-    assert(child->getContext() == context && "expected a local operand");
-    *indices++ = child->firstResult + operand.getResultNumber();
-  }
-  impl.resultOwners.append(resultTypes.size(), inst);
-  return inst;
+InstructionName InstructionName::get(BIRContext *context, TypeID typeID,
+                                     StringRef name, HasTraitFn hasTrait,
+                                     InterfaceMap (*getInterfaces)()) {
+  AbstractObject *object = context->getOrCreateAbstractObject(typeID);
+  if (!object->instruction)
+    object->instruction =
+        context->create<Impl>(*object, name, hasTrait, getInterfaces());
+  return InstructionName(object->instruction);
 }
 
-Result Instruction::getOperandResult(unsigned index) const {
-  assert(index < numOperands && "invalid operand number");
-  uint32_t slot = getTrailingObjects<uint32_t>()[index];
-  auto *owner = getContext()->impl->resultOwners[slot];
-  return owner->getResult(slot - owner->firstResult);
+BIRContext *InstructionName::getContext() const { return impl->object.context; }
+TypeID InstructionName::getTypeID() const { return impl->object.typeID; }
+StringRef InstructionName::getStringRef() const { return impl->name; }
+bool InstructionName::hasTrait(TypeID id) const { return impl->hasTrait(id); }
+
+const InstructionName::InterfaceMap &InstructionName::getInterfaceMap() const {
+  return impl->interfaces;
+}
+
+const InstructionName::InterfaceMap &InstructionName::getExtensions() const {
+  return impl->object.interfaceMap;
+}
+
+uint32_t BIRContext::registerResults(Instruction *inst) {
+  if (inst->getNumResults() > UINT32_MAX - impl->resultOwners.size())
+    llvm::report_fatal_error("exhausted instruction operand indices");
+  uint32_t first = impl->resultOwners.size();
+  impl->resultOwners.append(inst->getNumResults(), inst);
+  return first;
+}
+
+Instruction *BIRContext::getResultOwner(uint32_t slot) const {
+  return impl->resultOwners[slot];
 }

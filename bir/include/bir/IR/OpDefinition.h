@@ -28,11 +28,25 @@ private:
   Instruction *state;
 };
 
+namespace OpTrait {
+template <typename ConcreteType, template <typename> class TraitType>
+class TraitBase {
+protected:
+  Instruction *getInstruction() {
+    return static_cast<ConcreteType *>(this)->getInstruction();
+  }
+};
+
+template <typename ConcreteType>
+class IsCommutative : public TraitBase<ConcreteType, IsCommutative> {};
+} // namespace OpTrait
+
 /// Concrete operations supply a name and a set of traits. All instance data
 /// belongs to the underlying instruction.
 template <typename ConcreteType, template <typename> class... Traits>
 class Op : public OpState, public Traits<ConcreteType>... {
 public:
+  using OpState::getInstruction;
   using ConcreteOpType = ConcreteType;
   Op() : OpState(nullptr) {}
   Op(std::nullptr_t) : OpState(nullptr) {}
@@ -40,6 +54,19 @@ public:
 
   static bool classof(Instruction *inst) {
     return inst->getTypeID() == TypeID::get<ConcreteType>();
+  }
+
+  static mlir::detail::InterfaceMap getInterfaceMap() {
+    return mlir::detail::InterfaceMap::get<Traits<ConcreteType>...>();
+  }
+
+  static InstructionName::HasTraitFn getHasTraitFn() {
+    return [](TypeID id) { return ((id == TypeID::get<Traits>()) || ...); };
+  }
+
+  template <typename... Models>
+  static void attachInterface(BIRContext &context) {
+    (context.attachInterface<Models, ConcreteType>(), ...);
   }
 
   template <template <typename> class Trait>

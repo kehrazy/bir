@@ -49,13 +49,19 @@ class OpBuilder : public Builder {
 public:
   using Builder::Builder;
 
+  Instruction *create(const InstructionState &state) {
+    assert(state.name.getContext() == getContext() && "foreign instruction");
+    return Instruction::create(state);
+  }
+
   template <typename OpTy>
   OpTy create(ArrayRef<Type> resultTypes, ArrayRef<Result> operands) {
     static_assert(sizeof(OpTy) == sizeof(Instruction *),
                   "operation classes must not have data members");
-    return OpTy(Instruction::create(getContext(), TypeID::get<OpTy>(),
-                                    OpTy::getOperationName(), resultTypes,
-                                    operands));
+    InstructionState state(InstructionName::get<OpTy>(getContext()));
+    state.addTypes(resultTypes);
+    state.addOperands(operands);
+    return OpTy(create(state));
   }
 };
 } // namespace bir

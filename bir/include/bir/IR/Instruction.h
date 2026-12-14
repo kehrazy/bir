@@ -9,39 +9,12 @@
 #ifndef BIR_IR_INSTRUCTION_H
 #define BIR_IR_INSTRUCTION_H
 
-#include "bir/IR/Types.h"
+#include "bir/IR/InstructionSupport.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/TrailingObjects.h"
 
 namespace bir {
-class Instruction;
-class OpBuilder;
-
-/// A particular output of a child instruction. The slot number belongs to
-/// the edge, so two operands can select different outputs of the same child.
-class Result {
-public:
-  Result(Instruction *instruction);
-
-  Instruction *getInstruction() const { return instruction; }
-  unsigned getResultNumber() const { return number; }
-  Type getType() const;
-
-  bool operator==(Result other) const {
-    return instruction == other.instruction && number == other.number;
-  }
-  bool operator!=(Result other) const { return !(*this == other); }
-
-private:
-  Result(Instruction *instruction, unsigned number)
-      : instruction(instruction), number(number) {}
-
-  Instruction *instruction;
-  unsigned number;
-  friend class Instruction;
-};
-
 /// The immutable node in an expression tree. Result types and compact child
 /// references follow the header in the context's arena.
 class Instruction final
@@ -50,9 +23,16 @@ public:
   Instruction(const Instruction &) = delete;
   Instruction &operator=(const Instruction &) = delete;
 
-  BIRContext *getContext() const;
-  TypeID getTypeID() const;
-  StringRef getName() const;
+  static Instruction *create(const InstructionState &state);
+
+  BIRContext *getContext() const { return name.getContext(); }
+  TypeID getTypeID() const { return name.getTypeID(); }
+  InstructionName getName() const { return name; }
+
+  template <template <typename> class Trait>
+  bool hasTrait() const {
+    return name.hasTrait<Trait>();
+  }
 
   unsigned getNumOperands() const { return numOperands; }
   Result getOperandResult(unsigned index) const;
@@ -75,26 +55,17 @@ public:
   }
 
 private:
-  struct AbstractInstruction;
-  Instruction(AbstractInstruction *info, uint32_t firstResult,
-              unsigned numOperands, unsigned numResults)
-      : info(info), firstResult(firstResult), numOperands(numOperands),
-        numResults(numResults) {}
-
-  static Instruction *create(BIRContext *context, TypeID typeID, StringRef name,
-                             ArrayRef<Type> resultTypes,
-                             ArrayRef<Result> operands);
+  Instruction(InstructionName name, unsigned numOperands, unsigned numResults)
+      : name(name), numOperands(numOperands), numResults(numResults) {}
 
   size_t numTrailingObjects(OverloadToken<Type>) const { return numResults; }
 
-  AbstractInstruction *info;
+  InstructionName name;
   uint32_t firstResult;
   uint32_t numOperands;
   uint32_t numResults;
 
   friend TrailingObjects;
-  friend class BIRContextImpl;
-  friend class OpBuilder;
 };
 
 inline Result::Result(Instruction *instruction) : Result(instruction, 0) {
