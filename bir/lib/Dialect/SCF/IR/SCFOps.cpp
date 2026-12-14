@@ -187,19 +187,6 @@ LogicalResult Yield::verify() {
   return success();
 }
 
-ParseResult Yield::parse(OpAsmParser &parser, InstructionState &result) {
-  if (!parser.isEndOfStatement() && parser.parseOperandList(result.operands))
-    return failure();
-  return parser.parseOptionalAttrDict(result.attributes);
-}
-
-void Yield::print(OpAsmPrinter &printer) {
-  printer.printOpName(getInstruction());
-  if (!getValues().empty())
-    printer << ' ' << getValues();
-  printer.printOptionalAttrDict(getInstruction()->getAttrs());
-}
-
 void bir::registerSCFDialect(DialectRegistry &registry) {
   registry.addOperations<
 #define GET_OP_LIST

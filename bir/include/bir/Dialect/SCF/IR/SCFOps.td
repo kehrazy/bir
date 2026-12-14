@@ -21,12 +21,12 @@ def SCF : Dialect {
 
 class SCF_Op<string mnemonic, list<Trait> traits = []>
     : Op<SCF, mnemonic, traits> {
-  let hasCustomAssemblyFormat = 1;
   let hasVerifier = 1;
 }
 
 def SCF_ExecuteRegion : SCF_Op<"execute_region", [OpAsmOpInterface, RecursiveMemoryEffects,
     DeclareOpInterfaceMethods<ControlFlowInterface>]> {
+  let hasCustomAssemblyFormat = 1;
   let extraClassDeclaration = [{
     static ::llvm::StringRef getDefaultDialect() { return "scf"; }
   }];
@@ -46,6 +46,7 @@ def SCF_ExecuteRegion : SCF_Op<"execute_region", [OpAsmOpInterface, RecursiveMem
 
 def SCF_If : SCF_Op<"if", [OpAsmOpInterface, RecursiveMemoryEffects,
     DeclareOpInterfaceMethods<ControlFlowInterface>]> {
+  let hasCustomAssemblyFormat = 1;
   let summary = "Execute the selected region and return its yielded values";
   let description = [{
     The condition is evaluated once. Only the selected block executes,
@@ -75,6 +76,7 @@ def SCF_If : SCF_Op<"if", [OpAsmOpInterface, RecursiveMemoryEffects,
 def SCF_Yield : SCF_Op<"yield", [NoMemoryEffect, Terminator]> {
   let summary = "Return expressions to the enclosing structured operation";
   let arguments = (ins Variadic<AnyValue>:$values);
+  let assemblyFormat = "($values^)? attr-dict";
   let builders = [OpBuilder<(ins), [{ build($_builder, $_state, ::bir::ValueRange{}); }]>];
 }
 
