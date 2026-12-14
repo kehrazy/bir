@@ -301,3 +301,8 @@ void Value::dumpPretty() const {
   print(llvm::errs());
   llvm::errs() << '\n';
 }
+
+raw_ostream &bir::operator<<(raw_ostream &os, Value value) {
+  value.print(os);
+  return os;
+}

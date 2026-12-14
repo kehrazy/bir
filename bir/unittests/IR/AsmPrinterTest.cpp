@@ -82,6 +82,21 @@ TEST(InstructionPrintTest, CustomTypeAndLocation) {
       R"ir("unknown"() : () -> !test.token loc(#test.packet))ir");
 }
 
+TEST(InstructionPrintTest, StreamTemporary) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  Value esp = ctx.getOrLoadArchitecture<test::TestArchitecture>()->esp;
+  testing::internal::CaptureStderr();
+  llvm::errs() << b.store(esp, esp + 4);
+  EXPECT_EQ(testing::internal::GetCapturedStderr(), "esp = esp + 4");
+
+  std::string text;
+  llvm::raw_string_ostream os(text);
+  auto sum = b.add(esp, 4);
+  os << sum << " = " << sum.getResult() << " = " << esp << " + 4";
+  EXPECT_EQ(text, "esp + 4 = esp + 4 = esp + 4");
+}
+
 TEST(InstructionPrintTest, PrettyForm) {
   BIRContext ctx;
   OpBuilder b(&ctx);

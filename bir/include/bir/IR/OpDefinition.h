@@ -66,6 +66,11 @@ private:
   Instruction *state;
 };
 
+inline raw_ostream &operator<<(raw_ostream &os, OpState op) {
+  op.print(os);
+  return os;
+}
+
 namespace OpTrait {
 namespace impl {
 LogicalResult verifyZeroOperands(Instruction *op);

@@ -282,6 +282,8 @@ protected:
   detail::ValueImpl *impl;
 };
 
+raw_ostream &operator<<(raw_ostream &os, Value value);
+
 /// This class represents an operand of an operation. Instances of this class
 /// contain a reference to a specific `Value`.
 class OpOperand : public IROperand<OpOperand, Value> {
