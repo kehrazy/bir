@@ -257,6 +257,18 @@ FPToUI OpBuilder::fptoui(Type type, Value input, Value roundingMode) {
   return FPToUI::create(*this, type, input, roundingMode);
 }
 
+CountLeadingZeros OpBuilder::ctlz(Value input, FlagWriteAttrInterface flags) {
+  return CountLeadingZeros::create(*this, input, flags);
+}
+
+CountTrailingZeros OpBuilder::cttz(Value input, FlagWriteAttrInterface flags) {
+  return CountTrailingZeros::create(*this, input, flags);
+}
+
+CtPop OpBuilder::ctpop(Value input, FlagWriteAttrInterface flags) {
+  return CtPop::create(*this, input, flags);
+}
+
 Jump OpBuilder::jump(uint64_t address) {
   return jump(constant(getIntegerAttr(getI64Type(), APInt(64, address))));
 }

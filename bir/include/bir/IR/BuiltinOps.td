@@ -177,6 +177,33 @@ def BIR_Div : BIR_ArithmeticOp<"div", "/", 6, [], BIR_FloatLike> {
   let summary = "Divide two floating-point values elementwise";
 }
 
+class BIR_CountOp<string mnemonic> : BIR_Op<mnemonic, [
+    SameOperandsAndResultType, NoMemoryEffect, FlagsInterface,
+    SupportedFlagWrite]> {
+  let arguments = (ins BitsLike:$input, OptionalAttr<FlagWriteAttrInterface>:$flags);
+  let results = (outs BitsLike:$result);
+  let hasCustomAssemblyFormat = 1;
+  let extraClassDefinition = [{
+    void $_cppClass::print(::bir::OpAsmPrinter &printer) {
+      printer << "}] # mnemonic # [{(" << getInput() << ')';
+    }
+  }];
+}
+
+def BIR_CountLeadingZeros : BIR_CountOp<"ctlz"> {
+  let summary = "Count leading zero bits in each integer";
+  let description = [{ A zero input yields the element width. }];
+}
+
+def BIR_CountTrailingZeros : BIR_CountOp<"cttz"> {
+  let summary = "Count trailing zero bits in each integer";
+  let description = [{ A zero input yields the element width. }];
+}
+
+def BIR_CtPop : BIR_CountOp<"ctpop"> {
+  let summary = "Count set bits in each integer";
+}
+
 def BIR_Shl : BIR_BinaryOp<"shl", "<<", 4> {
   let summary = "Shift left, filling vacated bits with zeros";
   let description = [{

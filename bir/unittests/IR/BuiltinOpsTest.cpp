@@ -78,6 +78,24 @@ TEST(BuiltinOpsTest, ControlFlow) {
   EXPECT_EQ(text, "jump a, return, return a");
 }
 
+TEST(BuiltinOpsTest, BitCounts) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  Value x = b.unknown(b.getI32Type());
+  auto vec = b.getVectorType({4}, b.getI16Type());
+  Value y = b.unknown(vec);
+  EXPECT_EQ(b.ctlz(x).getType(), x.getType());
+  EXPECT_EQ(b.cttz(y).getType(), vec);
+  EXPECT_TRUE(succeeded(verify(b.ctpop(y))));
+  std::string text;
+  llvm::raw_string_ostream os(text);
+  os << b.ctlz(b.cttz(b.ctpop(x)));
+  EXPECT_EQ(text, "ctlz(cttz(ctpop(?)))");
+  ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
+  EXPECT_TRUE(failed(verify(b.ctlz(b.constant(1.0)))));
+  EXPECT_TRUE(failed(verify(CtPop::create(b, b.getI16Type(), x))));
+}
+
 TEST(BuiltinOpsTest, NumericCasts) {
   BIRContext ctx;
   OpBuilder b(&ctx);

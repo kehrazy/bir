@@ -18,22 +18,22 @@
 
 namespace bir {
 class AShr;
-class ExtF;
-class TruncF;
-class SIToFP;
-class UIToFP;
-class FPToSI;
-class FPToUI;
 class Add;
 class And;
 class Bitcast;
 class Call;
 class Constant;
+class CountLeadingZeros;
+class CountTrailingZeros;
+class CtPop;
 class Deref;
 class Div;
 class Eq;
 class Exchange;
+class ExtF;
 class FMA;
+class FPToSI;
+class FPToUI;
 class Jump;
 class LShr;
 class Load;
@@ -42,6 +42,7 @@ class Nop;
 class Or;
 class Return;
 class SExt;
+class SIToFP;
 class SLt;
 class Select;
 class Shl;
@@ -50,6 +51,8 @@ class Store;
 class Sub;
 class Trap;
 class Trunc;
+class TruncF;
+class UIToFP;
 class ULt;
 class Unknown;
 class Xor;
@@ -260,6 +263,12 @@ public:
   Eq eq(Value lhs, Value rhs);
   SLt slt(Value lhs, Value rhs);
   ULt ult(Value lhs, Value rhs);
+  ExtF extf(Type type, Value input);
+  TruncF truncf(Type type, Value input, Value roundingMode = {});
+  SIToFP sitofp(Type type, Value input, Value roundingMode = {});
+  UIToFP uitofp(Type type, Value input, Value roundingMode = {});
+  FPToSI fptosi(Type type, Value input, Value roundingMode = {});
+  FPToUI fptoui(Type type, Value input, Value roundingMode = {});
   ZExt zext(Type type, Value input);
   SExt sext(Type type, Value input);
   Trunc trunc(Type type, Value input);
@@ -286,12 +295,9 @@ public:
   Nop nop();
   Trap trap(Value code);
 
-  ExtF extf(Type type, Value input);
-  TruncF truncf(Type type, Value input, Value roundingMode = {});
-  SIToFP sitofp(Type type, Value input, Value roundingMode = {});
-  UIToFP uitofp(Type type, Value input, Value roundingMode = {});
-  FPToSI fptosi(Type type, Value input, Value roundingMode = {});
-  FPToUI fptoui(Type type, Value input, Value roundingMode = {});
+  CountLeadingZeros ctlz(Value input, FlagWriteAttrInterface flags = nullptr);
+  CountTrailingZeros cttz(Value input, FlagWriteAttrInterface flags = nullptr);
+  CtPop ctpop(Value input, FlagWriteAttrInterface flags = nullptr);
 
   Jump jump(uint64_t address);
   Jump jump(Value target);
