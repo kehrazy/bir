@@ -496,7 +496,7 @@ def BIR_Return : BIR_Op<"return", [
     determines the continuation and any implicit stack adjustment.
   }];
   let arguments = (ins Optional<AnyValue>:$value);
-  let hasCustomAssemblyFormat = 1;
+  let assemblyFormat = "($value^)? attr-dict";
 }
 
 #endif // BIR_IR_BUILTINOPS_TD

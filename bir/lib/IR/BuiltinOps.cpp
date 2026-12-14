@@ -120,20 +120,6 @@ ControlFlow Jump::getControlFlow() {
 
 ControlFlow Return::getControlFlow() { return ControlFlow::getReturn(); }
 
-ParseResult Return::parse(OpAsmParser &parser, InstructionState &result) {
-  if (!parser.isEndOfStatement() &&
-      parser.parseOperand(result.operands.emplace_back()))
-    return failure();
-  return parser.parseOptionalAttrDict(result.attributes);
-}
-
-void Return::print(OpAsmPrinter &printer) {
-  printer << "return";
-  if (Value value = getValue())
-    printer << ' ' << value;
-  printer.printOptionalAttrDict(getInstruction()->getAttrs());
-}
-
 Unknown OpBuilder::unknown(Type type) { return Unknown::create(*this, type); }
 
 Constant OpBuilder::constant(IntegerAttr value) {
