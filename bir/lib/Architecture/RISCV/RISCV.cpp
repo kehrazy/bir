@@ -28,3 +28,10 @@ Value RISCV::getX(unsigned index) const {
   OpBuilder builder(getContext());
   return builder.constant(builder.getI64Type(), 0);
 }
+
+Value RISCV::lookupInput(StringRef name) {
+  unsigned index;
+  if (!name.consume_front("x") || name.getAsInteger(10, index) || index >= 32)
+    return {};
+  return getX(index);
+}

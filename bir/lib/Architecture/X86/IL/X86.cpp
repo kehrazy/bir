@@ -9,6 +9,7 @@
 #include "bir/Architecture/X86/IL/X86.h"
 #include "X86Flags.h"
 #include "bir/IR/BuiltinOps.h"
+#include "bir/IR/DialectRegistry.h"
 #include "bir/IR/Verifier.h"
 
 #define GET_ATTRDEF_CLASSES
@@ -247,4 +248,15 @@ x86::FlagsAttr::materializeCondition(OpBuilder &builder, Instruction *producer,
     Value other = b.bitXor(subtract ? lhs : result, rhs);
     return b.slt(b.bitAnd(signChange, other), b.constant(type, 0));
   });
+}
+
+void bir::registerX86Dialect(DialectRegistry &registry) {
+  registry.addOperations<
+#define GET_OP_LIST
+#include "bir/Architecture/X86/IL/X86Ops.cpp.inc"
+      >();
+  registry.addAttributes<
+#define GET_ATTRDEF_LIST
+#include "bir/Architecture/X86/IL/X86Attributes.cpp.inc"
+      >();
 }

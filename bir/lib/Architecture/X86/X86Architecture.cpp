@@ -50,7 +50,7 @@ X86::X86(BIRContext *context, x86::Mode mode, x86::Features features)
   gsbase = addValue("gsbase", linearAddressType);
 }
 
-Value X86::lookupInput(StringRef name) const {
+Value X86::lookupInput(StringRef name) {
   return llvm::StringSwitch<Value>(name)
 #define X86_VALUE(name, reg, width) .Case(#name, name)
 #include "bir/Architecture/X86/X86Values.def"

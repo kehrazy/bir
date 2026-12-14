@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/Dialect/Vector/IR/VectorOps.h"
+#include "bir/IR/DialectRegistry.h"
 #include "bir/IR/OpImplementation.h"
 
 #define GET_OP_CLASSES
@@ -94,4 +95,11 @@ void vector::MaskedLoad::print(OpAsmPrinter &printer) {
 void vector::MaskedStore::print(OpAsmPrinter &printer) {
   printer << "maskedstore(" << getBase() << ", " << getMask() << ", "
           << getValueToStore() << ')';
+}
+
+void bir::registerVectorDialect(DialectRegistry &registry) {
+  registry.addOperations<
+#define GET_OP_LIST
+#include "bir/Dialect/Vector/IR/VectorOps.cpp.inc"
+      >();
 }

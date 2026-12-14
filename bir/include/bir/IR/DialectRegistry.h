@@ -1,0 +1,78 @@
+//===- DialectRegistry.h - BIR dialect and architecture registration *- C++
+//-*-===//
+//
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+
+#ifndef BIR_IR_DIALECTREGISTRY_H
+#define BIR_IR_DIALECTREGISTRY_H
+
+#include "bir/IR/Architecture.h"
+#include "bir/IR/OpImplementation.h"
+#include "llvm/ADT/StringMap.h"
+#include <functional>
+#include <tuple>
+
+namespace bir {
+/// The operations and assembly syntax available in a context. Architecture
+/// factories capture the selected configuration and allocate state per context.
+class DialectRegistry {
+public:
+  template <typename T, typename... Args>
+  void addArchitecture(Args &&...args) {
+    architectures.emplace_back([params = std::make_tuple(std::forward<Args>(
+                                    args)...)](BIRContext *ctx) {
+      return std::apply(
+          [ctx](const auto &...args) {
+            return ctx->getOrLoadArchitecture<T>(args...);
+          },
+          params);
+    });
+  }
+
+  template <typename... Ops>
+  void addOperations() {
+    (operations.push_back(&InstructionName::get<Ops>), ...);
+  }
+
+  template <typename... Ts>
+  void addAttributes() {
+    (attributes.try_emplace(Ts::name, &parse<Ts, Attribute>), ...);
+  }
+  template <typename... Ts>
+  void addTypes() {
+    (types.try_emplace(Ts::name, &parse<Ts, Type>), ...);
+  }
+
+  using AttributeParser = Attribute (*)(AsmParser &);
+  using TypeParser = Type (*)(AsmParser &);
+  AttributeParser getAttributeParser(StringRef name) const {
+    return attributes.lookup(name);
+  }
+  TypeParser getTypeParser(StringRef name) const { return types.lookup(name); }
+
+private:
+  friend class ParserConfig;
+  template <typename T>
+  using has_parse = decltype(T::parse(std::declval<AsmParser &>()));
+
+  template <typename T, typename Base>
+  static Base parse(AsmParser &parser) {
+    if constexpr (llvm::is_detected<has_parse, T>::value)
+      return T::parse(parser);
+    else
+      return T::get(parser.getContext());
+  }
+
+  llvm::StringMap<AttributeParser> attributes;
+  llvm::StringMap<TypeParser> types;
+
+  SmallVector<InstructionName (*)(BIRContext *)> operations;
+  SmallVector<std::function<Architecture *(BIRContext *)>> architectures;
+};
+} // namespace bir
+
+#endif // BIR_IR_DIALECTREGISTRY_H

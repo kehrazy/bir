@@ -75,9 +75,9 @@ static void printBlock(Block &block, raw_ostream &os, bool generic,
   }
 }
 
-LogicalResult
-bir::BirOptMain(int argc, char **argv, StringRef toolName,
-                llvm::function_ref<LogicalResult(ParserConfig &)> configure) {
+LogicalResult bir::BirOptMain(
+    int argc, char **argv, StringRef toolName,
+    llvm::function_ref<LogicalResult(DialectRegistry &)> configure) {
   llvm::InitLLVM init(argc, argv);
   cl::ParseCommandLineOptions(argc, argv, toolName);
   if (splitInputFile.getNumOccurrences() && splitInputFile.empty())
@@ -86,6 +86,10 @@ bir::BirOptMain(int argc, char **argv, StringRef toolName,
     llvm::errs() << "split marker must have at least three characters\n";
     return failure();
   }
+
+  DialectRegistry registry;
+  if (failed(configure(registry)))
+    return failure();
 
   std::string message;
   auto input = mlir::openInputFile(inputFilename, &message);
@@ -105,10 +109,8 @@ bir::BirOptMain(int argc, char **argv, StringRef toolName,
     const auto *source = buffer.get();
     mgr.AddNewSourceBuffer(std::move(buffer), llvm::SMLoc());
     BIRContext context;
-    ParserConfig config(&context);
+    ParserConfig config(&context, registry);
     config.allowUnregisteredDialects(allowUnregistered);
-    if (failed(configure(config)))
-      return failure();
 
     using Verifier = llvm::SourceMgrDiagnosticVerifier;
     std::optional<Verifier> verifier;
@@ -154,10 +156,8 @@ bir::BirOptMain(int argc, char **argv, StringRef toolName,
     llvm::raw_string_ostream printed(text);
     printBlock(block, printed, printGeneric, !config.hasInputResolver());
     BIRContext freshContext;
-    ParserConfig freshConfig(&freshContext);
+    ParserConfig freshConfig(&freshContext, registry);
     freshConfig.allowUnregisteredDialects(allowUnregistered);
-    if (failed(configure(freshConfig)))
-      return failure();
     Block copy;
     if (failed(parseSourceString(text, &copy, freshConfig, "<roundtrip>"))) {
       llvm::errs() << "failed to parse printed assembly:\n" << text;

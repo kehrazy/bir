@@ -18,6 +18,7 @@ public:
 
   /// Return zero for x0 and the implicit input for x1 through x31.
   Value getX(unsigned index) const;
+  Value lookupInput(StringRef name) override;
 
 private:
   Value registers[31];

@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/Architecture/Python/Python.h"
+#include "bir/IR/DialectRegistry.h"
 #include "bir/IR/OpImplementation.h"
 
 #define GET_TYPEDEF_CLASSES
@@ -24,3 +25,14 @@ Python::Python(BIRContext *context)
       objectType(python::ObjectType::get(context)) {}
 
 Value Python::createLocal(StringRef name) { return addValue(name, objectType); }
+
+void bir::registerPythonDialect(DialectRegistry &registry) {
+  registry.addOperations<
+#define GET_OP_LIST
+#include "bir/Architecture/Python/IL/PythonOps.cpp.inc"
+      >();
+  registry.addTypes<
+#define GET_TYPEDEF_LIST
+#include "bir/Architecture/Python/IL/PythonTypes.cpp.inc"
+      >();
+}

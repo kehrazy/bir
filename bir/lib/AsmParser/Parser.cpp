@@ -20,10 +20,29 @@
 using namespace bir;
 
 ParserConfig::ParserConfig(BIRContext *context) : context(context) {
-  addOperations<
+  DialectRegistry builtins;
+  builtins.addOperations<
 #define GET_OP_LIST
 #include "bir/IR/BuiltinOps.cpp.inc"
       >();
+  for (auto init : builtins.operations)
+    addOperation(init(context));
+}
+
+ParserConfig::ParserConfig(BIRContext *context, const DialectRegistry &registry)
+    : ParserConfig(context) {
+  this->registry = &registry;
+  for (auto init : registry.operations)
+    addOperation(init(context));
+  for (const auto &create : registry.architectures)
+    architectures.push_back(create(context));
+}
+
+Value ParserConfig::lookupInput(StringRef name) const {
+  for (auto *arch : architectures)
+    if (Value value = arch->lookupInput(name))
+      return value;
+  return {};
 }
 
 void ParserConfig::addOperation(InstructionName name) {
@@ -185,7 +204,9 @@ LogicalResult Parser::parseType(Type &type) {
     std::string name;
     if (failed(parseName(name)))
       return failure();
-    auto parse = config.getTypeParser(name);
+    auto parse = config.getRegistry()
+                     ? config.getRegistry()->getTypeParser(name)
+                     : nullptr;
     if (!parse)
       return emitError("unknown type '!") << name << "'";
     type = parse(*this);
@@ -461,7 +482,9 @@ LogicalResult Parser::parseAttribute(Attribute &attr) {
     std::string name;
     if (failed(parseName(name)))
       return failure();
-    auto parse = config.getAttributeParser(name);
+    auto parse = config.getRegistry()
+                     ? config.getRegistry()->getAttributeParser(name)
+                     : nullptr;
     if (!parse)
       return emitError("unknown attribute '#") << name << "'";
     attr = parse(*this);

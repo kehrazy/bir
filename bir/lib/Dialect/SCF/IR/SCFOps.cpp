@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/Dialect/SCF/IR/SCFOps.h"
+#include "bir/IR/DialectRegistry.h"
 #include "bir/IR/OpImplementation.h"
 
 #define GET_OP_CLASSES
@@ -127,4 +128,11 @@ void Yield::print(OpAsmPrinter &printer) {
   printer << "yield";
   if (!getValues().empty())
     printer << ' ' << getValues();
+}
+
+void bir::registerSCFDialect(DialectRegistry &registry) {
+  registry.addOperations<
+#define GET_OP_LIST
+#include "bir/Dialect/SCF/IR/SCFOps.cpp.inc"
+      >();
 }

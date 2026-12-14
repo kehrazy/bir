@@ -13,12 +13,12 @@
 #include "llvm/ADT/STLFunctionalExtras.h"
 
 namespace bir {
-class ParserConfig;
+class DialectRegistry;
 
-/// Run the assembly driver, configuring a fresh context for each input chunk.
+/// Run the assembly driver, using the registry for each input chunk.
 LogicalResult
 BirOptMain(int argc, char **argv, StringRef toolName,
-           llvm::function_ref<LogicalResult(ParserConfig &)> configure);
+           llvm::function_ref<LogicalResult(DialectRegistry &)> configure);
 } // namespace bir
 
 #endif // BIR_TOOLS_BIR_OPT_BIROPTMAIN_H

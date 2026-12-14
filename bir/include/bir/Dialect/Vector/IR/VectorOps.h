@@ -12,4 +12,9 @@
 #define GET_OP_CLASSES
 #include "bir/Dialect/Vector/IR/VectorOps.h.inc"
 
+namespace bir {
+class DialectRegistry;
+void registerVectorDialect(DialectRegistry &registry);
+} // namespace bir
+
 #endif // BIR_DIALECT_VECTOR_IR_VECTOROPS_H

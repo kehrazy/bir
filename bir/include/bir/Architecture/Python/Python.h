@@ -19,6 +19,7 @@ public:
 
   /// Allocate a distinct binding even when two frames use the same local name.
   Value createLocal(StringRef name);
+  Value lookupInput(StringRef name) override { return createLocal(name); }
 
 private:
   python::ObjectType objectType;
@@ -26,5 +27,10 @@ private:
 } // namespace bir
 
 MLIR_DECLARE_EXPLICIT_TYPE_ID(bir::Python)
+
+namespace bir {
+class DialectRegistry;
+void registerPythonDialect(DialectRegistry &registry);
+} // namespace bir
 
 #endif // BIR_ARCHITECTURE_PYTHON_PYTHON_H

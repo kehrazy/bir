@@ -11,7 +11,7 @@
 #include "bir/Architecture/X86/X86Architecture.h"
 #include "bir/Dialect/SCF/IR/SCFOps.h"
 #include "bir/Dialect/Vector/IR/VectorOps.h"
-#include "bir/Parser/Parser.h"
+#include "bir/IR/DialectRegistry.h"
 #include "bir/Tools/bir-opt/BirOptMain.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/raw_ostream.h"
@@ -38,32 +38,12 @@ cl::opt<x86::Mode> mode(
         clEnumValN(x86::Mode::Real16, "real16", "16-bit real")));
 } // namespace
 
-static LogicalResult configure(ParserConfig &config) {
-  config.addOperations<
-#define GET_OP_LIST
-#include "bir/Dialect/SCF/IR/SCFOps.cpp.inc"
-      >();
-  config.addOperations<
-#define GET_OP_LIST
-#include "bir/Dialect/Vector/IR/VectorOps.cpp.inc"
-      >();
-  config.addOperations<
-#define GET_OP_LIST
-#include "bir/Architecture/X86/IL/X86Ops.cpp.inc"
-      >();
-  config.addAttributes<
-#define GET_ATTRDEF_LIST
-#include "bir/Architecture/X86/IL/X86Attributes.cpp.inc"
-      >();
-  config.addOperations<
-#define GET_OP_LIST
-#include "bir/Architecture/Python/IL/PythonOps.cpp.inc"
-      >();
-  config.addTypes<
-#define GET_TYPEDEF_LIST
-#include "bir/Architecture/Python/IL/PythonTypes.cpp.inc"
-      >();
-  BIRContext *ctx = config.getContext();
+static LogicalResult configure(DialectRegistry &registry) {
+  registerSCFDialect(registry);
+  registerVectorDialect(registry);
+  registerX86Dialect(registry);
+  registerPythonDialect(registry);
+
   if (architecture != Arch::X86 && mode.getNumOccurrences()) {
     llvm::errs() << "--mode requires --arch=x86\n";
     return failure();
@@ -71,33 +51,19 @@ static LogicalResult configure(ParserConfig &config) {
   switch (architecture) {
   case Arch::None:
     break;
-  case Arch::X86: {
+  case Arch::X86:
     if (!mode.getNumOccurrences()) {
       llvm::errs() << "--arch=x86 requires --mode\n";
       return failure();
     }
-    auto *arch = ctx->getOrLoadArchitecture<X86>(mode.getValue());
-    config.setInputResolver(
-        [arch](StringRef name) { return arch->lookupInput(name); });
+    registry.addArchitecture<X86>(mode.getValue());
     break;
-  }
-  case Arch::RISCV: {
-    auto *arch = ctx->getOrLoadArchitecture<RISCV>();
-    config.setInputResolver([arch](StringRef name) -> Value {
-      unsigned index;
-      if (!name.consume_front("x") || name.getAsInteger(10, index) ||
-          index >= 32)
-        return {};
-      return arch->getX(index);
-    });
+  case Arch::RISCV:
+    registry.addArchitecture<RISCV>();
     break;
-  }
-  case Arch::Python: {
-    auto *arch = ctx->getOrLoadArchitecture<Python>();
-    config.setInputResolver(
-        [arch](StringRef name) { return arch->createLocal(name); });
+  case Arch::Python:
+    registry.addArchitecture<Python>();
     break;
-  }
   }
   return success();
 }

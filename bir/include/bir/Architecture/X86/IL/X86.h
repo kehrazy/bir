@@ -15,4 +15,9 @@
 #define GET_OP_CLASSES
 #include "bir/Architecture/X86/IL/X86Ops.h.inc"
 
+namespace bir {
+class DialectRegistry;
+void registerX86Dialect(DialectRegistry &registry);
+} // namespace bir
+
 #endif // BIR_ARCHITECTURE_X86_IL_X86_H

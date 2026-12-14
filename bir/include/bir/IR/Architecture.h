@@ -25,6 +25,9 @@ public:
 
   BIRContext *getContext() const { return context; }
   StringRef getName() const { return name; }
+  /// Resolve an implicit input in this architecture's assembly scope.
+  virtual Value lookupInput(StringRef name) { return {}; }
+
   TypeID getTypeID() const { return typeID; }
 
 protected:

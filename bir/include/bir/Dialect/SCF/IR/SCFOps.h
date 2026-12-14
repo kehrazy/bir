@@ -12,4 +12,9 @@
 #define GET_OP_CLASSES
 #include "bir/Dialect/SCF/IR/SCFOps.h.inc"
 
+namespace bir {
+class DialectRegistry;
+void registerSCFDialect(DialectRegistry &registry);
+} // namespace bir
+
 #endif // BIR_DIALECT_SCF_IR_SCFOPS_H
