@@ -309,7 +309,7 @@ ParseResult Parser::parseAttribute(Attribute &attr, Type type) {
   if (consumeIf(Token::kw_array))
     return parseArray(attr);
   if (getToken().isNot(Token::integer, Token::floatliteral, Token::minus))
-    return emitError("expected attribute value");
+    return emitWrongTokenError("expected attribute value");
   return parseNumber(attr, type);
 }
 
