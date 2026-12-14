@@ -1,3 +1,5 @@
+add_subdirectory(IL)
+
 llvm_add_library(BIRX86
   X86.cpp
   X86Lift.cpp
@@ -18,5 +20,6 @@ llvm_add_library(BIRX86
   BIRIR
   BIRSCF
   BIRVector
+  BIRX86IL
   BIRXED
   )
