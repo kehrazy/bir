@@ -225,6 +225,24 @@ x86::FlagsAttr X86::DecodedInstruction::getFlags() const {
       xed_simple_flag_get_may_write(info));
 }
 
+// XED describes several MMX operands as undivided quadwords.
+static unsigned getElementWidth(const xed_decoded_inst_t *inst, unsigned i) {
+  switch (xed_decoded_inst_get_iclass(inst)) {
+  case XED_ICLASS_PADDB:
+  case XED_ICLASS_PSUBB:
+    return 8;
+  case XED_ICLASS_PADDW:
+  case XED_ICLASS_PSUBW:
+  case XED_ICLASS_PMULLW:
+    return 16;
+  case XED_ICLASS_PADDD:
+  case XED_ICLASS_PSUBD:
+    return 32;
+  default:
+    return xed_decoded_inst_operand_element_size_bits(inst, i);
+  }
+}
+
 /// Number reads and writes independently. A read-modify-write destination
 /// occupies both lists. An APX new data destination occupies only the latter.
 LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
@@ -253,10 +271,37 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
     Storage storage;
     if (xed_operand_is_register(kind)) {
       auto reg = xed_decoded_inst_get_reg(xed, kind);
-      storage = inst.target->getValue(reg);
-      if (!storage)
+      Value value = inst.target->getValue(reg);
+      if (!value)
         return emitError(inst.loc)
                << "cannot lift register " << StringRef(xed_reg_enum_t2str(reg));
+      // The EVEX writemask qualifies the access. It does not occupy a
+      // source slot, even in the unmasked (k0) encoding.
+      if (xed_operand_width(operand) == XED_OPERAND_WIDTH_MSKW ||
+          xed_operand_width(operand) == XED_OPERAND_WIDTH_ZMSKW) {
+        if (xed_decoded_inst_masking(xed)) {
+          mask = value;
+          zeroing = xed_decoded_inst_zeroing(xed);
+        }
+        continue;
+      }
+      switch (xed_reg_class(reg)) {
+      case XED_REG_CLASS_MMX:
+      case XED_REG_CLASS_XMM:
+      case XED_REG_CLASS_YMM:
+      case XED_REG_CLASS_ZMM: {
+        unsigned width = cast<IntegerType>(value.getType()).getWidth();
+        unsigned bits = getElementWidth(xed, i);
+        if (!bits || width % bits)
+          return emitError(inst.loc)
+                 << "invalid element width for " << inst.getIFormName();
+        vectorType = b.getVectorType({width / bits}, b.getIntegerType(bits));
+        break;
+      }
+      default:
+        break;
+      }
+      storage = value;
     } else if (kind == XED_OPERAND_MEM0) {
       if (failed(memory.decode(inst, 0)))
         return failure();
@@ -269,6 +314,13 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
       inputs.emplace_back(storage);
     if (xed_operand_written(operand))
       outputs.push_back(storage);
+  }
+  if (vectorType && memory.elementType) {
+    broadcast = xed_decoded_inst_uses_embedded_broadcast(xed);
+    if (broadcast && mask)
+      memory.elementType = b.getVectorType({1}, vectorType.getElementType());
+    else if (!broadcast && haveSameBitWidth(memory.elementType, vectorType))
+      memory.elementType = vectorType;
   }
   return success();
 }

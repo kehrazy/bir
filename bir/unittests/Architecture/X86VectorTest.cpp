@@ -1,0 +1,148 @@
+//===- X86VectorTest.cpp - X86 vector instruction tests -------------------===//
+//
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+
+#include "bir/Architecture/X86/X86.h"
+#include "bir/Dialect/Vector/IR/VectorOps.h"
+#include "bir/IR/BuiltinOps.h"
+#include "bir/IR/Verifier.h"
+#include "gtest/gtest.h"
+
+using namespace bir;
+
+namespace {
+class X86VectorTest : public testing::Test {
+protected:
+  BIRContext ctx;
+  OpBuilder b{&ctx};
+  X86 *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+
+  FailureOr<Instruction *> lift(ArrayRef<uint8_t> bytes) {
+    auto inst = target->decode(bytes, 0x1000);
+    if (failed(inst))
+      return failure();
+    auto result = inst->lift(b);
+    if (failed(result) || failed(verify(*result)))
+      return failure();
+    EXPECT_EQ((*result)->getLoc(), inst->loc);
+    return result;
+  }
+};
+
+TEST_F(X86VectorTest, PackedAdd) {
+  auto check = [&](ArrayRef<uint8_t> bytes, Value dest, Value lhs, Value rhs,
+                   int64_t lanes) {
+    SCOPED_TRACE(lanes);
+    auto result = lift(bytes);
+    ASSERT_TRUE(succeeded(result));
+    auto store = cast<Store>(*result);
+    EXPECT_EQ(store.getDestination(), dest);
+    auto sum = store.getSource().getOwner<Bitcast>().getInput().getOwner<Add>();
+    ASSERT_TRUE(sum);
+    EXPECT_EQ(sum.getType(), b.getVectorType({lanes}, b.getI32Type()));
+    EXPECT_FALSE(sum.getFlagsAttr());
+    EXPECT_EQ(sum.getLhs()
+                  .getOwner<Bitcast>()
+                  .getInput()
+                  .getOwner<Load>()
+                  .getSource(),
+              lhs);
+    EXPECT_EQ(sum.getRhs()
+                  .getOwner<Bitcast>()
+                  .getInput()
+                  .getOwner<Load>()
+                  .getSource(),
+              rhs);
+  };
+  check({0x0f, 0xfe, 0xc1}, target->mm0, target->mm0, target->mm1, 2);
+  check({0x66, 0x0f, 0xfe, 0xc1}, target->xmm0, target->xmm0, target->xmm1, 4);
+  check({0xc5, 0xf5, 0xfe, 0xc2}, target->ymm0, target->ymm1, target->ymm2, 8);
+  check({0x62, 0xf1, 0x75, 0x48, 0xfe, 0xc2}, target->zmm0, target->zmm1,
+        target->zmm2, 16);
+}
+
+TEST_F(X86VectorTest, MergeAndZero) {
+  for (uint8_t control : {0x49, 0xc9}) {
+    auto result = lift({0x62, 0xf1, 0x75, control, 0xfe, 0xc2});
+    ASSERT_TRUE(succeeded(result));
+    auto store = cast<Store>(*result);
+    auto select =
+        store.getSource().getOwner<Bitcast>().getInput().getOwner<Select>();
+    ASSERT_TRUE(select);
+    EXPECT_TRUE(select.getTrueValue().getOwner<Add>());
+    auto mask = select.getCondition().getOwner<Bitcast>();
+    EXPECT_EQ(mask.getType(), b.getVectorType({16}, b.getI1Type()));
+    auto low = mask.getInput().getOwner<Trunc>();
+    EXPECT_EQ(low.getType(), b.getI16Type());
+    EXPECT_EQ(low.getInput().getOwner<Load>().getSource(), target->k1);
+    Value inactive = select.getFalseValue();
+    if (control == 0x49)
+      EXPECT_EQ(
+          inactive.getOwner<Bitcast>().getInput().getOwner<Load>().getSource(),
+          target->zmm0);
+    else
+      EXPECT_EQ(inactive.getOwner<Constant>().getValue(),
+                b.getI32IntegerAttr(0));
+  }
+}
+
+TEST_F(X86VectorTest, MaskedTransfer) {
+  auto read = lift({0x62, 0xf1, 0x7d, 0x49, 0x6f, 0x00});
+  ASSERT_TRUE(succeeded(read));
+  auto load = cast<Store>(*read)
+                  .getSource()
+                  .getOwner<Bitcast>()
+                  .getInput()
+                  .getOwner<vector::MaskedLoad>();
+  ASSERT_TRUE(load);
+  auto type = b.getVectorType({16}, b.getI32Type());
+  EXPECT_EQ(load.getType(), type);
+  EXPECT_EQ(load.getPassThru()
+                .getOwner<Bitcast>()
+                .getInput()
+                .getOwner<Load>()
+                .getSource(),
+            target->zmm0);
+  EXPECT_EQ(load.getBase().getType(), RefType::get(type));
+
+  auto write = lift({0x62, 0xf1, 0x7d, 0x49, 0x7f, 0x00});
+  ASSERT_TRUE(succeeded(write));
+  auto store = cast<vector::MaskedStore>(*write);
+  EXPECT_EQ(store.getBase().getType(), RefType::get(type));
+  EXPECT_EQ(store.getMask().getType(), getMaskType(type));
+  EXPECT_EQ(store.getValueToStore()
+                .getOwner<Bitcast>()
+                .getInput()
+                .getOwner<Load>()
+                .getSource(),
+            target->zmm0);
+}
+
+TEST_F(X86VectorTest, MaskedMemorySource) {
+  for (uint8_t control : {0x49, 0x59}) {
+    auto result = lift({0x62, 0xf1, 0x75, control, 0xfe, 0x00});
+    ASSERT_TRUE(succeeded(result));
+    auto store = cast<Store>(*result);
+    auto select =
+        store.getSource().getOwner<Bitcast>().getInput().getOwner<Select>();
+    Value rhs = select.getTrueValue().getOwner<Add>().getRhs();
+    if (control == 0x49) {
+      auto load = rhs.getOwner<vector::MaskedLoad>();
+      ASSERT_TRUE(load);
+      EXPECT_EQ(load.getMask(), select.getCondition());
+      continue;
+    }
+    auto broadcast = rhs.getOwner<vector::Broadcast>();
+    ASSERT_TRUE(broadcast);
+    auto load = broadcast.getSource().getOwner<vector::MaskedLoad>();
+    EXPECT_EQ(load.getType(), b.getVectorType({1}, b.getI32Type()));
+    auto any = load.getMask().getOwner<Bitcast>().getInput().getOwner<ULt>();
+    EXPECT_EQ(any.getRhs(),
+              select.getCondition().getOwner<Bitcast>().getInput());
+  }
+}
+} // namespace

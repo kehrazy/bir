@@ -336,6 +336,7 @@ cc_library(
     textual_hdrs = ["include/bir/Architecture/X86/X86Values.def"],
     deps = [
         ":IR",
+        ":Vector",
         ":X86IncGen",
         "//bir/third-party:XED",
         "//llvm:Support",

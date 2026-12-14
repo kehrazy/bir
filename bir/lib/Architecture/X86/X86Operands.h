@@ -22,7 +22,8 @@ struct X86::Operands {
 
   /// Delay building the reference until all operands have been validated.
   struct MemoryOperand {
-    IntegerType elementType, offsetType;
+    Type elementType;
+    IntegerType offsetType;
     Value segmentBase, base, index;
     unsigned scale;
     int64_t displacement;
@@ -39,6 +40,10 @@ struct X86::Operands {
   SmallVector<std::variant<Storage, IntegerAttr>, 2> inputs;
   SmallVector<Storage, 1> outputs;
   MemoryOperand memory;
+  VectorType vectorType;
+  Value mask;
+  bool zeroing = false;
+  bool broadcast = false;
 };
 } // namespace bir
 

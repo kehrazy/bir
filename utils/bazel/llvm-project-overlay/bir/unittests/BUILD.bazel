@@ -117,11 +117,13 @@ cc_test(
         "Architecture/PythonTest.cpp",
         "Architecture/RISCVTest.cpp",
         "Architecture/X86Test.cpp",
+        "Architecture/X86VectorTest.cpp",
     ],
     deps = [
         "//bir:IR",
         "//bir:Python",
         "//bir:RISCV",
+        "//bir:Vector",
         "//bir:X86",
         "//llvm:Support",
         "//third-party/unittest:gtest",

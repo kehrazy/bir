@@ -3,10 +3,12 @@ add_bir_unittest(BIRArchitectureTests
   PythonTest.cpp
   RISCVTest.cpp
   X86Test.cpp
+  X86VectorTest.cpp
 
   DEPENDS
   BIRBuiltinOpsIncGen
   BIRPythonIncGen
+  BIRVectorIncGen
   BIRX86IncGen
   )
 
@@ -14,5 +16,6 @@ target_link_libraries(BIRArchitectureTests PRIVATE
   BIRIR
   BIRPython
   BIRRISCV
+  BIRVector
   BIRX86
   )

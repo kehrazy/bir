@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "X86Operands.h"
+#include "bir/Dialect/Vector/IR/VectorOps.h"
 #include "bir/IR/BuiltinOps.h"
 
 using namespace bir;
@@ -20,12 +21,16 @@ public:
 
 private:
   Value getStorage(Operands::Storage storage);
+  Value getMask();
+  Value getPassThru(Value dest);
   Value readOperand(unsigned index);
+  Instruction *liftMove();
   Instruction *writeOperand(unsigned index, Value value);
 
   const DecodedInstruction &inst;
   ImplicitLocOpBuilder b;
   Operands operands;
+  Value maskBits, mask;
 };
 
 Value X86::Operands::MemoryOperand::getAddress(OpBuilder &b,
@@ -68,15 +73,77 @@ Value X86::Lifter::getStorage(Operands::Storage storage) {
   return mem->reference;
 }
 
+Value X86::Lifter::getMask() {
+  if (!mask) {
+    unsigned lanes = operands.vectorType.getShape().front();
+    maskBits = b.load(operands.mask);
+    if (lanes < cast<IntegerType>(maskBits.getType()).getWidth())
+      maskBits = b.trunc(b.getIntegerType(lanes), maskBits);
+    mask = b.bitcast(getMaskType(operands.vectorType), maskBits);
+  }
+  return mask;
+}
+
+Value X86::Lifter::getPassThru(Value dest) {
+  if (operands.zeroing)
+    return b.constant(operands.vectorType, 0);
+  return b.bitcast(operands.vectorType, b.load(dest));
+}
+
 Value X86::Lifter::readOperand(unsigned index) {
   auto &operand = operands.inputs[index];
   if (auto *imm = std::get_if<IntegerAttr>(&operand))
     return b.constant(*imm);
-  return b.load(getStorage(std::get<Operands::Storage>(operand)));
+  Value source = getStorage(std::get<Operands::Storage>(operand));
+  VectorType type = operands.vectorType;
+  if (!type)
+    return b.load(source);
+  auto ref = dyn_cast<RefType>(source.getType());
+  if (!ref)
+    return b.bitcast(type, b.load(source));
+
+  Value value;
+  if (operands.mask) {
+    Value active = getMask();
+    if (operands.broadcast) {
+      // The scalar is fetched once, and only if a lane uses it.
+      Value any = b.ult(b.constant(maskBits.getType(), 0), maskBits);
+      active = b.bitcast(getMaskType(ref.getElementType()), any);
+    }
+    value = b.create<vector::MaskedLoad>(source, active,
+                                         b.constant(ref.getElementType(), 0));
+  } else {
+    value = b.load(source);
+  }
+  if (operands.broadcast)
+    return b.create<vector::Broadcast>(type, value);
+  return value;
 }
 
 Instruction *X86::Lifter::writeOperand(unsigned index, Value value) {
-  return b.store(getStorage(operands.outputs[index]), value);
+  Value dest = getStorage(operands.outputs[index]);
+  if (!operands.vectorType)
+    return b.store(dest, value);
+  if (isa<RefType>(dest.getType())) {
+    if (operands.mask)
+      return b.create<vector::MaskedStore>(dest, getMask(), value);
+    return b.store(dest, value);
+  }
+  if (operands.mask)
+    value = b.select(getMask(), value, getPassThru(dest));
+  return b.store(dest, b.bitcast(dest.getType(), value));
+}
+
+Instruction *X86::Lifter::liftMove() {
+  if (operands.mask && operands.memory.elementType &&
+      isa<Value>(operands.outputs[0])) {
+    Value dest = cast<Value>(operands.outputs[0]);
+    Value ref = getStorage(&operands.memory);
+    Value value =
+        b.create<vector::MaskedLoad>(ref, getMask(), getPassThru(dest));
+    return b.store(dest, b.bitcast(dest.getType(), value));
+  }
+  return writeOperand(0, readOperand(0));
 }
 
 FailureOr<Instruction *> X86::Lifter::lift() {
@@ -85,12 +152,28 @@ FailureOr<Instruction *> X86::Lifter::lift() {
 
   auto flags = inst.getFlags();
   switch (inst.getIClass()) {
+  case XED_ICLASS_PADDB:
+  case XED_ICLASS_PADDW:
+  case XED_ICLASS_PADDD:
+  case XED_ICLASS_PADDQ:
+  case XED_ICLASS_VPADDB:
+  case XED_ICLASS_VPADDW:
+  case XED_ICLASS_VPADDD:
+  case XED_ICLASS_VPADDQ:
   case XED_ICLASS_ADD: {
     auto lhs = readOperand(0);
     auto rhs = readOperand(1);
     auto sum = b.add(lhs, rhs, flags);
     return writeOperand(0, sum);
   }
+  case XED_ICLASS_PSUBB:
+  case XED_ICLASS_PSUBW:
+  case XED_ICLASS_PSUBD:
+  case XED_ICLASS_PSUBQ:
+  case XED_ICLASS_VPSUBB:
+  case XED_ICLASS_VPSUBW:
+  case XED_ICLASS_VPSUBD:
+  case XED_ICLASS_VPSUBQ:
   case XED_ICLASS_SUB:
     return writeOperand(0, b.sub(readOperand(0), readOperand(1), flags));
   case XED_ICLASS_CMP:
@@ -99,8 +182,32 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return writeOperand(0, b.add(readOperand(0), 1, flags));
   case XED_ICLASS_DEC:
     return writeOperand(0, b.sub(readOperand(0), 1, flags));
+  case XED_ICLASS_PMULLW:
+  case XED_ICLASS_PMULLD:
+  case XED_ICLASS_VPMULLW:
+  case XED_ICLASS_VPMULLD:
+  case XED_ICLASS_VPMULLQ:
+    return writeOperand(0, b.mul(readOperand(0), readOperand(1)));
   case XED_ICLASS_MOV:
-    return writeOperand(0, readOperand(0));
+  case XED_ICLASS_MOVAPD:
+  case XED_ICLASS_MOVAPS:
+  case XED_ICLASS_MOVDQA:
+  case XED_ICLASS_MOVDQU:
+  case XED_ICLASS_MOVUPD:
+  case XED_ICLASS_MOVUPS:
+  case XED_ICLASS_VMOVAPD:
+  case XED_ICLASS_VMOVAPS:
+  case XED_ICLASS_VMOVDQA:
+  case XED_ICLASS_VMOVDQA32:
+  case XED_ICLASS_VMOVDQA64:
+  case XED_ICLASS_VMOVDQU:
+  case XED_ICLASS_VMOVDQU8:
+  case XED_ICLASS_VMOVDQU16:
+  case XED_ICLASS_VMOVDQU32:
+  case XED_ICLASS_VMOVDQU64:
+  case XED_ICLASS_VMOVUPD:
+  case XED_ICLASS_VMOVUPS:
+    return liftMove();
   case XED_ICLASS_JMP:
     return b.jump(readOperand(0)).getInstruction();
   case XED_ICLASS_CPUID: {
