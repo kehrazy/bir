@@ -888,6 +888,27 @@ TEST_F(X86VectorTest, SaturatingArithmetic) {
             b.getI16IntegerAttr(0));
 }
 
+TEST_F(X86VectorTest, MultiplyAdd52) {
+  for (uint8_t opcode : {0xb4, 0xb5}) {
+    auto root = lift({0x62, 2, 0x95, 0, opcode, 0xf4});
+    ASSERT_TRUE(succeeded(root));
+    auto bits = cast<Store>(*root).getSource().getOwner<Bitcast>();
+    auto add = bits.getInput().getOwner<Add>();
+    EXPECT_EQ(add.getType(), b.getVectorType({2}, b.getI64Type()));
+    auto half = add.getRhs().getOwner<ZExt>().getInput().getOwner<Trunc>();
+    EXPECT_EQ(half.getType(), b.getVectorType({2}, b.getIntegerType(52)));
+    Value product = half.getInput();
+    if (opcode == 0xb5) {
+      auto shift = product.getOwner<LShr>();
+      EXPECT_EQ(shift.getRhs().getOwner<Constant>().getValue(),
+                b.getIntegerAttr(b.getIntegerType(104), 52));
+      product = shift.getLhs();
+    }
+    ASSERT_TRUE(product.getOwner<Mul>());
+    EXPECT_EQ(product.getType(), b.getVectorType({2}, b.getIntegerType(104)));
+  }
+}
+
 TEST_F(X86VectorTest, DotProduct) {
   auto bytes = lift({0x62, 0xa2, 0x4d, 0, 0x50, 0xef});
   ASSERT_TRUE(succeeded(bytes));

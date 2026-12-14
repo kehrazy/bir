@@ -55,6 +55,7 @@ private:
   Instruction *liftGroupBroadcast(unsigned width, unsigned count);
   Instruction *liftPermuteHalves();
   Instruction *liftBroadcast(unsigned sourceWidth = 0);
+  Instruction *liftMultiplyAdd52(bool high);
   Instruction *liftHighMultiply(bool isSigned, bool round);
   Instruction *liftEvenMultiply(bool isSigned);
   Instruction *liftSaturating(bool isSigned, bool subtract) {
@@ -671,6 +672,21 @@ Instruction *X86::Lifter::liftBroadcast(unsigned sourceWidth) {
   if (source != element)
     bits = b.zext(element, bits);
   return writeOperand(0, b.create<vector::Broadcast>(type, bits));
+}
+
+Instruction *X86::Lifter::liftMultiplyAdd52(bool high) {
+  VectorType type = operands.vectorType;
+  auto half = b.getVectorType(type.getShape(), b.getIntegerType(52));
+  auto wide = b.getVectorType(type.getShape(), b.getIntegerType(104));
+  auto read = [&](unsigned index) {
+    return b.zext(wide, b.trunc(half, readOperand(index)));
+  };
+  Value acc = readOperand(0);
+  Value product = b.mul(read(1), read(2));
+  if (high)
+    product = b.lshr(product, b.constant(wide, 52));
+  Value addend = b.zext(type, b.trunc(half, product));
+  return writeOperand(0, b.add(acc, addend), acc);
 }
 
 Instruction *X86::Lifter::liftHighMultiply(bool isSigned, bool round) {
@@ -2204,6 +2220,10 @@ FailureOr<Instruction *> X86::Lifter::lift() {
                                  /*subtract=*/false);
   case XED_ICLASS_VPHSUBDQ:
     return liftWideningReduction(32, 64, /*isSigned=*/true, /*subtract=*/true);
+  case XED_ICLASS_VPMADD52HUQ:
+    return liftMultiplyAdd52(/*high=*/true);
+  case XED_ICLASS_VPMADD52LUQ:
+    return liftMultiplyAdd52(/*high=*/false);
   case XED_ICLASS_VPDPBSSD:
     return liftDotProduct(8, /*lhsSigned=*/true, /*rhsSigned=*/true,
                           /*saturate=*/false);
