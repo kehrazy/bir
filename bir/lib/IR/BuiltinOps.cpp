@@ -93,14 +93,6 @@ Constant OpBuilder::constant(FloatAttr value) {
   return Constant::create(*this, value);
 }
 
-Constant OpBuilder::constant(double value) {
-  return constant(getF64Type(), value);
-}
-
-Constant OpBuilder::constant(FloatType type, double value) {
-  return constant(getFloatAttr(type, value));
-}
-
 Constant OpBuilder::constant(Type type, int64_t value) {
   return Constant::create(*this, type, value);
 }
@@ -119,36 +111,12 @@ Add OpBuilder::add(Value lhs, Value rhs, FlagWriteAttrInterface flags) {
   return Add::create(*this, lhs, rhs, flags);
 }
 
-Add OpBuilder::add(Value lhs, int64_t rhs, FlagWriteAttrInterface flags) {
-  return add(lhs, constant(getElementTypeOrSelf(lhs.getType()), rhs), flags);
-}
-
-Add OpBuilder::add(int64_t lhs, Value rhs, FlagWriteAttrInterface flags) {
-  return add(constant(getElementTypeOrSelf(rhs.getType()), lhs), rhs, flags);
-}
-
 Sub OpBuilder::sub(Value lhs, Value rhs, FlagWriteAttrInterface flags) {
   return Sub::create(*this, lhs, rhs, flags);
 }
 
-Sub OpBuilder::sub(Value lhs, int64_t rhs, FlagWriteAttrInterface flags) {
-  return sub(lhs, constant(getElementTypeOrSelf(lhs.getType()), rhs), flags);
-}
-
-Sub OpBuilder::sub(int64_t lhs, Value rhs, FlagWriteAttrInterface flags) {
-  return sub(constant(getElementTypeOrSelf(rhs.getType()), lhs), rhs, flags);
-}
-
 Mul OpBuilder::mul(Value lhs, Value rhs, FlagWriteAttrInterface flags) {
   return Mul::create(*this, lhs, rhs, flags);
-}
-
-Mul OpBuilder::mul(Value lhs, int64_t rhs, FlagWriteAttrInterface flags) {
-  return mul(lhs, constant(getElementTypeOrSelf(lhs.getType()), rhs), flags);
-}
-
-Mul OpBuilder::mul(int64_t lhs, Value rhs, FlagWriteAttrInterface flags) {
-  return mul(constant(getElementTypeOrSelf(rhs.getType()), lhs), rhs, flags);
 }
 
 Eq OpBuilder::eq(Value lhs, Value rhs) { return Eq::create(*this, lhs, rhs); }
@@ -241,34 +209,10 @@ Value bir::operator+(Value lhs, Value rhs) {
   return OpBuilder(lhs.getContext()).add(lhs, rhs);
 }
 
-Value bir::operator+(Value lhs, int64_t rhs) {
-  return OpBuilder(lhs.getContext()).add(lhs, rhs);
-}
-
-Value bir::operator+(int64_t lhs, Value rhs) {
-  return OpBuilder(rhs.getContext()).add(lhs, rhs);
-}
-
 Value bir::operator-(Value lhs, Value rhs) {
   return OpBuilder(lhs.getContext()).sub(lhs, rhs);
 }
 
-Value bir::operator-(Value lhs, int64_t rhs) {
-  return OpBuilder(lhs.getContext()).sub(lhs, rhs);
-}
-
-Value bir::operator-(int64_t lhs, Value rhs) {
-  return OpBuilder(rhs.getContext()).sub(lhs, rhs);
-}
-
 Value bir::operator*(Value lhs, Value rhs) {
   return OpBuilder(lhs.getContext()).mul(lhs, rhs);
-}
-
-Value bir::operator*(Value lhs, int64_t rhs) {
-  return OpBuilder(lhs.getContext()).mul(lhs, rhs);
-}
-
-Value bir::operator*(int64_t lhs, Value rhs) {
-  return OpBuilder(rhs.getContext()).mul(lhs, rhs);
 }

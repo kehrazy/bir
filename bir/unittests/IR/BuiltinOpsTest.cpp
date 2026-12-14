@@ -329,6 +329,7 @@ TEST(BuiltinOpsTest, ElementwiseArithmetic) {
 TEST(BuiltinOpsTest, FloatingPointConstants) {
   BIRContext ctx;
   OpBuilder b(&ctx);
+  EXPECT_EQ(b.constant(1.0f).getType(), b.getF32Type());
   auto scalar = b.constant(1.0);
   EXPECT_EQ(scalar.getType(), b.getF64Type());
   EXPECT_EQ(scalar.getValue(), b.getFloatAttr(b.getF64Type(), 1.0));
@@ -339,6 +340,29 @@ TEST(BuiltinOpsTest, FloatingPointConstants) {
             b.getFloatAttr(b.getF32Type(), 0.0));
   ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
   EXPECT_TRUE(failed(verify(Constant::create(b, type, scalar.getValue()))));
+}
+
+TEST(BuiltinOpsTest, FractionalLiterals) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto one = b.constant(1.0);
+  Value sum = one + 2.5;
+  Value diff = 0.25 - sum;
+  Value product = diff * 1.5;
+  ASSERT_TRUE(succeeded(verify(product.getOwner())));
+  std::string text;
+  llvm::raw_string_ostream(text) << product;
+  EXPECT_EQ(text, "(0.25 - (1.0 + 2.5)) * 1.5");
+
+  auto type = b.getVectorType({4}, b.getF32Type());
+  auto v = b.constant(type, 1.25);
+  auto add = b.add(v, 2.5);
+  EXPECT_EQ(add.getType(), type);
+  EXPECT_EQ(add.getRhs().getOwner<Constant>().getValue(),
+            b.getFloatAttr(b.getF32Type(), 2.5));
+  EXPECT_TRUE(succeeded(verify(add)));
+  ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
+  EXPECT_TRUE(failed(verify(b.add(b.unknown(b.getI32Type()), 1.25))));
 }
 
 TEST(BuiltinOpsTest, FloatingPointExpression) {

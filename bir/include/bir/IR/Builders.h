@@ -162,22 +162,40 @@ public:
   Unknown unknown(Type type);
   Constant constant(IntegerAttr value);
   Constant constant(FloatAttr value);
-  Constant constant(double value);
-  Constant constant(FloatType type, double value);
+  template <typename T>
+  std::enable_if_t<std::is_floating_point_v<T>, Constant> constant(T value);
+  template <typename T>
+  std::enable_if_t<std::is_floating_point_v<T>, Constant> constant(Type type,
+                                                                   T value);
   Constant constant(Type type, int64_t value);
   Deref deref(Type elementType, Value address);
   Load load(Value source);
   Store store(Value destination, Value source);
 
   Add add(Value lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
-  Add add(Value lhs, int64_t rhs, FlagWriteAttrInterface flags = nullptr);
-  Add add(int64_t lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
+  Add add(Value lhs, Value rhs, Value roundingMode);
+  template <typename T>
+  std::enable_if_t<std::is_arithmetic_v<T>, Add>
+  add(Value lhs, T rhs, FlagWriteAttrInterface flags = nullptr);
+  template <typename T>
+  std::enable_if_t<std::is_arithmetic_v<T>, Add>
+  add(T lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
   Sub sub(Value lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
-  Sub sub(Value lhs, int64_t rhs, FlagWriteAttrInterface flags = nullptr);
-  Sub sub(int64_t lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
+  Sub sub(Value lhs, Value rhs, Value roundingMode);
+  template <typename T>
+  std::enable_if_t<std::is_arithmetic_v<T>, Sub>
+  sub(Value lhs, T rhs, FlagWriteAttrInterface flags = nullptr);
+  template <typename T>
+  std::enable_if_t<std::is_arithmetic_v<T>, Sub>
+  sub(T lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
   Mul mul(Value lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
-  Mul mul(Value lhs, int64_t rhs, FlagWriteAttrInterface flags = nullptr);
-  Mul mul(int64_t lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
+  Mul mul(Value lhs, Value rhs, Value roundingMode);
+  template <typename T>
+  std::enable_if_t<std::is_arithmetic_v<T>, Mul>
+  mul(Value lhs, T rhs, FlagWriteAttrInterface flags = nullptr);
+  template <typename T>
+  std::enable_if_t<std::is_arithmetic_v<T>, Mul>
+  mul(T lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
 
   Eq eq(Value lhs, Value rhs);
   SLt slt(Value lhs, Value rhs);
@@ -196,9 +214,6 @@ public:
   LShr lshr(Value lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
   AShr ashr(Value lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
 
-  Add add(Value lhs, Value rhs, Value roundingMode);
-  Sub sub(Value lhs, Value rhs, Value roundingMode);
-  Mul mul(Value lhs, Value rhs, Value roundingMode);
   Div div(Value lhs, Value rhs, Value roundingMode = {});
   Sqrt sqrt(Value input, Value roundingMode = {});
   FMA fma(Value lhs, Value rhs, Value addend, Value roundingMode = {});
