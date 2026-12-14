@@ -55,6 +55,7 @@ public:
       return xed_decoded_inst_get_iform_enum(&xed);
     }
     StringRef getMnemonic() const;
+    StringRef getIFormName() const;
     std::string getText() const;
 
     /// Return the absolute target of a relative branch, if present.
@@ -86,6 +87,7 @@ public:
 
 private:
   class Lifter;
+  struct Operands;
   Value getSegmentBase(xed_reg_enum_t segment) const;
   Value getValue(xed_reg_enum_t reg) const;
 

@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/Architecture/X86/X86.h"
+#include "X86Operands.h"
 #include "bir/IR/BuiltinOps.h"
 #include "bir/IR/Verifier.h"
 #include "llvm/Support/Threading.h"
@@ -62,6 +63,17 @@ X86::X86(BIRContext *context, x86::Mode mode)
   gsbase = addValue("gsbase", linearAddressType);
 }
 
+Value X86::getValue(xed_reg_enum_t reg) const {
+  switch (reg) {
+#define X86_VALUE(name, id, width)                                             \
+  case id:                                                                     \
+    return name;
+#include "bir/Architecture/X86/X86Values.def"
+  default:
+    return {};
+  }
+}
+
 Value X86::getSegmentBase(xed_reg_enum_t segment) const {
   switch (segment) {
   case XED_REG_CS:
@@ -91,7 +103,7 @@ X86::decode(ArrayRef<uint8_t> bytes, uint64_t address, Attribute view) const {
   if (error != XED_ERROR_NONE) {
     auto loc = ByteRangeLoc::get(getContext(), address, bytes.size(), view);
     emitError(loc) << "cannot decode X86 instruction: "
-                   << xed_error_enum_t2str(error);
+                   << StringRef(xed_error_enum_t2str(error));
     return failure();
   }
   unsigned size = xed_decoded_inst_get_length(&inst);
@@ -107,6 +119,10 @@ X86::decode(ArrayRef<uint8_t> bytes, uint64_t address, Attribute view) const {
 
 StringRef X86::DecodedInstruction::getMnemonic() const {
   return xed_iclass_enum_t2str(getIClass());
+}
+
+StringRef X86::DecodedInstruction::getIFormName() const {
+  return xed_iform_enum_t2str(getIForm());
 }
 
 std::string X86::DecodedInstruction::getText() const {
@@ -207,6 +223,89 @@ x86::FlagsAttr X86::DecodedInstruction::getFlags() const {
       collect(xed_simple_flag_get_written_flag_set(info)),
       collect(xed_simple_flag_get_undefined_flag_set(info)),
       xed_simple_flag_get_may_write(info));
+}
+
+/// Number reads and writes independently. A read-modify-write destination
+/// occupies both lists. An APX new data destination occupies only the latter.
+LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
+  Builder b(inst.loc.getContext());
+  const auto *xed = &inst.xed;
+  const auto *instruction = xed_decoded_inst_inst(xed);
+  for (unsigned i = 0, e = xed_inst_noperands(instruction); i != e; ++i) {
+    const auto *operand = xed_inst_operand(instruction, i);
+    if (xed_operand_operand_visibility(operand) == XED_OPVIS_SUPPRESSED)
+      continue;
+
+    xed_operand_enum_t kind = xed_operand_name(operand);
+    if (kind == XED_OPERAND_IMM0) {
+      auto type = b.getIntegerType(xed_decoded_inst_get_operand_width(xed));
+      uint64_t bits = xed_decoded_inst_get_immediate_is_signed(xed)
+                          ? xed_decoded_inst_get_signed_immediate(xed)
+                          : xed_decoded_inst_get_unsigned_immediate(xed);
+      inputs.emplace_back(b.getIntegerAttr(type, bits));
+      continue;
+    }
+    if (kind == XED_OPERAND_RELBR) {
+      inputs.emplace_back(inst.getBranchTarget());
+      continue;
+    }
+
+    Storage storage;
+    if (xed_operand_is_register(kind)) {
+      auto reg = xed_decoded_inst_get_reg(xed, kind);
+      storage = inst.target->getValue(reg);
+      if (!storage)
+        return emitError(inst.loc)
+               << "cannot lift register " << StringRef(xed_reg_enum_t2str(reg));
+    } else if (kind == XED_OPERAND_MEM0) {
+      if (failed(memory.decode(inst, 0)))
+        return failure();
+      storage = &memory;
+    } else {
+      return emitError(inst.loc)
+             << "cannot lift operand " << i << " of " << inst.getIFormName();
+    }
+    if (xed_operand_read(operand))
+      inputs.emplace_back(storage);
+    if (xed_operand_written(operand))
+      outputs.push_back(storage);
+  }
+  return success();
+}
+
+LogicalResult
+X86::Operands::MemoryOperand::decode(const DecodedInstruction &inst,
+                                     unsigned number) {
+  Builder b(inst.loc.getContext());
+  const auto *xed = &inst.xed;
+  unsigned size = xed_decoded_inst_get_memory_operand_length(xed, number);
+  if (!size)
+    return emitError(inst.loc)
+           << "unknown memory operand size for " << inst.getIFormName();
+  elementType = b.getIntegerType(8 * size);
+  offsetType =
+      b.getIntegerType(xed_decoded_inst_get_memop_address_width(xed, number));
+  segmentBase =
+      inst.target->getSegmentBase(xed_decoded_inst_get_seg_reg(xed, number));
+  displacement = xed_decoded_inst_get_memory_displacement(xed, number);
+  scale = xed_decoded_inst_get_scale(xed, number);
+  auto baseReg = xed_decoded_inst_get_base_reg(xed, number);
+  if (baseReg == XED_REG_RIP || baseReg == XED_REG_EIP)
+    displacement += inst.loc.getOffset() + inst.loc.getLength();
+  else if (baseReg != XED_REG_INVALID) {
+    base = inst.target->getValue(baseReg);
+    if (!base)
+      return emitError(inst.loc) << "cannot lift address base "
+                                 << StringRef(xed_reg_enum_t2str(baseReg));
+  }
+  auto indexReg = xed_decoded_inst_get_index_reg(xed, number);
+  if (indexReg != XED_REG_INVALID) {
+    index = inst.target->getValue(indexReg);
+    if (!index)
+      return emitError(inst.loc) << "cannot lift address index "
+                                 << StringRef(xed_reg_enum_t2str(indexReg));
+  }
+  return success();
 }
 
 void x86::FlagsAttr::print(AsmPrinter &printer) const {

@@ -1,0 +1,45 @@
+//===- X86Operands.h - Decoded X86 operands ---------------------*- C++ -*-===//
+//
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+
+#ifndef BIR_LIB_ARCHITECTURE_X86_X86OPERANDS_H
+#define BIR_LIB_ARCHITECTURE_X86_X86OPERANDS_H
+
+#include "bir/Architecture/X86/X86.h"
+#include "llvm/ADT/PointerUnion.h"
+#include <variant>
+
+namespace bir {
+struct X86::Operands {
+  // Entries in both lists may point into this object.
+  Operands() = default;
+  Operands(const Operands &) = delete;
+  Operands &operator=(const Operands &) = delete;
+
+  /// Delay building the reference until all operands have been validated.
+  struct MemoryOperand {
+    IntegerType elementType, offsetType;
+    Value segmentBase, base, index;
+    unsigned scale;
+    int64_t displacement;
+    Value reference;
+
+    LogicalResult decode(const DecodedInstruction &inst, unsigned number);
+    Value getAddress(OpBuilder &b, IntegerType addressType) const;
+  };
+
+  using Storage = llvm::PointerUnion<Value, MemoryOperand *>;
+
+  LogicalResult decode(const DecodedInstruction &inst);
+
+  SmallVector<std::variant<Storage, IntegerAttr>, 2> inputs;
+  SmallVector<Storage, 1> outputs;
+  MemoryOperand memory;
+};
+} // namespace bir
+
+#endif // BIR_LIB_ARCHITECTURE_X86_X86OPERANDS_H

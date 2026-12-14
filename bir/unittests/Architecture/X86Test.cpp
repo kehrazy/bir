@@ -58,6 +58,7 @@ TEST(X86Test, InstructionForms) {
   EXPECT_EQ(reg->getIForm(), XED_IFORM_ADD_GPRv_GPRv_01);
   EXPECT_EQ(imm->getIForm(), XED_IFORM_ADD_GPRv_IMMb);
   EXPECT_EQ(mem->getIForm(), XED_IFORM_ADD_GPRv_MEMv);
+  EXPECT_EQ(mem->getIFormName(), "ADD_GPRv_MEMv");
 }
 
 TEST(X86Test, LiftJump) {
@@ -515,6 +516,25 @@ TEST(X86Test, LiftFailure) {
   ASSERT_EQ(messages.size(), 2u);
   EXPECT_EQ(messages.front().getLocation(), add->loc);
   EXPECT_EQ(messages.back().getLocation(), memory->loc);
+  EXPECT_EQ(messages.back().str(), "cannot lift register DS");
+}
+
+TEST(X86Test, UnsupportedForm) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  auto inst = target->decode({0x31, 0x00}, 0x40);
+  ASSERT_TRUE(succeeded(inst));
+  SmallVector<Diagnostic> messages;
+  ScopedDiagnosticHandler handler(
+      &ctx, [&](Diagnostic &diag) { messages.push_back(std::move(diag)); });
+  EXPECT_TRUE(failed(inst->lift(b)));
+  EXPECT_TRUE(target->rax.use_empty());
+  EXPECT_TRUE(target->eax.use_empty());
+  ASSERT_EQ(messages.size(), 1u);
+  EXPECT_EQ(messages.front().getLocation(), inst->loc);
+  EXPECT_EQ(messages.front().str(),
+            ("cannot lift " + inst->getIFormName()).str());
 }
 
 TEST(X86Test, DeferCompareUntilUse) {

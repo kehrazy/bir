@@ -6,37 +6,10 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "bir/Architecture/X86/X86.h"
+#include "X86Operands.h"
 #include "bir/IR/BuiltinOps.h"
-#include "llvm/ADT/PointerUnion.h"
-#include <variant>
 
 using namespace bir;
-
-Value X86::getValue(xed_reg_enum_t reg) const {
-  switch (reg) {
-#define X86_VALUE(name, id, width)                                             \
-  case id:                                                                     \
-    return name;
-#include "bir/Architecture/X86/X86Values.def"
-  default:
-    return {};
-  }
-}
-
-namespace {
-/// Delay building the reference until all operands have been validated.
-struct MemoryOperand {
-  IntegerType elementType, offsetType;
-  Value segmentBase, base, index;
-  unsigned scale;
-  int64_t displacement;
-
-  Value reference;
-
-  Value getAddress(OpBuilder &b, IntegerType addressType) const;
-};
-} // namespace
 
 class X86::Lifter {
 public:
@@ -46,102 +19,17 @@ public:
   FailureOr<Instruction *> lift();
 
 private:
-  using Storage = llvm::PointerUnion<Value, MemoryOperand *>;
-
-  LogicalResult collectOperands();
-  LogicalResult collectMemoryOperand(MemoryOperand &memory, unsigned index);
-  Value getStorage(Storage storage);
+  Value getStorage(Operands::Storage storage);
   Value readOperand(unsigned index);
   Instruction *writeOperand(unsigned index, Value value);
 
   const DecodedInstruction &inst;
   ImplicitLocOpBuilder b;
-  SmallVector<std::variant<Storage, IntegerAttr>, 2> inputs;
-  SmallVector<Storage, 1> outputs;
-  MemoryOperand memory;
+  Operands operands;
 };
 
-/// Number reads and writes independently. A read-modify-write destination
-/// occupies both lists. An APX new data destination occupies only the latter.
-LogicalResult X86::Lifter::collectOperands() {
-  const auto *xed = &inst.xed;
-  const auto *instruction = xed_decoded_inst_inst(xed);
-  for (unsigned i = 0, e = xed_inst_noperands(instruction); i != e; ++i) {
-    const auto *operand = xed_inst_operand(instruction, i);
-    if (xed_operand_operand_visibility(operand) == XED_OPVIS_SUPPRESSED)
-      continue;
-
-    auto name = xed_operand_name(operand);
-    if (name == XED_OPERAND_IMM0) {
-      auto type = b.getIntegerType(xed_decoded_inst_get_operand_width(xed));
-      uint64_t bits = xed_decoded_inst_get_immediate_is_signed(xed)
-                          ? xed_decoded_inst_get_signed_immediate(xed)
-                          : xed_decoded_inst_get_unsigned_immediate(xed);
-      inputs.emplace_back(b.getIntegerAttr(type, bits));
-      continue;
-    }
-    if (name == XED_OPERAND_RELBR) {
-      inputs.emplace_back(inst.getBranchTarget());
-      continue;
-    }
-
-    Storage storage;
-    if (xed_operand_is_register(name)) {
-      auto reg = xed_decoded_inst_get_reg(xed, name);
-      storage = inst.target->getValue(reg);
-      if (!storage)
-        return b.emitError()
-               << "cannot lift register " << xed_reg_enum_t2str(reg);
-    } else if (name == XED_OPERAND_MEM0) {
-      if (failed(collectMemoryOperand(memory, 0)))
-        return failure();
-      storage = &memory;
-    } else {
-      return b.emitError() << "cannot lift operand " << i << " of "
-                           << xed_iform_enum_t2str(inst.getIForm());
-    }
-    if (xed_operand_read(operand))
-      inputs.emplace_back(storage);
-    if (xed_operand_written(operand))
-      outputs.push_back(storage);
-  }
-  return success();
-}
-
-LogicalResult X86::Lifter::collectMemoryOperand(MemoryOperand &mem,
-                                                unsigned index) {
-  const auto *xed = &inst.xed;
-  unsigned size = xed_decoded_inst_get_memory_operand_length(xed, index);
-  if (!size)
-    return b.emitError() << "unknown memory operand size for "
-                         << xed_iform_enum_t2str(inst.getIForm());
-  mem.elementType = b.getIntegerType(8 * size);
-  mem.offsetType =
-      b.getIntegerType(xed_decoded_inst_get_memop_address_width(xed, index));
-  mem.segmentBase =
-      inst.target->getSegmentBase(xed_decoded_inst_get_seg_reg(xed, index));
-  mem.displacement = xed_decoded_inst_get_memory_displacement(xed, index);
-  mem.scale = xed_decoded_inst_get_scale(xed, index);
-  auto baseReg = xed_decoded_inst_get_base_reg(xed, index);
-  if (baseReg == XED_REG_RIP || baseReg == XED_REG_EIP)
-    mem.displacement += inst.loc.getOffset() + inst.loc.getLength();
-  else if (baseReg != XED_REG_INVALID) {
-    mem.base = inst.target->getValue(baseReg);
-    if (!mem.base)
-      return b.emitError() << "cannot lift address base "
-                           << xed_reg_enum_t2str(baseReg);
-  }
-  auto indexReg = xed_decoded_inst_get_index_reg(xed, index);
-  if (indexReg != XED_REG_INVALID) {
-    mem.index = inst.target->getValue(indexReg);
-    if (!mem.index)
-      return b.emitError() << "cannot lift address index "
-                           << xed_reg_enum_t2str(indexReg);
-  }
-  return success();
-}
-
-Value MemoryOperand::getAddress(OpBuilder &b, IntegerType addressType) const {
+Value X86::Operands::MemoryOperand::getAddress(OpBuilder &b,
+                                               IntegerType addressType) const {
   Value address;
   if (base)
     address = b.load(base);
@@ -169,10 +57,10 @@ Value MemoryOperand::getAddress(OpBuilder &b, IntegerType addressType) const {
   return address;
 }
 
-Value X86::Lifter::getStorage(Storage storage) {
+Value X86::Lifter::getStorage(Operands::Storage storage) {
   if (auto value = dyn_cast<Value>(storage))
     return value;
-  auto *mem = cast<MemoryOperand *>(storage);
+  auto *mem = cast<Operands::MemoryOperand *>(storage);
   if (!mem->reference) {
     Value address = mem->getAddress(b, inst.target->getLinearAddressType());
     mem->reference = b.deref(mem->elementType, address);
@@ -181,18 +69,18 @@ Value X86::Lifter::getStorage(Storage storage) {
 }
 
 Value X86::Lifter::readOperand(unsigned index) {
-  auto &operand = inputs[index];
+  auto &operand = operands.inputs[index];
   if (auto *imm = std::get_if<IntegerAttr>(&operand))
     return b.constant(*imm);
-  return b.load(getStorage(std::get<Storage>(operand)));
+  return b.load(getStorage(std::get<Operands::Storage>(operand)));
 }
 
 Instruction *X86::Lifter::writeOperand(unsigned index, Value value) {
-  return b.store(getStorage(outputs[index]), value);
+  return b.store(getStorage(operands.outputs[index]), value);
 }
 
 FailureOr<Instruction *> X86::Lifter::lift() {
-  if (failed(collectOperands()))
+  if (failed(operands.decode(inst)))
     return failure();
 
   auto flags = inst.getFlags();
@@ -221,8 +109,7 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return b.create<x86::CPUID>(leaf, subleaf).getInstruction();
   }
   default:
-    return b.emitError() << "cannot lift "
-                         << xed_iform_enum_t2str(inst.getIForm());
+    return b.emitError() << "cannot lift " << inst.getIFormName();
   }
 }
 

@@ -290,6 +290,7 @@ cc_library(
     srcs = [
         "lib/Architecture/X86/X86.cpp",
         "lib/Architecture/X86/X86Lift.cpp",
+        "lib/Architecture/X86/X86Operands.h",
     ],
     hdrs = [
         "include/bir/Architecture/X86/IL/X86.h",
