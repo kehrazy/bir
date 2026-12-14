@@ -30,6 +30,7 @@ def Vector_Broadcast : Vector_Op<"broadcast", [NoMemoryEffect]> {
   let arguments = (ins BIR_Numeric:$source);
   let results = (outs BIR_Vector:$result);
   let hasVerifier = 1;
+  let assemblyFormat = "`(` $source `)` `:` type($result) attr-dict";
 }
 
 def Vector_Step : Vector_Op<"step", [NoMemoryEffect]> {
@@ -40,6 +41,7 @@ def Vector_Step : Vector_Op<"step", [NoMemoryEffect]> {
   }];
   let results = (outs BIR_Vector:$result);
   let hasVerifier = 1;
+  let assemblyFormat = "`(` `)` `:` type($result) attr-dict";
 }
 
 def Vector_Shuffle : Vector_Op<"shuffle", [NoMemoryEffect]> {
@@ -76,6 +78,7 @@ def Vector_Shuffle : Vector_Op<"shuffle", [NoMemoryEffect]> {
     }]>
   ];
   let hasVerifier = 1;
+  let assemblyFormat = "`(` operands `)` `:` type($result) attr-dict";
 }
 
 def Vector_MaskedLoad : Vector_Op<"maskedload", [
@@ -100,6 +103,9 @@ def Vector_MaskedLoad : Vector_Op<"maskedload", [
       build($_builder, $_state, passThru.getType(), base, mask, passThru);
     }]>
   ];
+  let assemblyFormat = [{
+    `(` $base `,` $mask `,` $passThru `)` `:` type($result) attr-dict
+  }];
 }
 
 def Vector_MaskedStore : Vector_Op<"maskedstore", [
@@ -114,6 +120,9 @@ def Vector_MaskedStore : Vector_Op<"maskedstore", [
   }];
   let arguments = (ins Arg<BIR_Ref, "base", [MemWrite]>:$base,
                        BIR_Vector:$mask, BIR_Vector:$valueToStore);
+  let assemblyFormat = [{
+    `(` $base `,` $mask `,` $valueToStore `)` attr-dict
+  }];
 }
 
 #endif // BIR_DIALECT_VECTOR_IR_VECTOROPS_TD
