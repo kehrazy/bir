@@ -2,6 +2,7 @@ add_subdirectory(IL)
 
 llvm_add_library(BIRX86Architecture
   X86Architecture.cpp
+  PARTIAL_SOURCES_INTENDED
 
   ADDITIONAL_HEADER_DIRS
   ${BIR_SOURCE_DIR}/include/bir/Architecture/X86
