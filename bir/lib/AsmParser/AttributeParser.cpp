@@ -9,6 +9,7 @@
 #include "Parser.h"
 #include "bir/IR/BuiltinTypes.h"
 #include "llvm/ADT/APFloat.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/SaveAndRestore.h"
 #include "llvm/Support/SourceMgr.h"
@@ -152,31 +153,49 @@ ParseResult Parser::parseNumber(Attribute &attr, Type type, Type *resultType) {
   return success();
 }
 
-ParseResult Parser::parseDictionary(DictionaryAttr &dict) {
-  if (failed(parseToken(Token::l_brace, "expected '{'")))
-    return failure();
-  NamedAttrList attrs;
-  auto parseEntry = [&]() -> LogicalResult {
-    std::string name;
-    Attribute value;
-    if (failed(parseName(name)))
-      return failure();
-    if (consumeIf(Token::equal)) {
-      if (failed(parseAttribute(value)))
-        return failure();
-    } else {
-      value = UnitAttr::get(context);
+ParseResult Parser::parseAttributeDict(NamedAttrList &attributes) {
+  llvm::SmallDenseSet<Attribute> seenKeys;
+  auto parseElt = [&]() -> ParseResult {
+    // The name of an attribute can either be a bare identifier, or a string.
+    std::optional<StringAttr> nameId;
+    if (getToken().is(Token::string))
+      nameId = builder.getStringAttr(getToken().getStringValue());
+    else if (getToken().isAny(Token::bare_identifier, Token::inttype) ||
+             getToken().isKeyword())
+      nameId = builder.getStringAttr(getTokenSpelling());
+    else
+      return emitWrongTokenError("expected attribute name");
+
+    if (nameId->empty())
+      return emitError("expected valid attribute name");
+
+    if (!seenKeys.insert(*nameId).second)
+      return emitError("duplicate key '")
+             << nameId->getValue() << "' in dictionary attribute";
+    consumeToken();
+
+    // Try to parse the '=' for the attribute value.
+    if (!consumeIf(Token::equal)) {
+      // If there is no '=', we treat this as a unit attribute.
+      attributes.append(*nameId, builder.getUnitAttr());
+      return success();
     }
-    if (name.empty())
-      return emitError("expected non-empty attribute name");
-    attrs.append(name, value);
+
+    Attribute attr;
+    if (parseAttribute(attr))
+      return failure();
+    attributes.append(*nameId, attr);
     return success();
   };
-  if (failed(parseCommaSeparatedListUntil(Token::r_brace, parseEntry)))
+
+  return parseCommaSeparatedList(Delimiter::Braces, parseElt,
+                                 " in attribute dictionary");
+}
+
+ParseResult Parser::parseDictionary(DictionaryAttr &dict) {
+  NamedAttrList attrs;
+  if (parseAttributeDict(attrs))
     return failure();
-  if (auto dup = attrs.findDuplicate())
-    return emitError("duplicate attribute '")
-           << dup->getName().getValue() << "'";
   dict = attrs.getDictionary(context);
   return success();
 }

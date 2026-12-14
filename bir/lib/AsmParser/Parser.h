@@ -27,6 +27,7 @@ public:
   ParseResult parseTypeListParens(llvm::SmallVectorImpl<Type> &types);
   ParseResult parseFunctionResultTypes(llvm::SmallVectorImpl<Type> &elements);
   ParseResult parseAttribute(Attribute &attr, Type type = {});
+  ParseResult parseAttributeDict(NamedAttrList &attributes);
   ParseResult parseDictionary(DictionaryAttr &dict);
   /// Parse the body of a dialect symbol, which starts and ends with <>'s, and
   /// may be recursive. Return with the 'body' StringRef encompassing the entire

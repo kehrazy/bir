@@ -16,7 +16,7 @@ al = 256
 
 // -----
 
-// expected-error @+1 {{duplicate attribute 'tag'}}
+// expected-error @+1 {{duplicate key 'tag' in dictionary attribute}}
 "nop"() {tag = "one", tag = "two"} : () -> ()
 
 // -----

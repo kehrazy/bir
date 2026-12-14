@@ -844,11 +844,7 @@ public:
     // owns the trailing dictionary. Parse it with the location in parseSuffix.
     if ((isExpression && isTrailing) || parser.getToken().isNot(Token::l_brace))
       return success();
-    DictionaryAttr attrs;
-    if (parser.parseDictionary(attrs))
-      return failure();
-    result.append(attrs.getValue());
-    return success();
+    return parser.parseAttributeDict(result);
   }
 
   bool isEndOfStatement() const override {
