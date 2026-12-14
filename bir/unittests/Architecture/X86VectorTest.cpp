@@ -149,6 +149,40 @@ TEST_F(X86VectorTest, MoveMaskBits) {
   EXPECT_EQ(sign.getInput().getType(), b.getVectorType({4}, b.getI1Type()));
 }
 
+TEST_F(X86VectorTest, PackedAverage) {
+  auto root = lift({0x0f, 0xe0, 0x00});
+  ASSERT_TRUE(succeeded(root));
+  auto bits = cast<Store>(*root).getSource().getOwner<Bitcast>();
+  auto average = bits.getInput().getOwner<Sub>();
+  EXPECT_EQ(average.getType(), b.getVectorType({8}, b.getI8Type()));
+  auto pair = average.getLhs().getOwner<Or>();
+  auto different = average.getRhs().getOwner<LShr>().getLhs().getOwner<Xor>();
+  EXPECT_EQ(pair.getLhs(), different.getLhs());
+  EXPECT_EQ(pair.getRhs(), different.getRhs());
+}
+
+TEST_F(X86VectorTest, HighProduct) {
+  auto rounded = lift({0x0f, 0x38, 0x0b, 0x00});
+  ASSERT_TRUE(succeeded(rounded));
+  auto bits = cast<Store>(*rounded).getSource().getOwner<Bitcast>();
+  auto shift = bits.getInput().getOwner<Trunc>().getInput().getOwner<LShr>();
+  EXPECT_EQ(shift.getRhs().getOwner<Constant>().getValue(),
+            b.getI32IntegerAttr(15));
+  auto add = shift.getLhs().getOwner<Add>();
+  EXPECT_EQ(add.getRhs().getOwner<Constant>().getValue(),
+            b.getI32IntegerAttr(16384));
+  auto product = add.getLhs().getOwner<Mul>();
+  EXPECT_EQ(product.getType(), b.getVectorType({4}, b.getI32Type()));
+  EXPECT_TRUE(product.getLhs().getOwner<SExt>());
+  auto even = lift({0x62, 0x21, 0xa5, 0x20, 0xf4, 0xf2});
+  ASSERT_TRUE(succeeded(even));
+  bits = cast<Store>(*even).getSource().getOwner<Bitcast>();
+  product = bits.getInput().getOwner<Mul>();
+  EXPECT_EQ(product.getType(), b.getVectorType({4}, b.getI64Type()));
+  auto low = product.getLhs().getOwner<ZExt>().getInput().getOwner<Trunc>();
+  EXPECT_EQ(low.getType(), b.getVectorType({4}, b.getI32Type()));
+}
+
 TEST_F(X86VectorTest, ScalarMove) {
   auto reg = lift({0xf3, 0x0f, 0x10, 0xc1});
   ASSERT_TRUE(succeeded(reg));

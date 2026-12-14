@@ -32,6 +32,8 @@ private:
   enum class FMAKind { Add, Sub, NegAdd, NegSub, AddSub, SubAdd };
   Instruction *liftFMA(FMAKind kind, unsigned x, unsigned y, unsigned z);
   Instruction *liftBroadcast(unsigned sourceWidth = 0);
+  Instruction *liftHighMultiply(bool isSigned, bool round);
+  Instruction *liftEvenMultiply(bool isSigned);
   Instruction *liftSaturating(bool isSigned, bool subtract);
   enum class NarrowKind { Truncate, Signed, Unsigned, Symmetric };
   Instruction *liftNarrow(unsigned from, unsigned to, NarrowKind kind);
@@ -282,6 +284,34 @@ Instruction *X86::Lifter::liftBroadcast(unsigned sourceWidth) {
   if (source != element)
     bits = b.zext(element, bits);
   return writeOperand(0, b.create<vector::Broadcast>(type, bits));
+}
+
+Instruction *X86::Lifter::liftHighMultiply(bool isSigned, bool round) {
+  VectorType type = operands.vectorType;
+  auto wide = b.getVectorType(type.getShape(), b.getI32Type());
+  auto extend = [&](Value value) -> Value {
+    if (isSigned)
+      return b.sext(wide, value);
+    return b.zext(wide, value);
+  };
+  Value product = b.mul(extend(readOperand(0)), extend(readOperand(1)));
+  // PMULHRSW rounds a signed Q15 product before taking bits 30:15.
+  if (round)
+    product = b.add(product, 1 << 14);
+  Value high = b.lshr(product, b.constant(wide, round ? 15 : 16));
+  return writeOperand(0, b.trunc(type, high));
+}
+
+Instruction *X86::Lifter::liftEvenMultiply(bool isSigned) {
+  VectorType type = operands.vectorType;
+  auto narrow = b.getVectorType(type.getShape(), b.getI32Type());
+  auto even = [&](Value pairs) -> Value {
+    Value value = b.trunc(narrow, pairs);
+    if (isSigned)
+      return b.sext(type, value);
+    return b.zext(type, value);
+  };
+  return writeOperand(0, b.mul(even(readOperand(0)), even(readOperand(1))));
 }
 
 Instruction *X86::Lifter::liftSaturating(bool isSigned, bool subtract) {
@@ -1112,6 +1142,30 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return writeOperand(0, b.add(readOperand(0), 1, flags));
   case XED_ICLASS_DEC:
     return writeOperand(0, b.sub(readOperand(0), 1, flags));
+  case XED_ICLASS_PAVGB:
+  case XED_ICLASS_PAVGW:
+  case XED_ICLASS_VPAVGB:
+  case XED_ICLASS_VPAVGW: {
+    Value lhs = readOperand(0), rhs = readOperand(1);
+    // ceil((a + b) / 2) without losing the carry out of each element.
+    Value half = b.lshr(b.bitXor(lhs, rhs), b.constant(operands.vectorType, 1));
+    return writeOperand(0, b.sub(b.bitOr(lhs, rhs), half));
+  }
+  case XED_ICLASS_PMULHW:
+  case XED_ICLASS_VPMULHW:
+    return liftHighMultiply(/*isSigned=*/true, /*round=*/false);
+  case XED_ICLASS_PMULHUW:
+  case XED_ICLASS_VPMULHUW:
+    return liftHighMultiply(/*isSigned=*/false, /*round=*/false);
+  case XED_ICLASS_PMULHRSW:
+  case XED_ICLASS_VPMULHRSW:
+    return liftHighMultiply(/*isSigned=*/true, /*round=*/true);
+  case XED_ICLASS_PMULDQ:
+  case XED_ICLASS_VPMULDQ:
+    return liftEvenMultiply(/*isSigned=*/true);
+  case XED_ICLASS_PMULUDQ:
+  case XED_ICLASS_VPMULUDQ:
+    return liftEvenMultiply(/*isSigned=*/false);
   case XED_ICLASS_PMULLW:
   case XED_ICLASS_PMULLD:
   case XED_ICLASS_VPMULLW:

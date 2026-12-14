@@ -231,6 +231,8 @@ x86::FlagsAttr X86::DecodedInstruction::getFlags() const {
 // XED describes several MMX operands as undivided quadwords.
 static unsigned getElementWidth(const xed_decoded_inst_t *inst, unsigned i) {
   switch (xed_decoded_inst_get_iclass(inst)) {
+  case XED_ICLASS_PAVGB:
+  case XED_ICLASS_VPAVGB:
   case XED_ICLASS_PMOVMSKB:
   case XED_ICLASS_VPMOVMSKB:
   case XED_ICLASS_PADDB:
@@ -250,6 +252,14 @@ static unsigned getElementWidth(const xed_decoded_inst_t *inst, unsigned i) {
   case XED_ICLASS_PUNPCKHBW:
   case XED_ICLASS_PUNPCKLBW:
     return 8;
+  case XED_ICLASS_PAVGW:
+  case XED_ICLASS_VPAVGW:
+  case XED_ICLASS_PMULHW:
+  case XED_ICLASS_PMULHUW:
+  case XED_ICLASS_PMULHRSW:
+  case XED_ICLASS_VPMULHW:
+  case XED_ICLASS_VPMULHUW:
+  case XED_ICLASS_VPMULHRSW:
   case XED_ICLASS_PADDW:
   case XED_ICLASS_PSUBW:
   case XED_ICLASS_PCMPEQW:
@@ -287,6 +297,10 @@ static unsigned getElementWidth(const xed_decoded_inst_t *inst, unsigned i) {
   case XED_ICLASS_PUNPCKHDQ:
   case XED_ICLASS_PUNPCKLDQ:
     return 32;
+  case XED_ICLASS_PMULDQ:
+  case XED_ICLASS_PMULUDQ:
+  case XED_ICLASS_VPMULDQ:
+  case XED_ICLASS_VPMULUDQ:
   case XED_ICLASS_PSLLQ:
   case XED_ICLASS_PSRLQ:
   case XED_ICLASS_PUNPCKHQDQ:
