@@ -963,6 +963,22 @@ Instruction *X86::Lifter::liftMove(Attribute hint) {
 }
 
 FailureOr<Instruction *> X86::Lifter::lift() {
+  // An addressing mode in a multi-byte NOP or UD instruction does not
+  // evaluate an address or read a memory operand.
+  switch (inst.getIClass()) {
+  case XED_ICLASS_NOP:
+    return b.nop().getInstruction();
+  case XED_ICLASS_INT1:
+    return b.trap(b.constant(b.getI8Type(), 1)).getInstruction();
+  case XED_ICLASS_INT3:
+    return b.trap(b.constant(b.getI8Type(), 3)).getInstruction();
+  case XED_ICLASS_UD0:
+  case XED_ICLASS_UD1:
+  case XED_ICLASS_UD2:
+    return b.trap(b.constant(b.getI8Type(), 6)).getInstruction();
+  default:
+    break;
+  }
   if (failed(operands.decode(inst)))
     return failure();
 
@@ -2102,6 +2118,8 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     Value count = b.load(operands.counter);
     return liftBranch(b.eq(count, b.constant(count.getType(), 0)));
   }
+  case XED_ICLASS_INT:
+    return b.trap(readOperand(0)).getInstruction();
   case XED_ICLASS_JMPABS:
   case XED_ICLASS_JMP:
     return b.jump(readOperand(0)).getInstruction();

@@ -100,6 +100,38 @@ TEST(X86Test, LiftJump) {
   EXPECT_FALSE(jump.getControlFlow().getTarget());
 }
 
+TEST(X86Test, TrapAndPadding) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  auto check = [&](ArrayRef<uint8_t> bytes, unsigned vector) {
+    auto inst = target->decode(bytes, 0x1000);
+    ASSERT_TRUE(succeeded(inst));
+    auto root = inst->lift(b);
+    ASSERT_TRUE(succeeded(root));
+    ASSERT_TRUE(succeeded(verify(*root)));
+    EXPECT_EQ((*root)->getLoc(), inst->loc);
+    if (!vector) {
+      EXPECT_TRUE(isa<Nop>(*root));
+      return;
+    }
+    auto trap = cast<Trap>(*root);
+    EXPECT_EQ(trap.getCode().getOwner<Constant>().getValue(),
+              b.getI8IntegerAttr(vector));
+    EXPECT_EQ(trap.getControlFlow().getKind(), ControlFlow::Kind::Trap);
+    EXPECT_EQ(inst->getControlFlow().getKind(), ControlFlow::Kind::Trap);
+  };
+  check({0x90}, 0);
+  check({0x0f, 0x1f, 0x40, 0x04}, 0);
+  check({0xf1}, 1);
+  check({0xcc}, 3);
+  check({0xcd, 0x80}, 128);
+  check({0x0f, 0xff, 0x00}, 6);
+  check({0x0f, 0xb9, 0x00}, 6);
+  check({0x0f, 0x0b}, 6);
+  EXPECT_TRUE(target->rax.use_empty());
+}
+
 TEST(X86Test, AbsoluteJump) {
   BIRContext ctx;
   OpBuilder b(&ctx);

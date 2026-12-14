@@ -150,6 +150,14 @@ IntegerAttr X86::DecodedInstruction::getBranchTarget() const {
 }
 
 ControlFlow X86::DecodedInstruction::getControlFlow() const {
+  switch (getIClass()) {
+  case XED_ICLASS_UD0:
+  case XED_ICLASS_UD1:
+  case XED_ICLASS_UD2:
+    return ControlFlow::getTrap();
+  default:
+    break;
+  }
   std::optional<uint64_t> destination;
   if (IntegerAttr address = getBranchTarget())
     destination = address.getValue().getZExtValue();
@@ -421,7 +429,10 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
 
     xed_operand_enum_t kind = xed_operand_name(operand);
     if (kind == XED_OPERAND_IMM0) {
-      auto type = b.getIntegerType(xed_decoded_inst_get_operand_width(xed));
+      auto type =
+          inst.getIClass() == XED_ICLASS_INT
+              ? b.getI8Type()
+              : b.getIntegerType(xed_decoded_inst_get_operand_width(xed));
       uint64_t bits = xed_decoded_inst_get_immediate_is_signed(xed)
                           ? xed_decoded_inst_get_signed_immediate(xed)
                           : xed_decoded_inst_get_unsigned_immediate(xed);
