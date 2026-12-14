@@ -420,6 +420,34 @@ TEST(X86Test, LiftReadModifyWrite) {
   EXPECT_EQ(text, "[rax] = [rax] + 4");
 }
 
+TEST(X86Test, ReuseMemoryReadForFlags) {
+  BIRContext ctx;
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  auto add = target->decode({0x83, 0x00, 4}, 0x40);
+  ASSERT_TRUE(succeeded(add));
+  auto consumer = ByteRangeLoc::get(&ctx, 0x43, 2);
+  ImplicitLocOpBuilder b(consumer);
+  auto lifted = add->lift(b);
+  ASSERT_TRUE(succeeded(lifted));
+  auto store = cast<Store>(*lifted);
+  auto sum = store.getSource().getOwner<Add>();
+  auto flags = cast<FlagsInterface>(sum.getInstruction());
+  auto carry = flags.materializeCondition(b, x86::BelowAttr::get(&ctx));
+  auto zero = flags.materializeCondition(b, x86::EqualAttr::get(&ctx));
+  ASSERT_TRUE(succeeded(carry) && succeeded(zero));
+
+  auto ult = carry->getOwner<ULt>();
+  EXPECT_EQ(ult.getLhs(), sum.getResult());
+  EXPECT_EQ(ult.getRhs(), sum.getLhs());
+  EXPECT_EQ(ult.getLoc(), add->loc);
+  auto eq = zero->getOwner<Eq>();
+  EXPECT_EQ(eq.getLhs(), sum.getResult());
+  EXPECT_EQ(eq.getLoc(), add->loc);
+  EXPECT_EQ(eq.getRhs().getOwner()->getLoc(), add->loc);
+  EXPECT_TRUE(store.getDestination().hasNUses(2));
+  EXPECT_EQ(b.getLoc(), consumer);
+}
+
 TEST(X86Test, LiftMemoryOperands) {
   BIRContext ctx;
   OpBuilder b(&ctx);
@@ -628,6 +656,21 @@ TEST(X86Test, DeferCompareUntilUse) {
   auto write = b.store(target->eax, sub);
   EXPECT_EQ(write.getSource().getOwner(), sub.getInstruction());
   EXPECT_TRUE(cmp->use_empty());
+}
+
+TEST(X86Test, ReuseExplicitOperandsForFlags) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  auto decoded = target->decode({0x39, 0xd8}, 0x40);
+  ASSERT_TRUE(succeeded(decoded));
+  auto cmp = Sub::create(b, target->eax, target->ebx, decoded->getFlags());
+  auto flags = cast<FlagsInterface>(cmp.getInstruction());
+  auto equal = flags.materializeCondition(b, x86::EqualAttr::get(&ctx));
+  ASSERT_TRUE(succeeded(equal));
+  auto eq = equal->getOwner<Eq>();
+  EXPECT_EQ(eq.getLhs(), cmp.getLhs());
+  EXPECT_EQ(eq.getRhs(), cmp.getRhs());
 }
 
 TEST(X86Test, AdditionFlags) {

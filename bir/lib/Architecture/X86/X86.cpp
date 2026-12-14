@@ -358,18 +358,19 @@ x86::FlagsAttr::materializeCondition(OpBuilder &builder, Instruction *producer,
                                     !defines(OFAttr::get(getContext())))))
     return failure();
 
-  Location loc = producer->getLoc();
+  ImplicitLocOpBuilder b(producer->getLoc(), builder);
   if (auto sub = dyn_cast<Sub>(producer)) {
     if (sub.getFlagsAttr() != *this)
       return failure();
-    // CMP and SUB compare the original operands even if the difference wraps.
+    // Reuse the producer's exact operands. The arithmetic helpers would
+    // insert a load for a bare architecture value.
     Value lhs = sub.getLhs(), rhs = sub.getRhs();
     if (isa<EqualAttr>(condition))
-      return Eq::create(builder, loc, lhs, rhs).getResult();
+      return b.create<Eq>(lhs, rhs).getResult();
     if (isa<LessAttr>(condition))
-      return SLt::create(builder, loc, lhs, rhs).getResult();
+      return b.create<SLt>(lhs, rhs).getResult();
     if (isa<BelowAttr>(condition))
-      return ULt::create(builder, loc, lhs, rhs).getResult();
+      return b.create<ULt>(lhs, rhs).getResult();
     return failure();
   }
 
@@ -378,11 +379,11 @@ x86::FlagsAttr::materializeCondition(OpBuilder &builder, Instruction *producer,
     return failure();
   Value sum = add.getResult();
   if (isa<EqualAttr>(condition)) {
-    Value zero = Constant::create(builder, loc, sum.getType(), 0);
-    return Eq::create(builder, loc, sum, zero).getResult();
+    Value zero = b.constant(sum.getType(), 0);
+    return b.eq(sum, zero).getResult();
   }
   // An unsigned addition carried if the sum wrapped below either operand.
   if (isa<BelowAttr>(condition))
-    return ULt::create(builder, loc, sum, add.getLhs()).getResult();
+    return b.create<ULt>(sum, add.getLhs()).getResult();
   return failure();
 }
