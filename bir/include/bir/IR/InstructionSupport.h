@@ -127,6 +127,11 @@ public:
     impl->printProperties(op, printer);
   }
 
+  LogicalResult setPropertiesFromAttr(Instruction *op,
+                                      DictionaryAttr attr) const {
+    return impl->setPropertiesFromAttr(op, attr);
+  }
+
   int getOpPropertyByteSize() const { return impl->getOpPropertyByteSize(); }
 
   TypeID getOpPropertiesTypeID() const { return impl->propertiesTypeID; }
@@ -177,6 +182,8 @@ private:
 
     PrintAssemblyFn printAssembly = nullptr;
     virtual void printProperties(Instruction *, OpAsmPrinter &) const {}
+    virtual LogicalResult setPropertiesFromAttr(Instruction *,
+                                                DictionaryAttr) const;
     virtual int getOpPropertyByteSize() = 0;
     virtual void initProperties(InstructionName name, PropertyRef storage,
                                 PropertyRef init) = 0;
@@ -208,6 +215,12 @@ private:
     void printProperties(Instruction *inst, OpAsmPrinter &printer) const final {
       if constexpr (hasProperties)
         cast<ConcreteOp>(inst).printProperties(printer);
+    }
+    LogicalResult setPropertiesFromAttr(Instruction *inst,
+                                        DictionaryAttr attr) const final {
+      if constexpr (hasProperties)
+        return cast<ConcreteOp>(inst).setPropertiesFromAttr(attr);
+      return Impl::setPropertiesFromAttr(inst, attr);
     }
     static constexpr bool hasProperties = ConcreteOp::hasProperties();
     int getOpPropertyByteSize() final {

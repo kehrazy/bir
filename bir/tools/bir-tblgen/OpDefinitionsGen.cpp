@@ -421,6 +421,39 @@ void OpEmitter::genPropertiesSupport() {
   }
   printMethod << "  printer << \"}>\";";
 
+  auto &setMethod =
+      opClass
+          .addMethod("::llvm::LogicalResult", "setPropertiesFromAttr",
+                     MethodParameter("::bir::DictionaryAttr", "dict"))
+          ->body();
+  setMethod << "  ::bir::NamedAttrList attrs(dict.getValue());\n"
+            << "  Properties properties{};\n";
+  for (const NamedProperty &named : op.getProperties()) {
+    FmtContext ctx;
+    ctx.addSubst("_attr", "attr")
+        .addSubst("_storage", "properties." + named.name)
+        .addSubst("_diag", "[&]() { return emitOpError(); }")
+        .withBuilder("::bir::Builder(getContext())");
+    setMethod << "  if (auto attr = attrs.erase(\"" << named.name << "\")) {\n"
+              << "    auto convert = [&]() -> ::llvm::LogicalResult {\n"
+              << tgfmtOrFatal(getConstraintFmtOrigin(named.prop, op,
+                                                     "property conversion"),
+                              named.prop.getConvertFromAttributeCall(), ctx)
+              << "\n    };\n"
+              << "    if (::llvm::failed(convert()))\n"
+              << "      return ::llvm::failure();\n"
+              << "  }";
+    if (!named.prop.hasDefaultValue())
+      setMethod << " else {\n    return emitOpError(\"requires property '"
+                << named.name << "'\");\n  }";
+    setMethod << "\n";
+  }
+  setMethod << R"(
+  if (!attrs.empty())
+    return emitOpError("unknown property '") << attrs.begin()->getName().getValue() << "'";
+  getProperties() = std::move(properties);
+  return ::llvm::success();)";
+
   auto &hashMethod =
       opClass
           .addStaticMethod("::llvm::hash_code", "computePropertiesHash",

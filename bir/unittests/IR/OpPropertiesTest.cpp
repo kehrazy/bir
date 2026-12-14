@@ -100,6 +100,21 @@ TEST(OpPropertiesTest, useProperties) {
   EXPECT_EQ(prop.label.use_count(), 1);
 }
 
+TEST(OpPropertiesTest, SetPropertiesFromAttr) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto constant = b.constant(b.getI32Type(), 1);
+  auto value = b.getIntegerAttr(b.getI32Type(), 2);
+  auto properties = DictionaryAttr::get(&ctx, {NamedAttribute("value", value)});
+  ASSERT_TRUE(succeeded(constant->setPropertiesFromAttr(properties)));
+  EXPECT_EQ(constant.getValue(), value);
+
+  ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
+  EXPECT_TRUE(
+      failed(constant->setPropertiesFromAttr(DictionaryAttr::get(&ctx, {}))));
+  EXPECT_EQ(constant.getValue(), value);
+}
+
 TEST(OpPropertiesTest, withoutProperties) {
   BIRContext context;
   OpBuilder builder(&context);

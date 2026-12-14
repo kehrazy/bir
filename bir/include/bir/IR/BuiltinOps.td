@@ -27,7 +27,7 @@ def BIR_Constant : BIR_Op<"constant", [ConstantLike, NoMemoryEffect,
       CPred<"::bir::getLiteralType($value) == ::bir::getLiteralType($result.getType())">>]> {
   let hasCustomAssemblyFormat = 1;
   let summary = "A scalar constant, uniform across vector elements";
-  let arguments = (ins ConfinedProp<Property<"::bir::Attribute">,
+  let arguments = (ins ConfinedProp<BIR_AttrProp,
       CPred<"static_cast<bool>(::bir::getLiteralType($_self))">,
       "integer or floating-point value">:$value);
   let results = (outs BIR_Numeric:$result);

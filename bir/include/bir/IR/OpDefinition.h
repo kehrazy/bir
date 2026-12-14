@@ -45,6 +45,9 @@ public:
   LLVM_DUMP_METHOD void dump() { state->dump(); }
   LLVM_DUMP_METHOD void dumpPretty() { state->dumpPretty(); }
   void printProperties(OpAsmPrinter &) {}
+  LogicalResult setPropertiesFromAttr(DictionaryAttr) {
+    return emitOpError("cannot read properties from a dictionary");
+  }
 
   InFlightDiagnostic emitError(const Twine &message = {});
   InFlightDiagnostic emitOpError(const Twine &message = {});

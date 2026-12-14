@@ -15,6 +15,14 @@
 
 using namespace bir;
 
+LogicalResult
+InstructionName::Impl::setPropertiesFromAttr(Instruction *inst,
+                                             DictionaryAttr attr) const {
+  if (attr.empty())
+    return success();
+  return inst->emitOpError("does not accept properties");
+}
+
 //===----------------------------------------------------------------------===//
 // NamedAttrList
 //===----------------------------------------------------------------------===//

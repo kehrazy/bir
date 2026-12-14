@@ -150,6 +150,11 @@ public:
     return removeAttr(StringAttr::get(getContext(), name));
   }
 
+  /// Replace native properties using the operation's assembly dictionary.
+  LogicalResult setPropertiesFromAttr(DictionaryAttr properties) {
+    return name.setPropertiesFromAttr(this, properties);
+  }
+
   /// Returns the properties storage size.
   int getPropertiesStorageSize() const {
     return ((int)propertiesStorageSize) * 8;
