@@ -11078,11 +11078,39 @@ cc_library(
 )
 
 cc_library(
-    name = "TableGen",
-    srcs = glob(["lib/TableGen/*.cpp"], exclude = ["lib/TableGen/Format.cpp"]),
-    hdrs = glob(["include/mlir/TableGen/*.h"], exclude = ["include/mlir/TableGen/Format.h"]),
+    name = "GenInfo",
+    srcs = ["lib/TableGen/GenInfo.cpp"],
+    hdrs = [
+        "include/mlir/TableGen/GenInfo.h",
+        "include/mlir/TableGen/GenNameParser.h",
+    ],
     includes = ["include"],
     deps = [
+        ":Support",
+        "//llvm:Support",
+    ],
+)
+
+cc_library(
+    name = "TableGen",
+    srcs = glob(
+        ["lib/TableGen/*.cpp"],
+        exclude = [
+            "lib/TableGen/Format.cpp",
+            "lib/TableGen/GenInfo.cpp",
+        ],
+    ),
+    hdrs = glob(
+        ["include/mlir/TableGen/*.h"],
+        exclude = [
+            "include/mlir/TableGen/Format.h",
+            "include/mlir/TableGen/GenInfo.h",
+            "include/mlir/TableGen/GenNameParser.h",
+        ],
+    ),
+    includes = ["include"],
+    deps = [
+        ":GenInfo",
         ":Support",
         ":TableGenFormat",
         "//llvm:Support",
@@ -11097,11 +11125,9 @@ cc_library(
     hdrs = glob(["include/mlir/Tools/mlir-tblgen/*.h"]),
     includes = ["include"],
     deps = [
-        ":TableGen",
+        ":GenInfo",
         "//llvm:Support",
         "//llvm:TableGen",
-        "//llvm:TargetParser",
-        "//llvm:config",
     ],
 )
 
@@ -11112,6 +11138,7 @@ cc_binary(
         "tools/mlir-tblgen/*.cpp",
     ]),
     deps = [
+        ":GenInfo",
         ":MlirTableGenMain",
         ":Support",
         ":TableGen",
