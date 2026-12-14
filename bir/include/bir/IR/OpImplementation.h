@@ -399,6 +399,12 @@ public:
   /// Signal the code completion of a set of expected tokens.
   virtual void codeCompleteExpectedTokens(ArrayRef<StringRef> tokens) = 0;
 
+  /// Parse a string into 'string' if it is present and one of the
+  /// 'allowedValues'.
+  virtual ParseResult
+  parseOptionalString(std::string *string,
+                      ArrayRef<StringRef> allowedValues) = 0;
+
   /// Parse a keyword or a quoted string.
   ParseResult parseKeywordOrString(std::string *result) {
     if (failed(parseOptionalKeywordOrString(result)))
@@ -409,6 +415,13 @@ public:
 
   /// Parse an optional keyword or string.
   virtual ParseResult parseOptionalKeywordOrString(std::string *result) = 0;
+
+  /// Parse an optional keyword or string into `result` if it is present and one
+  /// of the 'allowedValues'.
+  virtual ParseResult
+  parseOptionalKeywordOrString(std::string *result,
+                               ArrayRef<StringRef> allowedValues) = 0;
+
   virtual ParseResult
   parseOptionalKeyword(StringRef *keyword,
                        ArrayRef<StringRef> allowedKeywords) = 0;
