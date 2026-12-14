@@ -437,6 +437,23 @@ static IntegerType getMaskOperandType(Builder &b, xed_iclass_enum_t iclass) {
   }
 }
 
+/// XED hides operands that are implicit in the mnemonic. Some of these
+/// still describe data transfers. Keep their declaration order and leave
+/// XED's stack bookkeeping to the lifter.
+static bool isImplicitDataOperand(const xed_decoded_inst_t *inst,
+                                  const xed_operand_t *operand) {
+  switch (xed_decoded_inst_get_iclass(inst)) {
+  case XED_ICLASS_PUSHA:
+  case XED_ICLASS_PUSHAD:
+  case XED_ICLASS_POPA:
+  case XED_ICLASS_POPAD:
+    return xed_operand_name(operand) >= XED_OPERAND_REG1 &&
+           xed_operand_name(operand) <= XED_OPERAND_REG8;
+  default:
+    return xed_decoded_inst_get_category(inst) == XED_CATEGORY_RDWRFSGS;
+  }
+}
+
 /// Number reads and writes independently. A read-modify-write destination
 /// occupies both lists. An APX new data destination occupies only the latter.
 LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
@@ -454,7 +471,7 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
   for (unsigned i = 0, e = xed_inst_noperands(instruction); i != e; ++i) {
     const auto *operand = xed_inst_operand(instruction, i);
     if (xed_operand_operand_visibility(operand) == XED_OPVIS_SUPPRESSED &&
-        xed_decoded_inst_get_category(xed) != XED_CATEGORY_RDWRFSGS)
+        !isImplicitDataOperand(xed, operand))
       continue;
 
     xed_operand_enum_t kind = xed_operand_name(operand);
@@ -545,6 +562,10 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
   case XED_ICLASS_PUSHP:
   case XED_ICLASS_PUSH2:
   case XED_ICLASS_PUSH2P:
+  case XED_ICLASS_PUSHA:
+  case XED_ICLASS_PUSHAD:
+  case XED_ICLASS_POPA:
+  case XED_ICLASS_POPAD:
   case XED_ICLASS_POP:
   case XED_ICLASS_POPP:
   case XED_ICLASS_POP2:

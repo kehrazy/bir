@@ -179,24 +179,39 @@ Instruction *X86::Lifter::liftStackTransfer() {
     case XED_ICLASS_PUSHP:
       push(readOperand(0));
       return;
+    case XED_ICLASS_PUSHA:
+    case XED_ICLASS_PUSHAD:
     case XED_ICLASS_PUSH2:
     case XED_ICLASS_PUSH2P:
+    case XED_ICLASS_POPA:
+    case XED_ICLASS_POPAD:
     case XED_ICLASS_POP2:
     case XED_ICLASS_POP2P: {
-      // The APX pair forms use two adjacent slots. Compute both addresses
-      // from the original stack pointer and update it once.
+      // Base every slot on the original stack pointer. PUSHA saves the
+      // pre-instruction SP in the fifth slot, which POPA skips.
       Value sp = inst.arch->getStackPointer();
       Value offset = b.load(sp);
       unsigned size = operands.stackType.getWidth() / 8;
       if (operands.outputs.empty()) {
-        Value next = b.sub(offset, 2 * size);
-        b.store(getStackSlot(b.sub(offset, size)), readOperand(0));
-        b.store(getStackSlot(next), readOperand(1));
+        Value next;
+        for (unsigned i = 0; i < operands.inputs.size(); ++i) {
+          next = b.sub(offset, (i + 1) * size);
+          b.store(getStackSlot(next), readOperand(i));
+        }
         b.store(sp, next);
       } else {
-        writeOperand(0, b.load(getStackSlot(offset)));
-        writeOperand(1, b.load(getStackSlot(b.add(offset, size))));
-        b.store(sp, b.add(offset, 2 * size));
+        bool restoreAll = inst.getIClass() == XED_ICLASS_POPA ||
+                          inst.getIClass() == XED_ICLASS_POPAD;
+        unsigned slots = 0;
+        for (unsigned i = 0, n = operands.outputs.size(); i < n; ++i) {
+          if (restoreAll && i == 3)
+            ++slots;
+          Value address = slots ? Value(b.add(offset, slots * size)) : offset;
+          writeOperand(restoreAll ? n - 1 - i : i,
+                       b.load(getStackSlot(address)));
+          ++slots;
+        }
+        b.store(sp, b.add(offset, slots * size));
       }
       return;
     }
@@ -2646,6 +2661,10 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_PUSHP:
   case XED_ICLASS_PUSH2:
   case XED_ICLASS_PUSH2P:
+  case XED_ICLASS_PUSHA:
+  case XED_ICLASS_PUSHAD:
+  case XED_ICLASS_POPA:
+  case XED_ICLASS_POPAD:
   case XED_ICLASS_POP:
   case XED_ICLASS_POPP:
   case XED_ICLASS_POP2:
