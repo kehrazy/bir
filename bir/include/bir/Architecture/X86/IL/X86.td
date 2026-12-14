@@ -25,6 +25,21 @@ class X86_Op<string mnemonic, list<Trait> traits = []>
 // Memory access hints
 //===----------------------------------------------------------------------===//
 
+def X86_Locked : AttrDef<X86, "Locked"> {
+  let mnemonic = "locked";
+  let summary = "A locked memory read-modify-write";
+  let description = [{
+    The store and the read of its destination form one indivisible access.
+    The access orders earlier and later loads and stores. Memory exchanges
+    have this ordering even in the absence of an explicit LOCK prefix.
+  }];
+}
+
+def X86_RemoteAtomic : AttrDef<X86, "RemoteAtomic"> {
+  let mnemonic = "remote_atomic";
+  let summary = "A weakly ordered atomic update eligible for remote execution";
+}
+
 def X86_NonTemporal : AttrDef<X86, "NonTemporal"> {
   let mnemonic = "nontemporal";
   let summary = "Access data with a non-temporal locality hint";

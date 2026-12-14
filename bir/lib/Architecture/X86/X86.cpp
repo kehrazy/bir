@@ -460,6 +460,10 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
   Builder b(inst.loc.getContext());
   const auto *xed = &inst.xed;
   const auto *instruction = xed_decoded_inst_inst(xed);
+  if (xed_decoded_inst_get_attribute(xed, XED_ATTRIBUTE_LOCKED))
+    ordering = b.getAttr<x86::LockedAttr>();
+  else if (xed_decoded_inst_get_attribute(xed, XED_ATTRIBUTE_ATOMIC))
+    ordering = b.getAttr<x86::RemoteAtomicAttr>();
   maskType = getMaskOperandType(b, inst.getIClass());
   // XED marks legacy PABSD as SIMD_SCALAR even though every dword
   // participates in the operation, including the upper MMX dword.
