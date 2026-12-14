@@ -22,6 +22,8 @@ struct ArrayAttrStorage;
 struct FloatAttrStorage;
 struct IntegerAttrStorage;
 struct StringAttrStorage;
+struct TypeAttrStorage;
+struct SymbolRefAttrStorage;
 } // namespace detail
 
 /// An attribute whose presence is its only value.
@@ -29,6 +31,32 @@ class UnitAttr
     : public Attribute::AttrBase<UnitAttr, Attribute, AttributeStorage> {
 public:
   using Base::Base;
+};
+
+class ArrayAttr
+    : public Attribute::AttrBase<ArrayAttr, Attribute,
+                                 detail::ArrayAttrStorage<Attribute>> {
+public:
+  using Base::Base;
+  using ValueType = ArrayRef<Attribute>;
+  using iterator = ValueType::iterator;
+
+  static ArrayAttr get(BIRContext *context, ArrayRef<Attribute> values);
+  ArrayRef<Attribute> getValue() const;
+  Attribute operator[](unsigned idx) const { return getValue()[idx]; }
+  iterator begin() const { return getValue().begin(); }
+  iterator end() const { return getValue().end(); }
+  size_t size() const { return getValue().size(); }
+  bool empty() const { return getValue().empty(); }
+};
+
+class TypeAttr
+    : public Attribute::AttrBase<TypeAttr, Attribute, detail::TypeAttrStorage> {
+public:
+  using Base::Base;
+  using ValueType = Type;
+  static TypeAttr get(Type type);
+  Type getValue() const;
 };
 
 class DenseI32ArrayAttr
@@ -94,6 +122,34 @@ public:
   bool empty() const { return getValue().empty(); }
   operator StringRef() const { return getValue(); }
 };
+
+class FlatSymbolRefAttr;
+class SymbolRefAttr : public Attribute::AttrBase<SymbolRefAttr, Attribute,
+                                                 detail::SymbolRefAttrStorage> {
+public:
+  using Base::Base;
+  static SymbolRefAttr get(BIRContext *context, StringRef value,
+                           ArrayRef<FlatSymbolRefAttr> nestedRefs);
+  static FlatSymbolRefAttr get(BIRContext *context, StringRef value);
+  StringAttr getRootReference() const;
+  StringAttr getLeafReference() const;
+  ArrayRef<FlatSymbolRefAttr> getNestedReferences() const;
+};
+
+class FlatSymbolRefAttr : public SymbolRefAttr {
+public:
+  using SymbolRefAttr::SymbolRefAttr;
+  static FlatSymbolRefAttr get(BIRContext *context, StringRef value) {
+    return SymbolRefAttr::get(context, value);
+  }
+
+  StringRef getValue() const { return getRootReference().getValue(); }
+  static bool classof(Attribute attr) {
+    auto ref = dyn_cast<SymbolRefAttr>(attr);
+    return ref && ref.getNestedReferences().empty();
+  }
+};
+
 /// An immutable, sorted set of named attributes.
 class DictionaryAttr
     : public Attribute::AttrBase<DictionaryAttr, Attribute,
@@ -128,6 +184,9 @@ public:
 };
 } // namespace bir
 
+MLIR_DECLARE_EXPLICIT_TYPE_ID(bir::ArrayAttr)
+MLIR_DECLARE_EXPLICIT_TYPE_ID(bir::TypeAttr)
+MLIR_DECLARE_EXPLICIT_TYPE_ID(bir::SymbolRefAttr)
 MLIR_DECLARE_EXPLICIT_TYPE_ID(bir::DenseI32ArrayAttr)
 MLIR_DECLARE_EXPLICIT_TYPE_ID(bir::DenseI64ArrayAttr)
 MLIR_DECLARE_EXPLICIT_TYPE_ID(bir::DictionaryAttr)

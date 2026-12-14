@@ -12,6 +12,9 @@
 
 using namespace bir;
 
+MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::ArrayAttr)
+MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::TypeAttr)
+MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::SymbolRefAttr)
 MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::DenseI32ArrayAttr)
 MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::DenseI64ArrayAttr)
 MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::DictionaryAttr)
@@ -34,6 +37,36 @@ struct ArrayAttrStorage : AttributeStorage {
         ArrayAttrStorage(allocator.copyInto(key));
   }
   KeyTy value;
+};
+
+struct TypeAttrStorage : AttributeStorage {
+  using KeyTy = Type;
+  explicit TypeAttrStorage(Type value) : value(value) {}
+  bool operator==(KeyTy key) const { return key == value; }
+  static TypeAttrStorage *construct(AttributeStorageAllocator &allocator,
+                                    KeyTy key) {
+    return new (allocator.allocate<TypeAttrStorage>()) TypeAttrStorage(key);
+  }
+  Type value;
+};
+
+struct SymbolRefAttrStorage : AttributeStorage {
+  using KeyTy = std::pair<StringAttr, ArrayRef<FlatSymbolRefAttr>>;
+  SymbolRefAttrStorage(StringAttr root, ArrayRef<FlatSymbolRefAttr> nested)
+      : root(root), nested(nested) {}
+  bool operator==(const KeyTy &key) const {
+    return root == key.first && nested == key.second;
+  }
+  static llvm::hash_code hashKey(const KeyTy &key) {
+    return llvm::hash_combine(key.first, key.second);
+  }
+  static SymbolRefAttrStorage *construct(AttributeStorageAllocator &allocator,
+                                         const KeyTy &key) {
+    return new (allocator.allocate<SymbolRefAttrStorage>())
+        SymbolRefAttrStorage(key.first, allocator.copyInto(key.second));
+  }
+  StringAttr root;
+  ArrayRef<FlatSymbolRefAttr> nested;
 };
 
 struct FloatAttrStorage : AttributeStorage {
@@ -98,6 +131,30 @@ struct StringAttrStorage : public AttributeStorage {
   StringRef value;
 };
 } // namespace bir::detail
+
+ArrayAttr ArrayAttr::get(BIRContext *context, ArrayRef<Attribute> values) {
+  return Base::get(context, values);
+}
+ArrayRef<Attribute> ArrayAttr::getValue() const { return getImpl()->value; }
+
+TypeAttr TypeAttr::get(Type type) { return Base::get(type.getContext(), type); }
+Type TypeAttr::getValue() const { return getImpl()->value; }
+
+SymbolRefAttr SymbolRefAttr::get(BIRContext *context, StringRef value,
+                                 ArrayRef<FlatSymbolRefAttr> nestedRefs) {
+  return Base::get(context, StringAttr::get(context, value), nestedRefs);
+}
+FlatSymbolRefAttr SymbolRefAttr::get(BIRContext *context, StringRef value) {
+  return cast<FlatSymbolRefAttr>(get(context, value, {}));
+}
+StringAttr SymbolRefAttr::getRootReference() const { return getImpl()->root; }
+StringAttr SymbolRefAttr::getLeafReference() const {
+  auto refs = getNestedReferences();
+  return refs.empty() ? getRootReference() : refs.back().getRootReference();
+}
+ArrayRef<FlatSymbolRefAttr> SymbolRefAttr::getNestedReferences() const {
+  return getImpl()->nested;
+}
 
 DenseI32ArrayAttr DenseI32ArrayAttr::get(BIRContext *context,
                                          ArrayRef<int32_t> values) {

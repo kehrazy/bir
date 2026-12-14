@@ -111,6 +111,26 @@ void AsmPrinter::Impl::printAttribute(Attribute attr, bool elideType) {
     os << "<<NULL ATTRIBUTE>>";
     return;
   }
+  if (auto typeAttr = dyn_cast<TypeAttr>(attr)) {
+    printType(typeAttr.getValue());
+    return;
+  }
+  if (auto array = dyn_cast<ArrayAttr>(attr)) {
+    os << '[';
+    llvm::interleaveComma(array, os,
+                          [&](Attribute element) { printAttribute(element); });
+    os << ']';
+    return;
+  }
+  if (auto symbol = dyn_cast<SymbolRefAttr>(attr)) {
+    AsmPrinter printer(*this);
+    printer.printSymbolName(symbol.getRootReference());
+    for (FlatSymbolRefAttr ref : symbol.getNestedReferences()) {
+      os << "::";
+      printer.printSymbolName(ref.getValue());
+    }
+    return;
+  }
   if (isa<UnitAttr>(attr)) {
     os << "unit";
     return;
