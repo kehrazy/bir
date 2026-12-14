@@ -31,6 +31,9 @@ public:
 
 private:
   LogicalResult collectOperands();
+  LogicalResult collectAddress();
+  Value getAddress();
+  Value getStorage(xed_operand_enum_t name);
   Value readOperand(unsigned index);
   Instruction *writeOperand(unsigned index, Value value);
 
@@ -39,6 +42,9 @@ private:
   ImplicitLocOpBuilder b;
   SmallVector<xed_operand_enum_t, 2> inputs;
   SmallVector<xed_operand_enum_t, 1> outputs;
+
+  Value base, index, memory;
+  int64_t displacement = 0;
 };
 
 /// Number reads and writes independently. A read-modify-write destination
@@ -56,6 +62,9 @@ LogicalResult X86::Lifter::collectOperands() {
       if (!inst.target->getValue(reg))
         return b.emitError()
                << "cannot lift register " << xed_reg_enum_t2str(reg);
+    } else if (name == XED_OPERAND_MEM0) {
+      if (failed(collectAddress()))
+        return failure();
     } else if (name != XED_OPERAND_IMM0 && name != XED_OPERAND_RELBR) {
       return b.emitError() << "cannot lift operand " << i << " of "
                            << xed_iform_enum_t2str(inst.getIForm());
@@ -66,6 +75,73 @@ LogicalResult X86::Lifter::collectOperands() {
       outputs.push_back(name);
   }
   return success();
+}
+
+/// Validate the address before creating any uses of target values.
+LogicalResult X86::Lifter::collectAddress() {
+  auto segment = xed_decoded_inst_get_seg_reg(&xed, 0);
+  if (segment == XED_REG_FS || segment == XED_REG_GS ||
+      inst.target->getMode() != x86::Mode::Long64)
+    return b.emitError("cannot lift a segmented address");
+
+  displacement = xed_decoded_inst_get_memory_displacement(&xed, 0);
+  auto baseReg = xed_decoded_inst_get_base_reg(&xed, 0);
+  if (baseReg == XED_REG_RIP || baseReg == XED_REG_EIP)
+    displacement += inst.loc.getOffset() + inst.loc.getLength();
+  else if (baseReg != XED_REG_INVALID) {
+    base = inst.target->getValue(baseReg);
+    if (!base)
+      return b.emitError() << "cannot lift address base "
+                           << xed_reg_enum_t2str(baseReg);
+  }
+  auto indexReg = xed_decoded_inst_get_index_reg(&xed, 0);
+  if (indexReg != XED_REG_INVALID) {
+    index = inst.target->getValue(indexReg);
+    if (!index)
+      return b.emitError() << "cannot lift address index "
+                           << xed_reg_enum_t2str(indexReg);
+  }
+  return success();
+}
+
+Value X86::Lifter::getAddress() {
+  unsigned width = xed_decoded_inst_get_memop_address_width(&xed, 0);
+  Value address;
+  if (base)
+    address = b.load(base);
+  if (index) {
+    Value offset = b.load(index);
+    unsigned scale = xed_decoded_inst_get_scale(&xed, 0);
+    if (scale > 1)
+      offset = b.mul(offset, scale);
+    if (address)
+      address = b.add(address, offset);
+    else
+      address = offset;
+  }
+  if (!address)
+    address = b.constant(b.getIntegerType(width), displacement);
+  else if (displacement < 0)
+    address = b.sub(address, -displacement);
+  else if (displacement > 0)
+    address = b.add(address, displacement);
+
+  // Address-size overrides wrap the offset before it is zero-extended.
+  if (width < 64)
+    address = b.zext(b.getI64Type(), address);
+  return address;
+}
+
+Value X86::Lifter::getStorage(xed_operand_enum_t name) {
+  if (name != XED_OPERAND_MEM0)
+    return inst.target->getValue(xed_decoded_inst_get_reg(&xed, name));
+
+  // A read-modify-write instruction computes its destination only once.
+  if (!memory) {
+    unsigned width = 8 * xed_decoded_inst_get_memory_operand_length(&xed, 0);
+    memory = b.deref(b.getIntegerType(width), getAddress());
+  }
+  return memory;
 }
 
 Value X86::Lifter::readOperand(unsigned index) {
@@ -82,13 +158,12 @@ Value X86::Lifter::readOperand(unsigned index) {
     return b.constant(b.getIntegerType(inst.getBranchTargetWidth()),
                       *inst.getControlFlow().getTarget());
   default:
-    return b.load(inst.target->getValue(xed_decoded_inst_get_reg(&xed, name)));
+    return b.load(getStorage(name));
   }
 }
 
 Instruction *X86::Lifter::writeOperand(unsigned index, Value value) {
-  auto reg = xed_decoded_inst_get_reg(&xed, outputs[index]);
-  return b.store(inst.target->getValue(reg), value);
+  return b.store(getStorage(outputs[index]), value);
 }
 
 FailureOr<Instruction *> X86::Lifter::lift() {

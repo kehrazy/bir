@@ -334,12 +334,86 @@ TEST(X86Test, LiftImplicitAccumulator) {
             b.getI8IntegerAttr(-1));
 }
 
+TEST(X86Test, LiftReadModifyWrite) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  // add dword ptr [rax], 4
+  auto add = target->decode({0x83, 0x00, 4}, 0x1000);
+  ASSERT_TRUE(succeeded(add));
+  auto lifted = add->lift(b);
+  ASSERT_TRUE(succeeded(lifted));
+  ASSERT_TRUE(succeeded(verify(*lifted)));
+  auto store = cast<Store>(*lifted);
+  auto ref = store.getDestination().getOwner<Deref>();
+  ASSERT_TRUE(ref);
+  EXPECT_EQ(ref.getType().getElementType(), b.getI32Type());
+  EXPECT_EQ(ref.getAddress().getType(), b.getI64Type());
+  EXPECT_EQ(ref.getAddress().getOwner<Load>().getSource(), target->rax);
+  EXPECT_EQ(ref.getLoc(), add->loc);
+  auto sum = store.getSource().getOwner<Add>();
+  ASSERT_TRUE(sum);
+  EXPECT_EQ(sum.getFlagsAttr(), add->getFlags());
+  EXPECT_EQ(sum.getLhs().getOwner<Load>().getSource(), ref.getResult());
+  EXPECT_TRUE(ref.getResult().hasNUses(2));
+  EXPECT_TRUE(target->rax.hasOneUse());
+  std::string text;
+  llvm::raw_string_ostream os(text);
+  os << store;
+  EXPECT_EQ(text, "[rax] = [rax] + 4");
+}
+
+TEST(X86Test, LiftAddress) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  // mov edx, [rbx + rcx * 4 - 8]
+  auto mov = target->decode({0x8b, 0x54, 0x8b, 0xf8}, 0);
+  ASSERT_TRUE(succeeded(mov));
+  auto lifted = mov->lift(b);
+  ASSERT_TRUE(succeeded(lifted));
+  ASSERT_TRUE(succeeded(verify(*lifted)));
+  auto store = cast<Store>(*lifted);
+  std::string text;
+  llvm::raw_string_ostream os(text);
+  os << store;
+  EXPECT_EQ(text, "edx = [rbx + rcx * 4 - 8]");
+  auto address = store.getSource()
+                     .getOwner<Load>()
+                     .getSource()
+                     .getOwner<Deref>()
+                     .getAddress();
+  auto baseAndIndex = address.getOwner<Sub>().getLhs().getOwner<Add>();
+  ASSERT_TRUE(baseAndIndex);
+  EXPECT_FALSE(baseAndIndex.getFlagsAttr());
+  EXPECT_FALSE(address.getOwner<Sub>().getFlagsAttr());
+}
+
+TEST(X86Test, LiftIndirectJump) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  // jmp qword ptr [rip - 8]
+  auto branch = target->decode({0xff, 0x25, 0xf8, 0xff, 0xff, 0xff}, 0x1000);
+  ASSERT_TRUE(succeeded(branch));
+  auto lifted = branch->lift(b);
+  ASSERT_TRUE(succeeded(lifted));
+  ASSERT_TRUE(succeeded(verify(*lifted)));
+  auto jump = cast<Jump>(*lifted);
+  EXPECT_FALSE(jump.getControlFlow().getTarget());
+  auto ref = jump.getTarget().getOwner<Load>().getSource().getOwner<Deref>();
+  ASSERT_TRUE(ref);
+  EXPECT_EQ(ref.getAddress().getOwner<Constant>().getValue(),
+            b.getI64IntegerAttr(0xffe));
+}
+
 TEST(X86Test, LiftFailure) {
   BIRContext ctx, other;
   OpBuilder b(&ctx), foreign(&other);
   auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
   auto add = target->decode({0x83, 0xc4, 4}, 0x1000);
-  auto memory = target->decode({0x83, 0x00, 4}, 0x1003);
+  // MOV a segment selector to memory is not a general-purpose register move.
+  auto memory = target->decode({0x8c, 0x18}, 0x1003);
   ASSERT_TRUE(succeeded(add) && succeeded(memory));
   SmallVector<Diagnostic> messages;
   ScopedDiagnosticHandler handler(
