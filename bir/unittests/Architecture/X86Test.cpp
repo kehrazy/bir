@@ -73,14 +73,24 @@ TEST(X86Test, LiftJump) {
     ASSERT_TRUE(succeeded(lifted));
     auto jump = cast<Jump>(*lifted);
     EXPECT_EQ(jump.getTarget().getType(), b.getIntegerType(width));
+    EXPECT_EQ(jump.getTarget().getOwner<Constant>().getValue(),
+              branch->getBranchTarget());
     auto flow = cast<ControlFlowInterface>(*lifted).getControlFlow();
     EXPECT_EQ(flow.getKind(), ControlFlow::Kind::Jump);
     EXPECT_EQ(flow.getTarget(), APInt::getAllOnes(width).getZExtValue());
   }
 
   auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  auto *legacy = ctx.getOrLoadArchitecture<X86>(x86::Mode::Legacy32);
+  // A near jump with a 16-bit operand size truncates the new IP.
+  auto nearJump = legacy->decode({0x66, 0xe9, 0x02, 0x00}, 0xfffc);
+  ASSERT_TRUE(succeeded(nearJump));
+  EXPECT_EQ(nearJump->getBranchTarget(), b.getI16IntegerAttr(2));
+  EXPECT_EQ(nearJump->getControlFlow().getTarget(), 2u);
+
   auto indirect = target->decode({0xff, 0xe0}, 0x40);
   ASSERT_TRUE(succeeded(indirect));
+  EXPECT_FALSE(indirect->getBranchTarget());
   auto lifted = indirect->lift(b);
   ASSERT_TRUE(succeeded(lifted));
   auto jump = cast<Jump>(*lifted);

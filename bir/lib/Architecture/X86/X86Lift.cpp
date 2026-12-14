@@ -155,8 +155,7 @@ Value X86::Lifter::readOperand(unsigned index) {
         b.getIntegerType(xed_decoded_inst_get_operand_width(&xed)), bits);
   }
   case XED_OPERAND_RELBR:
-    return b.constant(inst.getBranchTargetType(),
-                      *inst.getControlFlow().getTarget());
+    return b.constant(inst.getBranchTarget());
   default:
     return b.load(getStorage(name));
   }

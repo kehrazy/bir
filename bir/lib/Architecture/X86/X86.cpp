@@ -9,7 +9,6 @@
 #include "bir/Architecture/X86/X86.h"
 #include "bir/IR/BuiltinOps.h"
 #include "bir/IR/Verifier.h"
-#include "llvm/Support/MathExtras.h"
 #include "llvm/Support/Threading.h"
 
 #define GET_ATTRDEF_CLASSES
@@ -118,21 +117,23 @@ std::string X86::DecodedInstruction::getText() const {
   return text;
 }
 
-IntegerType X86::DecodedInstruction::getBranchTargetType() const {
-  if (target->is64Bit())
-    return target->getLinearAddressType();
-  return IntegerType::get(loc.getContext(),
-                          xed_operand_values_get_effective_operand_width(&xed));
+IntegerAttr X86::DecodedInstruction::getBranchTarget() const {
+  if (!xed_decoded_inst_get_branch_displacement_width(&xed))
+    return {};
+
+  IntegerType type = target->getLinearAddressType();
+  if (!target->is64Bit())
+    type = IntegerType::get(
+        loc.getContext(), xed_operand_values_get_effective_operand_width(&xed));
+  uint64_t next = loc.getOffset() + loc.getLength();
+  return IntegerAttr::get(
+      type, next + xed_decoded_inst_get_branch_displacement(&xed));
 }
 
 ControlFlow X86::DecodedInstruction::getControlFlow() const {
   std::optional<uint64_t> destination;
-  if (xed_decoded_inst_get_branch_displacement_width(&xed)) {
-    uint64_t next = loc.getOffset() + loc.getLength();
-    uint64_t address = next + xed_decoded_inst_get_branch_displacement(&xed);
-    destination = address & llvm::maskTrailingOnes<uint64_t>(
-                                getBranchTargetType().getWidth());
-  }
+  if (IntegerAttr address = getBranchTarget())
+    destination = address.getValue().getZExtValue();
   switch (xed_decoded_inst_get_category(&xed)) {
   case XED_CATEGORY_COND_BR:
     return ControlFlow::getConditionalJump(destination);

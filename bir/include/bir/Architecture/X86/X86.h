@@ -57,7 +57,8 @@ public:
     }
     StringRef getMnemonic() const;
     std::string getText() const;
-    IntegerType getBranchTargetType() const;
+    /// Return the absolute target of a relative branch, if present.
+    IntegerAttr getBranchTarget() const;
     ControlFlow getControlFlow() const;
     x86::FlagsAttr getFlags() const;
 
