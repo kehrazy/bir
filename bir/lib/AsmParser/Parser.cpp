@@ -68,6 +68,8 @@ private:
   LogicalResult parseNumber(Attribute &attr);
   LogicalResult parseDictionary(DictionaryAttr &dict);
   LogicalResult parseArray(Attribute &attr);
+  LogicalResult parseLocation(Attribute &attr);
+  LogicalResult parseUInt64(uint64_t &value);
 
   LogicalResult parseList(StringRef end,
                           llvm::function_ref<LogicalResult()> parseElement) {
@@ -310,6 +312,44 @@ LogicalResult Parser::parseArray(Attribute &attr) {
   return success();
 }
 
+LogicalResult Parser::parseUInt64(uint64_t &value) {
+  unsigned radix = input.consume_front("0x") ? 16 : 10;
+  if (input.consumeInteger(radix, value))
+    return error("expected an unsigned 64-bit integer");
+  skipTrivia();
+  return success();
+}
+
+LogicalResult Parser::parseLocation(Attribute &attr) {
+  if (failed(expect("loc")) || failed(expect("(")))
+    return failure();
+  if (consume("unknown")) {
+    attr = UnknownLoc::get(context);
+    return expect(")");
+  }
+  if (failed(expect("bytes")) || failed(expect("<")))
+    return failure();
+
+  // An untyped number starts the range. A typed literal is a view attribute.
+  StringRef saved = input;
+  uint64_t offset, length;
+  unsigned radix = input.consume_front("0x") ? 16 : 10;
+  bool hasOffset = !input.consumeInteger(radix, offset);
+  skipTrivia();
+  Attribute rangeView;
+  if (!hasOffset || !input.starts_with(",")) {
+    input = saved;
+    if (failed(parseAttribute(rangeView)) || failed(expect(",")) ||
+        failed(parseUInt64(offset)))
+      return failure();
+  }
+  if (failed(expect(",")) || failed(parseUInt64(length)) ||
+      failed(expect(">")) || failed(expect(")")))
+    return failure();
+  attr = ByteRangeLoc::get(context, offset, length, rangeView);
+  return success();
+}
+
 LogicalResult Parser::parseAttribute(Attribute &attr) {
   if (depth == maxDepth)
     return error("exceeded maximum nesting depth");
@@ -331,6 +371,8 @@ LogicalResult Parser::parseAttribute(Attribute &attr) {
     attr = dict;
     return success();
   }
+  if (input.starts_with("loc"))
+    return parseLocation(attr);
   if (consume("array"))
     return parseArray(attr);
   return parseNumber(attr);

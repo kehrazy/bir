@@ -56,6 +56,17 @@ TEST(ParserTest, Attributes) {
   }
 }
 
+TEST(ParserTest, ByteRange) {
+  BIRContext ctx;
+  ParserConfig config(&ctx);
+  auto loc = parseAttribute("loc(bytes<0xFFFFFFFFFFFFFFFF, 4>)", config);
+  EXPECT_EQ(loc, ByteRangeLoc::get(&ctx, UINT64_MAX, 4));
+  auto nested = parseAttribute("loc(bytes<42 : i64, 0x10, 8>)", config);
+  auto view = parseAttribute("42 : i64", config);
+  EXPECT_EQ(nested, ByteRangeLoc::get(&ctx, 16, 8, view));
+  EXPECT_EQ(parseAttribute("loc(unknown)", config), UnknownLoc::get(&ctx));
+}
+
 TEST(ParserTest, InvalidAttributes) {
   BIRContext ctx;
   ParserConfig config(&ctx);
