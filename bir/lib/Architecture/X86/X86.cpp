@@ -284,12 +284,57 @@ static unsigned getElementWidth(const xed_decoded_inst_t *inst, unsigned i) {
   }
 }
 
+// Mask registers are 64 bits wide even when the instruction uses a byte.
+static IntegerType getMaskOperandType(Builder &b, xed_iclass_enum_t iclass) {
+  switch (iclass) {
+  case XED_ICLASS_KADDB:
+  case XED_ICLASS_KANDB:
+  case XED_ICLASS_KANDNB:
+  case XED_ICLASS_KMOVB:
+  case XED_ICLASS_KNOTB:
+  case XED_ICLASS_KORB:
+  case XED_ICLASS_KXORB:
+  case XED_ICLASS_KXNORB:
+    return b.getI8Type();
+  case XED_ICLASS_KADDW:
+  case XED_ICLASS_KANDW:
+  case XED_ICLASS_KANDNW:
+  case XED_ICLASS_KMOVW:
+  case XED_ICLASS_KNOTW:
+  case XED_ICLASS_KORW:
+  case XED_ICLASS_KXORW:
+  case XED_ICLASS_KXNORW:
+    return b.getI16Type();
+  case XED_ICLASS_KADDD:
+  case XED_ICLASS_KANDD:
+  case XED_ICLASS_KANDND:
+  case XED_ICLASS_KMOVD:
+  case XED_ICLASS_KNOTD:
+  case XED_ICLASS_KORD:
+  case XED_ICLASS_KXORD:
+  case XED_ICLASS_KXNORD:
+    return b.getI32Type();
+  case XED_ICLASS_KADDQ:
+  case XED_ICLASS_KANDQ:
+  case XED_ICLASS_KANDNQ:
+  case XED_ICLASS_KMOVQ:
+  case XED_ICLASS_KNOTQ:
+  case XED_ICLASS_KORQ:
+  case XED_ICLASS_KXORQ:
+  case XED_ICLASS_KXNORQ:
+    return b.getI64Type();
+  default:
+    return {};
+  }
+}
+
 /// Number reads and writes independently. A read-modify-write destination
 /// occupies both lists. An APX new data destination occupies only the latter.
 LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
   Builder b(inst.loc.getContext());
   const auto *xed = &inst.xed;
   const auto *instruction = xed_decoded_inst_inst(xed);
+  maskType = getMaskOperandType(b, inst.getIClass());
   for (unsigned i = 0, e = xed_inst_noperands(instruction); i != e; ++i) {
     const auto *operand = xed_inst_operand(instruction, i);
     if (xed_operand_operand_visibility(operand) == XED_OPVIS_SUPPRESSED)

@@ -262,6 +262,46 @@ TEST_F(X86VectorTest, AbsoluteValue) {
             select.getFalseValue());
 }
 
+TEST_F(X86VectorTest, MaskArithmetic) {
+  auto add = lift({0xc5, 0xcc, 0x4a, 0xd6});
+  ASSERT_TRUE(succeeded(add));
+  auto store = cast<Store>(*add);
+  EXPECT_EQ(store.getDestination(), target->k2);
+  auto sum = store.getSource().getOwner<ZExt>().getInput().getOwner<Add>();
+  EXPECT_EQ(sum.getType(), b.getI16Type());
+  EXPECT_FALSE(sum.getFlagsAttr());
+  EXPECT_EQ(
+      sum.getLhs().getOwner<Trunc>().getInput().getOwner<Load>().getSource(),
+      target->k6);
+  auto full = lift({0xc4, 0xe1, 0xd4, 0x41, 0xef});
+  ASSERT_TRUE(succeeded(full));
+  auto bits = cast<Store>(*full).getSource().getOwner<And>();
+  ASSERT_TRUE(bits);
+  EXPECT_EQ(bits.getType(), b.getI64Type());
+  EXPECT_TRUE(bits.getRhs().getOwner<Load>());
+}
+
+TEST_F(X86VectorTest, MaskMove) {
+  auto reg = lift({0xc5, 0x79, 0x93, 0xeb});
+  ASSERT_TRUE(succeeded(reg));
+  auto store = cast<Store>(*reg);
+  EXPECT_EQ(store.getDestination(), target->r13d);
+  auto extend = store.getSource().getOwner<ZExt>();
+  EXPECT_EQ(extend.getInput().getType(), b.getI8Type());
+  EXPECT_EQ(extend.getType(), b.getI32Type());
+
+  auto mem = lift({0xc4, 0xe1, 0xf9, 0x91, 0x19});
+  ASSERT_TRUE(succeeded(mem));
+  store = cast<Store>(*mem);
+  EXPECT_EQ(store.getDestination().getType(), RefType::get(b.getI32Type()));
+  EXPECT_EQ(store.getSource()
+                .getOwner<Trunc>()
+                .getInput()
+                .getOwner<Load>()
+                .getSource(),
+            target->k3);
+}
+
 TEST_F(X86VectorTest, PackedComparison) {
   auto packed = lift({0x66, 0x0f, 0x76, 0xc1});
   ASSERT_TRUE(succeeded(packed));

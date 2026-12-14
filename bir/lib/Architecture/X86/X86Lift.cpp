@@ -111,8 +111,12 @@ Value X86::Lifter::readOperand(unsigned index, VectorType type) {
   else if (auto *mem = dyn_cast<Operands::MemoryOperand *>(storage))
     mem->elementType = type;
   Value source = getStorage(storage);
-  if (!type)
-    return b.load(source);
+  if (!type) {
+    Value value = b.load(source);
+    if (operands.maskType && value.getType() != operands.maskType)
+      value = b.trunc(operands.maskType, value);
+    return value;
+  }
   auto ref = dyn_cast<RefType>(source.getType());
   if (!ref) {
     Value value = b.load(source);
@@ -143,8 +147,12 @@ Value X86::Lifter::readOperand(unsigned index, VectorType type) {
 
 Instruction *X86::Lifter::writeOperand(unsigned index, Value value) {
   Value dest = getStorage(operands.outputs[index]);
-  if (!operands.vectorType)
+  if (!operands.vectorType) {
+    Type type = getElementTypeOrSelf(dest.getType());
+    if (operands.maskType && value.getType() != type)
+      value = b.zext(type, value);
     return b.store(dest, value);
+  }
   if (isa<RefType>(dest.getType())) {
     if (operands.mask)
       return b.create<vector::MaskedStore>(dest, getMask(), value);
@@ -362,6 +370,10 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VPADDW:
   case XED_ICLASS_VPADDD:
   case XED_ICLASS_VPADDQ:
+  case XED_ICLASS_KADDB:
+  case XED_ICLASS_KADDW:
+  case XED_ICLASS_KADDD:
+  case XED_ICLASS_KADDQ:
   case XED_ICLASS_ADD: {
     auto lhs = readOperand(0);
     auto rhs = readOperand(1);
@@ -378,6 +390,10 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VPSUBQ:
   case XED_ICLASS_SUB:
     return writeOperand(0, b.sub(readOperand(0), readOperand(1), flags));
+  case XED_ICLASS_KANDB:
+  case XED_ICLASS_KANDW:
+  case XED_ICLASS_KANDD:
+  case XED_ICLASS_KANDQ:
   case XED_ICLASS_AND:
   case XED_ICLASS_PAND:
   case XED_ICLASS_ANDPS:
@@ -388,6 +404,10 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VANDPS:
   case XED_ICLASS_VANDPD:
     return writeOperand(0, b.bitAnd(readOperand(0), readOperand(1), flags));
+  case XED_ICLASS_KORB:
+  case XED_ICLASS_KORW:
+  case XED_ICLASS_KORD:
+  case XED_ICLASS_KORQ:
   case XED_ICLASS_OR:
   case XED_ICLASS_POR:
   case XED_ICLASS_ORPS:
@@ -398,6 +418,10 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VORPS:
   case XED_ICLASS_VORPD:
     return writeOperand(0, b.bitOr(readOperand(0), readOperand(1), flags));
+  case XED_ICLASS_KXORB:
+  case XED_ICLASS_KXORW:
+  case XED_ICLASS_KXORD:
+  case XED_ICLASS_KXORQ:
   case XED_ICLASS_XOR:
   case XED_ICLASS_PXOR:
   case XED_ICLASS_XORPS:
@@ -408,6 +432,10 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VXORPS:
   case XED_ICLASS_VXORPD:
     return writeOperand(0, b.bitXor(readOperand(0), readOperand(1), flags));
+  case XED_ICLASS_KANDNB:
+  case XED_ICLASS_KANDNW:
+  case XED_ICLASS_KANDND:
+  case XED_ICLASS_KANDNQ:
   case XED_ICLASS_ANDN:
   case XED_ICLASS_PANDN:
   case XED_ICLASS_ANDNPS:
@@ -421,6 +449,17 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     Value inverted = b.bitXor(lhs, b.constant(lhs.getType(), -1));
     return writeOperand(0, b.bitAnd(inverted, readOperand(1), flags));
   }
+  case XED_ICLASS_KXNORB:
+  case XED_ICLASS_KXNORW:
+  case XED_ICLASS_KXNORD:
+  case XED_ICLASS_KXNORQ: {
+    Value bits = b.bitXor(readOperand(0), readOperand(1));
+    return writeOperand(0, b.bitXor(bits, b.constant(bits.getType(), -1)));
+  }
+  case XED_ICLASS_KNOTB:
+  case XED_ICLASS_KNOTW:
+  case XED_ICLASS_KNOTD:
+  case XED_ICLASS_KNOTQ:
   case XED_ICLASS_NOT: {
     Value input = readOperand(0);
     return writeOperand(0, b.bitXor(input, b.constant(input.getType(), -1)));
@@ -682,6 +721,10 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_PMOVZXDQ:
   case XED_ICLASS_VPMOVZXDQ:
     return liftExtension(/*isSigned=*/false, 32);
+  case XED_ICLASS_KMOVB:
+  case XED_ICLASS_KMOVW:
+  case XED_ICLASS_KMOVD:
+  case XED_ICLASS_KMOVQ:
   case XED_ICLASS_MOV:
   case XED_ICLASS_MOVAPD:
   case XED_ICLASS_MOVAPS:
