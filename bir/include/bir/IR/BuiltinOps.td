@@ -464,7 +464,11 @@ def BIR_Trap : BIR_Op<"trap", [
 
 def BIR_Call : BIR_Op<"call", [
     DeclareOpInterfaceMethods<ControlFlowInterface>]> {
-  let summary = "Call a target address after establishing the return linkage";
+  let summary = "Call the function at the target address";
+  let description = [{
+    The target is the expression evaluated at the call site. The architecture
+    determines where the return address is saved and how to resume execution.
+  }];
   let arguments = (ins AnyBits:$target);
   let hasCustomAssemblyFormat = 1;
 }
@@ -478,7 +482,11 @@ def BIR_Jump : BIR_Op<"jump", [
 
 def BIR_Return : BIR_Op<"return", [
     DeclareOpInterfaceMethods<ControlFlowInterface>]> {
-  let summary = "Return to the caller with an optional expression";
+  let summary = "Return to the caller with an optional result";
+  let description = [{
+    The optional value is the result supplied to the caller. The architecture
+    determines the continuation and any implicit stack adjustment.
+  }];
   let arguments = (ins Optional<AnyValue>:$value);
   let hasCustomAssemblyFormat = 1;
 }

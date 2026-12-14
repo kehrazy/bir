@@ -465,6 +465,9 @@ TEST(X86Test, NearCall) {
     ASSERT_TRUE(call);
     EXPECT_EQ(call->getNumOperands(), 1u);
     EXPECT_EQ(call->getNumRegions(), 0u);
+    EXPECT_EQ(call.getControlFlow().getKind(), ControlFlow::Kind::Call);
+    EXPECT_EQ(inst->getControlFlow().getTarget(),
+              call.getControlFlow().getTarget());
     EXPECT_EQ(call.getTarget().getType(), b.getIntegerType(width));
     EXPECT_EQ(call.getControlFlow().getTarget(), 0x1000 + bytes.size() - 1);
     EXPECT_EQ(inst->getReturnAddress(),
@@ -520,6 +523,9 @@ TEST(X86Test, NearReturn) {
     EXPECT_EQ(ret->getNumOperands(), 0u);
     EXPECT_EQ(ret->getNumRegions(), 0u);
     EXPECT_FALSE(ret.getValue());
+    std::string text;
+    llvm::raw_string_ostream(text) << ret;
+    EXPECT_EQ(text, "return");
     EXPECT_FALSE(inst->getReturnAddress());
     EXPECT_EQ(inst->getStackAdjustment(), adjustment);
     EXPECT_TRUE(target->getStackPointer().use_empty());
