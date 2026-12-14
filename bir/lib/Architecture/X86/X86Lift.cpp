@@ -31,6 +31,7 @@ private:
   Instruction *liftPackedCompare(bool isSigned);
   Instruction *liftMove();
   Instruction *liftShuffle(unsigned groupSize, unsigned start = 0);
+  Value readShiftCount();
   Instruction *liftUnpack(bool high);
   Instruction *liftBlockShuffle();
   Instruction *liftBlend();
@@ -294,6 +295,30 @@ Instruction *X86::Lifter::liftShuffle(unsigned groupSize, unsigned start) {
   return writeOperand(0, b.create<vector::Shuffle>(lhs, rhs, indices));
 }
 
+Value X86::Lifter::readShiftCount() {
+  if (auto imm = operands.getControlByte()) {
+    if (operands.maskType)
+      return b.constant(operands.maskType, *imm);
+    return b.constant(operands.vectorType, *imm);
+  }
+
+  // A shared count comes from the low 64 bits. Clamp before narrowing
+  // so large counts cannot wrap back into the valid range.
+  Value count =
+      b.load(getStorage(std::get<Operands::Storage>(operands.inputs[1])));
+  if (isa<VectorType>(count.getType()))
+    count = b.bitcast(b.getIntegerType(128), count);
+  if (count.getType() != b.getI64Type())
+    count = b.trunc(b.getI64Type(), count);
+  VectorType type = operands.vectorType;
+  auto element = cast<IntegerType>(type.getElementType());
+  if (element.getWidth() < 64) {
+    Value limit = b.constant(b.getI64Type(), element.getWidth());
+    count = b.trunc(element, b.select(b.ult(count, limit), count, limit));
+  }
+  return b.create<vector::Broadcast>(type, count);
+}
+
 Instruction *X86::Lifter::liftUnpack(bool high) {
   VectorType type = operands.vectorType;
   unsigned lanes = type.getShape().front();
@@ -488,6 +513,46 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VPSUBUSB:
   case XED_ICLASS_VPSUBUSW:
     return liftSaturating(/*isSigned=*/false, /*subtract=*/true);
+  case XED_ICLASS_PSLLW:
+  case XED_ICLASS_PSLLD:
+  case XED_ICLASS_PSLLQ:
+  case XED_ICLASS_VPSLLW:
+  case XED_ICLASS_VPSLLD:
+  case XED_ICLASS_VPSLLQ:
+  case XED_ICLASS_KSHIFTLB:
+  case XED_ICLASS_KSHIFTLW:
+  case XED_ICLASS_KSHIFTLD:
+  case XED_ICLASS_KSHIFTLQ:
+    return writeOperand(0, b.shl(readOperand(0), readShiftCount()));
+  case XED_ICLASS_PSRLW:
+  case XED_ICLASS_PSRLD:
+  case XED_ICLASS_PSRLQ:
+  case XED_ICLASS_VPSRLW:
+  case XED_ICLASS_VPSRLD:
+  case XED_ICLASS_VPSRLQ:
+  case XED_ICLASS_KSHIFTRB:
+  case XED_ICLASS_KSHIFTRW:
+  case XED_ICLASS_KSHIFTRD:
+  case XED_ICLASS_KSHIFTRQ:
+    return writeOperand(0, b.lshr(readOperand(0), readShiftCount()));
+  case XED_ICLASS_PSRAW:
+  case XED_ICLASS_PSRAD:
+  case XED_ICLASS_VPSRAW:
+  case XED_ICLASS_VPSRAD:
+  case XED_ICLASS_VPSRAQ:
+    return writeOperand(0, b.ashr(readOperand(0), readShiftCount()));
+  case XED_ICLASS_VPSLLVW:
+  case XED_ICLASS_VPSLLVD:
+  case XED_ICLASS_VPSLLVQ:
+    return writeOperand(0, b.shl(readOperand(0), readOperand(1)));
+  case XED_ICLASS_VPSRLVW:
+  case XED_ICLASS_VPSRLVD:
+  case XED_ICLASS_VPSRLVQ:
+    return writeOperand(0, b.lshr(readOperand(0), readOperand(1)));
+  case XED_ICLASS_VPSRAVW:
+  case XED_ICLASS_VPSRAVD:
+  case XED_ICLASS_VPSRAVQ:
+    return writeOperand(0, b.ashr(readOperand(0), readOperand(1)));
   case XED_ICLASS_PSIGNB:
   case XED_ICLASS_PSIGNW:
   case XED_ICLASS_PSIGND:

@@ -251,6 +251,9 @@ static unsigned getElementWidth(const xed_decoded_inst_t *inst, unsigned i) {
   case XED_ICLASS_PCMPGTW:
   case XED_ICLASS_PABSW:
   case XED_ICLASS_PSIGNW:
+  case XED_ICLASS_PSRAW:
+  case XED_ICLASS_PSLLW:
+  case XED_ICLASS_PSRLW:
   case XED_ICLASS_PADDSW:
   case XED_ICLASS_PADDUSW:
   case XED_ICLASS_PSUBSW:
@@ -269,6 +272,9 @@ static unsigned getElementWidth(const xed_decoded_inst_t *inst, unsigned i) {
   case XED_ICLASS_PCMPGTD:
   case XED_ICLASS_PABSD:
   case XED_ICLASS_PSIGND:
+  case XED_ICLASS_PSRAD:
+  case XED_ICLASS_PSLLD:
+  case XED_ICLASS_PSRLD:
   case XED_ICLASS_PMINSD:
   case XED_ICLASS_PMINUD:
   case XED_ICLASS_PMAXSD:
@@ -276,6 +282,8 @@ static unsigned getElementWidth(const xed_decoded_inst_t *inst, unsigned i) {
   case XED_ICLASS_PUNPCKHDQ:
   case XED_ICLASS_PUNPCKLDQ:
     return 32;
+  case XED_ICLASS_PSLLQ:
+  case XED_ICLASS_PSRLQ:
   case XED_ICLASS_PUNPCKHQDQ:
   case XED_ICLASS_PUNPCKLQDQ:
     return 64;
@@ -295,6 +303,8 @@ static IntegerType getMaskOperandType(Builder &b, xed_iclass_enum_t iclass) {
   case XED_ICLASS_KORB:
   case XED_ICLASS_KXORB:
   case XED_ICLASS_KXNORB:
+  case XED_ICLASS_KSHIFTLB:
+  case XED_ICLASS_KSHIFTRB:
     return b.getI8Type();
   case XED_ICLASS_KADDW:
   case XED_ICLASS_KANDW:
@@ -304,6 +314,8 @@ static IntegerType getMaskOperandType(Builder &b, xed_iclass_enum_t iclass) {
   case XED_ICLASS_KORW:
   case XED_ICLASS_KXORW:
   case XED_ICLASS_KXNORW:
+  case XED_ICLASS_KSHIFTLW:
+  case XED_ICLASS_KSHIFTRW:
     return b.getI16Type();
   case XED_ICLASS_KADDD:
   case XED_ICLASS_KANDD:
@@ -313,6 +325,8 @@ static IntegerType getMaskOperandType(Builder &b, xed_iclass_enum_t iclass) {
   case XED_ICLASS_KORD:
   case XED_ICLASS_KXORD:
   case XED_ICLASS_KXNORD:
+  case XED_ICLASS_KSHIFTLD:
+  case XED_ICLASS_KSHIFTRD:
     return b.getI32Type();
   case XED_ICLASS_KADDQ:
   case XED_ICLASS_KANDQ:
@@ -322,6 +336,8 @@ static IntegerType getMaskOperandType(Builder &b, xed_iclass_enum_t iclass) {
   case XED_ICLASS_KORQ:
   case XED_ICLASS_KXORQ:
   case XED_ICLASS_KXNORQ:
+  case XED_ICLASS_KSHIFTLQ:
+  case XED_ICLASS_KSHIFTRQ:
     return b.getI64Type();
   default:
     return {};

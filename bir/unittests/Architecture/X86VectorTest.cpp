@@ -262,6 +262,40 @@ TEST_F(X86VectorTest, AbsoluteValue) {
             select.getFalseValue());
 }
 
+TEST_F(X86VectorTest, ShiftCounts) {
+  auto imm = lift({0x62, 0x91, 0x15, 0x40, 0x72, 0xf0, 0x7b});
+  ASSERT_TRUE(succeeded(imm));
+  auto bits = cast<Store>(*imm).getSource().getOwner<Bitcast>();
+  auto shift = bits.getInput().getOwner<Shl>();
+  EXPECT_EQ(shift.getRhs().getOwner<Constant>().getValue(),
+            b.getI32IntegerAttr(123));
+  EXPECT_EQ(shift.getType(), b.getVectorType({16}, b.getI32Type()));
+
+  auto reg = lift({0x62, 0x21, 0x1d, 0x48, 0xe2, 0xc9});
+  ASSERT_TRUE(succeeded(reg));
+  bits = cast<Store>(*reg).getSource().getOwner<Bitcast>();
+  auto count =
+      bits.getInput().getOwner<AShr>().getRhs().getOwner<vector::Broadcast>();
+  ASSERT_TRUE(count);
+  auto clamp =
+      count.getSource().getOwner<Trunc>().getInput().getOwner<Select>();
+  EXPECT_EQ(clamp.getTrueValue().getType(), b.getI64Type());
+  EXPECT_EQ(clamp.getFalseValue().getOwner<Constant>().getValue(),
+            b.getI64IntegerAttr(32));
+
+  auto variable = lift({0x62, 0x82, 0xd5, 0x48, 0x47, 0xc2});
+  ASSERT_TRUE(succeeded(variable));
+  bits = cast<Store>(*variable).getSource().getOwner<Bitcast>();
+  shift = bits.getInput().getOwner<Shl>();
+  EXPECT_TRUE(shift.getRhs().getOwner<Bitcast>());
+  EXPECT_EQ(shift.getRhs().getType(), b.getVectorType({8}, b.getI64Type()));
+
+  auto mask = lift({0xc4, 0xe3, 0xf9, 0x30, 0xc9, 0x01});
+  ASSERT_TRUE(succeeded(mask));
+  auto value = cast<Store>(*mask).getSource().getOwner<ZExt>().getInput();
+  EXPECT_EQ(value.getOwner<LShr>().getType(), b.getI16Type());
+}
+
 TEST_F(X86VectorTest, MaskArithmetic) {
   auto add = lift({0xc5, 0xcc, 0x4a, 0xd6});
   ASSERT_TRUE(succeeded(add));
