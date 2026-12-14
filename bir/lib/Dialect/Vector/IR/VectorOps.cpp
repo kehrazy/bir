@@ -48,10 +48,23 @@ LogicalResult vector::Shuffle::verify() {
     if (llvm::is_contained(type.getShape(), -1))
       return emitOpError("expected fixed vector dimensions");
   }
-  if (result.getShape().front() != static_cast<int64_t>(getMask().size()))
+  if (bool(getMaskAttr()) == bool(getIndices()))
+    return emitOpError("expected exactly one static mask or vector of indices");
+  if (auto indices = getIndices()) {
+    VectorType type = indices.getType();
+    if (type.getShape().size() != 1 || !isa<IntegerType>(type.getElementType()))
+      return emitOpError("expected a rank-one vector of integer indices");
+    if (type.getShape().front() <= 0 ||
+        type.getShape().front() != result.getShape().front())
+      return emitOpError(
+          "index count must equal the fixed leading result dimension");
+    return success();
+  }
+  ArrayRef<int64_t> mask = *getMask();
+  if (result.getShape().front() != static_cast<int64_t>(mask.size()))
     return emitOpError("mask length must equal the leading result dimension");
   int64_t first = lhs.getShape().front(), second = rhs.getShape().front();
-  for (auto [i, index] : llvm::enumerate(getMask()))
+  for (auto [i, index] : llvm::enumerate(mask))
     if (index < -1 || (index >= first && index - first >= second))
       return emitOpError("mask index ")
              << index << " at position " << i << " is out of bounds";
@@ -59,9 +72,15 @@ LogicalResult vector::Shuffle::verify() {
 }
 
 void vector::Shuffle::print(OpAsmPrinter &printer) {
-  printer << "shuffle(" << getV1() << ", " << getV2() << ", [";
-  llvm::interleaveComma(getMask(), printer);
-  printer << "])";
+  printer << "shuffle(" << getV1() << ", " << getV2() << ", ";
+  if (auto mask = getMask()) {
+    printer << '[';
+    llvm::interleaveComma(*mask, printer);
+    printer << ']';
+  } else {
+    printer << getIndices();
+  }
+  printer << ')';
 }
 
 void vector::MaskedLoad::print(OpAsmPrinter &printer) {

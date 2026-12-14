@@ -40,8 +40,13 @@ def Vector_Shuffle : Vector_Op<"shuffle", [NoMemoryEffect]> {
     The mask indexes the leading dimension of v1 followed by that of v2.
     An index of -1 produces poison. All trailing dimensions and the element
     type are preserved. The mask length determines the leading result size.
+
+    A rank-one vector of unsigned indices can supply the mask at run time.
+    An out-of-bounds index produces poison in that row.
   }];
-  let arguments = (ins BIR_Vector:$v1, BIR_Vector:$v2, BIR_DenseI64ArrayAttr:$mask);
+  let arguments = (ins BIR_Vector:$v1, BIR_Vector:$v2,
+                       OptionalAttr<BIR_DenseI64ArrayAttr>:$mask,
+                       Optional<BIR_Vector>:$indices);
   let results = (outs BIR_Vector:$result);
   let builders = [
     OpBuilder<(ins "::bir::Value":$v1, "::bir::Value":$v2,
@@ -52,6 +57,14 @@ def Vector_Shuffle : Vector_Op<"shuffle", [NoMemoryEffect]> {
       auto result = $_builder.getVectorType(shape, type.getElementType());
       build($_builder, $_state, result, v1, v2,
             $_builder.getDenseI64ArrayAttr(mask));
+    }]>,
+    OpBuilder<(ins "::bir::Value":$v1, "::bir::Value":$v2,
+                   "::bir::Value":$indices), [{
+      auto type = ::llvm::cast<::bir::VectorType>(v1.getType());
+      ::llvm::SmallVector<int64_t> shape(type.getShape());
+      shape.front() = ::llvm::cast<::bir::VectorType>(indices.getType()).getShape().front();
+      auto result = $_builder.getVectorType(shape, type.getElementType());
+      build($_builder, $_state, result, v1, v2, nullptr, indices);
     }]>
   ];
   let hasVerifier = 1;

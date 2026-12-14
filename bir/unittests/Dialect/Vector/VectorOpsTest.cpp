@@ -60,6 +60,34 @@ TEST(VectorOpsTest, Shuffle) {
   EXPECT_TRUE(failed(check(b.getVectorType({1, 8}, b.getI8Type()))));
 }
 
+TEST(VectorOpsTest, DynamicShuffle) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  Value x = b.unknown(b.getVectorType({4, 2}, b.getI16Type()));
+  Value y = b.unknown(b.getVectorType({8, 2}, b.getI16Type()));
+  Value indices = b.unknown(b.getVectorType({6}, b.getI8Type()));
+  auto shuffle = vector::Shuffle::create(b, x, y, indices);
+  EXPECT_TRUE(succeeded(verify(shuffle)));
+  EXPECT_FALSE(shuffle.getMask());
+  EXPECT_EQ(shuffle.getIndices(), indices);
+  EXPECT_EQ(shuffle.getType(), b.getVectorType({6, 2}, b.getI16Type()));
+  std::string pretty;
+  llvm::raw_string_ostream(pretty) << shuffle;
+  EXPECT_EQ(pretty, "shuffle(?, ?, ?)");
+  ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
+  shuffle.setMaskAttr(b.getDenseI64ArrayAttr({0, 1, 2, 3, 4, 5}));
+  EXPECT_TRUE(failed(verify(shuffle)));
+  shuffle.removeMaskAttr();
+  for (auto type : {b.getVectorType({6, 1}, b.getI32Type()),
+                    b.getVectorType({6}, b.getF32Type()),
+                    b.getVectorType({5}, b.getI32Type())}) {
+    shuffle->setOperand(2, b.unknown(type));
+    EXPECT_TRUE(failed(verify(shuffle)));
+  }
+  shuffle->eraseOperand(2);
+  EXPECT_TRUE(failed(verify(shuffle)));
+}
+
 TEST(VectorOpsTest, MaskedAccess) {
   BIRContext ctx;
   ImplicitLocOpBuilder b(UnknownLoc::get(&ctx));

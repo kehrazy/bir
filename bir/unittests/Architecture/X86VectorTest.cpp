@@ -187,7 +187,7 @@ TEST_F(X86VectorTest, ByteGroups) {
   auto shift = lift({0xc5, 0xfd, 0x73, 0xf9, 0x03});
   ASSERT_TRUE(succeeded(shift));
   auto bits = cast<Store>(*shift).getSource().getOwner<Bitcast>();
-  auto indices = bits.getInput().getOwner<vector::Shuffle>().getMask();
+  auto indices = *bits.getInput().getOwner<vector::Shuffle>().getMask();
   EXPECT_EQ(indices.take_front(5), ArrayRef<int64_t>({32, 32, 32, 0, 1}));
   EXPECT_EQ(indices.slice(15, 5), ArrayRef<int64_t>({12, 32, 32, 32, 16}));
 
@@ -206,7 +206,7 @@ TEST_F(X86VectorTest, ByteGroups) {
   auto wide = lift({0x62, 0xf3, 0x75, 0x48, 0x03, 0xc2, 0x15});
   ASSERT_TRUE(succeeded(wide));
   bits = cast<Store>(*wide).getSource().getOwner<Bitcast>();
-  indices = bits.getInput().getOwner<vector::Shuffle>().getMask();
+  indices = *bits.getInput().getOwner<vector::Shuffle>().getMask();
   EXPECT_EQ(indices.front(), 5);
   EXPECT_EQ(indices.back(), 20);
 }
@@ -249,8 +249,8 @@ TEST_F(X86VectorTest, WideningReduction) {
     auto even = sum.getLhs().getOwner<vector::Shuffle>();
     auto odd = sum.getRhs().getOwner<vector::Shuffle>();
     EXPECT_EQ(even.getV1(), odd.getV1());
-    EXPECT_EQ(even.getMask().front(), 0);
-    EXPECT_EQ(odd.getMask().front(), 1);
+    EXPECT_EQ(even.getMask()->front(), 0);
+    EXPECT_EQ(odd.getMask()->front(), 1);
     value = even.getV1();
   }
   EXPECT_TRUE(value.getOwner<SExt>());
@@ -360,7 +360,7 @@ TEST_F(X86VectorTest, ExtractElement) {
   auto ext = cast<Store>(*byte).getSource().getOwner<ZExt>();
   auto bits = ext.getInput().getOwner<Bitcast>();
   EXPECT_EQ(bits.getType(), b.getI8Type());
-  EXPECT_EQ(bits.getInput().getOwner<vector::Shuffle>().getMask().front(), 14);
+  EXPECT_EQ(bits.getInput().getOwner<vector::Shuffle>().getMask()->front(), 14);
   auto word = lift({0x62, 0x63, 0x7d, 0x08, 0x15, 0x21, 0x7b});
   ASSERT_TRUE(succeeded(word));
   auto store = cast<Store>(*word);
@@ -373,7 +373,7 @@ TEST_F(X86VectorTest, InsertElement) {
   ASSERT_TRUE(succeeded(byte));
   auto bits = cast<Store>(*byte).getSource().getOwner<Bitcast>();
   auto insert = bits.getInput().getOwner<vector::Shuffle>();
-  EXPECT_EQ(insert.getMask()[11], 16);
+  EXPECT_EQ((*insert.getMask())[11], 16);
   EXPECT_EQ(insert.getV2().getType(), b.getVectorType({1}, b.getI8Type()));
   auto memory = lift({0x66, 0x0f, 0x3a, 0x21, 0x00, 0xe9});
   ASSERT_TRUE(succeeded(memory));
@@ -477,7 +477,7 @@ TEST_F(X86VectorTest, BroadcastGroups) {
   auto merge = bits.getInput().getOwner<Select>();
   auto repeat = merge.getTrueValue().getOwner<vector::Shuffle>();
   EXPECT_EQ(repeat.getV1(), repeat.getV2());
-  EXPECT_EQ(repeat.getMask().take_front(8),
+  EXPECT_EQ(repeat.getMask()->take_front(8),
             ArrayRef<int64_t>({0, 1, 2, 3, 0, 1, 2, 3}));
   auto load = repeat.getV1().getOwner<vector::MaskedLoad>();
   EXPECT_EQ(load.getMask().getType(), b.getVectorType({4}, b.getI1Type()));
@@ -516,7 +516,7 @@ TEST_F(X86VectorTest, ScalarMove) {
   merge = bits.getInput().getOwner<vector::Shuffle>();
   EXPECT_TRUE(merge.getV2().getOwner<Constant>());
   EXPECT_TRUE(merge.getV1().getOwner<Load>());
-  EXPECT_EQ(merge.getMask().size(), 2u);
+  EXPECT_EQ(merge.getMask()->size(), 2u);
 
   auto masked = lift({0x62, 0x71, 0x7e, 0x0a, 0x10, 0x3a});
   ASSERT_TRUE(succeeded(masked));
@@ -574,7 +574,7 @@ TEST_F(X86VectorTest, MaskedScalarArithmetic) {
   ASSERT_TRUE(succeeded(half));
   auto bits = cast<Store>(*half).getSource().getOwner<Bitcast>();
   auto merge = bits.getInput().getOwner<vector::Shuffle>();
-  EXPECT_EQ(merge.getMask().size(), 8u);
+  EXPECT_EQ(merge.getMask()->size(), 8u);
   auto select = merge.getV1().getOwner<Select>();
   auto add = select.getTrueValue().getOwner<Add>();
   EXPECT_EQ(add.getType(), b.getVectorType({1}, b.getF16Type()));
@@ -646,7 +646,7 @@ TEST_F(X86VectorTest, FusedSigns) {
   bits = cast<Store>(*alternating).getSource().getOwner<Bitcast>();
   auto addend =
       bits.getInput().getOwner<FMA>().getAddend().getOwner<vector::Shuffle>();
-  EXPECT_EQ(addend.getMask().take_front(4), ArrayRef<int64_t>({16, 1, 18, 3}));
+  EXPECT_EQ(addend.getMask()->take_front(4), ArrayRef<int64_t>({16, 1, 18, 3}));
 }
 
 TEST_F(X86VectorTest, FloatingPointRounding) {
@@ -724,7 +724,7 @@ TEST_F(X86VectorTest, Unpack) {
   ASSERT_TRUE(succeeded(packed));
   auto bits = cast<Store>(*packed).getSource().getOwner<Bitcast>();
   auto shuffle = bits.getInput().getOwner<vector::Shuffle>();
-  EXPECT_EQ(shuffle.getMask().take_front(10),
+  EXPECT_EQ(shuffle.getMask()->take_front(10),
             ArrayRef<int64_t>({4, 36, 5, 37, 6, 38, 7, 39, 12, 44}));
 
   auto mmx = lift({0x0f, 0x60, 0x00});
