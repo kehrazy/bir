@@ -98,20 +98,19 @@ Architecture *BIRContext::getOrLoadArchitecture(
 }
 
 const AbstractAttribute &BIRContext::getOrCreateAbstractAttribute(
-    TypeID id, AbstractAttribute::HasTraitFn hasTrait,
-    mlir::detail::InterfaceMap (*getInterfaces)()) {
+    TypeID id, llvm::function_ref<AbstractAttribute()> ctor) {
   auto *&info = impl->registeredAttributes[id];
   if (!info)
-    info = create<AbstractAttribute>(this, id, hasTrait, getInterfaces());
+    info = create<AbstractAttribute>(ctor());
   return *info;
 }
 
-const AbstractType &BIRContext::getOrCreateAbstractType(
-    TypeID id, AbstractType::HasTraitFn hasTrait,
-    mlir::detail::InterfaceMap (*getInterfaces)()) {
+const AbstractType &
+BIRContext::getOrCreateAbstractType(TypeID id,
+                                    llvm::function_ref<AbstractType()> ctor) {
   auto *&info = impl->registeredTypes[id];
   if (!info)
-    info = create<AbstractType>(this, id, hasTrait, getInterfaces());
+    info = create<AbstractType>(ctor());
   return *info;
 }
 

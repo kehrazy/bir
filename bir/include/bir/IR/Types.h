@@ -13,6 +13,7 @@
 #include "llvm/ADT/Hashing.h"
 
 namespace bir {
+class Type;
 namespace detail {
 struct TypeUniquer;
 } // namespace detail
@@ -21,11 +22,23 @@ struct TypeUniquer;
 class AbstractType {
 public:
   using HasTraitFn = bool (*)(TypeID);
+  using PrintAssemblyFn = void (*)(Type, AsmPrinter &);
+
+  template <typename T>
+  static AbstractType get(BIRContext *context) {
+    return AbstractType(context, T::getTypeID(), T::getHasTraitFn(),
+                        T::getInterfaceMap(),
+                        detail::getPrintAssemblyFn<T, Type>());
+  }
 
   AbstractType(BIRContext *context, TypeID typeID, HasTraitFn hasTrait,
-               mlir::detail::InterfaceMap &&interfaceMap)
+               mlir::detail::InterfaceMap &&interfaceMap,
+               PrintAssemblyFn printAssembly)
       : context(context), typeID(typeID), hasTraitFn(hasTrait),
-        interfaceMap(std::move(interfaceMap)) {}
+        interfaceMap(std::move(interfaceMap)), printAssembly(printAssembly) {}
+
+  PrintAssemblyFn getPrintAssemblyFn() const { return printAssembly; }
+
   template <typename T>
   typename T::Concept *getInterface() const {
     return interfaceMap.lookup<T>();
@@ -44,6 +57,7 @@ private:
   TypeID typeID;
   HasTraitFn hasTraitFn;
   mlir::detail::InterfaceMap interfaceMap;
+  PrintAssemblyFn printAssembly;
 };
 
 using TypeStorageAllocator = mlir::StorageUniquer::StorageAllocator;
@@ -123,7 +137,7 @@ struct TypeUniquer {
     TypeID id = T::getTypeID();
     auto initialize = [=](Storage *storage) {
       storage->abstractType = &ctx->getOrCreateAbstractType(
-          id, T::getHasTraitFn(), &T::getInterfaceMap);
+          id, [ctx] { return AbstractType::get<T>(ctx); });
     };
     if constexpr (std::is_same_v<Storage, TypeStorage>) {
       static_assert(sizeof...(Args) == 0, "singleton types have no parameters");

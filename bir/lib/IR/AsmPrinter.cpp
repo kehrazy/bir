@@ -63,6 +63,9 @@ void AsmPrinter::Impl::printType(Type type) {
     os << 'i' << intType.getWidth();
   } else if (isa<NoneType>(type)) {
     os << "none";
+  } else if (auto print = type.getAbstractType().getPrintAssemblyFn()) {
+    AsmPrinter printer(*this);
+    print(type, printer);
   } else {
     os << "<<UNKNOWN TYPE>>";
   }
@@ -112,6 +115,10 @@ void AsmPrinter::Impl::printAttribute(Attribute attr, bool elideType) {
   } else if (auto strAttr = dyn_cast<StringAttr>(attr)) {
     printEscapedString(strAttr.getValue());
     type = strAttr.getType();
+  } else if (auto print = attr.getAbstractAttribute().getPrintAssemblyFn()) {
+    AsmPrinter printer(*this);
+    print(attr, printer);
+    return;
   } else {
     os << "<<UNKNOWN ATTRIBUTE>>";
     return;

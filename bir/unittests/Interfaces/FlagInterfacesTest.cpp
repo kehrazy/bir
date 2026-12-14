@@ -23,6 +23,8 @@ public:
   MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(SubFlagsAttr)
   using Base::Base;
 
+  void print(AsmPrinter &printer) const { printer << "#native.sub_flags"; }
+
   ArrayRef<Attribute> getWrittenFlags() const {
     return getContext()->getOrLoadArchitecture<Target>()->flags;
   }
@@ -43,6 +45,11 @@ TEST(FlagWriteAttrInterfaceTest, DeferUntilConditionIsUsed) {
   Value rhs = builder.constant(builder.getI32Type(), 1);
   auto sub = Sub::create(builder, ByteRangeLoc::get(&ctx, 8, 2), lhs, rhs);
   sub->setAttr("native.flags", SubFlagsAttr::get(&ctx));
+  std::string text;
+  llvm::raw_string_ostream os(text);
+  sub->print(os, OpPrintingFlags().printGenericOpForm());
+  EXPECT_NE(text.find("{native.flags = #native.sub_flags}"), std::string::npos);
+
   auto flags = dyn_cast<FlagWriteAttrInterface>(sub->getAttr("native.flags"));
   ASSERT_TRUE(flags);
   EXPECT_EQ(flags.getWrittenFlags(), ArrayRef<Attribute>(target->flags));

@@ -12,7 +12,22 @@
 #include "bir/IR/BIRContext.h"
 #include "mlir/Support/StorageUniquer.h"
 
-namespace bir::detail {
+namespace bir {
+class AsmPrinter;
+
+namespace detail {
+template <typename T>
+using has_print =
+    decltype(std::declval<T>().print(std::declval<AsmPrinter &>()));
+
+template <typename T, typename Base>
+constexpr auto getPrintAssemblyFn() -> void (*)(Base, AsmPrinter &) {
+  if constexpr (llvm::is_detected<has_print, T>::value)
+    return
+        [](Base value, AsmPrinter &printer) { cast<T>(value).print(printer); };
+  return nullptr;
+}
+
 //===----------------------------------------------------------------------===//
 // StorageUserTraitBase
 //===----------------------------------------------------------------------===//
@@ -80,6 +95,7 @@ public:
   /// Utility for easy access to the storage instance.
   ImplType *getImpl() const { return static_cast<ImplType *>(this->impl); }
 };
-} // namespace bir::detail
+} // namespace detail
+} // namespace bir
 
 #endif // BIR_IR_STORAGEUNIQUERSUPPORT_H

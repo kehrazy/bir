@@ -96,11 +96,10 @@ private:
   Architecture *getOrLoadArchitecture(
       TypeID typeID, llvm::function_ref<std::unique_ptr<Architecture>()> ctor);
   const AbstractAttribute &
-  getOrCreateAbstractAttribute(TypeID id, bool (*hasTrait)(TypeID),
-                               mlir::detail::InterfaceMap (*getInterfaces)());
+  getOrCreateAbstractAttribute(TypeID id,
+                               llvm::function_ref<AbstractAttribute()> ctor);
   const AbstractType &
-  getOrCreateAbstractType(TypeID id, bool (*hasTrait)(TypeID),
-                          mlir::detail::InterfaceMap (*getInterfaces)());
+  getOrCreateAbstractType(TypeID id, llvm::function_ref<AbstractType()> ctor);
   AbstractObject *getOrCreateAbstractObject(TypeID typeID);
   mlir::detail::InterfaceMap &getInterfaceMap(TypeID typeID);
 

@@ -57,6 +57,31 @@ TEST(InstructionPrintTest, ResultNumber) {
   EXPECT_EQ(output, R"ir("test.split"() : () -> (i8, i32)#1)ir");
 }
 
+class TokenType : public Type::TypeBase<TokenType, Type, TypeStorage> {
+public:
+  using Base::Base;
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(TokenType)
+  void print(AsmPrinter &printer) const { printer << "!test.token"; }
+};
+
+class PacketLoc
+    : public Attribute::AttrBase<PacketLoc, LocationAttr, AttributeStorage,
+                                 AttributeTrait::IsLocation> {
+public:
+  using Base::Base;
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(PacketLoc)
+  void print(AsmPrinter &printer) const { printer << "loc(#test.packet)"; }
+};
+
+TEST(InstructionPrintTest, CustomTypeAndLocation) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto root = Unknown::create(b, PacketLoc::get(&ctx), TokenType::get(&ctx));
+  EXPECT_EQ(
+      print(root, OpPrintingFlags().printGenericOpForm().enableDebugInfo()),
+      R"ir("unknown"() : () -> !test.token loc(#test.packet))ir");
+}
+
 TEST(InstructionPrintTest, PrettyForm) {
   BIRContext ctx;
   OpBuilder b(&ctx);

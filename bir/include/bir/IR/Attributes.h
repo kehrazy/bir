@@ -13,6 +13,7 @@
 #include "llvm/ADT/Hashing.h"
 
 namespace bir {
+class Attribute;
 class StringAttr;
 namespace detail {
 struct AttributeUniquer;
@@ -22,11 +23,23 @@ struct AttributeUniquer;
 class AbstractAttribute {
 public:
   using HasTraitFn = bool (*)(TypeID);
+  using PrintAssemblyFn = void (*)(Attribute, AsmPrinter &);
+
+  template <typename T>
+  static AbstractAttribute get(BIRContext *context) {
+    return AbstractAttribute(context, T::getTypeID(), T::getHasTraitFn(),
+                             T::getInterfaceMap(),
+                             detail::getPrintAssemblyFn<T, Attribute>());
+  }
 
   AbstractAttribute(BIRContext *context, TypeID typeID, HasTraitFn hasTrait,
-                    mlir::detail::InterfaceMap &&interfaceMap)
+                    mlir::detail::InterfaceMap &&interfaceMap,
+                    PrintAssemblyFn printAssembly)
       : context(context), typeID(typeID), hasTraitFn(hasTrait),
-        interfaceMap(std::move(interfaceMap)) {}
+        interfaceMap(std::move(interfaceMap)), printAssembly(printAssembly) {}
+
+  PrintAssemblyFn getPrintAssemblyFn() const { return printAssembly; }
+
   template <typename T>
   typename T::Concept *getInterface() const {
     return interfaceMap.lookup<T>();
@@ -45,6 +58,7 @@ private:
   TypeID typeID;
   HasTraitFn hasTraitFn;
   mlir::detail::InterfaceMap interfaceMap;
+  PrintAssemblyFn printAssembly;
 };
 
 using AttributeStorageAllocator = mlir::StorageUniquer::StorageAllocator;
@@ -177,7 +191,7 @@ struct AttributeUniquer {
     TypeID id = T::getTypeID();
     auto initialize = [=](Storage *storage) {
       storage->abstractAttribute = &ctx->getOrCreateAbstractAttribute(
-          id, T::getHasTraitFn(), &T::getInterfaceMap);
+          id, [ctx] { return AbstractAttribute::get<T>(ctx); });
     };
     if constexpr (std::is_same_v<Storage, AttributeStorage>) {
       static_assert(sizeof...(Args) == 0,
