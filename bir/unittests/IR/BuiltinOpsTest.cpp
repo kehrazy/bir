@@ -45,7 +45,7 @@ TEST(BuiltinOpsTest, ControlFlow) {
   EXPECT_FALSE(ret.getValue());
   EXPECT_EQ(ret.getControlFlow().getKind(), ControlFlow::Kind::Return);
   auto value = b.ret(target->a);
-  EXPECT_EQ(value.getValue().getOwner<Load>().getSource(), target->a);
+  EXPECT_EQ(value.getValue(), target->a);
   std::string text;
   llvm::raw_string_ostream os(text);
   os << jump << ", " << ret << ", " << value;
@@ -191,6 +191,7 @@ TEST(BuiltinOpsTest, SharedDereference) {
   OpBuilder b(&ctx);
   auto *target = ctx.getOrLoadArchitecture<test::TestArchitecture>();
   auto ref = b.deref(b.getI32Type(), target->wide);
+  EXPECT_EQ(ref.getAddress(), target->wide);
   EXPECT_EQ(ref.getAddress().getType(), b.getI64Type());
   EXPECT_EQ(ref.getType(), RefType::get(b.getI32Type()));
   auto sum = b.add(b.load(ref), 4);
@@ -230,6 +231,9 @@ TEST(BuiltinOpsTest, VerifyDereference) {
   EXPECT_TRUE(failed(verify(Load::create(b, b.getI64Type(), ref))));
   EXPECT_TRUE(failed(verify(b.store(ref, addr))));
   EXPECT_TRUE(failed(verify(Add::create(b, ref, ref))));
+  EXPECT_TRUE(failed(verify(b.add(ref, ref))));
+  EXPECT_TRUE(failed(verify(b.add(ref, 4))));
+  EXPECT_TRUE(failed(verify(b.store(ref, ref))));
 }
 
 TEST(BuiltinOpsTest, AccessEffectsFollowOperands) {
@@ -278,8 +282,8 @@ TEST(BuiltinOpsTest, StoreExpression) {
   auto sum = write.getSource().getOwner<Add>();
   ASSERT_TRUE(sum);
   EXPECT_EQ(write.getDestination(), a);
-  EXPECT_EQ(sum.getLhs().getOwner<Load>().getSource(), a);
-  EXPECT_EQ(sum.getRhs().getOwner<Load>().getSource(), b);
+  EXPECT_EQ(sum.getLhs(), a);
+  EXPECT_EQ(sum.getRhs(), b);
   EXPECT_TRUE(a.hasNUses(2));
   EXPECT_TRUE(b.hasOneUse());
 
@@ -290,7 +294,7 @@ TEST(BuiltinOpsTest, StoreExpression) {
   EXPECT_EQ(increment.getRhs().getOwner<Constant>().getValue(),
             builder.getI32IntegerAttr(4));
   EXPECT_TRUE(failed(verify(builder.store(a, a + arch->wide))));
-  EXPECT_EQ(builder.store(a, b).getSource().getOwner<Load>().getSource(), b);
+  EXPECT_EQ(builder.store(a, b).getSource(), b);
 }
 
 TEST(BuiltinOpsTest, WideConstantBuilder) {
@@ -304,6 +308,28 @@ TEST(BuiltinOpsTest, WideConstantBuilder) {
   EXPECT_EQ(sum.getRhs().getOwner<Constant>().getValue(), highBit);
 }
 
+TEST(BuiltinOpsTest, PreserveOperands) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<test::TestArchitecture>();
+  Value x = target->a, y = target->b;
+  for (Instruction *op :
+       {b.add(x, y).getInstruction(), b.sub(x, y).getInstruction(),
+        b.mul(x, y).getInstruction(), b.eq(x, y).getInstruction(),
+        b.slt(x, y).getInstruction(), b.ult(x, y).getInstruction()}) {
+    EXPECT_EQ(op->getOperand(0), x);
+    EXPECT_EQ(op->getOperand(1), y);
+  }
+  EXPECT_EQ(b.zext(b.getI64Type(), x).getInput(), x);
+  EXPECT_EQ(b.jump(x).getTarget(), x);
+  EXPECT_EQ(b.ret(x).getValue(), x);
+  EXPECT_EQ(b.store(x, y).getSource(), y);
+  EXPECT_EQ(b.deref(b.getI8Type(), x).getAddress(), x);
+  auto read = b.load(x);
+  EXPECT_EQ(read.getSource(), x);
+  EXPECT_EQ(b.add(read, y).getLhs(), read.getResult());
+}
+
 TEST(BuiltinOpsTest, ArithmeticBuilders) {
   BIRContext ctx;
   OpBuilder b(&ctx);
@@ -312,7 +338,7 @@ TEST(BuiltinOpsTest, ArithmeticBuilders) {
   auto square = b.mul(sum, sum);
   auto write = b.store(arch->a, b.sub(1, square));
   ASSERT_TRUE(succeeded(verify(write)));
-  EXPECT_EQ(sum.getLhs().getOwner<Load>().getSource(), arch->a);
+  EXPECT_EQ(sum.getLhs(), arch->a);
   EXPECT_EQ(sum.getRhs().getOwner<Constant>().getValue(),
             b.getI32IntegerAttr(4));
   EXPECT_EQ(square.getLhs(), sum.getResult());

@@ -362,15 +362,14 @@ x86::FlagsAttr::materializeCondition(OpBuilder &builder, Instruction *producer,
   if (auto sub = dyn_cast<Sub>(producer)) {
     if (sub.getFlagsAttr() != *this)
       return failure();
-    // Reuse the producer's exact operands. The arithmetic helpers would
-    // insert a load for a bare architecture value.
+    // Compare the original operands even if the difference wraps.
     Value lhs = sub.getLhs(), rhs = sub.getRhs();
     if (isa<EqualAttr>(condition))
-      return b.create<Eq>(lhs, rhs).getResult();
+      return b.eq(lhs, rhs).getResult();
     if (isa<LessAttr>(condition))
-      return b.create<SLt>(lhs, rhs).getResult();
+      return b.slt(lhs, rhs).getResult();
     if (isa<BelowAttr>(condition))
-      return b.create<ULt>(lhs, rhs).getResult();
+      return b.ult(lhs, rhs).getResult();
     return failure();
   }
 
@@ -384,6 +383,6 @@ x86::FlagsAttr::materializeCondition(OpBuilder &builder, Instruction *producer,
   }
   // An unsigned addition carried if the sum wrapped below either operand.
   if (isa<BelowAttr>(condition))
-    return b.create<ULt>(sum, add.getLhs()).getResult();
+    return b.ult(sum, add.getLhs()).getResult();
   return failure();
 }

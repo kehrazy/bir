@@ -69,24 +69,16 @@ Constant OpBuilder::constant(Type type, int64_t value) {
 
 Load OpBuilder::load(Value source) { return Load::create(*this, source); }
 
-static Value readOperand(OpBuilder &builder, Value value) {
-  if (!value.getOwner() || isa<RefType>(value.getType()))
-    return builder.load(value);
-  return value;
-}
-
 Deref OpBuilder::deref(Type elementType, Value address) {
-  return Deref::create(*this, RefType::get(elementType),
-                       readOperand(*this, address));
+  return Deref::create(*this, RefType::get(elementType), address);
 }
 
 Store OpBuilder::store(Value destination, Value source) {
-  return Store::create(*this, destination, readOperand(*this, source));
+  return Store::create(*this, destination, source);
 }
 
 Add OpBuilder::add(Value lhs, Value rhs, FlagWriteAttrInterface flags) {
-  return Add::create(*this, readOperand(*this, lhs), readOperand(*this, rhs),
-                     flags);
+  return Add::create(*this, lhs, rhs, flags);
 }
 
 Add OpBuilder::add(Value lhs, int64_t rhs, FlagWriteAttrInterface flags) {
@@ -98,8 +90,7 @@ Add OpBuilder::add(int64_t lhs, Value rhs, FlagWriteAttrInterface flags) {
 }
 
 Sub OpBuilder::sub(Value lhs, Value rhs, FlagWriteAttrInterface flags) {
-  return Sub::create(*this, readOperand(*this, lhs), readOperand(*this, rhs),
-                     flags);
+  return Sub::create(*this, lhs, rhs, flags);
 }
 
 Sub OpBuilder::sub(Value lhs, int64_t rhs, FlagWriteAttrInterface flags) {
@@ -111,8 +102,7 @@ Sub OpBuilder::sub(int64_t lhs, Value rhs, FlagWriteAttrInterface flags) {
 }
 
 Mul OpBuilder::mul(Value lhs, Value rhs, FlagWriteAttrInterface flags) {
-  return Mul::create(*this, readOperand(*this, lhs), readOperand(*this, rhs),
-                     flags);
+  return Mul::create(*this, lhs, rhs, flags);
 }
 
 Mul OpBuilder::mul(Value lhs, int64_t rhs, FlagWriteAttrInterface flags) {
@@ -123,33 +113,27 @@ Mul OpBuilder::mul(int64_t lhs, Value rhs, FlagWriteAttrInterface flags) {
   return mul(constant(getElementTypeOrSelf(rhs.getType()), lhs), rhs, flags);
 }
 
-Eq OpBuilder::eq(Value lhs, Value rhs) {
-  return Eq::create(*this, readOperand(*this, lhs), readOperand(*this, rhs));
-}
+Eq OpBuilder::eq(Value lhs, Value rhs) { return Eq::create(*this, lhs, rhs); }
 
 SLt OpBuilder::slt(Value lhs, Value rhs) {
-  return SLt::create(*this, readOperand(*this, lhs), readOperand(*this, rhs));
+  return SLt::create(*this, lhs, rhs);
 }
 
 ULt OpBuilder::ult(Value lhs, Value rhs) {
-  return ULt::create(*this, readOperand(*this, lhs), readOperand(*this, rhs));
+  return ULt::create(*this, lhs, rhs);
 }
 
 ZExt OpBuilder::zext(IntegerType type, Value input) {
-  return ZExt::create(*this, type, readOperand(*this, input));
+  return ZExt::create(*this, type, input);
 }
 
 Jump OpBuilder::jump(uint64_t address) {
   return jump(constant(getIntegerAttr(getI64Type(), APInt(64, address))));
 }
 
-Jump OpBuilder::jump(Value target) {
-  return Jump::create(*this, readOperand(*this, target));
-}
+Jump OpBuilder::jump(Value target) { return Jump::create(*this, target); }
 
-Return OpBuilder::ret(Value value) {
-  return Return::create(*this, value ? readOperand(*this, value) : Value{});
-}
+Return OpBuilder::ret(Value value) { return Return::create(*this, value); }
 
 Value bir::operator+(Value lhs, Value rhs) {
   return OpBuilder(lhs.getContext()).add(lhs, rhs);
