@@ -33,3 +33,25 @@ def Test_Call : BIR_Op<"call"> {
 def Test_Return : BIR_Op<"return"> {
   let arguments = (ins Optional<AnyValue>:$value);
 }
+
+// DECL-LABEL: class Segmented : public ::bir::Op<Segmented,
+// DECL-SAME: ::bir::OpTrait::AttrSizedOperandSegments
+// DECL: getNumOperandGroups()
+// DECL-NEXT: return 3;
+// DECL: getPrefix() const
+// DECL-NEXT: auto operands = getODSOperands(0);
+// DECL-NEXT: if (operands.empty()) return {};
+// DECL: getInputMutable()
+// DECL-NEXT: return getODSOpOperands(1).front();
+// DECL: getArgs() const
+// DECL-NEXT: return getODSOperands(2);
+// DEF-LABEL: void Segmented::build
+// DEF: odsState.addAttribute(getOperandSegmentSizeAttr(), odsBuilder.getDenseI32ArrayAttr({prefix ? 1 : 0, 1, static_cast<int32_t>(args.size())}));
+// DEF-LABEL: ::llvm::LogicalResult Segmented::verifyInvariantsImpl
+// DEF: if (getODSOperands(0).size() > 1)
+// DEF: if (getODSOperands(1).size() != 1)
+// DEF: for (::bir::Value odsOperand : getODSOperands(2))
+def Test_Segmented : BIR_Op<"segmented", [AttrSizedOperandSegments]> {
+  let arguments = (ins Optional<AnyValue>:$prefix, AnyBits:$input,
+                        Variadic<AnyBits>:$args);
+}

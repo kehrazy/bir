@@ -69,6 +69,9 @@ public:
   void emitDef(raw_ostream &os) const { opClass.writeDefTo(os); }
 
 private:
+  bool hasOperandSegments() const {
+    return op.getTrait("::mlir::OpTrait::AttrSizedOperandSegments");
+  }
   void genTraits();
   void genSideEffectInterfaceMethods();
   void genOpInterfaceMethods(const InterfaceTrait &trait);
@@ -96,13 +99,19 @@ OpEmitter::OpEmitter(const Operator &op)
     PrintFatalError(op.getLoc(), "expected a fixed number of regions");
   if (op.getNumNativeAttributes() != op.getNumAttributes())
     PrintFatalError(op.getLoc(), "derived attributes are not supported");
-  // A single trailing group needs no segment size attribute.
-  for (auto values : {op.getOperands(), op.getResults()})
+  if (hasOperandSegments() && op.getNumVariableLengthOperands() < 2)
+    PrintFatalError(op.getLoc(), "expected at least two variable length "
+                                 "operand groups for AttrSizedOperandSegments");
+  auto checkGroups = [&](Operator::const_value_range values, bool segmented) {
     for (auto [i, value] : llvm::enumerate(values))
-      if (value.isVariableLength() &&
-          (i + 1 != llvm::range_size(values) || value.isVariadicOfVariadic()))
+      if (value.isVariadicOfVariadic() ||
+          (!segmented && value.isVariableLength() &&
+           i + 1 != llvm::range_size(values)))
         PrintFatalError(op.getLoc(), "expected a single trailing optional or "
                                      "variadic operand or result group");
+  };
+  checkGroups(op.getOperands(), hasOperandSegments());
+  checkGroups(op.getResults(), false);
 
   genTraits();
   genSideEffectInterfaceMethods();
@@ -283,7 +292,9 @@ void OpEmitter::genSideEffectInterfaceMethods() {
       const auto &value = isOperand ? op.getOperand(location.index)
                                     : op.getResult(location.index);
       std::string index = std::to_string(location.index);
-      if (value.isVariableLength()) {
+      if (isOperand && hasOperandSegments()) {
+        body << "  for (auto &operand : getODSOpOperands(" << index << "))\n  ";
+      } else if (value.isVariableLength()) {
         body << "  for (unsigned idx = " << index
              << "; idx < getInstruction()->"
              << (isOperand ? "getNumOperands" : "getNumResults")
@@ -291,7 +302,8 @@ void OpEmitter::genSideEffectInterfaceMethods() {
         index = "idx";
       }
       std::string argument =
-          isOperand
+          isOperand && hasOperandSegments() ? "&operand, "
+          : isOperand
               ? "&getInstruction()->getOpOperand(" + index + "), "
               : "::bir::Value(getInstruction()->getResult(" + index + ")), ";
       body << llvm::formatv(addEffectCode, effect, argument, parameters, stage,
@@ -519,20 +531,29 @@ void OpEmitter::genAttributeAccessors() {
 //===----------------------------------------------------------------------===//
 
 void OpEmitter::genNamedAccessors() {
+  if (hasOperandSegments()) {
+    auto *count = opClass.addStaticMethod<Method::Constexpr>(
+        "unsigned", "getNumOperandGroups");
+    count->body() << "  return " << op.getNumOperands() << ";";
+  }
   auto genAccessors = [&](Operator::const_value_range values, bool isOperand) {
     for (auto [i, value] : llvm::enumerate(values)) {
       if (value.name.empty())
         continue;
       std::string getter = op.getGetterName(value.name);
+      bool segmented = isOperand && hasOperandSegments();
       if (value.isVariadic()) {
         auto *method = opClass.addMethod(isOperand ? "::bir::OperandRange"
                                                    : "::bir::ResultRange",
                                          getter, Method::ConstInline);
         if (!method)
           PrintFatalError(op.getLoc(), "duplicate getter " + getter);
-        method->body() << "  return getInstruction()->"
-                       << (isOperand ? "getOperands" : "getResults")
-                       << "().drop_front(" << i << ");";
+        if (segmented)
+          method->body() << "  return getODSOperands(" << i << ");";
+        else
+          method->body() << "  return getInstruction()->"
+                         << (isOperand ? "getOperands" : "getResults")
+                         << "().drop_front(" << i << ");";
         continue;
       }
       auto type =
@@ -540,20 +561,32 @@ void OpEmitter::genNamedAccessors() {
       auto *method = opClass.addMethod(type, getter, Method::ConstInline);
       if (!method)
         PrintFatalError(op.getLoc(), "duplicate getter " + getter);
-      if (value.isOptional())
-        method->body() << "  if (getInstruction()->"
-                       << (isOperand ? "getNumOperands" : "getNumResults")
-                       << "() == " << i << ") return {};\n";
-      method->body() << "  return ::llvm::cast<" << type
-                     << ">(getInstruction()->"
-                     << (isOperand ? "getOperand" : "getResult") << "(" << i
-                     << "));";
+      if (segmented) {
+        method->body() << "  auto operands = getODSOperands(" << i << ");\n";
+        if (value.isOptional())
+          method->body() << "  if (operands.empty()) return {};\n";
+        method->body() << "  return ::llvm::cast<" << type
+                       << ">(operands.front());";
+      } else {
+        if (value.isOptional())
+          method->body() << "  if (getInstruction()->"
+                         << (isOperand ? "getNumOperands" : "getNumResults")
+                         << "() == " << i << ") return {};\n";
+        method->body() << "  return ::llvm::cast<" << type
+                       << ">(getInstruction()->"
+                       << (isOperand ? "getOperand" : "getResult") << "(" << i
+                       << "));";
+      }
       if (isOperand && !value.isOptional()) {
         auto *mut =
             opClass.addInlineMethod("::bir::OpOperand &", getter + "Mutable");
         if (!mut)
           PrintFatalError(op.getLoc(), "duplicate mutable getter " + getter);
-        mut->body() << "  return getInstruction()->getOpOperand(" << i << ");";
+        if (segmented)
+          mut->body() << "  return getODSOpOperands(" << i << ").front();";
+        else
+          mut->body() << "  return getInstruction()->getOpOperand(" << i
+                      << ");";
       }
     }
   };
@@ -692,6 +725,22 @@ void OpEmitter::genDefaultBuilder(bool inferTypes) {
       body << "  if (" << operand << ")\n  ";
     body << "  odsState.addOperands(" << operand << ");\n";
   }
+  if (hasOperandSegments()) {
+    body << "  odsState.addAttribute(getOperandSegmentSizeAttr(), "
+            "odsBuilder.getDenseI32ArrayAttr({";
+    for (auto [i, name] : llvm::enumerate(operands)) {
+      if (i)
+        body << ", ";
+      const auto &operand = op.getOperand(i);
+      if (operand.isOptional())
+        body << name << " ? 1 : 0";
+      else if (operand.isVariadic())
+        body << "static_cast<int32_t>(" << name << ".size())";
+      else
+        body << "1";
+    }
+    body << "}));\n";
+  }
   for (const auto &attr : op.getAttributes()) {
     if (attr.attr.isOptional())
       body << "  if (" << attr.name << ")\n  ";
@@ -762,13 +811,25 @@ void OpEmitter::genVerifier() {
     for (auto [i, value] : llvm::enumerate(values)) {
       if (value.name.empty())
         continue;
-      if (value.isVariableLength())
+      if (value.isVariableLength() ||
+          (getter == "getOperand" && hasOperandSegments()))
         ctx.addSubst(value.name, op.getGetterName(value.name) + "()");
       else
         ctx.addSubst(value.name,
                      "getInstruction()->" + getter + "(" + Twine(i) + ")");
     }
   };
+  if (hasOperandSegments()) {
+    for (auto [i, operand] : llvm::enumerate(op.getOperands())) {
+      if (operand.isVariadic())
+        continue;
+      body << "  if (getODSOperands(" << i << ").size() "
+           << (operand.isOptional() ? ">" : "!=")
+           << " 1)\n    return emitOpError(\"expected "
+           << (operand.isOptional() ? "at most " : "")
+           << "one operand in segment " << i << "\");\n";
+    }
+  }
   bindValues(op.getOperands(), "getOperand");
   bindValues(op.getResults(), "getResult");
 
@@ -827,7 +888,8 @@ void OpEmitter::genVerifier() {
       StringRef kind = getter == "getOperand" ? "operand" : "result";
       StringRef count =
           getter == "getOperand" ? "getNumOperands" : "getNumResults";
-      if (value.isOptional())
+      bool segmented = getter == "getOperand" && hasOperandSegments();
+      if (value.isOptional() && !segmented)
         body << "  if (getInstruction()->" << count << "() > " << i + 1
              << ")\n    return emitOpError(\"expected at most " << i + 1 << " "
              << kind << "(s)\");\n";
@@ -837,12 +899,23 @@ void OpEmitter::genVerifier() {
       std::string index = variable ? "odsIndex" : std::to_string(i);
       std::string type =
           ("getInstruction()->" + getter + "(" + index + ").getType()").str();
+      if (segmented)
+        type = "odsOperand.getType()";
       ctx.withSelf(type);
       auto condition = tgfmtOrFatal(
           getConstraintFmtOrigin(value.constraint, op, "type predicate"),
           value.constraint.getConditionTemplate(), ctx);
       if (condition == "true")
         continue;
+      if (segmented) {
+        body << "  for (::bir::Value odsOperand : getODSOperands(" << i
+             << "))\n"
+             << "    if (!(" << condition << "))\n"
+             << "      return emitOpError(\"operand segment #" << i
+             << " must be " << escapeString(value.constraint.getSummary())
+             << ", but got \") << " << type << ";\n";
+        continue;
+      }
       if (variable)
         body << "  for (unsigned odsIndex = " << i
              << "; odsIndex < getInstruction()->" << count

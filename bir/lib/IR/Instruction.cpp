@@ -269,6 +269,25 @@ LogicalResult OpTrait::impl::verifyAtLeastNOperands(Instruction *op,
   return success();
 }
 
+LogicalResult OpTrait::impl::verifyOperandSizeAttr(Instruction *op,
+                                                   unsigned numSegments) {
+  auto sizes = op->getAttrOfType<DenseI32ArrayAttr>("operandSegmentSizes");
+  if (!sizes || sizes.asArrayRef().size() != numSegments)
+    return op->emitOpError()
+           << "expected " << numSegments << " operand segment sizes";
+  uint64_t total = 0;
+  for (int32_t size : sizes.asArrayRef()) {
+    if (size < 0)
+      return op->emitOpError("operand segment sizes must be non-negative");
+    total += size;
+  }
+  if (total != op->getNumOperands())
+    return op->emitOpError()
+           << "operand segment sizes sum to " << total << ", but found "
+           << op->getNumOperands() << " operands";
+  return success();
+}
+
 LogicalResult OpTrait::impl::verifyZeroResults(Instruction *op) {
   if (op->getNumResults() != 0)
     return op->emitOpError() << "requires zero results";

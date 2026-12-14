@@ -49,3 +49,13 @@ def SideEffectOpD : TEST_Op<"side_effect_op_d",
 // CHECK-LABEL: void SideEffectOpE::getEffects
 // CHECK-NEXT: }
 def SideEffectOpE : TEST_Op<"side_effect_op_e", [NoMemoryEffect]>;
+
+// CHECK-LABEL: void SideEffectOpSegmented::getEffects
+// CHECK: for (auto &operand : getODSOpOperands(0))
+// CHECK-NEXT: effects.emplace_back(::bir::MemoryEffects::Read::get(), &operand,
+// CHECK: for (auto &operand : getODSOpOperands(1))
+// CHECK-NEXT: effects.emplace_back(::bir::MemoryEffects::Write::get(), &operand,
+def SideEffectOpSegmented : TEST_Op<"segmented", [AttrSizedOperandSegments]> {
+  let arguments = (ins Arg<Variadic<AnyValue>, "", [MemRead]>:$sources,
+                        Arg<Optional<AnyValue>, "", [MemWrite]>:$dest);
+}

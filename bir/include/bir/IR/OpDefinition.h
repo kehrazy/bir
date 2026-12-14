@@ -77,6 +77,7 @@ LogicalResult verifyZeroOperands(Instruction *op);
 LogicalResult verifyOneOperand(Instruction *op);
 LogicalResult verifyNOperands(Instruction *op, unsigned numOperands);
 LogicalResult verifyAtLeastNOperands(Instruction *op, unsigned numOperands);
+LogicalResult verifyOperandSizeAttr(Instruction *op, unsigned numSegments);
 LogicalResult verifySameTypeOperands(Instruction *op);
 LogicalResult verifyZeroResults(Instruction *op);
 LogicalResult verifyOneResult(Instruction *op);
@@ -195,6 +196,42 @@ public:
 template <typename ConcreteType>
 class VariadicOperands
     : public detail::MultiOperandTraitBase<ConcreteType, VariadicOperands> {};
+
+/// Partition the flat operand list into independently sized ODS groups.
+template <typename ConcreteType>
+class AttrSizedOperandSegments
+    : public TraitBase<ConcreteType, AttrSizedOperandSegments> {
+public:
+  static constexpr ::llvm::StringLiteral getOperandSegmentSizeAttr() {
+    return "operandSegmentSizes";
+  }
+
+  std::pair<unsigned, unsigned>
+  getODSOperandIndexAndLength(unsigned index) const {
+    Instruction *op = this->getInstruction();
+    auto sizes =
+        op->getAttrOfType<DenseI32ArrayAttr>(getOperandSegmentSizeAttr())
+            .asArrayRef();
+    unsigned start = 0;
+    for (int32_t size : sizes.take_front(index))
+      start += size;
+    return {start, sizes[index]};
+  }
+
+  OperandRange getODSOperands(unsigned index) const {
+    auto [start, length] = getODSOperandIndexAndLength(index);
+    return this->getInstruction()->getOperands().slice(start, length);
+  }
+
+  MutableArrayRef<OpOperand> getODSOpOperands(unsigned index) {
+    auto [start, length] = getODSOperandIndexAndLength(index);
+    return this->getInstruction()->getOpOperands().slice(start, length);
+  }
+
+  static LogicalResult verifyTrait(Instruction *op) {
+    return impl::verifyOperandSizeAttr(op, ConcreteType::getNumOperandGroups());
+  }
+};
 
 //===----------------------------------------------------------------------===//
 // Result Traits
