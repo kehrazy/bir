@@ -315,7 +315,11 @@ public:
         os << '#' << result.getResultNumber();
       return;
     }
-    printKeywordOrString(value.getName());
+    if (!flags.shouldPrintGenericOpForm() &&
+        InstructionName::lookup(value.getName(), value.getContext()))
+      printString(value.getName());
+    else
+      printKeywordOrString(value.getName());
     if (flags.shouldPrintInputTypes() && !flags.shouldPrintGenericOpForm())
       os << " : " << value.getType();
   }
@@ -326,21 +330,14 @@ public:
       return;
     }
     auto print = op->getName().getPrintAssemblyFn();
-    bool functional = op->getName().isRegistered() && !op->getNumRegions() &&
-                      !op->getPropertiesStorageSize();
-    if ((print || functional) && !flags.shouldPrintGenericOpForm()) {
+    if (print && !flags.shouldPrintGenericOpForm()) {
       bool grouped =
           op->getNumResults() &&
           (!op->getAttrs().empty() ||
            (flags.shouldPrintDebugInfo() && !isa<UnknownLoc>(op->getLoc())));
       if (grouped)
         os << '(';
-      if (print)
-        print(op, *this);
-      else {
-        printFunctionalOp(op);
-        printOptionalAttrDict(op->getAttrs());
-      }
+      print(op, *this);
       printOptionalLocationSpecifier(op->getLoc());
       if (grouped)
         os << ')';

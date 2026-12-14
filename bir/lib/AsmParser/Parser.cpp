@@ -863,17 +863,17 @@ private:
 };
 } // namespace
 
-InstructionName Parser::parseCustomOperationName(StringRef opName) {
-  InstructionName name(opName, context);
-  if (name.isRegistered() || opName.contains('.'))
-    return name;
+std::optional<InstructionName>
+Parser::parseCustomOperationName(StringRef opName) {
+  if (auto opInfo = InstructionName::lookup(opName, context))
+    return opInfo;
 
   // If the operation doesn't have a dialect prefix try using the default
   // dialect.
   StringRef dialectName = state.defaultDialectStack.back();
-  if (dialectName.empty())
-    return name;
-  return InstructionName((dialectName + "." + opName).str(), context);
+  if (dialectName.empty() || opName.contains('.'))
+    return std::nullopt;
+  return InstructionName::lookup((dialectName + "." + opName).str(), context);
 }
 
 ParseResult Parser::parseCustomOperation(SMLoc nameLoc, Block &block,
@@ -887,29 +887,12 @@ ParseResult Parser::parseCustomOperation(SMLoc nameLoc, Block &block,
       [&]() { this->state.defaultDialectStack.pop_back(); });
 
   CustomOpAsmParser opParser(nameLoc, *this, block, expected);
-  auto parse = state.name.getParseAssemblyFn();
-  if (parse) {
-    if (failed(parse(opParser, state)) || opParser.didEmitError())
-      return failure();
-  } else {
-    if (!state.name.isRegistered() && !config.allowsUnregisteredDialects())
-      return bir::emitError(state.location)
-             << "unregistered operation '" << state.name << "'";
-    if (opParser.parseLParen() || opParser.parseOperandList(state.operands) ||
-        opParser.parseRParen())
-      return failure();
-    if (consumeIf(Token::colon)) {
-      if (parseFunctionResultTypes(state.types))
-        return failure();
-    } else if (!state.name.hasTrait<OpTrait::ZeroResults>()) {
-      if (state.name.hasTrait<OpTrait::SameOperandsAndResultType>() &&
-          !state.operands.empty())
-        expected = state.operands.front().getType();
-      if (!expected)
-        return emitError("expected result type");
-      state.types.push_back(expected);
-    }
-  }
+  auto parseAssemblyFn = state.name.getParseAssemblyFn();
+  if (!parseAssemblyFn)
+    return emitError(nameLoc, "operation '")
+           << state.name << "' has no custom assembly form";
+  if (parseAssemblyFn(opParser, state) || opParser.didEmitError())
+    return failure();
   op = create(block, state);
   return success(op != nullptr);
 }
@@ -948,6 +931,7 @@ ParseResult Parser::parsePrimary(Block &block, Value &value, Type expected) {
     return success();
   }
 
+  bool quoted = getToken().is(Token::string);
   Operand operand;
   if (failed(parseOperand(block, operand)))
     return failure();
@@ -955,11 +939,14 @@ ParseResult Parser::parsePrimary(Block &block, Value &value, Type expected) {
     value = operand.value;
     return success();
   }
-  InstructionName opName = parseCustomOperationName(operand.name);
+  auto opName = quoted ? std::nullopt : parseCustomOperationName(operand.name);
   if (getToken().is(Token::l_paren) ||
-      (opName.getParseAssemblyFn() &&
+      (opName && opName->getParseAssemblyFn() &&
        getToken().isNot(Token::colon, Token::equal))) {
-    InstructionState state(getEncodedSourceLocation(start), opName);
+    if (!opName)
+      return emitError(start, "unregistered operation '")
+             << operand.name << "'";
+    InstructionState state(getEncodedSourceLocation(start), *opName);
     Instruction *owner;
     if (failed(parseCustomOperation(start, block, state, owner, expected)))
       return failure();
@@ -1054,27 +1041,26 @@ ParseResult Parser::parseStatementImpl(Block &block, Instruction *&op) {
   llvm::SaveAndRestore<unsigned> guard(depth, depth + 1);
 
   if (isCurrentTokenAKeyword()) {
-    std::string name;
-    if (failed(parseName(name)))
-      return failure();
-    InstructionName opName = parseCustomOperationName(name);
-    if ((opName.getParseAssemblyFn() &&
-         getToken().isNot(Token::l_paren, Token::equal, Token::colon)) ||
-        (getToken().is(Token::l_paren) &&
-         !opName.hasTrait<OpTrait::OneResult>())) {
-      InstructionState state(getEncodedSourceLocation(start), opName);
+    StringRef name = getTokenSpelling();
+    auto opName = parseCustomOperationName(name);
+    if (opName && !opName->hasTrait<OpTrait::OneResult>()) {
+      consumeToken();
+      InstructionState state(getEncodedSourceLocation(start), *opName);
       return parseCustomOperation(start, block, state, op);
     }
-    if (getToken().is(Token::l_brace) && config.allowsUnregisteredDialects()) {
-      InstructionState state(getEncodedSourceLocation(start), name);
-      if (failed(parseRegion(*state.addRegion())))
+    if (!opName && config.allowsUnregisteredDialects()) {
+      consumeToken();
+      if (getToken().is(Token::l_brace)) {
+        InstructionState state(getEncodedSourceLocation(start), name);
+        if (parseRegion(*state.addRegion()))
+          return failure();
+        op = create(block, state);
+        return success(op != nullptr);
+      }
+      if (getToken().is(Token::error))
         return failure();
-      op = create(block, state);
-      return success(op != nullptr);
+      resetToken(start.getPointer());
     }
-    if (getToken().is(Token::error))
-      return failure();
-    resetToken(start.getPointer());
   }
 
   Value lhs;

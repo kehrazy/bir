@@ -19,3 +19,6 @@
 
 // CHECK-NEXT: nop {tag = "escaped\22quote"}
 nop {tag = "escaped\"quote"} // The comment ends at the newline.
+
+// CHECK-NEXT: "nop" : i8 = "load" : i8
+"nop" : i8 = "load" : i8

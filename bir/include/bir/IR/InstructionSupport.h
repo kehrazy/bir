@@ -16,6 +16,7 @@
 #include "llvm/ADT/Hashing.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
+#include <optional>
 
 namespace llvm {
 class BitVector;
@@ -95,6 +96,10 @@ public:
   using InterfaceMap = mlir::detail::InterfaceMap;
 
   InstructionName(StringRef name, BIRContext *context);
+
+  /// Look up a registered instruction without creating an unregistered name.
+  static std::optional<InstructionName> lookup(StringRef name,
+                                               BIRContext *context);
 
   template <typename ConcreteOp>
   static InstructionName get(BIRContext *context) {

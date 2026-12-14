@@ -144,14 +144,21 @@ void BIRContext::addDestructor(void *object, void (*destroy)(void *)) {
 // InstructionName
 //===----------------------------------------------------------------------===//
 
+std::optional<InstructionName> InstructionName::lookup(StringRef name,
+                                                       BIRContext *context) {
+  auto &impl = *context->impl;
+  auto it = impl.registeredOperationsByName.find(name);
+  if (it != impl.registeredOperationsByName.end())
+    return InstructionName(it->second);
+  return std::nullopt;
+}
+
 InstructionName::InstructionName(StringRef name, BIRContext *context) {
-  BIRContextImpl &ctxImpl = *context->impl;
-  auto registered = ctxImpl.registeredOperationsByName.find(name);
-  if (LLVM_LIKELY(registered != ctxImpl.registeredOperationsByName.end())) {
-    impl = registered->second;
+  if (auto registered = lookup(name, context)) {
+    impl = registered->impl;
     return;
   }
-
+  BIRContextImpl &ctxImpl = *context->impl;
   auto [it, inserted] = ctxImpl.unregisteredOperationsByName.try_emplace(name);
   if (inserted) {
     auto *object = context->getOrCreateAbstractObject(TypeID::get<void>());

@@ -155,7 +155,7 @@ private:
   ParseResult parseOperand(Block &block, Operand &operand);
   ParseResult resolveOperands(InstructionState &state,
                               ArrayRef<Operand> operands);
-  InstructionName parseCustomOperationName(StringRef name);
+  std::optional<InstructionName> parseCustomOperationName(StringRef name);
   ParseResult parseCustomOperation(SMLoc nameLoc, Block &block,
                                    InstructionState &state, Instruction *&op,
                                    Type expected = {});
