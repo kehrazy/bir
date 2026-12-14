@@ -18,4 +18,5 @@ add_subdirectory(lib)
 
 if(LLVM_INCLUDE_TESTS)
   add_subdirectory(unittests)
+  add_subdirectory(test)
 endif()

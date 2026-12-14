@@ -1,0 +1,37 @@
+# This file is licensed under the Apache License v2.0 with LLVM Exceptions.
+# See https://llvm.org/LICENSE.txt for license information.
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+load("//llvm:lit_test.bzl", "lit_expand_template")
+
+package(default_visibility = ["//visibility:public"])
+
+licenses(["notice"])
+
+lit_expand_template(
+    name = "lit_site_cfg_py",
+    testonly = True,
+    out = "lit.site.cfg.py",
+    dirname_substitutions = {
+        "@BIR_SOURCE_DIR@": "//bir:BUILD.bazel",
+        "@BIR_TOOLS_DIR@": "//bir:BUILD.bazel",
+        "@LLVM_TOOLS_DIR@": "//llvm:BUILD.bazel",
+        "@MLIR_SOURCE_DIR@": "//mlir:BUILD.bazel",
+    },
+    substitutions = {
+        "r\"@BIR_BINARY_DIR@\"": "os.environ[\"TEST_UNDECLARED_OUTPUTS_DIR\"]",
+    },
+    template = "lit.site.cfg.py.in",
+)
+
+filegroup(
+    name = "lit_data",
+    testonly = True,
+    data = [
+        "lit.cfg.py",
+        "lit.site.cfg.py",
+        "//llvm:FileCheck",
+        "//llvm:count",
+        "//llvm:not",
+    ],
+)
