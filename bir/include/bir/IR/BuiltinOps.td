@@ -9,6 +9,7 @@
 #ifndef BIR_IR_BUILTINOPS_TD
 #define BIR_IR_BUILTINOPS_TD
 
+include "bir/IR/BuiltinTypes.td"
 include "bir/IR/OpBase.td"
 include "bir/IR/OpAsmInterface.td"
 include "bir/Interfaces/ControlFlowInterfaces.td"
@@ -39,14 +40,37 @@ def BIR_Constant : BIR_Op<"constant", [ConstantLike, NoMemoryEffect,
   ];
 }
 
-def BIR_Load : BIR_Op<"load", [SameOperandsAndResultType]> {
+def BIR_Deref : BIR_Op<"deref", [NoMemoryEffect]> {
+  let summary = "Refer to storage at an address";
+  let description = [{
+    A dereference identifies a typed location without accessing its contents.
+    A read-modify-write expression can share the same reference between its
+    load and its store.
+  }];
+  let arguments = (ins AnyBits:$address);
+  let results = (outs BIR_Ref:$result);
+  let hasCustomAssemblyFormat = 1;
+}
+
+def BIR_Load : BIR_Op<"load", [
+    PredOpTrait<"result must have the source element type",
+      CPred<"::bir::getElementTypeOrSelf($source.getType()) == $result.getType()">>]> {
   let hasCustomAssemblyFormat = 1;
   let summary = "Read the current value of the source";
   let arguments = (ins Arg<AnyValue, "source", [MemRead]>:$source);
   let results = (outs AnyValue:$result);
+  let builders = [
+    OpBuilder<(ins "::bir::Value":$source), [{
+      build($_builder, $_state, ::bir::getElementTypeOrSelf(source.getType()),
+            source);
+    }]>
+  ];
 }
 
-def BIR_Store : BIR_Op<"store", [SameTypeOperands]> {
+def BIR_Store : BIR_Op<"store", [
+    PredOpTrait<"source must have the destination element type",
+      CPred<"::bir::getElementTypeOrSelf($destination.getType()) == "
+            "$source.getType()">>]> {
   let hasCustomAssemblyFormat = 1;
   let summary = "Write the source expression to the destination";
   let arguments = (ins Arg<AnyValue, "destination", [MemWrite]>:$destination,

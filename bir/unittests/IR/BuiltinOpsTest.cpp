@@ -186,6 +186,52 @@ TEST(BuiltinOpsTest, AssignmentOwnsTheSumOperand) {
   EXPECT_TRUE(failed(verify(Store::create(builder, arch->wide, sum))));
 }
 
+TEST(BuiltinOpsTest, SharedDereference) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<test::TestArchitecture>();
+  auto ref = b.deref(b.getI32Type(), target->wide);
+  EXPECT_EQ(ref.getAddress().getType(), b.getI64Type());
+  EXPECT_EQ(ref.getType(), RefType::get(b.getI32Type()));
+  auto sum = b.add(ref, 4);
+  auto store = b.store(ref, sum);
+  ASSERT_TRUE(succeeded(verify(store)));
+  auto load = sum.getLhs().getOwner<Load>();
+  ASSERT_TRUE(load);
+  EXPECT_EQ(load.getType(), b.getI32Type());
+  EXPECT_EQ(store.getDestination(), load.getSource());
+  EXPECT_EQ(store.getDestination(), ref.getResult());
+  EXPECT_TRUE(ref->getResult(0).hasNUses(2));
+
+  auto address = cast<MemoryEffectOpInterface>(ref.getInstruction());
+  auto read = cast<MemoryEffectOpInterface>(load.getInstruction());
+  auto write = cast<MemoryEffectOpInterface>(store.getInstruction());
+  EXPECT_TRUE(address.hasNoEffect());
+  EXPECT_TRUE(read.getEffectOnValue<MemoryEffects::Read>(ref.getResult()));
+  EXPECT_TRUE(write.getEffectOnValue<MemoryEffects::Write>(ref.getResult()));
+
+  ref.getAddressMutable().set(b.load(target->a));
+  std::string pretty, generic;
+  llvm::raw_string_ostream os(pretty), genericOS(generic);
+  os << store;
+  store->print(genericOS, OpPrintingFlags().printGenericOpForm());
+  EXPECT_EQ(pretty, "[a] = [a] + 4");
+  EXPECT_NE(generic.find("ref<i32>"), std::string::npos);
+}
+
+TEST(BuiltinOpsTest, VerifyDereference) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto addr = b.unknown(b.getI64Type());
+  auto ref = b.deref(b.getI32Type(), addr);
+  ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
+  EXPECT_TRUE(failed(verify(Deref::create(b, b.getI32Type(), addr))));
+  EXPECT_TRUE(failed(verify(Deref::create(b, ref.getType(), ref))));
+  EXPECT_TRUE(failed(verify(Load::create(b, b.getI64Type(), ref))));
+  EXPECT_TRUE(failed(verify(b.store(ref, addr))));
+  EXPECT_TRUE(failed(verify(Add::create(b, ref, ref))));
+}
+
 TEST(BuiltinOpsTest, AccessEffectsFollowOperands) {
   BIRContext ctx;
   OpBuilder b(&ctx);

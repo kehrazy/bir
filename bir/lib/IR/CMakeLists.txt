@@ -23,6 +23,7 @@ llvm_add_library(BIRIR
 
   DEPENDS
   BIRBuiltinOpsIncGen
+  BIRBuiltinTypesIncGen
   BIRControlFlowInterfacesIncGen
   BIRFlagInterfacesIncGen
   BIRSideEffectInterfacesIncGen

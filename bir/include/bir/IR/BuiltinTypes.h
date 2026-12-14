@@ -11,7 +11,18 @@
 
 #include "bir/IR/Types.h"
 
+#define GET_TYPEDEF_CLASSES
+#include "bir/IR/BuiltinTypes.h.inc"
+
 namespace bir {
+/// Return the element type of a reference, or the type itself for a plain
+/// value.
+inline Type getElementTypeOrSelf(Type type) {
+  if (auto ref = dyn_cast<RefType>(type))
+    return ref.getElementType();
+  return type;
+}
+
 namespace detail {
 struct IntegerTypeStorage;
 } // namespace detail

@@ -19,6 +19,7 @@
 namespace bir {
 class Add;
 class Constant;
+class Deref;
 class Eq;
 class Jump;
 class Load;
@@ -135,6 +136,7 @@ public:
   Unknown unknown(Type type);
   Constant constant(IntegerAttr value);
   Constant constant(Type type, int64_t value);
+  Deref deref(Type elementType, Value address);
   Load load(Value source);
   Store store(Value destination, Value source);
 

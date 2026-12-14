@@ -19,8 +19,12 @@ void Constant::print(OpAsmPrinter &printer) {
   printer.printAttributeWithoutType(getValue());
 }
 
+void Deref::print(OpAsmPrinter &printer) {
+  printer << '[' << getAddress() << ']';
+}
+
 void Load::print(OpAsmPrinter &printer) {
-  if (getSource().getOwner())
+  if (getSource().getOwner() && !isa<RefType>(getSource().getType()))
     printer << "load(" << getSource() << ')';
   else
     printer << getSource();
@@ -66,9 +70,14 @@ Constant OpBuilder::constant(Type type, int64_t value) {
 Load OpBuilder::load(Value source) { return Load::create(*this, source); }
 
 static Value readOperand(OpBuilder &builder, Value value) {
-  if (!value.getOwner())
+  if (!value.getOwner() || isa<RefType>(value.getType()))
     return builder.load(value);
   return value;
+}
+
+Deref OpBuilder::deref(Type elementType, Value address) {
+  return Deref::create(*this, RefType::get(elementType),
+                       readOperand(*this, address));
 }
 
 Store OpBuilder::store(Value destination, Value source) {
@@ -81,11 +90,11 @@ Add OpBuilder::add(Value lhs, Value rhs, FlagWriteAttrInterface flags) {
 }
 
 Add OpBuilder::add(Value lhs, int64_t rhs, FlagWriteAttrInterface flags) {
-  return add(lhs, constant(lhs.getType(), rhs), flags);
+  return add(lhs, constant(getElementTypeOrSelf(lhs.getType()), rhs), flags);
 }
 
 Add OpBuilder::add(int64_t lhs, Value rhs, FlagWriteAttrInterface flags) {
-  return add(constant(rhs.getType(), lhs), rhs, flags);
+  return add(constant(getElementTypeOrSelf(rhs.getType()), lhs), rhs, flags);
 }
 
 Sub OpBuilder::sub(Value lhs, Value rhs, FlagWriteAttrInterface flags) {
@@ -94,11 +103,11 @@ Sub OpBuilder::sub(Value lhs, Value rhs, FlagWriteAttrInterface flags) {
 }
 
 Sub OpBuilder::sub(Value lhs, int64_t rhs, FlagWriteAttrInterface flags) {
-  return sub(lhs, constant(lhs.getType(), rhs), flags);
+  return sub(lhs, constant(getElementTypeOrSelf(lhs.getType()), rhs), flags);
 }
 
 Sub OpBuilder::sub(int64_t lhs, Value rhs, FlagWriteAttrInterface flags) {
-  return sub(constant(rhs.getType(), lhs), rhs, flags);
+  return sub(constant(getElementTypeOrSelf(rhs.getType()), lhs), rhs, flags);
 }
 
 Mul OpBuilder::mul(Value lhs, Value rhs, FlagWriteAttrInterface flags) {
@@ -107,11 +116,11 @@ Mul OpBuilder::mul(Value lhs, Value rhs, FlagWriteAttrInterface flags) {
 }
 
 Mul OpBuilder::mul(Value lhs, int64_t rhs, FlagWriteAttrInterface flags) {
-  return mul(lhs, constant(lhs.getType(), rhs), flags);
+  return mul(lhs, constant(getElementTypeOrSelf(lhs.getType()), rhs), flags);
 }
 
 Mul OpBuilder::mul(int64_t lhs, Value rhs, FlagWriteAttrInterface flags) {
-  return mul(constant(rhs.getType(), lhs), rhs, flags);
+  return mul(constant(getElementTypeOrSelf(rhs.getType()), lhs), rhs, flags);
 }
 
 Eq OpBuilder::eq(Value lhs, Value rhs) {

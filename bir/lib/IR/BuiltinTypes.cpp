@@ -7,6 +7,10 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/IR/BuiltinTypes.h"
+#include "bir/IR/OpImplementation.h"
+
+#define GET_TYPEDEF_CLASSES
+#include "bir/IR/BuiltinTypes.cpp.inc"
 
 using namespace bir;
 
@@ -37,3 +41,7 @@ IntegerType IntegerType::get(BIRContext *context, unsigned width) {
 }
 
 unsigned IntegerType::getWidth() const { return getImpl()->width; }
+
+void RefType::print(AsmPrinter &printer) const {
+  printer << getMnemonic() << '<' << getElementType() << '>';
+}

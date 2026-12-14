@@ -78,6 +78,7 @@ cc_library(
     includes = ["include"],
     deps = [
         ":BuiltinOpsIncGen",
+        ":BuiltinTypesIncGen",
         ":ControlFlowInterfacesIncGen",
         ":FlagInterfacesIncGen",
         ":OpAsmInterfaceIncGen",
@@ -140,6 +141,24 @@ gentbl_cc_library(
     deps = [":InterfaceTdFiles"],
 )
 
+td_library(
+    name = "BuiltinTypesTdFiles",
+    srcs = ["include/bir/IR/BuiltinTypes.td"],
+    includes = ["include"],
+    deps = [":OpBaseTdFiles"],
+)
+
+gentbl_cc_library(
+    name = "BuiltinTypesIncGen",
+    tbl_outs = {
+        "include/bir/IR/BuiltinTypes.h.inc": ["-gen-typedef-decls"],
+        "include/bir/IR/BuiltinTypes.cpp.inc": ["-gen-typedef-defs"],
+    },
+    tblgen = ":bir-tblgen",
+    td_file = "include/bir/IR/BuiltinTypes.td",
+    deps = [":OpBaseTdFiles"],
+)
+
 gentbl_cc_library(
     name = "BuiltinOpsIncGen",
     tbl_outs = {
@@ -149,6 +168,7 @@ gentbl_cc_library(
     tblgen = ":bir-tblgen",
     td_file = "include/bir/IR/BuiltinOps.td",
     deps = [
+        ":BuiltinTypesTdFiles",
         ":ControlFlowInterfacesTdFiles",
         ":FlagInterfacesTdFiles",
         ":OpAsmInterfaceTdFiles",
