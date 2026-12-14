@@ -583,6 +583,11 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
       outputs.push_back(storage);
   }
   switch (inst.getIClass()) {
+  case XED_ICLASS_PTEST:
+  case XED_ICLASS_VPTEST:
+    // Test the whole register as one mask. No lane boundaries participate.
+    vectorType = {};
+    break;
   case XED_ICLASS_PUSH:
   case XED_ICLASS_PUSHP:
   case XED_ICLASS_PUSH2:

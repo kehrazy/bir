@@ -71,6 +71,7 @@ private:
   Instruction *liftExtension(bool isSigned, unsigned sourceWidth);
   Instruction *writeComparison(Value predicate);
   Instruction *writeMask(Value predicate);
+  Instruction *liftVectorTest(unsigned signWidth);
   Instruction *liftFloatCompare(unsigned predicate);
   Instruction *liftPackedCompare(bool isSigned, bool xop = false);
   Instruction *liftTernaryLogic();
@@ -992,6 +993,21 @@ Instruction *X86::Lifter::writeComparison(Value predicate) {
         0, b.select(predicate, b.constant(type, -1), b.constant(type, 0)));
 
   return writeMask(predicate);
+}
+
+/// VTESTPS and VTESTPD observe only the sign bit of each lane, including
+/// the sign of a NaN or negative zero.
+Instruction *X86::Lifter::liftVectorTest(unsigned signWidth) {
+  VectorType type = operands.vectorType;
+  unsigned width = type.getShape().front() * getElementWidth(type);
+  auto lanes =
+      b.getVectorType({width / signWidth}, b.getIntegerType(signWidth));
+  auto readMask = [&](unsigned index) -> Value {
+    Value signs = b.slt(readOperand(index, lanes), b.constant(lanes, 0));
+    return b.bitcast(b.getIntegerType(width / signWidth), signs);
+  };
+  return b.bitAnd(readMask(0), readMask(1), b.getAttr<x86::MaskTestFlagsAttr>())
+      .getInstruction();
 }
 
 Instruction *X86::Lifter::writeMask(Value predicate) {
@@ -2064,6 +2080,12 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_NEG_LOCK:
   case XED_ICLASS_NEG:
     return writeOperand(0, b.sub(0, readOperand(0), flags));
+  case XED_ICLASS_VTESTPS:
+    return liftVectorTest(32);
+  case XED_ICLASS_VTESTPD:
+    return liftVectorTest(64);
+  case XED_ICLASS_PTEST:
+  case XED_ICLASS_VPTEST:
   case XED_ICLASS_KTESTB:
   case XED_ICLASS_KTESTW:
   case XED_ICLASS_KTESTD:
