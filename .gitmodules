@@ -1,0 +1,6 @@
+[submodule "bir/third-party/xed"]
+	path = bir/third-party/xed
+	url = https://github.com/intelxed/xed.git
+[submodule "bir/third-party/mbuild"]
+	path = bir/third-party/mbuild
+	url = https://github.com/intelxed/mbuild.git
