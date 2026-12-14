@@ -288,6 +288,7 @@ cc_library(
         "include/bir/Architecture/X86/X86.h",
     ],
     includes = ["include"],
+    textual_hdrs = ["include/bir/Architecture/X86/X86Registers.def"],
     deps = [
         ":ControlFlowInterfaces",
         ":FlagInterfaces",

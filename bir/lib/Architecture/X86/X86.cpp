@@ -22,32 +22,28 @@ MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::X86)
 
 X86::X86(BIRContext *context)
     : Architecture("x86", context, TypeID::get<X86>()) {
-  IntegerType i32 = IntegerType::get(context, 32);
-  IntegerType i64 = IntegerType::get(context, 64);
-  eax = addValue("eax", i32);
-  ecx = addValue("ecx", i32);
-  edx = addValue("edx", i32);
-  ebx = addValue("ebx", i32);
-  esp = addValue("esp", i32);
-  ebp = addValue("ebp", i32);
-  esi = addValue("esi", i32);
-  edi = addValue("edi", i32);
-  rax = addValue("rax", i64);
-  rcx = addValue("rcx", i64);
-  rdx = addValue("rdx", i64);
-  rbx = addValue("rbx", i64);
-  rsp = addValue("rsp", i64);
-  rbp = addValue("rbp", i64);
-  rsi = addValue("rsi", i64);
-  rdi = addValue("rdi", i64);
-  r8 = addValue("r8", i64);
-  r9 = addValue("r9", i64);
-  r10 = addValue("r10", i64);
-  r11 = addValue("r11", i64);
-  r12 = addValue("r12", i64);
-  r13 = addValue("r13", i64);
-  r14 = addValue("r14", i64);
-  r15 = addValue("r15", i64);
+  auto addRegister = [&](StringRef name, unsigned width, Value full = {},
+                         unsigned bitOffset = 0) {
+    Value reg = addValue(name, IntegerType::get(context, width));
+    registerInfo.try_emplace(reg,
+                             RegisterInfo{full ? full : reg, bitOffset,
+                                          /*zeroExtendOnWrite=*/width == 32});
+    return reg;
+  };
+
+#define X86_GPR(full, dword, word, lowByte)                                    \
+  full = addRegister(#full, 64);                                               \
+  dword = addRegister(#dword, 32, full);                                       \
+  word = addRegister(#word, 16, full);                                         \
+  lowByte = addRegister(#lowByte, 8, full);
+#define X86_HIGH_BYTE(full, highByte)                                          \
+  highByte = addRegister(#highByte, 8, full, 8);
+#include "bir/Architecture/X86/X86Registers.def"
+}
+
+const X86::RegisterInfo *X86::getRegisterInfo(Value value) const {
+  auto it = registerInfo.find(value);
+  return it == registerInfo.end() ? nullptr : &it->second;
 }
 
 void X86::getEffects(

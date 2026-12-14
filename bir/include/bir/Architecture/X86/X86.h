@@ -11,15 +11,26 @@
 
 #include "bir/Architecture/X86/IL/X86.h"
 #include "bir/IR/Architecture.h"
+#include "llvm/ADT/DenseMap.h"
 
 namespace bir {
 class X86 final : public Architecture {
 public:
   explicit X86(BIRContext *context);
 
-  Value eax, ecx, edx, ebx, esp, ebp, esi, edi;
-  Value rax, rcx, rdx, rbx, rsp, rbp, rsi, rdi, r8, r9, r10, r11, r12, r13, r14,
-      r15;
+  /// Register views in 64-bit mode. A partial write preserves the remaining
+  /// bits unless zeroExtendOnWrite is set.
+  struct RegisterInfo {
+    Value fullWidthRegister;
+    unsigned bitOffset;
+    bool zeroExtendOnWrite;
+  };
+
+  const RegisterInfo *getRegisterInfo(Value value) const;
+
+#define X86_GPR(full, dword, word, lowByte) Value full, dword, word, lowByte;
+#define X86_HIGH_BYTE(full, highByte) Value highByte;
+#include "bir/Architecture/X86/X86Registers.def"
 
   FailureOr<Value> materializeCondition(x86::SubFlagsAttr flags,
                                         OpBuilder &builder,
@@ -34,6 +45,9 @@ public:
       x86::CPUID,
       llvm::SmallVectorImpl<MemoryEffects::EffectInstance> &effects) const;
   ControlFlow getControlFlow(x86::Ret) const;
+
+private:
+  llvm::DenseMap<Value, RegisterInfo> registerInfo;
 };
 } // namespace bir
 
