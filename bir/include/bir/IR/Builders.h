@@ -25,6 +25,7 @@ class Constant;
 class Deref;
 class Div;
 class Eq;
+class Exchange;
 class FMA;
 class Jump;
 class LShr;
@@ -217,6 +218,7 @@ public:
   Deref deref(Type elementType, Value address);
   Load load(Value source);
   Store store(Value destination, Value source);
+  Exchange exchange(Value lhs, Value rhs);
 
   Add add(Value lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
   Add add(Value lhs, Value rhs, Value roundingMode);

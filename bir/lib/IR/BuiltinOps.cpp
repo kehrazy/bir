@@ -34,6 +34,10 @@ void Store::print(OpAsmPrinter &printer) {
   printer << getDestination() << " = " << getSource();
 }
 
+void Exchange::print(OpAsmPrinter &printer) {
+  printer << "exchange(" << getLhs() << ", " << getRhs() << ')';
+}
+
 void Sqrt::print(OpAsmPrinter &printer) {
   printer << "sqrt(" << getInput() << ')';
 }
@@ -109,6 +113,10 @@ Deref OpBuilder::deref(Type elementType, Value address) {
 
 Store OpBuilder::store(Value destination, Value source) {
   return Store::create(*this, destination, source);
+}
+
+Exchange OpBuilder::exchange(Value lhs, Value rhs) {
+  return Exchange::create(*this, lhs, rhs);
 }
 
 Add OpBuilder::add(Value lhs, Value rhs, FlagWriteAttrInterface flags) {

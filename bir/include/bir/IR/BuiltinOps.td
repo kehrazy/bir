@@ -85,6 +85,20 @@ def BIR_Store : BIR_Op<"store", [
                        AnyValue:$source);
 }
 
+def BIR_Exchange : BIR_Op<"exchange", [
+    PredOpTrait<"expected locations with the same element type",
+      CPred<"::bir::getElementTypeOrSelf($lhs.getType()) == "
+            "::bir::getElementTypeOrSelf($rhs.getType())">>]> {
+  let summary = "Atomically exchange the contents of two locations";
+  let description = [{
+    Both locations are evaluated before either write. The exchange is
+    indivisible with respect to other accesses to the same memory.
+  }];
+  let arguments = (ins Arg<AnyValue, "left location", [MemRead, MemWrite]>:$lhs,
+                       Arg<AnyValue, "right location", [MemRead, MemWrite]>:$rhs);
+  let hasCustomAssemblyFormat = 1;
+}
+
 class BIR_InfixOp<string mnemonic, string symbol, int precedence,
                   list<Trait> traits, code extra = [{}]>
     : BIR_Op<mnemonic, !listconcat([OpAsmOpInterface, NoMemoryEffect], traits)> {

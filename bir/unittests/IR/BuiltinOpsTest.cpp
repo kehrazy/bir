@@ -29,6 +29,20 @@ TEST(BuiltinOpsTest, IntegerWidths) {
   EXPECT_TRUE(failed(verify(b.zext(b.getI1Type(), byte))));
 }
 
+TEST(BuiltinOpsTest, Exchange) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<test::TestArchitecture>();
+  auto ref = b.deref(target->a.getType(), b.constant(b.getI64Type(), 0));
+  auto exchange = b.exchange(ref, target->a);
+  ASSERT_TRUE(succeeded(verify(exchange)));
+  auto effects = getEffectsRecursively(exchange);
+  ASSERT_TRUE(effects);
+  EXPECT_EQ(effects->size(), 4u);
+  ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
+  EXPECT_TRUE(failed(verify(b.exchange(ref, target->wide))));
+}
+
 TEST(BuiltinOpsTest, ControlFlow) {
   BIRContext ctx;
   OpBuilder b(&ctx);
