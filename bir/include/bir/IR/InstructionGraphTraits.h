@@ -11,6 +11,7 @@
 
 #include "bir/IR/Instruction.h"
 #include "llvm/ADT/GraphTraits.h"
+#include "llvm/ADT/iterator.h"
 
 namespace bir::detail {
 /// Each operand slot contributes an edge to its expression. Architecture
@@ -20,29 +21,75 @@ struct InstructionGraphTraits {
   using Node = NodeT;
   using NodeRef = Node *;
 
-  struct GetOwner {
-    NodeRef operator()(Value value) const {
-      return value ? value.getOwner() : nullptr;
+  /// Visit the operand expressions followed by the bodies in region order.
+  /// A statement with no results still contributes an edge to its block.
+  class ChildIteratorType
+      : public llvm::iterator_facade_base<ChildIteratorType,
+                                          std::forward_iterator_tag, NodeRef,
+                                          ptrdiff_t, NodeRef *, NodeRef> {
+  public:
+    ChildIteratorType() = default;
+    explicit ChildIteratorType(Instruction *op) : op(op) { advance(); }
+
+    NodeRef operator*() const { return current; }
+    bool operator==(const ChildIteratorType &other) const {
+      return current == other.current &&
+             (!current || (op == other.op && operand == other.operand &&
+                           region == other.region));
     }
-  };
+    ChildIteratorType &operator++() {
+      advance();
+      return *this;
+    }
+    using ChildIteratorType::iterator_facade_base::operator++;
 
-  struct HasOwner {
-    bool operator()(NodeRef owner) const { return owner != nullptr; }
-  };
+  private:
+    template <typename T, typename List>
+    static T *next(T *node, List *list) {
+      auto it = std::next(node->getIterator());
+      return it == list->end() ? nullptr : &*it;
+    }
 
-  using OwnerIterator =
-      llvm::mapped_iterator<Instruction::operand_iterator, GetOwner>;
-  using ChildIteratorType = llvm::filter_iterator<OwnerIterator, HasOwner>;
+    void advance() {
+      while (operand < op->getNumOperands()) {
+        Value value = op->getOperand(operand++);
+        if (value && (current = value.getOwner()))
+          return;
+      }
+      if (block) {
+        if ((current = next(current, block)))
+          return;
+        block = next(block, block->getParent());
+      }
+      while (true) {
+        while (block) {
+          if (!block->empty()) {
+            current = &block->front();
+            return;
+          }
+          block = next(block, block->getParent());
+        }
+        if (region == op->getNumRegions()) {
+          current = nullptr;
+          return;
+        }
+        Region &body = op->getRegion(region++);
+        if (!body.empty())
+          block = &body.front();
+      }
+    }
+
+    Instruction *op = nullptr;
+    Instruction *current = nullptr;
+    Block *block = nullptr;
+    unsigned operand = 0, region = 0;
+  };
 
   static NodeRef getEntryNode(NodeRef node) { return node; }
   static ChildIteratorType child_begin(NodeRef node) {
-    auto operands = const_cast<Instruction *>(node)->getOperands();
-    return {{operands.begin(), {}}, {operands.end(), {}}, {}};
+    return ChildIteratorType(const_cast<Instruction *>(node));
   }
-  static ChildIteratorType child_end(NodeRef node) {
-    OwnerIterator end(const_cast<Instruction *>(node)->operand_end(), {});
-    return {end, end, {}};
-  }
+  static ChildIteratorType child_end(NodeRef) { return {}; }
 };
 } // namespace bir::detail
 

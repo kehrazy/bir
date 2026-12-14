@@ -25,6 +25,18 @@ static LogicalResult verifyInstruction(Instruction &inst) {
       return inst.emitOpError()
              << "requires an operand type in this context at index " << i;
   }
+  if (Region *body = inst.getParentRegion()) {
+    if (auto *parent = body->getParentOp())
+      if (parent->getContext() != context)
+        return inst.emitOpError(
+            "belongs to a different context from its parent");
+    for (Instruction *user : inst.getUsers()) {
+      while (user && user->getParentRegion() != body)
+        user = user->getParentOp();
+      if (!user)
+        return inst.emitOpError("result escapes its region");
+    }
+  }
   return inst.getName().verifyInvariants(&inst);
 }
 

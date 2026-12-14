@@ -56,6 +56,32 @@ TEST(InstructionTest, NestedInsertion) {
   EXPECT_EQ(&body->front(), last);
 }
 
+TEST(InstructionTest, VerifyNestedBodies) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  InstructionState state(InstructionName::get<Split>(&ctx), {},
+                         {b.getI16Type()});
+  state.addRegion();
+  auto *owner = b.create(state);
+  auto &body = owner->getRegion(0);
+  body.emplaceBlock();
+  b.setInsertionPointToEnd(&body.emplaceBlock());
+  auto *inner = b.create(InstructionState(InstructionName::get<Split>(&ctx), {},
+                                          {b.getI16Type()}));
+  auto *use = b.create(InstructionState(InstructionName::get<Join>(&ctx),
+                                        {inner, inner}, {b.getI16Type()}));
+  EXPECT_TRUE(succeeded(verify(owner)));
+  ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
+  use->setOperand(0, owner->getResult(0));
+  EXPECT_TRUE(failed(verify(owner)));
+  use->setOperand(0, inner->getResult(0));
+  EXPECT_TRUE(succeeded(verify(owner)));
+  use->remove();
+  EXPECT_TRUE(failed(verify(owner)));
+  use->erase();
+  EXPECT_TRUE(succeeded(verify(owner)));
+}
+
 TEST(InstructionTest, RegionOwnership) {
   BIRContext ctx;
   OpBuilder b(&ctx);
