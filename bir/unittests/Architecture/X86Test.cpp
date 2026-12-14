@@ -244,6 +244,53 @@ TEST(X86Test, PartialConditionWrites) {
   EXPECT_TRUE(target->rflags.use_empty());
 }
 
+TEST(X86Test, ConditionalFaultingMove) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  auto checkLoad = [&](ArrayRef<uint8_t> bytes, bool nd) {
+    auto inst = target->decode(bytes, 0);
+    ASSERT_TRUE(succeeded(inst));
+    auto lifted = inst->lift(b);
+    ASSERT_TRUE(succeeded(lifted));
+    ASSERT_TRUE(succeeded(verify(*lifted)));
+    auto store = cast<Store>(*lifted);
+    auto branch = store.getSource().getOwner<scf::If>();
+    ASSERT_TRUE(branch);
+    ASSERT_EQ(branch.getNumResults(), 1u);
+    EXPECT_EQ(branch.getResult(0).getType(), store.getDestination().getType());
+    auto source = branch.thenBlock()->back().getOperand(0).getOwner<Load>();
+    ASSERT_TRUE(source);
+    EXPECT_EQ(source->getBlock(), branch.thenBlock());
+    auto ref = source.getSource().getOwner<Deref>();
+    ASSERT_TRUE(ref);
+    EXPECT_EQ(ref->getBlock(), branch.thenBlock());
+    EXPECT_EQ(ref.getAddress().getOwner()->getBlock(), branch.thenBlock());
+    auto fallback = branch.elseBlock()->back().getOperand(0);
+    if (nd) {
+      EXPECT_EQ(store.getDestination(), target->edx);
+      EXPECT_EQ(fallback.getOwner<Load>().getSource(), target->eax);
+    } else
+      EXPECT_EQ(fallback.getOwner<Constant>().getValue(),
+                b.getI32IntegerAttr(0));
+  };
+  checkLoad({0x62, 0xf4, 0x78, 0x08, 0x44, 0x01}, false);
+  checkLoad({0x62, 0xf4, 0x68, 0x1c, 0x44, 0x01}, true);
+
+  auto move = target->decode({0x62, 0xf4, 0x78, 0x0c, 0x44, 0x01}, 0);
+  ASSERT_TRUE(succeeded(move));
+  auto result = move->lift(b);
+  ASSERT_TRUE(succeeded(result));
+  ASSERT_TRUE(succeeded(verify(*result)));
+  auto branch = cast<scf::If>(*result);
+  EXPECT_FALSE(branch.elseBlock());
+  EXPECT_EQ(branch.getNumResults(), 0u);
+  auto store =
+      cast<Store>(&*std::prev(branch.thenBlock()->back().getIterator()));
+  EXPECT_TRUE(store.getDestination().getOwner<Deref>());
+  EXPECT_EQ(store.getSource().getOwner<Load>().getSource(), target->eax);
+}
+
 TEST(X86Test, CounterJump) {
   BIRContext ctx;
   OpBuilder b(&ctx);

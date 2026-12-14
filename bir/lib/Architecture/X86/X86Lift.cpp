@@ -37,6 +37,8 @@ private:
   Instruction *liftMove();
   Instruction *liftBranch(Value condition);
   FailureOr<Instruction *>
+  liftConditionalFaultingMove(FlagConditionAttrInterface predicate);
+  FailureOr<Instruction *>
   liftConditional(FlagConditionAttrInterface predicate);
   Instruction *liftShuffle(unsigned groupSize, unsigned start = 0);
   Value readShiftCount();
@@ -421,6 +423,36 @@ Instruction *X86::Lifter::liftBlend() {
   for (unsigned i = 0; i < lanes; ++i)
     indices.push_back((imm & (1u << (i % 8))) ? i + lanes : i);
   return writeOperand(0, b.create<vector::Shuffle>(lhs, rhs, indices));
+}
+
+FailureOr<Instruction *>
+X86::Lifter::liftConditionalFaultingMove(FlagConditionAttrInterface predicate) {
+  auto condition = stream.getCondition(b, predicate);
+  if (failed(condition))
+    return b.emitError("cannot resolve condition for ") << inst.getIFormName();
+
+  // CFCMOV suppresses the entire memory access, including the address
+  // expression, when the condition is false.
+  if (!isa<Value>(operands.outputs.front()))
+    return b
+        .create<scf::If>(
+            *condition,
+            [&](OpBuilder &, Location) { writeOperand(0, readOperand(0)); })
+        .getInstruction();
+
+  Value dest = cast<Value>(operands.outputs.front());
+  auto value = b.create<scf::If>(
+      *condition,
+      [&](OpBuilder &, Location) {
+        b.create<scf::Yield>(readOperand(operands.inputs.size() - 1));
+      },
+      [&](OpBuilder &, Location) {
+        if (operands.inputs.size() == 1)
+          b.create<scf::Yield>(b.constant(dest.getType(), 0).getResult());
+        else
+          b.create<scf::Yield>(readOperand(0));
+      });
+  return b.store(dest, value.getResult(0)).getInstruction();
 }
 
 Instruction *X86::Lifter::liftBranch(Value condition) {
@@ -1030,6 +1062,38 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VMOVUPD:
   case XED_ICLASS_VMOVUPS:
     return liftMove();
+  case XED_ICLASS_CFCMOVO:
+    return liftConditionalFaultingMove(b.getAttr<x86::OverflowAttr>());
+  case XED_ICLASS_CFCMOVNO:
+    return liftConditionalFaultingMove(b.getAttr<x86::NoOverflowAttr>());
+  case XED_ICLASS_CFCMOVB:
+    return liftConditionalFaultingMove(b.getAttr<x86::BelowAttr>());
+  case XED_ICLASS_CFCMOVNB:
+    return liftConditionalFaultingMove(b.getAttr<x86::AboveEqualAttr>());
+  case XED_ICLASS_CFCMOVZ:
+    return liftConditionalFaultingMove(b.getAttr<x86::EqualAttr>());
+  case XED_ICLASS_CFCMOVNZ:
+    return liftConditionalFaultingMove(b.getAttr<x86::NotEqualAttr>());
+  case XED_ICLASS_CFCMOVBE:
+    return liftConditionalFaultingMove(b.getAttr<x86::BelowEqualAttr>());
+  case XED_ICLASS_CFCMOVNBE:
+    return liftConditionalFaultingMove(b.getAttr<x86::AboveAttr>());
+  case XED_ICLASS_CFCMOVS:
+    return liftConditionalFaultingMove(b.getAttr<x86::SignAttr>());
+  case XED_ICLASS_CFCMOVNS:
+    return liftConditionalFaultingMove(b.getAttr<x86::NoSignAttr>());
+  case XED_ICLASS_CFCMOVP:
+    return liftConditionalFaultingMove(b.getAttr<x86::ParityAttr>());
+  case XED_ICLASS_CFCMOVNP:
+    return liftConditionalFaultingMove(b.getAttr<x86::NoParityAttr>());
+  case XED_ICLASS_CFCMOVL:
+    return liftConditionalFaultingMove(b.getAttr<x86::LessAttr>());
+  case XED_ICLASS_CFCMOVNL:
+    return liftConditionalFaultingMove(b.getAttr<x86::GreaterEqualAttr>());
+  case XED_ICLASS_CFCMOVLE:
+    return liftConditionalFaultingMove(b.getAttr<x86::LessEqualAttr>());
+  case XED_ICLASS_CFCMOVNLE:
+    return liftConditionalFaultingMove(b.getAttr<x86::GreaterAttr>());
   case XED_ICLASS_JO:
   case XED_ICLASS_SETO:
   case XED_ICLASS_CMOVO:
