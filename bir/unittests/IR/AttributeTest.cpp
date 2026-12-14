@@ -14,6 +14,20 @@
 using namespace bir;
 
 namespace {
+TEST(DenseI64ArrayAttrTest, CopyAndUnique) {
+  BIRContext ctx;
+  Builder b(&ctx);
+  SmallVector<int64_t> values = {1, 0, -1};
+  auto array = b.getDenseI64ArrayAttr(values);
+  values.clear();
+  EXPECT_EQ(array, b.getDenseI64ArrayAttr({1, 0, -1}));
+  EXPECT_NE(array, b.getDenseI64ArrayAttr({0, 1, -1}));
+  EXPECT_EQ(array.asArrayRef(), ArrayRef<int64_t>({1, 0, -1}));
+  std::string text;
+  llvm::raw_string_ostream(text) << array << ", " << b.getDenseI64ArrayAttr({});
+  EXPECT_EQ(text, "array<i64: 1, 0, -1>, array<i64>");
+}
+
 TEST(NamedAttrListTest, TestAppendAssign) {
   BIRContext ctx;
   NamedAttrList attrs;

@@ -74,6 +74,9 @@ public:
   NamedAttribute getNamedAttr(StringRef name, Attribute value) {
     return NamedAttribute(name, value);
   }
+  DenseI64ArrayAttr getDenseI64ArrayAttr(ArrayRef<int64_t> values) {
+    return DenseI64ArrayAttr::get(context, values);
+  }
   DictionaryAttr getDictionaryAttr(ArrayRef<NamedAttribute> value) {
     return DictionaryAttr::get(context, value);
   }

@@ -17,10 +17,21 @@
 
 namespace bir {
 namespace detail {
-struct DictionaryAttrStorage;
+template <typename Element>
+struct ArrayAttrStorage;
 struct IntegerAttrStorage;
 struct StringAttrStorage;
 } // namespace detail
+
+class DenseI64ArrayAttr
+    : public Attribute::AttrBase<DenseI64ArrayAttr, Attribute,
+                                 detail::ArrayAttrStorage<int64_t>> {
+public:
+  using Base::Base;
+  using ValueType = ArrayRef<int64_t>;
+  static DenseI64ArrayAttr get(BIRContext *context, ArrayRef<int64_t> values);
+  ArrayRef<int64_t> asArrayRef() const;
+};
 
 class IntegerAttr : public Attribute::AttrBase<IntegerAttr, Attribute,
                                                detail::IntegerAttrStorage> {
@@ -51,7 +62,7 @@ public:
 /// An immutable, sorted set of named attributes.
 class DictionaryAttr
     : public Attribute::AttrBase<DictionaryAttr, Attribute,
-                                 detail::DictionaryAttrStorage> {
+                                 detail::ArrayAttrStorage<NamedAttribute>> {
 public:
   using Base::Base;
   using ValueType = ArrayRef<NamedAttribute>;
@@ -82,8 +93,8 @@ public:
 };
 } // namespace bir
 
+MLIR_DECLARE_EXPLICIT_TYPE_ID(bir::DenseI64ArrayAttr)
 MLIR_DECLARE_EXPLICIT_TYPE_ID(bir::DictionaryAttr)
-
 MLIR_DECLARE_EXPLICIT_TYPE_ID(bir::IntegerAttr)
 MLIR_DECLARE_EXPLICIT_TYPE_ID(bir::StringAttr)
 

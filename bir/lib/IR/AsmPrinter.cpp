@@ -77,6 +77,15 @@ void AsmPrinter::Impl::printAttribute(Attribute attr, bool elideType) {
     os << "<<NULL ATTRIBUTE>>";
     return;
   }
+  if (auto array = dyn_cast<DenseI64ArrayAttr>(attr)) {
+    os << "array<i64";
+    if (!array.asArrayRef().empty()) {
+      os << ": ";
+      llvm::interleaveComma(array.asArrayRef(), os);
+    }
+    os << '>';
+    return;
+  }
   if (auto dict = dyn_cast<DictionaryAttr>(attr)) {
     os << '{';
     llvm::interleaveComma(dict, os, [&](NamedAttribute named) {

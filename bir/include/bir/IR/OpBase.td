@@ -34,6 +34,11 @@ def BIR_StringAttr : BIR_Attr<"::bir::StringAttr", "string"> {
   let convertFromStorage = "$_self.getValue()";
 }
 
+def BIR_DenseI64ArrayAttr : BIR_Attr<"::bir::DenseI64ArrayAttr", "i64 array"> {
+  let returnType = "::llvm::ArrayRef<int64_t>";
+  let convertFromStorage = "$_self.asArrayRef()";
+}
+
 def BIR_IntegerAttr : BIR_Attr<"::bir::IntegerAttr", "integer">;
 def BIR_DictionaryAttr : BIR_Attr<"::bir::DictionaryAttr", "dictionary">;
 

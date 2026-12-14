@@ -11,22 +11,24 @@
 
 using namespace bir;
 
+MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::DenseI64ArrayAttr)
 MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::DictionaryAttr)
 MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::IntegerAttr)
 MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::StringAttr)
 
 namespace bir::detail {
-struct DictionaryAttrStorage : AttributeStorage {
-  using KeyTy = ArrayRef<NamedAttribute>;
-  explicit DictionaryAttrStorage(KeyTy value) : value(value) {}
+template <typename Element>
+struct ArrayAttrStorage : AttributeStorage {
+  using KeyTy = ArrayRef<Element>;
+  explicit ArrayAttrStorage(KeyTy value) : value(value) {}
   bool operator==(KeyTy other) const { return value == other; }
   static llvm::hash_code hashKey(KeyTy key) {
     return llvm::hash_combine_range(key.begin(), key.end());
   }
-  static DictionaryAttrStorage *construct(AttributeStorageAllocator &allocator,
-                                          KeyTy key) {
-    return new (allocator.allocate<DictionaryAttrStorage>())
-        DictionaryAttrStorage(allocator.copyInto(key));
+  static ArrayAttrStorage *construct(AttributeStorageAllocator &allocator,
+                                     KeyTy key) {
+    return new (allocator.allocate<ArrayAttrStorage>())
+        ArrayAttrStorage(allocator.copyInto(key));
   }
   KeyTy value;
 };
@@ -72,6 +74,15 @@ struct StringAttrStorage : public AttributeStorage {
   StringRef value;
 };
 } // namespace bir::detail
+
+DenseI64ArrayAttr DenseI64ArrayAttr::get(BIRContext *context,
+                                         ArrayRef<int64_t> values) {
+  return Base::get(context, values);
+}
+
+ArrayRef<int64_t> DenseI64ArrayAttr::asArrayRef() const {
+  return getImpl()->value;
+}
 
 IntegerAttr IntegerAttr::get(Type type, const APInt &value) {
   assert(value.getBitWidth() == cast<IntegerType>(type).getWidth() &&
