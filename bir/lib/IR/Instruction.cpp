@@ -17,46 +17,54 @@ using namespace bir;
 MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::EmptyProperties)
 
 Instruction *Instruction::create(const InstructionState &state) {
-  BIRContext *context = state.name.getContext();
-  assert(state.location.getContext() == context && "foreign location");
-  if (state.operands.size() > INT32_MAX || state.types.size() > UINT32_MAX) {
-    bir::emitError(state.location)
-        << "cannot allocate '" << state.name << "' with "
-        << state.operands.size() << " operands and " << state.types.size()
-        << " results";
+  return create(state.location, state.name, state.types, state.operands,
+                state.attributes.getDictionary(state.location.getContext()),
+                state.getRawProperties());
+}
+
+Instruction *Instruction::create(Location location, InstructionName name,
+                                 ArrayRef<Type> resultTypes,
+                                 ValueRange operands, DictionaryAttr attributes,
+                                 PropertyRef properties) {
+  BIRContext *context = location.getContext();
+  assert(name.getContext() == context && "foreign instruction name");
+  assert(attributes && attributes.getContext() == context &&
+         "invalid dictionary");
+  if (operands.size() > INT32_MAX || resultTypes.size() > UINT32_MAX) {
+    bir::emitError(location)
+        << "cannot allocate '" << name << "' with " << operands.size()
+        << " operands and " << resultTypes.size() << " results";
     return nullptr;
   }
   assert(llvm::all_of(
-             state.types,
+             resultTypes,
              [&](Type type) { return type && type.getContext() == context; }) &&
          "expected result types in this context");
-  unsigned numInline = OpResult::getNumInline(state.types.size());
-  unsigned numTrailing = OpResult::getNumTrailing(state.types.size());
+  unsigned numInline = OpResult::getNumInline(resultTypes.size());
+  unsigned numTrailing = OpResult::getNumTrailing(resultTypes.size());
   size_t prefix = prefixAllocSize(numTrailing, numInline);
   bool needsOperands =
-      !state.operands.empty() || !state.name.hasTrait<OpTrait::ZeroOperands>();
+      !operands.empty() || !name.hasTrait<OpTrait::ZeroOperands>();
   unsigned opPropertiesAllocSize =
-      llvm::alignTo<8>(state.name.getOpPropertyByteSize());
+      llvm::alignTo<8>(name.getOpPropertyByteSize());
   size_t size =
       totalSizeToAlloc<detail::OperandStorage, detail::OpProperties, OpOperand>(
-          needsOperands, opPropertiesAllocSize, state.operands.size());
+          needsOperands, opPropertiesAllocSize, operands.size());
   auto *storage = static_cast<char *>(
       context->allocate(prefix + size, alignof(Instruction)));
-  auto *inst = new (storage + prefix)
-      Instruction(state.location, state.name, needsOperands, state.types.size(),
-                  opPropertiesAllocSize);
-  inst->attrs = state.attributes.getDictionary(context);
+  auto *inst = new (storage + prefix) Instruction(
+      location, name, needsOperands, resultTypes.size(), opPropertiesAllocSize);
+  inst->attrs = attributes;
   if (opPropertiesAllocSize)
-    state.name.initOpProperties(inst->getPropertiesStorage(),
-                                state.getRawProperties());
+    name.initOpProperties(inst->getPropertiesStorage(), properties);
 
-  auto type = state.types.begin();
+  auto type = resultTypes.begin();
   for (unsigned i = 0; i < numInline; ++i, ++type)
     new (inst->getInlineOpResult(i)) detail::InlineOpResult(*type, i);
   for (unsigned i = 0; i < numTrailing; ++i, ++type)
     new (inst->getOutOfLineOpResult(i)) detail::OutOfLineOpResult(*type, i);
 
-  assert(llvm::all_of(state.operands,
+  assert(llvm::all_of(operands,
                       [&](Value operand) {
                         return operand && operand.getContext() == context;
                       }) &&
@@ -64,7 +72,7 @@ Instruction *Instruction::create(const InstructionState &state) {
   if (needsOperands)
     new (inst->getTrailingObjects<detail::OperandStorage>())
         detail::OperandStorage(inst, inst->getTrailingObjects<OpOperand>(),
-                               state.operands);
+                               operands);
   context->addDestructor(
       inst, [](void *ptr) { static_cast<Instruction *>(ptr)->~Instruction(); });
   return inst;

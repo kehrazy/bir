@@ -33,6 +33,11 @@ public:
 
   static Instruction *create(const InstructionState &state);
 
+  /// Create an instruction with an existing dictionary and properties.
+  static Instruction *create(Location location, InstructionName name,
+                             ArrayRef<Type> resultTypes, ValueRange operands,
+                             DictionaryAttr attributes, PropertyRef properties);
+
   /// Unlink this instruction and release its storage. The instruction must
   /// have no users. The arena retains its address until context destruction.
   void erase();
