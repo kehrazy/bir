@@ -16,7 +16,7 @@ using namespace bir;
 Load OpBuilder::load(Value source) { return Load::create(*this, source); }
 
 static Value readOperand(OpBuilder &builder, Value value) {
-  if (isa<Register>(value))
+  if (!value.getOwner())
     return builder.load(value);
   return value;
 }

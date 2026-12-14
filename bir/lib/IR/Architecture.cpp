@@ -7,22 +7,18 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/IR/Architecture.h"
-#include "llvm/ADT/Twine.h"
-#include "llvm/Support/ErrorHandling.h"
+#include "bir/IR/BuiltinAttributes.h"
 
 using namespace bir;
 
 namespace bir::detail {
-struct RegisterImpl final : ValueImpl {
-  RegisterImpl(Type type, Architecture *owner, unsigned index, StringRef name)
-      : ValueImpl(type, Kind::Register), owner(owner), index(index),
-        name(name) {}
+struct ArgumentImpl final : ValueImpl {
+  ArgumentImpl(Type type, StringAttr name)
+      : ValueImpl(type, Kind::Argument), name(name) {}
 
-  ~RegisterImpl() { dropAllUses(); }
+  ~ArgumentImpl() { dropAllUses(); }
 
-  Architecture *owner;
-  unsigned index;
-  StringRef name;
+  StringAttr name;
 };
 } // namespace bir::detail
 
@@ -31,28 +27,14 @@ Architecture::Architecture(StringRef name, BIRContext *context, TypeID typeID)
 
 Architecture::~Architecture() = default;
 
-Register Architecture::addRegister(StringRef name, Type type) {
-  assert(!name.empty() && "expected a register name");
-  assert(type && type.getContext() == context && "invalid register type");
-  auto [it, inserted] = registersByName.try_emplace(name);
-  if (!inserted)
-    llvm::report_fatal_error("duplicate register '" + name + "' in " +
-                             getName());
-  Register reg(context->create<detail::RegisterImpl>(
-      type, this, registers.size(), it->getKey()));
-  it->second = reg;
-  registers.push_back(reg);
-  return reg;
+Value Architecture::addValue(StringRef name, Type type) {
+  assert(type && type.getContext() == context && "invalid input type");
+  return context->create<detail::ArgumentImpl>(type,
+                                               StringAttr::get(context, name));
 }
 
-Architecture *Register::getOwner() const {
-  return static_cast<detail::RegisterImpl *>(impl)->owner;
-}
-
-unsigned Register::getRegisterNumber() const {
-  return static_cast<detail::RegisterImpl *>(impl)->index;
-}
-
-StringRef Register::getName() const {
-  return static_cast<detail::RegisterImpl *>(impl)->name;
+StringRef Value::getName() const {
+  if (impl->getKind() == detail::ValueImpl::Kind::Argument)
+    return static_cast<detail::ArgumentImpl *>(impl)->name.getValue();
+  return {};
 }

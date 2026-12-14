@@ -1,4 +1,4 @@
-//===- ArchitectureTest.cpp - Architecture-owned registers ----------------===//
+//===- ArchitectureTest.cpp - Architecture-provided values ----------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -16,23 +16,18 @@ using namespace bir;
 using bir::test::TestArchitecture;
 
 namespace {
-static_assert(sizeof(Register) == sizeof(Value));
-
-TEST(ArchitectureTest, RegisterIdentity) {
+TEST(ArchitectureTest, ValueIdentity) {
   BIRContext ctx, other;
   EXPECT_EQ(ctx.getLoadedArchitecture<TestArchitecture>(), nullptr);
   auto *arch = ctx.getOrLoadArchitecture<TestArchitecture>();
   EXPECT_EQ(arch, ctx.getOrLoadArchitecture<TestArchitecture>());
   EXPECT_EQ(arch, ctx.getLoadedArchitecture<TestArchitecture>());
-  EXPECT_EQ(arch->getRegisters().size(), 4u);
   Value esp = arch->esp;
   EXPECT_FALSE(isa<OpResult>(esp));
   EXPECT_FALSE(esp.getOwner());
-  EXPECT_EQ(cast<Register>(esp).getOwner(), arch);
-  EXPECT_EQ(arch->getRegisterByName("esp"), esp);
-  EXPECT_EQ(arch->getRegister(arch->esp.getRegisterNumber()), esp);
+  EXPECT_EQ(esp.getName(), "esp");
+  EXPECT_EQ(esp, arch->esp);
   EXPECT_NE(other.getOrLoadArchitecture<TestArchitecture>()->esp, esp);
-  EXPECT_FALSE(arch->getRegisterByName("missing"));
 }
 
 class StackMachine final : public Architecture {
@@ -52,11 +47,10 @@ TEST(ArchitectureTest, IdentityIsIndependentOfSpelling) {
   ASSERT_NE(native, nullptr);
   EXPECT_EQ(native->getName(), stack->getName());
   EXPECT_NE(native->getTypeID(), stack->getTypeID());
-  EXPECT_TRUE(stack->getRegisters().empty());
   EXPECT_EQ(ctx.getLoadedArchitecture<StackMachine>(), stack);
 }
 
-TEST(ArchitectureTest, RegisterUses) {
+TEST(ArchitectureTest, ValueUses) {
   BIRContext ctx;
   auto *arch = ctx.getOrLoadArchitecture<TestArchitecture>();
   Instruction *user = Instruction::create(

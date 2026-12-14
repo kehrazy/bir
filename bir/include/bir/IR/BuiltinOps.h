@@ -13,7 +13,7 @@
 #include "bir/IR/BuiltinOps.h.inc"
 
 namespace bir {
-/// Arithmetic reads registers at each occurrence. Existing expression results
+/// Arithmetic reads inputs at each occurrence. Existing expression results
 /// retain their identity. Integer literals take the other operand's width.
 Value operator+(Value lhs, Value rhs);
 Value operator+(Value lhs, int64_t rhs);

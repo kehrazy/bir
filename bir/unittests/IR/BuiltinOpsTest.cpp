@@ -65,7 +65,6 @@ TEST(BuiltinOpsTest, AssignmentOwnsTheSumOperand) {
   EXPECT_NE(assign.getDestination(), sum.getLhs());
   EXPECT_EQ(assign.getDestination(), a.getSource());
   EXPECT_EQ(destination.getName(), "a");
-  EXPECT_TRUE(failed(verify(Store::create(builder, a, sum))));
   EXPECT_TRUE(failed(verify(Store::create(builder, arch->wide, sum))));
 }
 

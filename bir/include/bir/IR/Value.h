@@ -1,4 +1,4 @@
-//===- Value.h - Registers and results --------------------------*- C++ -*-===//
+//===- Value.h - Values and results -----------------------------*- C++ -*-===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -15,7 +15,6 @@
 #include "llvm/ADT/SmallPtrSet.h"
 
 namespace bir {
-class Architecture;
 class Instruction;
 class OpOperand;
 
@@ -41,8 +40,8 @@ public:
     /// class here is an `OpResultImpl`.
     OutOfLineOpResult = 6,
 
-    /// An architecture register occupies the remaining tag.
-    Register = 7
+    /// A value supplied by the surrounding scope.
+    Argument = 7
   };
 
   /// Return the type of this value.
@@ -75,7 +74,7 @@ public:
   using ValueImpl::ValueImpl;
 
   static bool classof(const ValueImpl *value) {
-    return value->getKind() != ValueImpl::Kind::Register;
+    return value->getKind() != ValueImpl::Kind::Argument;
   }
 
   /// Returns the parent operation of this result.
@@ -144,7 +143,7 @@ inline unsigned OpResultImpl::getResultNumber() const {
 }
 } // namespace detail
 
-/// A typed reference to a register or a specific instruction result.
+/// A typed reference to an input or a specific instruction result.
 class Value {
 public:
   constexpr Value(detail::ValueImpl *impl = nullptr) : impl(impl) {}
@@ -170,8 +169,11 @@ public:
   /// place.
   void setType(Type newType) { impl->setType(newType); }
 
-  /// Return the instruction that owns this result, or null for a register.
+  /// Return the instruction that owns this result, or null for an input.
   Instruction *getOwner() const;
+
+  /// Inputs have a spelling supplied by their scope. Results are anonymous.
+  StringRef getName() const;
 
   /// Return the owner if it is an instance of `OpTy`.
   template <typename OpTy>
@@ -297,23 +299,6 @@ private:
 };
 
 //===----------------------------------------------------------------------===//
-// Register
-//===----------------------------------------------------------------------===//
-
-/// A register belongs to an architecture and has no defining instruction.
-class Register : public Value {
-public:
-  using Value::Value;
-  static bool classof(Value value) {
-    return value.getImpl()->getKind() == detail::ValueImpl::Kind::Register;
-  }
-
-  Architecture *getOwner() const;
-  unsigned getRegisterNumber() const;
-  StringRef getName() const;
-};
-
-//===----------------------------------------------------------------------===//
 // OpResult
 //===----------------------------------------------------------------------===//
 
@@ -387,8 +372,6 @@ struct DenseMapInfo<bir::Value> {
   static bool isEqual(bir::Value lhs, bir::Value rhs) { return lhs == rhs; }
 };
 template <>
-struct DenseMapInfo<bir::Register> : public DenseMapInfo<bir::Value> {};
-template <>
 struct DenseMapInfo<bir::OpResult> : public DenseMapInfo<bir::Value> {};
 template <typename T>
 struct DenseMapInfo<bir::detail::TypedValue<T>>
@@ -408,13 +391,6 @@ public:
     NumLowBitsAvailable =
         PointerLikeTypeTraits<bir::detail::ValueImpl *>::NumLowBitsAvailable
   };
-};
-template <>
-struct PointerLikeTypeTraits<bir::Register>
-    : public PointerLikeTypeTraits<bir::Value> {
-  static bir::Register getFromVoidPointer(void *pointer) {
-    return static_cast<bir::detail::ValueImpl *>(pointer);
-  }
 };
 template <>
 struct PointerLikeTypeTraits<bir::OpResult>

@@ -39,7 +39,7 @@ public:
     return static_cast<T *>(getLoadedArchitecture(TypeID::get<T>()));
   }
 
-  /// Load a target once per context, preserving the identity of its registers.
+  /// Load a target once per context, preserving the identity of its values.
   template <typename T>
   T *getOrLoadArchitecture() {
     return static_cast<T *>(getOrLoadArchitecture(

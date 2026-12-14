@@ -10,11 +10,10 @@
 #define BIR_IR_ARCHITECTURE_H
 
 #include "bir/IR/Value.h"
-#include "llvm/ADT/StringMap.h"
+#include <string>
 
 namespace bir {
-/// A target's context-local state. Targets without registers leave the
-/// register list empty.
+/// A target's context-local state.
 class Architecture {
 public:
   virtual ~Architecture();
@@ -25,22 +24,14 @@ public:
   StringRef getName() const { return name; }
   TypeID getTypeID() const { return typeID; }
 
-  ArrayRef<Register> getRegisters() const { return registers; }
-  Register getRegister(unsigned index) const { return registers[index]; }
-  Register getRegisterByName(StringRef name) const {
-    return registersByName.lookup(name);
-  }
-
 protected:
   Architecture(StringRef name, BIRContext *context, TypeID typeID);
-  Register addRegister(StringRef name, Type type);
+  Value addValue(StringRef name, Type type);
 
 private:
   BIRContext *context;
   std::string name;
   TypeID typeID;
-  llvm::StringMap<Register> registersByName;
-  SmallVector<Register, 0> registers;
 };
 } // namespace bir
 

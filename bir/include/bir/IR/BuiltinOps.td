@@ -33,18 +33,14 @@ def BIR_Constant : BIR_Op<"constant", [ConstantLike,
   ];
 }
 
-def BIR_Load : BIR_Op<"load", [SameOperandsAndResultType,
-    PredOpTrait<"source must be a register",
-                CPred<"::llvm::isa<::bir::Register>($source)">>]> {
-  let summary = "Read the current contents of a register";
+def BIR_Load : BIR_Op<"load", [SameOperandsAndResultType]> {
+  let summary = "Read the current value of the source";
   let arguments = (ins AnyValue:$source);
   let results = (outs AnyValue:$result);
 }
 
-def BIR_Store : BIR_Op<"store", [SameTypeOperands,
-    PredOpTrait<"destination must be a register",
-                CPred<"::llvm::isa<::bir::Register>($destination)">>]> {
-  let summary = "Write the source expression to a register";
+def BIR_Store : BIR_Op<"store", [SameTypeOperands]> {
+  let summary = "Write the source expression to the destination";
   let arguments = (ins AnyValue:$destination, AnyValue:$source);
 }
 

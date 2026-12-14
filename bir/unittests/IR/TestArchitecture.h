@@ -19,12 +19,12 @@ public:
 
   explicit TestArchitecture(BIRContext *ctx)
       : Architecture("test", ctx, TypeID::get<TestArchitecture>()),
-        a(addRegister("a", IntegerType::get(ctx, 32))),
-        b(addRegister("b", IntegerType::get(ctx, 32))),
-        esp(addRegister("esp", IntegerType::get(ctx, 32))),
-        wide(addRegister("wide", IntegerType::get(ctx, 64))) {}
+        a(addValue("a", IntegerType::get(ctx, 32))),
+        b(addValue("b", IntegerType::get(ctx, 32))),
+        esp(addValue("esp", IntegerType::get(ctx, 32))),
+        wide(addValue("wide", IntegerType::get(ctx, 64))) {}
 
-  Register a, b, esp, wide;
+  Value a, b, esp, wide;
 };
 } // namespace bir::test
 
