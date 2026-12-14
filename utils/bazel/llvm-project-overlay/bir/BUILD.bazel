@@ -30,6 +30,8 @@ cc_library(
     srcs = ["lib/IR/BIRContext.cpp"],
     hdrs = [
         "include/bir/IR/BIRContext.h",
+        "include/bir/IR/Builders.h",
+        "include/bir/IR/Expression.h",
         "include/bir/IR/Interface.h",
         "include/bir/IR/Object.h",
     ],

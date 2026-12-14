@@ -3,6 +3,7 @@ bir_tablegen(TestInterfaces.h.inc -gen-object-interface-decls)
 add_private_tablegen_target(BIRTestInterfacesIncGen)
 
 add_bir_unittest(BIRIRTests
+  ExpressionTest.cpp
   InterfaceTest.cpp
   ObjectTest.cpp
 

@@ -8,6 +8,7 @@
 
 #include "bir/IR/Interface.h"
 #include "bir/IR/BIRContext.h"
+#include "bir/IR/Builders.h"
 #include "gtest/gtest.h"
 #include <string>
 #include <type_traits>
@@ -39,6 +40,15 @@ TEST(InterfaceTest, AttachToExistingObject) {
   EXPECT_EQ(cost.getCost(3), 36u);
   EXPECT_EQ(cast<Divide>(cost), &divide);
   EXPECT_FALSE(isa<CostInterface>(second.bind(divide)));
+}
+
+TEST(InterfaceTest, QueryExpressionDirectly) {
+  BIRContext context;
+  const Expr expr = Builder(&context).create<Divide>();
+  EXPECT_FALSE(isa<CostInterface>(expr));
+  context.attachInterface<CostInterface::Model<Divide>>();
+  EXPECT_EQ(dyn_cast<CostInterface>(expr).getCost(2), 24u);
+  EXPECT_FALSE(dyn_cast_if_present<CostInterface>(Expr()));
 }
 
 struct CopyCost : CostInterface::ExternalModel<CopyCost, std::string> {

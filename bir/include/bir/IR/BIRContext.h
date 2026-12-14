@@ -16,6 +16,8 @@
 
 namespace bir {
 class BIRContextImpl;
+class Builder;
+class Expr;
 
 /// Owns the classes used to interpret objects in one analysis.
 class BIRContext {
@@ -50,6 +52,11 @@ public:
   }
 
 private:
+  friend class Builder;
+  friend class Expr;
+
+  Expr appendExpression(Object object);
+
   AbstractObject *getOrCreateAbstractObject(TypeID typeID);
   mlir::detail::InterfaceMap &getInterfaceMap(TypeID typeID);
 

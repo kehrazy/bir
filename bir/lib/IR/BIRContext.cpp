@@ -7,10 +7,12 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/IR/BIRContext.h"
+#include "bir/IR/Expression.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Support/Allocator.h"
+#include "llvm/Support/ErrorHandling.h"
 
 using namespace bir;
 
@@ -33,6 +35,7 @@ public:
 
   llvm::BumpPtrAllocator allocator;
   llvm::DenseMap<TypeID, AbstractObject *> registeredObjects;
+  llvm::SmallVector<Object, 0> expressions;
   llvm::SmallVector<Destructor, 0> destructors;
 };
 } // namespace bir
@@ -67,4 +70,16 @@ void *BIRContext::allocate(size_t size, size_t alignment) {
 
 void BIRContext::addDestructor(void *object, void (*destroy)(void *)) {
   impl->destructors.push_back({object, destroy});
+}
+
+Expr BIRContext::appendExpression(Object object) {
+  if (impl->expressions.size() == UINT32_MAX)
+    llvm::report_fatal_error("exhausted expression indices");
+  Operand operand(static_cast<uint32_t>(impl->expressions.size()));
+  impl->expressions.push_back(object);
+  return Expr(this, operand);
+}
+
+Object Expr::getObject() const {
+  return context->impl->expressions[operand.index];
 }

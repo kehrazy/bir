@@ -25,6 +25,7 @@ cc_test(
     name = "ir_tests",
     size = "small",
     srcs = [
+        "IR/ExpressionTest.cpp",
         "IR/InterfaceTest.cpp",
         "IR/ObjectTest.cpp",
     ],
