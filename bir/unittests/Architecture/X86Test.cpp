@@ -559,6 +559,30 @@ TEST(X86Test, NearReturn) {
   check(x86::Mode::Legacy16, {0xc3}, 0);
 }
 
+TEST(X86Test, BMI2Shift) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  for (uint8_t prefix : {0xb5, 0xb6, 0xb7}) {
+    auto inst = target->decode({0x62, 0x52, prefix, 8, 0xf7, 0xdf}, 0);
+    ASSERT_TRUE(succeeded(inst));
+    auto root = inst->lift(b);
+    ASSERT_TRUE(succeeded(root) && succeeded(verify(*root)));
+    Instruction *shift = cast<Store>(*root).getSource().getOwner();
+    EXPECT_FALSE(cast<FlagsInterface>(shift).getFlagsAttr());
+    auto count = shift->getOperand(1).getOwner<And>();
+    EXPECT_EQ(count.getRhs().getOwner<Constant>().getValue(),
+              b.getI64IntegerAttr(63));
+  }
+  auto rorx = target->decode({0x62, 0x53, 0xff, 8, 0xf0, 0xf9, 0x7b}, 0);
+  ASSERT_TRUE(succeeded(rorx));
+  auto root = rorx->lift(b);
+  ASSERT_TRUE(succeeded(root) && succeeded(verify(*root)));
+  auto rotate = cast<Store>(*root).getSource().getOwner<Or>();
+  auto count = rotate.getRhs().getOwner<LShr>().getRhs();
+  EXPECT_EQ(count.getOwner<Constant>().getValue(), b.getI64IntegerAttr(59));
+}
+
 TEST(X86Test, CounterJump) {
   BIRContext ctx;
   OpBuilder b(&ctx);

@@ -78,6 +78,8 @@ private:
   Instruction *liftAlign(bool bytes);
   Instruction *liftShuffle(unsigned groupSize, unsigned start = 0);
   Value readShiftCount();
+  Value getMaskedCount(unsigned index, Type type, unsigned width);
+  Instruction *liftFunnelShift(bool left, bool rotate);
   Instruction *liftUnpack(bool high);
   Instruction *liftBlockShuffle();
   Instruction *liftBlend();
@@ -792,6 +794,26 @@ Instruction *X86::Lifter::liftShuffle(unsigned groupSize, unsigned start) {
   return writeOperand(0, b.create<vector::Shuffle>(lhs, rhs, indices));
 }
 
+Value X86::Lifter::getMaskedCount(unsigned index, Type type, unsigned width) {
+  if (auto imm = operands.getControlByte())
+    return b.constant(type, *imm % width);
+  return b.bitAnd(readOperand(index), b.constant(type, width - 1));
+}
+
+Instruction *X86::Lifter::liftFunnelShift(bool left, bool rotate) {
+  Value input = readOperand(0);
+  Value other = rotate ? input : readOperand(1);
+  Type type = input.getType();
+  unsigned width = operands.vectorType ? getElementWidth(operands.vectorType)
+                                       : cast<IntegerType>(type).getWidth();
+  Value count = getMaskedCount(rotate ? 1 : 2, type, width);
+  // A zero count shifts the second input by the full width, contributing zero.
+  Value remaining = b.sub(b.constant(type, width), count);
+  Value high = left ? b.shl(input, count) : b.shl(other, remaining);
+  Value low = left ? b.lshr(other, remaining) : b.lshr(input, count);
+  return writeOperand(0, b.bitOr(high, low));
+}
+
 Value X86::Lifter::readShiftCount() {
   if (auto imm = operands.getControlByte()) {
     if (operands.maskType)
@@ -1423,6 +1445,43 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VPSUBUSB:
   case XED_ICLASS_VPSUBUSW:
     return liftSaturating(/*isSigned=*/false, /*subtract=*/true);
+  case XED_ICLASS_SHLX:
+  case XED_ICLASS_SHRX:
+  case XED_ICLASS_SARX: {
+    Value input = readOperand(0);
+    auto type = cast<IntegerType>(input.getType());
+    Value count = getMaskedCount(1, type, type.getWidth());
+    if (inst.getIClass() == XED_ICLASS_SHLX)
+      return writeOperand(0, b.shl(input, count));
+    if (inst.getIClass() == XED_ICLASS_SHRX)
+      return writeOperand(0, b.lshr(input, count));
+    return writeOperand(0, b.ashr(input, count));
+  }
+  case XED_ICLASS_VPROLD:
+  case XED_ICLASS_VPROLQ:
+  case XED_ICLASS_VPROLVD:
+  case XED_ICLASS_VPROLVQ:
+    return liftFunnelShift(/*left=*/true, /*rotate=*/true);
+  case XED_ICLASS_RORX:
+  case XED_ICLASS_VPRORD:
+  case XED_ICLASS_VPRORQ:
+  case XED_ICLASS_VPRORVD:
+  case XED_ICLASS_VPRORVQ:
+    return liftFunnelShift(/*left=*/false, /*rotate=*/true);
+  case XED_ICLASS_VPSHLDW:
+  case XED_ICLASS_VPSHLDD:
+  case XED_ICLASS_VPSHLDQ:
+  case XED_ICLASS_VPSHLDVW:
+  case XED_ICLASS_VPSHLDVD:
+  case XED_ICLASS_VPSHLDVQ:
+    return liftFunnelShift(/*left=*/true, /*rotate=*/false);
+  case XED_ICLASS_VPSHRDW:
+  case XED_ICLASS_VPSHRDD:
+  case XED_ICLASS_VPSHRDQ:
+  case XED_ICLASS_VPSHRDVW:
+  case XED_ICLASS_VPSHRDVD:
+  case XED_ICLASS_VPSHRDVQ:
+    return liftFunnelShift(/*left=*/false, /*rotate=*/false);
   case XED_ICLASS_PSLLW:
   case XED_ICLASS_PSLLD:
   case XED_ICLASS_PSLLQ:
