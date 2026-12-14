@@ -22,42 +22,64 @@ using namespace bir;
 
 MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::X86)
 
-static xed_machine_mode_enum_t getMachineMode(x86::Mode mode) {
+static xed_state_t getDecoderState(x86::Mode mode) {
   switch (mode) {
   case x86::Mode::Real16:
-    return XED_MACHINE_MODE_REAL_16;
+    return {XED_MACHINE_MODE_REAL_16, XED_ADDRESS_WIDTH_16b};
   case x86::Mode::Real32:
-    return XED_MACHINE_MODE_REAL_32;
+    return {XED_MACHINE_MODE_REAL_32, XED_ADDRESS_WIDTH_32b};
   case x86::Mode::Legacy16:
-    return XED_MACHINE_MODE_LEGACY_16;
+    return {XED_MACHINE_MODE_LEGACY_16, XED_ADDRESS_WIDTH_16b};
   case x86::Mode::Legacy32:
-    return XED_MACHINE_MODE_LEGACY_32;
+    return {XED_MACHINE_MODE_LEGACY_32, XED_ADDRESS_WIDTH_32b};
   case x86::Mode::Compat16:
-    return XED_MACHINE_MODE_LONG_COMPAT_16;
+    return {XED_MACHINE_MODE_LONG_COMPAT_16, XED_ADDRESS_WIDTH_16b};
   case x86::Mode::Compat32:
-    return XED_MACHINE_MODE_LONG_COMPAT_32;
+    return {XED_MACHINE_MODE_LONG_COMPAT_32, XED_ADDRESS_WIDTH_32b};
   case x86::Mode::Long64:
-    return XED_MACHINE_MODE_LONG_64;
+    return {XED_MACHINE_MODE_LONG_64, XED_ADDRESS_WIDTH_64b};
   }
   llvm_unreachable("unknown X86 mode");
 }
 
 X86::X86(BIRContext *context, x86::Mode mode)
-    : Architecture("x86", context, TypeID::get<X86>()), mode(mode) {
+    : Architecture("x86", context, TypeID::get<X86>()), mode(mode),
+      state(getDecoderState(mode)),
+      linearAddressType(IntegerType::get(context, is64Bit() ? 64 : 32)) {
   static llvm::once_flag init;
   llvm::call_once(init, xed_tables_init);
-
-  auto width = XED_ADDRESS_WIDTH_32b;
-  if (mode == x86::Mode::Long64)
-    width = XED_ADDRESS_WIDTH_64b;
-  else if (mode == x86::Mode::Legacy16 || mode == x86::Mode::Real16 ||
-           mode == x86::Mode::Compat16)
-    width = XED_ADDRESS_WIDTH_16b;
-  xed_state_init2(&state, getMachineMode(mode), width);
 
 #define X86_VALUE(name, reg, width)                                            \
   name = addValue(#name, IntegerType::get(context, width));
 #include "bir/Architecture/X86/X86Values.def"
+
+  if (!is64Bit()) {
+    csbase = addValue("csbase", linearAddressType);
+    dsbase = addValue("dsbase", linearAddressType);
+    esbase = addValue("esbase", linearAddressType);
+    ssbase = addValue("ssbase", linearAddressType);
+  }
+  fsbase = addValue("fsbase", linearAddressType);
+  gsbase = addValue("gsbase", linearAddressType);
+}
+
+Value X86::getSegmentBase(xed_reg_enum_t segment) const {
+  switch (segment) {
+  case XED_REG_CS:
+    return csbase;
+  case XED_REG_DS:
+    return dsbase;
+  case XED_REG_ES:
+    return esbase;
+  case XED_REG_SS:
+    return ssbase;
+  case XED_REG_FS:
+    return fsbase;
+  case XED_REG_GS:
+    return gsbase;
+  default:
+    return {};
+  }
 }
 
 FailureOr<X86::DecodedInstruction>
@@ -96,10 +118,11 @@ std::string X86::DecodedInstruction::getText() const {
   return text;
 }
 
-unsigned X86::DecodedInstruction::getBranchTargetWidth() const {
-  if (target->getMode() == x86::Mode::Long64)
-    return 64;
-  return xed_operand_values_get_effective_operand_width(&xed);
+IntegerType X86::DecodedInstruction::getBranchTargetType() const {
+  if (target->is64Bit())
+    return target->getLinearAddressType();
+  return IntegerType::get(loc.getContext(),
+                          xed_operand_values_get_effective_operand_width(&xed));
 }
 
 ControlFlow X86::DecodedInstruction::getControlFlow() const {
@@ -107,8 +130,8 @@ ControlFlow X86::DecodedInstruction::getControlFlow() const {
   if (xed_decoded_inst_get_branch_displacement_width(&xed)) {
     uint64_t next = loc.getOffset() + loc.getLength();
     uint64_t address = next + xed_decoded_inst_get_branch_displacement(&xed);
-    destination =
-        address & llvm::maskTrailingOnes<uint64_t>(getBranchTargetWidth());
+    destination = address & llvm::maskTrailingOnes<uint64_t>(
+                                getBranchTargetType().getWidth());
   }
   switch (xed_decoded_inst_get_category(&xed)) {
   case XED_CATEGORY_COND_BR:

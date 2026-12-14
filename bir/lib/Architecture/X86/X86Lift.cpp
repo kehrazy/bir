@@ -79,11 +79,6 @@ LogicalResult X86::Lifter::collectOperands() {
 
 /// Validate the address before creating any uses of target values.
 LogicalResult X86::Lifter::collectAddress() {
-  auto segment = xed_decoded_inst_get_seg_reg(&xed, 0);
-  if (segment == XED_REG_FS || segment == XED_REG_GS ||
-      inst.target->getMode() != x86::Mode::Long64)
-    return b.emitError("cannot lift a segmented address");
-
   displacement = xed_decoded_inst_get_memory_displacement(&xed, 0);
   auto baseReg = xed_decoded_inst_get_base_reg(&xed, 0);
   if (baseReg == XED_REG_RIP || baseReg == XED_REG_EIP)
@@ -105,7 +100,8 @@ LogicalResult X86::Lifter::collectAddress() {
 }
 
 Value X86::Lifter::getAddress() {
-  unsigned width = xed_decoded_inst_get_memop_address_width(&xed, 0);
+  auto offsetType =
+      b.getIntegerType(xed_decoded_inst_get_memop_address_width(&xed, 0));
   Value address;
   if (base)
     address = b.load(base);
@@ -120,15 +116,19 @@ Value X86::Lifter::getAddress() {
       address = offset;
   }
   if (!address)
-    address = b.constant(b.getIntegerType(width), displacement);
+    address = b.constant(offsetType, displacement);
   else if (displacement < 0)
     address = b.sub(address, -displacement);
   else if (displacement > 0)
     address = b.add(address, displacement);
 
   // Address-size overrides wrap the offset before it is zero-extended.
-  if (width < 64)
-    address = b.zext(b.getI64Type(), address);
+  auto addressType = inst.target->getLinearAddressType();
+  if (offsetType != addressType)
+    address = b.zext(addressType, address);
+  auto segment = xed_decoded_inst_get_seg_reg(&xed, 0);
+  if (Value segmentBase = inst.target->getSegmentBase(segment))
+    address = b.add(segmentBase, address);
   return address;
 }
 
@@ -155,7 +155,7 @@ Value X86::Lifter::readOperand(unsigned index) {
         b.getIntegerType(xed_decoded_inst_get_operand_width(&xed)), bits);
   }
   case XED_OPERAND_RELBR:
-    return b.constant(b.getIntegerType(inst.getBranchTargetWidth()),
+    return b.constant(inst.getBranchTargetType(),
                       *inst.getControlFlow().getTarget());
   default:
     return b.load(getStorage(name));

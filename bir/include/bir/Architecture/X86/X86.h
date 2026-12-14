@@ -38,6 +38,10 @@ public:
     id.AddInteger(static_cast<unsigned>(mode));
   }
   x86::Mode getMode() const { return mode; }
+  bool is64Bit() const { return mode == x86::Mode::Long64; }
+
+  /// Type of a linear address after applying the segment base.
+  IntegerType getLinearAddressType() const { return linearAddressType; }
 
   struct DecodedInstruction {
     const X86 *target;
@@ -53,7 +57,7 @@ public:
     }
     StringRef getMnemonic() const;
     std::string getText() const;
-    unsigned getBranchTargetWidth() const;
+    IntegerType getBranchTargetType() const;
     ControlFlow getControlFlow() const;
     x86::FlagsAttr getFlags() const;
 
@@ -68,12 +72,17 @@ public:
 #define X86_VALUE(name, reg, width) Value name;
 #include "bir/Architecture/X86/X86Values.def"
 
+  /// Segment bases contributing to linear addresses in this mode.
+  Value csbase, dsbase, esbase, ssbase, fsbase, gsbase;
+
 private:
   class Lifter;
+  Value getSegmentBase(xed_reg_enum_t segment) const;
   Value getValue(xed_reg_enum_t reg) const;
 
   x86::Mode mode;
   xed_state_t state;
+  IntegerType linearAddressType;
 };
 } // namespace bir
 

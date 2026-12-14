@@ -389,6 +389,62 @@ TEST(X86Test, LiftAddress) {
   EXPECT_FALSE(address.getOwner<Sub>().getFlagsAttr());
 }
 
+TEST(X86Test, LinearAddressType) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  using x86::Mode;
+  for (auto mode : {Mode::Real16, Mode::Real32, Mode::Legacy16, Mode::Legacy32,
+                    Mode::Compat16, Mode::Compat32}) {
+    auto *target = ctx.getOrLoadArchitecture<X86>(mode);
+    EXPECT_EQ(target->getLinearAddressType(), b.getI32Type());
+    EXPECT_EQ(target->ssbase.getType(), b.getI32Type());
+    EXPECT_EQ(target->fsbase.getType(), b.getI32Type());
+  }
+
+  auto *target = ctx.getOrLoadArchitecture<X86>(Mode::Long64);
+  EXPECT_EQ(target->getLinearAddressType(), b.getI64Type());
+  EXPECT_FALSE(target->ssbase);
+  EXPECT_EQ(target->fsbase.getType(), b.getI64Type());
+}
+
+TEST(X86Test, LiftSegmentedAddress) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  // mov edx, fs:[eax + 4]
+  auto mov = target->decode({0x64, 0x67, 0x8b, 0x50, 4}, 0x10);
+  ASSERT_TRUE(succeeded(mov));
+  auto lifted = mov->lift(b);
+  ASSERT_TRUE(succeeded(lifted));
+  ASSERT_TRUE(succeeded(verify(*lifted)));
+  auto load = cast<Store>(*lifted).getSource().getOwner<Load>();
+  auto ref = load.getSource().getOwner<Deref>();
+  auto address = ref.getAddress().getOwner<Add>();
+  ASSERT_TRUE(address);
+  EXPECT_EQ(address.getLhs().getOwner<Load>().getSource(), target->fsbase);
+  auto offset = address.getRhs().getOwner<ZExt>();
+  ASSERT_TRUE(offset);
+  EXPECT_EQ(offset.getInput().getType(), b.getI32Type());
+  EXPECT_EQ(offset.getType(), b.getI64Type());
+  EXPECT_TRUE(offset.getInput().getOwner<Add>());
+
+  auto *legacy = ctx.getOrLoadArchitecture<X86>(x86::Mode::Legacy16);
+  // mov [bp + si], ax
+  auto write = legacy->decode({0x89, 0x02}, 0x20);
+  ASSERT_TRUE(succeeded(write));
+  auto result = write->lift(b);
+  ASSERT_TRUE(succeeded(result));
+  ASSERT_TRUE(succeeded(verify(*result)));
+  auto store = cast<Store>(*result);
+  EXPECT_EQ(store.getSource().getOwner<Load>().getSource(), legacy->ax);
+  auto dest = store.getDestination().getOwner<Deref>();
+  EXPECT_EQ(dest.getType().getElementType(), b.getI16Type());
+  auto linear = dest.getAddress().getOwner<Add>();
+  ASSERT_TRUE(linear);
+  EXPECT_EQ(linear.getLhs().getOwner<Load>().getSource(), legacy->ssbase);
+  EXPECT_EQ(linear.getType(), b.getI32Type());
+}
+
 TEST(X86Test, LiftIndirectJump) {
   BIRContext ctx;
   OpBuilder b(&ctx);
