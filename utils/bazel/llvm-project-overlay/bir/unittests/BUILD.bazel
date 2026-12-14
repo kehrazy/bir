@@ -71,6 +71,7 @@ cc_test(
         "IR/AttributeTest.cpp",
         "IR/BuiltinOpsTest.cpp",
         "IR/Diagnostic.cpp",
+        "IR/IRMapping.cpp",
         "IR/InstructionGraphTraitsTest.cpp",
         "IR/InstructionTest.cpp",
         "IR/InterfaceTest.cpp",

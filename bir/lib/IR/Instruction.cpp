@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/IR/Instruction.h"
+#include "bir/IR/IRMapping.h"
 #include "bir/IR/OpDefinition.h"
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/STLExtras.h"
@@ -76,6 +77,25 @@ Instruction *Instruction::create(Location location, InstructionName name,
   context->addDestructor(
       inst, [](void *ptr) { static_cast<Instruction *>(ptr)->~Instruction(); });
   return inst;
+}
+
+Instruction *Instruction::clone(IRMapping &mapper) {
+  SmallVector<Value, 8> operands;
+  operands.reserve(getNumOperands());
+  for (Value operand : getOperands())
+    operands.push_back(mapper.lookupOrDefault(operand));
+
+  Instruction *newOp =
+      create(getLoc(), getName(), llvm::to_vector(getResultTypes()), operands,
+             attrs, getPropertiesStorage());
+  mapper.map(this, newOp);
+  mapper.map(getResults(), newOp->getResults());
+  return newOp;
+}
+
+Instruction *Instruction::clone() {
+  IRMapping mapper;
+  return clone(mapper);
 }
 
 void Instruction::erase() { destroy(); }

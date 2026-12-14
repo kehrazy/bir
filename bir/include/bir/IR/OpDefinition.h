@@ -354,6 +354,8 @@ public:
   Op(std::nullptr_t) : OpState(nullptr) {}
   explicit Op(Instruction *inst) : OpState(inst) {}
 
+  ConcreteType clone() { return cast<ConcreteType>(getInstruction()->clone()); }
+
   static constexpr bool hasProperties() {
     return !std::is_same_v<
         typename ConcreteType::template InferredProperties<ConcreteType>,

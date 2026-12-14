@@ -133,6 +133,11 @@ public:
   Mul mul(Value lhs, int64_t rhs);
   Mul mul(int64_t lhs, Value rhs);
 
+  Instruction *clone(Instruction &op, IRMapping &mapper) {
+    return op.clone(mapper);
+  }
+  Instruction *clone(Instruction &op) { return op.clone(); }
+
   Instruction *create(const InstructionState &state) {
     assert(state.name.getContext() == getContext() && "foreign instruction");
     return Instruction::create(state);

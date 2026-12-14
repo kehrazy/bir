@@ -15,6 +15,8 @@
 #include "llvm/Support/TrailingObjects.h"
 
 namespace bir {
+class IRMapping;
+
 namespace detail {
 /// This is a "tag" used for mapping the properties storage in
 /// llvm::TrailingObjects.
@@ -37,6 +39,11 @@ public:
   static Instruction *create(Location location, InstructionName name,
                              ArrayRef<Type> resultTypes, ValueRange operands,
                              DictionaryAttr attributes, PropertyRef properties);
+
+  /// Clone this instruction and share its operand expressions unless they
+  /// are remapped. Record the new instruction and its results in the map.
+  Instruction *clone(IRMapping &mapper);
+  Instruction *clone();
 
   /// Unlink this instruction and release its storage. The instruction must
   /// have no users. The arena retains its address until context destruction.
