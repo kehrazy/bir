@@ -45,11 +45,8 @@ cc_test(
     includes = ["Interfaces"],
     deps = [
         ":TestOpsIncGen",
-        "//bir:ControlFlowInterfaces",
-        "//bir:FlagInterfaces",
         "//bir:IR",
         "//bir:Rewrite",
-        "//bir:SideEffectInterfaces",
         "//llvm:Support",
         "//third-party/unittest:gtest",
         "//third-party/unittest:gtest_main",

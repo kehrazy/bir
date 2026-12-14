@@ -10,5 +10,4 @@ llvm_add_library(BIRRISCV
 
   LINK_LIBS PUBLIC
   BIRIR
-  BIRControlFlowInterfaces
   )

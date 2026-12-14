@@ -125,6 +125,23 @@ TEST(BuiltinOpsTest, AssignmentOwnsTheSumOperand) {
   EXPECT_TRUE(failed(verify(Store::create(builder, arch->wide, sum))));
 }
 
+TEST(BuiltinOpsTest, AccessEffectsFollowOperands) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *arch = ctx.getOrLoadArchitecture<test::TestArchitecture>();
+  auto load = b.load(arch->a);
+  auto store = b.store(arch->b, load);
+  auto read = cast<MemoryEffectOpInterface>(load.getInstruction());
+  auto write = cast<MemoryEffectOpInterface>(store.getInstruction());
+  EXPECT_TRUE(read.onlyHasEffect<MemoryEffects::Read>());
+  EXPECT_TRUE(write.onlyHasEffect<MemoryEffects::Write>());
+  EXPECT_TRUE(read.getEffectOnValue<MemoryEffects::Read>(arch->a));
+  EXPECT_TRUE(write.getEffectOnValue<MemoryEffects::Write>(arch->b));
+  store.getDestinationMutable().set(arch->a);
+  EXPECT_TRUE(write.getEffectOnValue<MemoryEffects::Write>(arch->a));
+  EXPECT_FALSE(write.getEffectOnValue<MemoryEffects::Write>(arch->b));
+}
+
 TEST(BuiltinOpsTest, StackPointerAdjustment) {
   BIRContext ctx;
   OpBuilder b(&ctx);

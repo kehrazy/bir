@@ -42,6 +42,9 @@ cc_library(
         "lib/IR/PatternMatch.cpp",
         "lib/IR/Value.cpp",
         "lib/IR/Verifier.cpp",
+        "lib/Interfaces/ControlFlowInterfaces.cpp",
+        "lib/Interfaces/FlagInterfaces.cpp",
+        "lib/Interfaces/SideEffectInterfaces.cpp",
     ],
     hdrs = [
         "include/bir/IR/Architecture.h",
@@ -68,11 +71,17 @@ cc_library(
         "include/bir/IR/Value.h",
         "include/bir/IR/ValueRange.h",
         "include/bir/IR/Verifier.h",
+        "include/bir/Interfaces/ControlFlowInterfaces.h",
+        "include/bir/Interfaces/FlagInterfaces.h",
+        "include/bir/Interfaces/SideEffectInterfaces.h",
     ],
     includes = ["include"],
     deps = [
         ":BuiltinOpsIncGen",
+        ":ControlFlowInterfacesIncGen",
+        ":FlagInterfacesIncGen",
         ":OpAsmInterfaceIncGen",
+        ":SideEffectInterfacesIncGen",
         ":Support",
         "//llvm:Support",
         "//mlir:Support",
@@ -142,6 +151,7 @@ gentbl_cc_library(
     deps = [
         ":OpAsmInterfaceTdFiles",
         ":OpBaseTdFiles",
+        ":SideEffectInterfacesTdFiles",
     ],
 )
 
@@ -163,17 +173,6 @@ gentbl_cc_library(
     deps = [":InterfaceTdFiles"],
 )
 
-cc_library(
-    name = "ControlFlowInterfaces",
-    srcs = ["lib/Interfaces/ControlFlowInterfaces.cpp"],
-    hdrs = ["include/bir/Interfaces/ControlFlowInterfaces.h"],
-    includes = ["include"],
-    deps = [
-        ":ControlFlowInterfacesIncGen",
-        ":IR",
-    ],
-)
-
 td_library(
     name = "FlagInterfacesTdFiles",
     srcs = ["include/bir/Interfaces/FlagInterfaces.td"],
@@ -192,17 +191,6 @@ gentbl_cc_library(
     deps = [":InterfaceTdFiles"],
 )
 
-cc_library(
-    name = "FlagInterfaces",
-    srcs = ["lib/Interfaces/FlagInterfaces.cpp"],
-    hdrs = ["include/bir/Interfaces/FlagInterfaces.h"],
-    includes = ["include"],
-    deps = [
-        ":FlagInterfacesIncGen",
-        ":IR",
-    ],
-)
-
 td_library(
     name = "SideEffectInterfacesTdFiles",
     srcs = ["include/bir/Interfaces/SideEffectInterfaces.td"],
@@ -219,18 +207,6 @@ gentbl_cc_library(
     tblgen = ":bir-tblgen",
     td_file = "include/bir/Interfaces/SideEffectInterfaces.td",
     deps = [":InterfaceTdFiles"],
-)
-
-cc_library(
-    name = "SideEffectInterfaces",
-    srcs = ["lib/Interfaces/SideEffectInterfaces.cpp"],
-    hdrs = ["include/bir/Interfaces/SideEffectInterfaces.h"],
-    includes = ["include"],
-    deps = [
-        ":IR",
-        ":SideEffectInterfacesIncGen",
-        "//llvm:Support",
-    ],
 )
 
 cc_library(
@@ -290,10 +266,7 @@ cc_library(
     includes = ["include"],
     textual_hdrs = ["include/bir/Architecture/X86/X86Values.def"],
     deps = [
-        ":ControlFlowInterfaces",
-        ":FlagInterfaces",
         ":IR",
-        ":SideEffectInterfaces",
         ":X86IncGen",
         "//llvm:Support",
     ],
@@ -332,7 +305,6 @@ cc_library(
     ],
     includes = ["include"],
     deps = [
-        ":ControlFlowInterfaces",
         ":IR",
         ":RISCVIncGen",
         "//llvm:Support",
@@ -376,10 +348,8 @@ cc_library(
     ],
     includes = ["include"],
     deps = [
-        ":ControlFlowInterfaces",
         ":IR",
         ":PythonIncGen",
-        ":SideEffectInterfaces",
         "//llvm:Support",
     ],
 )

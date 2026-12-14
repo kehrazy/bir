@@ -20,9 +20,6 @@ add_bir_unittest(BIRInterfaceTests
   )
 
 target_link_libraries(BIRInterfaceTests PRIVATE
-  BIRControlFlowInterfaces
-  BIRFlagInterfaces
   BIRIR
   BIRRewrite
-  BIRSideEffectInterfaces
   )

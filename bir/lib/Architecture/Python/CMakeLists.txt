@@ -11,6 +11,4 @@ llvm_add_library(BIRPython
 
   LINK_LIBS PUBLIC
   BIRIR
-  BIRControlFlowInterfaces
-  BIRSideEffectInterfaces
   )

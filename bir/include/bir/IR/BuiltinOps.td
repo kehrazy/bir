@@ -11,6 +11,7 @@
 
 include "bir/IR/OpBase.td"
 include "bir/IR/OpAsmInterface.td"
+include "bir/Interfaces/SideEffectInterfaces.td"
 
 def BIR_Unknown : BIR_Op<"unknown"> {
   let hasCustomAssemblyFormat = 1;
@@ -36,14 +37,16 @@ def BIR_Constant : BIR_Op<"constant", [ConstantLike,
   ];
 }
 
-def BIR_Load : BIR_Op<"load", [SameOperandsAndResultType]> {
+def BIR_Load : BIR_Op<"load", [SameOperandsAndResultType,
+    DeclareOpInterfaceMethods<MemoryEffectsOpInterface>]> {
   let hasCustomAssemblyFormat = 1;
   let summary = "Read the current value of the source";
   let arguments = (ins AnyValue:$source);
   let results = (outs AnyValue:$result);
 }
 
-def BIR_Store : BIR_Op<"store", [SameTypeOperands]> {
+def BIR_Store : BIR_Op<"store", [SameTypeOperands,
+    DeclareOpInterfaceMethods<MemoryEffectsOpInterface>]> {
   let hasCustomAssemblyFormat = 1;
   let summary = "Write the source expression to the destination";
   let arguments = (ins AnyValue:$destination, AnyValue:$source);
