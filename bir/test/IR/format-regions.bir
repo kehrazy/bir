@@ -38,3 +38,9 @@ test.regions {
 ^loop:
   test.branches ^loop [^loop, ^loop]
 }
+
+// CHECK: test.wrapping_region wraps "nop"() : () -> ()
+test.wrapping_region wraps "nop"() : () -> ()
+
+// CHECK: test.wrapping_region wraps "nop"() : () -> ()
+test.wrapping_region() ({ nop }) : () -> ()

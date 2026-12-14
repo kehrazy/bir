@@ -67,3 +67,18 @@ test.regions { ^entry: test.br ^missing }
 
 // expected-error @+1 {{redefinition of block}}
 test.regions { ^entry: nop ^entry: nop }
+
+// -----
+
+// expected-error @+1 {{successors in non-terminator}}
+test.regions { ^entry: "nop"()[^entry] : () -> () }
+
+// -----
+
+// expected-error @+1 {{expected function type}}
+"nop"() : i32
+
+// -----
+
+// expected-error @+1 {{null character not allowed in operation name}}
+"nop\00x"() : () -> ()

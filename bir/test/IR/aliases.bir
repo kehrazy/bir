@@ -28,3 +28,7 @@ nop loc(#later)
 !signature = (i16) -> ((i8) -> i32)
 // CHECK: test.format_functional_type(x) : (i16) -> ((i8) -> i32)
 test.format_functional_type(x) : !signature
+
+!void = () -> ()
+// CHECK: nop
+"nop"() : !void

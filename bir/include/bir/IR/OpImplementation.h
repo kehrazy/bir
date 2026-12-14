@@ -595,6 +595,18 @@ public:
 /// Custom operation parsers receive the input immediately after the mnemonic.
 class OpAsmParser : public AsmParser {
 public:
+  /// Parse an operation in its generic form.
+  /// The parsed operation is parsed in the current context and inserted in the
+  /// provided block and insertion point. The results produced by this operation
+  /// aren't mapped to any named value in the parser. Returns nullptr on
+  /// failure.
+  virtual Instruction *parseGenericOperation(Block *insertBlock,
+                                             Block::iterator insertPt) = 0;
+
+  /// Parse the name of an operation, in the custom form. On success, return a
+  /// an object of type 'InstructionName'. Otherwise, failure is returned.
+  virtual FailureOr<InstructionName> parseCustomOperationName() = 0;
+
   /// An expression may be fully parsed, or a named input may still need the
   /// type supplied by a later assembly directive.
   struct UnresolvedOperand {
@@ -602,6 +614,22 @@ public:
     std::string name;
     Value value;
   };
+
+  /// Parse different components, viz., use-info of operand(s), successor(s),
+  /// region(s), attribute(s) and function-type, of the generic form of an
+  /// operation instance and populate the input operation-state 'result' with
+  /// those components. If any of the components is explicitly provided, then
+  /// skip parsing that component.
+  virtual ParseResult parseGenericOperationAfterOpName(
+      InstructionState &result,
+      std::optional<ArrayRef<UnresolvedOperand>> parsedOperandType =
+          std::nullopt,
+      std::optional<ArrayRef<Block *>> parsedSuccessors = std::nullopt,
+      std::optional<MutableArrayRef<std::unique_ptr<Region>>> parsedRegions =
+          std::nullopt,
+      std::optional<ArrayRef<NamedAttribute>> parsedAttributes = std::nullopt,
+      std::optional<DictionaryAttr> parsedPropertiesAttribute = std::nullopt,
+      std::optional<FunctionType> parsedFnType = std::nullopt) = 0;
 
   virtual ParseResult parseOperand(UnresolvedOperand &operand,
                                    bool allowType = false) = 0;

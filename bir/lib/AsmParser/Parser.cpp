@@ -412,7 +412,22 @@ public:
   explicit OperationParser(ParserState &state) : Parser(state) {}
   ParseResult parseOperation(Block &block);
   ParseResult finalize();
-  using Operand = OpAsmParser::UnresolvedOperand;
+  using UnresolvedOperand = OpAsmParser::UnresolvedOperand;
+  using Operand = UnresolvedOperand;
+  FailureOr<InstructionName> parseCustomOperationName();
+  Instruction *parseGenericOperation(Block *insertBlock,
+                                     Block::iterator insertPt);
+  ParseResult parseGenericOperationAfterOpName(
+      Block &block, InstructionState &result,
+      std::optional<ArrayRef<UnresolvedOperand>> parsedOperandType =
+          std::nullopt,
+      std::optional<ArrayRef<Block *>> parsedSuccessors = std::nullopt,
+      std::optional<MutableArrayRef<std::unique_ptr<Region>>> parsedRegions =
+          std::nullopt,
+      std::optional<ArrayRef<NamedAttribute>> parsedAttributes = std::nullopt,
+      std::optional<DictionaryAttr> parsedPropertiesAttribute = std::nullopt,
+      std::optional<FunctionType> parsedFnType = std::nullopt);
+
   ParseResult resolveOperand(const Operand &operand, Type type,
                              llvm::SmallVectorImpl<Value> &result);
   ParseResult parseRegion(Region &region);
@@ -424,8 +439,6 @@ public:
 
 private:
   ParseResult parseOperand(Block &block, Operand &operand);
-  ParseResult resolveOperands(InstructionState &state,
-                              ArrayRef<Operand> operands);
   std::optional<InstructionName> parseCustomOperationName(StringRef name);
   ParseResult parseCustomOperation(SMLoc nameLoc, Block &block,
                                    InstructionState &state, Instruction *&op,
@@ -491,24 +504,6 @@ ParseResult OperationParser::parseResult(Instruction *owner, SMLoc start,
            << "result #" << index << " out of range for '" << owner->getName()
            << "'";
   result = owner->getResult(index);
-  return success();
-}
-
-ParseResult OperationParser::resolveOperands(InstructionState &state,
-                                             ArrayRef<Operand> operands) {
-  SmallVector<Type> types;
-  if (failed(parseTypeListParens(types)))
-    return failure();
-  if (types.size() != operands.size())
-    return bir::emitError(state.location)
-           << "expected " << operands.size() << " operand types, got "
-           << types.size();
-
-  // Every occurrence of an operation has been built independently. Only the
-  // inputs need the enclosing signature to determine their types.
-  for (auto &&[operand, type] : llvm::zip_equal(operands, types))
-    if (resolveOperand(operand, type, state.operands))
-      return failure();
   return success();
 }
 
@@ -626,6 +621,134 @@ ParseResult OperationParser::parseRegion(Region &region) {
   return success();
 }
 
+ParseResult OperationParser::parseGenericOperationAfterOpName(
+    Block &block, InstructionState &result,
+    std::optional<ArrayRef<UnresolvedOperand>> parsedOperandUseInfo,
+    std::optional<ArrayRef<Block *>> parsedSuccessors,
+    std::optional<MutableArrayRef<std::unique_ptr<Region>>> parsedRegions,
+    std::optional<ArrayRef<NamedAttribute>> parsedAttributes,
+    std::optional<DictionaryAttr> propertiesAttribute,
+    std::optional<FunctionType> parsedFnType) {
+
+  // Parse the operand list, if not explicitly provided.
+  SmallVector<UnresolvedOperand, 8> opInfo;
+  if (!parsedOperandUseInfo) {
+    if (parseToken(Token::l_paren, "expected '(' to start operand list") ||
+        parseCommaSeparatedListUntil(Token::r_paren, [&] {
+          return parseOperand(block, opInfo.emplace_back());
+        }))
+      return failure();
+    parsedOperandUseInfo = opInfo;
+  }
+
+  // Parse the successor list, if not explicitly provided.
+  if (!parsedSuccessors) {
+    if (getToken().is(Token::l_square)) {
+      // Check if the operation is not a known terminator.
+      if (!result.name.mightHaveTrait<OpTrait::IsTerminator>())
+        return emitError("successors in non-terminator");
+
+      SmallVector<Block *, 2> successors;
+      if (parseSuccessors(successors))
+        return failure();
+      result.addSuccessors(successors);
+    }
+  } else {
+    result.addSuccessors(*parsedSuccessors);
+  }
+
+  // Parse the properties, if not explicitly provided.
+  if (propertiesAttribute) {
+    result.propertiesAttr = *propertiesAttribute;
+  } else if (consumeIf(Token::less)) {
+    if (parseDictionary(result.propertiesAttr))
+      return failure();
+    if (parseToken(Token::greater, "expected '>' to close properties"))
+      return failure();
+  }
+  // Parse the region list, if not explicitly provided.
+  if (!parsedRegions) {
+    if (consumeIf(Token::l_paren)) {
+      do {
+        if (parseRegion(*result.addRegion()))
+          return failure();
+      } while (consumeIf(Token::comma));
+      if (parseToken(Token::r_paren, "expected ')' to end region list"))
+        return failure();
+    }
+  } else {
+    result.addRegions(*parsedRegions);
+  }
+
+  // Parse the attributes, if not explicitly provided.
+  if (!parsedAttributes) {
+    if (getToken().is(Token::l_brace)) {
+      if (parseAttributeDict(result.attributes))
+        return failure();
+    }
+  } else {
+    result.addAttributes(*parsedAttributes);
+  }
+
+  // Parse the operation type, if not explicitly provided.
+  Location typeLoc = result.location;
+  if (!parsedFnType) {
+    if (parseToken(Token::colon, "expected ':' followed by operation type"))
+      return failure();
+
+    typeLoc = getEncodedSourceLocation(getToken().getLoc());
+    Type type;
+    if (parseType(type))
+      return failure();
+    auto fnType = dyn_cast<FunctionType>(type);
+    if (!fnType)
+      return bir::emitError(typeLoc, "expected function type");
+
+    parsedFnType = fnType;
+  }
+
+  result.addTypes(parsedFnType->getResults());
+
+  // Check that we have the right number of types for the operands.
+  ArrayRef<Type> operandTypes = parsedFnType->getInputs();
+  if (operandTypes.size() != parsedOperandUseInfo->size()) {
+    StringRef plural = parsedOperandUseInfo->size() == 1 ? "" : "s";
+    return bir::emitError(typeLoc, "expected ")
+           << parsedOperandUseInfo->size() << " operand type" << plural
+           << " but had " << operandTypes.size();
+  }
+
+  // Resolve all of the operands.
+  for (unsigned i = 0, e = parsedOperandUseInfo->size(); i != e; ++i) {
+    if (resolveOperand((*parsedOperandUseInfo)[i], operandTypes[i],
+                       result.operands))
+      return failure();
+  }
+
+  return success();
+}
+
+Instruction *OperationParser::parseGenericOperation(Block *insertBlock,
+                                                    Block::iterator insertPt) {
+  if (getToken().isNot(Token::string)) {
+    emitWrongTokenError("expected operation name in quotes");
+    return nullptr;
+  }
+  SMLoc loc = getToken().getLoc();
+  std::string name = getToken().getStringValue();
+  consumeToken(Token::string);
+  Block parsed;
+  Instruction *op;
+  if (parseGenericOperation(parsed, loc, name, op))
+    return nullptr;
+  while (!parsed.empty()) {
+    Instruction *nested = &parsed.front();
+    nested->remove();
+    insertBlock->insert(insertPt, nested);
+  }
+  return op;
+}
+
 ParseResult OperationParser::parseGenericOperation(Block &block, SMLoc start,
                                                    StringRef name,
                                                    Instruction *&op) {
@@ -635,51 +758,18 @@ ParseResult OperationParser::parseGenericOperation(Block &block, SMLoc start,
   if (name.empty())
     return bir::emitError(getEncodedSourceLocation(start),
                           "expected non-empty operation name");
+  if (name.contains('\0'))
+    return emitError(start, "null character not allowed in operation name");
   InstructionState state(getEncodedSourceLocation(start), name);
   if (!state.name.isRegistered() && !config.allowsUnregisteredDialects())
     return bir::emitError(state.location)
            << "unregistered operation '" << name << "'";
 
-  SmallVector<Operand, 2> operands;
-  if (failed(parseToken(Token::l_paren, "expected '('")) ||
-      failed(parseCommaSeparatedListUntil(Token::r_paren, [&] {
-        return parseOperand(block, operands.emplace_back());
-      })))
-    return failure();
-
-  if (getToken().is(Token::l_square) && parseSuccessors(state.successors))
-    return failure();
-  DictionaryAttr properties;
-  if (consumeIf(Token::less)) {
-    if (failed(parseDictionary(properties)) ||
-        failed(parseToken(Token::greater, "expected '>'")))
-      return failure();
-  }
-  if (consumeIf(Token::l_paren)) {
-    do {
-      if (failed(parseRegion(*state.addRegion())))
-        return failure();
-    } while (consumeIf(Token::comma));
-    if (failed(parseToken(Token::r_paren, "expected ')'")))
-      return failure();
-  }
-  if (getToken().is(Token::l_brace)) {
-    DictionaryAttr attrs;
-    if (failed(parseDictionary(attrs)))
-      return failure();
-    state.addAttributes(attrs.getValue());
-  }
-  if (failed(parseToken(Token::colon, "expected ':'")) ||
-      failed(resolveOperands(state, operands)) ||
-      failed(parseToken(Token::arrow, "expected '->'")))
-    return failure();
-  if (parseFunctionResultTypes(state.types))
+  if (parseGenericOperationAfterOpName(block, state))
     return failure();
 
   op = create(block, state);
   if (!op)
-    return failure();
-  if (properties && failed(op->setPropertiesFromAttr(properties)))
     return failure();
   return parseTrailingLocationSpecifier(op);
 }
@@ -691,6 +781,11 @@ ParseResult OperationParser::parseGenericOperation(Block &block, SMLoc start,
 Instruction *OperationParser::create(Block &block, InstructionState &state) {
   Instruction *op = Instruction::create(state);
   if (op) {
+    if (state.propertiesAttr &&
+        failed(op->setPropertiesFromAttr(state.propertiesAttr))) {
+      op->destroy();
+      return nullptr;
+    }
     block.push_back(op);
     locations.emplace_back(op, LocationAttr());
   }
@@ -721,6 +816,28 @@ public:
              << duplicate->getName().getValue()
              << "' occurs more than once in the attribute list";
     return success();
+  }
+
+  ParseResult parseGenericOperationAfterOpName(
+      InstructionState &result,
+      std::optional<ArrayRef<UnresolvedOperand>> parsedUnresolvedOperands,
+      std::optional<ArrayRef<Block *>> parsedSuccessors,
+      std::optional<MutableArrayRef<std::unique_ptr<Region>>> parsedRegions,
+      std::optional<ArrayRef<NamedAttribute>> parsedAttributes,
+      std::optional<DictionaryAttr> parsedPropertiesAttribute,
+      std::optional<FunctionType> parsedFnType) final {
+    return parser.parseGenericOperationAfterOpName(
+        block, result, parsedUnresolvedOperands, parsedSuccessors,
+        parsedRegions, parsedAttributes, parsedPropertiesAttribute,
+        parsedFnType);
+  }
+
+  Instruction *parseGenericOperation(Block *insertBlock,
+                                     Block::iterator insertPt) override {
+    return parser.parseGenericOperation(insertBlock, insertPt);
+  }
+  FailureOr<InstructionName> parseCustomOperationName() override {
+    return parser.parseCustomOperationName();
   }
 
   ParseResult parseOperand(Value &value, Type type = {}) override {
@@ -864,6 +981,23 @@ private:
   bool isExpression;
 };
 } // namespace
+
+FailureOr<InstructionName> OperationParser::parseCustomOperationName() {
+  Token nameTok = getToken();
+  // Accept keywords here as they may be interpreted as a shortened operation
+  // name, e.g., `dialect.keyword` can be spelled as just `keyword` within a
+  // region of an operation from `dialect`.
+  if (nameTok.getKind() != Token::bare_identifier && !nameTok.isKeyword())
+    return (emitError("expected bare identifier or keyword"), failure());
+  StringRef opName = nameTok.getSpelling();
+  if (opName.empty())
+    return (emitError("empty operation name is invalid"), failure());
+  consumeToken();
+
+  if (auto info = parseCustomOperationName(opName))
+    return *info;
+  return InstructionName(opName, context);
+}
 
 std::optional<InstructionName>
 OperationParser::parseCustomOperationName(StringRef opName) {

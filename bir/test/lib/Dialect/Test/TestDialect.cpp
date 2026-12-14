@@ -101,6 +101,42 @@ static void printCustomTypeB(AsmPrinter &printer, int a, std::optional<int> b) {
 #include "TestOps.cpp.inc"
 
 namespace test {
+ParseResult WrappingRegionOp::parse(OpAsmParser &parser,
+                                    InstructionState &result) {
+  if (parser.parseOptionalKeyword("wraps"))
+    return parser.parseGenericOperationAfterOpName(result);
+
+  // Parse the wrapped op in a region
+  Region &body = *result.addRegion();
+  body.push_back(new Block);
+  Block &block = body.back();
+  Instruction *wrappedOp = parser.parseGenericOperation(&block, block.begin());
+  if (!wrappedOp)
+    return failure();
+
+  return success();
+}
+
+LogicalResult WrappingRegionOp::verify() {
+  if (!llvm::hasSingleElement(getBody()) || getBody().front().empty())
+    return emitOpError("expected a non-empty single block");
+  return success();
+}
+
+void WrappingRegionOp::print(OpAsmPrinter &p) {
+  p.printOpName(getInstruction());
+  if (!getInstruction()->getAttrs().empty() ||
+      llvm::count_if(getBody().front(),
+                     [](Instruction &op) { return op.use_empty(); }) != 1) {
+    p.printGenericOp(getInstruction(), /*printOpName=*/false);
+    return;
+  }
+  p << " wraps ";
+  Instruction *op = &getBody().front().back();
+  p.printGenericOp(op);
+  p.printOptionalLocationSpecifier(op->getLoc());
+}
+
 void registerTestDialect(bir::DialectRegistry &registry) {
   registry.addTypes<
 #define GET_TYPEDEF_LIST

@@ -31,7 +31,7 @@ al = 256
 
 // -----
 
-// expected-error @+1 {{expected 2 operand types, got 1}}
+// expected-error @+1 {{expected 2 operand types but had 1}}
 "store"(eax, ebx) : (i32) -> ()
 
 // -----

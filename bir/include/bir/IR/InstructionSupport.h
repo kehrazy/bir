@@ -175,6 +175,10 @@ public:
     return impl->hashProperties(properties);
   }
 
+  template <template <typename> class Trait>
+  bool mightHaveTrait() const {
+    return !isRegistered() || hasTrait<Trait>();
+  }
   bool hasTrait(TypeID id) const { return impl->hasTrait(id); }
   template <template <typename> class Trait>
   bool hasTrait() const {
@@ -593,6 +597,7 @@ struct InstructionState {
   SmallVector<Value, 4> operands;
   SmallVector<Type, 2> types;
   NamedAttrList attributes;
+  DictionaryAttr propertiesAttr;
   SmallVector<Block *, 1> successors;
   SmallVector<std::unique_ptr<Region>, 0> regions;
 

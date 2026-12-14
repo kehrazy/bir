@@ -155,3 +155,10 @@ def FormatSymbolOp : TEST_Op<"format_symbol"> {
                        OptionalAttr<BIR_SymbolNameAttr>:$alias);
   let assemblyFormat = "$sym_name (`as` $alias^)? attr-dict";
 }
+
+def WrappingRegionOp : TEST_Op<"wrapping_region"> {
+  let summary = "Exercise generic operation parsing inside a custom parser";
+  let regions = (region AnyRegion:$body);
+  let hasCustomAssemblyFormat = 1;
+  let hasVerifier = 1;
+}
