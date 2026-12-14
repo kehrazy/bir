@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 load("@rules_cc//cc:defs.bzl", "cc_test")
+load("//mlir:tblgen.bzl", "gentbl_cc_library")
 
 package(
     default_visibility = ["//visibility:public"],
@@ -11,11 +12,25 @@ package(
 
 licenses(["notice"])
 
+gentbl_cc_library(
+    name = "TestInterfacesIncGen",
+    testonly = True,
+    tbl_outs = {"IR/TestInterfaces.h.inc": ["-gen-object-interface-decls"]},
+    tblgen = "//bir:bir-tblgen",
+    td_file = "IR/TestInterfaces.td",
+    deps = ["//bir:InterfaceTdFiles"],
+)
+
 cc_test(
     name = "ir_tests",
     size = "small",
-    srcs = ["IR/ObjectTest.cpp"],
+    srcs = [
+        "IR/InterfaceTest.cpp",
+        "IR/ObjectTest.cpp",
+    ],
+    includes = ["IR"],
     deps = [
+        ":TestInterfacesIncGen",
         "//bir:IR",
         "//third-party/unittest:gtest",
         "//third-party/unittest:gtest_main",

@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.31.0)
 set(LLVM_SUBPROJECT_TITLE "BIR")
 
 include(TableGen)
+include(cmake/modules/AddBIR.cmake)
 
 set(BIR_SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
 set(BIR_BINARY_DIR ${CMAKE_CURRENT_BINARY_DIR})

@@ -16,6 +16,12 @@
 namespace bir {
 class BIRContext;
 
+namespace detail {
+struct InterfaceConcept {
+  virtual ~InterfaceConcept() = default;
+};
+} // namespace detail
+
 /// A read-only view of a native object. Both the object and its context must
 /// outlive the view.
 class Object {
@@ -31,9 +37,16 @@ public:
 
   TypeID getTypeID() const;
 
+  template <typename Interface>
+  typename Interface::Concept *getInterface() const {
+    return static_cast<typename Interface::Concept *>(
+        lookupInterface(Interface::getInterfaceID()));
+  }
+
 private:
   struct Class;
   Object(const Class *info, const void *value) : info(info), value(value) {}
+  detail::InterfaceConcept *lookupInterface(TypeID interfaceID) const;
 
   const Class *info = nullptr;
   const void *value = nullptr;
@@ -46,9 +59,9 @@ private:
 
 namespace llvm {
 template <typename To, typename From>
-struct CastInfo<
-    To, From,
-    std::enable_if_t<std::is_same_v<std::remove_const_t<From>, bir::Object>>> {
+struct CastInfo<To, From,
+                std::enable_if_t<std::is_base_of_v<bir::Object, From> &&
+                                 !std::is_base_of_v<bir::Object, To>>> {
   static bool isPossible(bir::Object object) {
     return object.getTypeID() == bir::TypeID::get<To>();
   }

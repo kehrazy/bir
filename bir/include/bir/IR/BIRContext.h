@@ -11,7 +11,9 @@
 
 #include "bir/IR/Object.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/SmallVector.h"
 #include <memory>
+#include <utility>
 
 namespace bir {
 /// Owns the classes used to interpret objects in one analysis.
@@ -27,10 +29,27 @@ public:
                   std::addressof(value));
   }
 
+  /// Install a model for all objects of its native type in this context.
+  /// Subsequent casts see the new model. Existing interface views retain the
+  /// model they were cast to, even if it has since been replaced.
+  template <typename Model, typename T = typename Model::ObjectType,
+            typename... Args>
+  void attachInterface(Args &&...args) {
+    using Interface = typename Model::Interface;
+    static_assert(std::is_base_of_v<typename Interface::Concept, Model>);
+    static_assert(std::is_same_v<typename Model::ObjectType, T> ||
+                  std::is_same_v<typename Model::ObjectType, Object>);
+    attachInterface(TypeID::get<T>(), Interface::getInterfaceID(),
+                    std::make_unique<Model>(std::forward<Args>(args)...));
+  }
+
 private:
   Object::Class *getOrCreateClass(TypeID typeID);
+  void attachInterface(TypeID typeID, TypeID interfaceID,
+                       std::unique_ptr<detail::InterfaceConcept> model);
 
   llvm::DenseMap<TypeID, std::unique_ptr<Object::Class>> classes;
+  llvm::SmallVector<std::unique_ptr<detail::InterfaceConcept>> models;
 };
 } // namespace bir
 

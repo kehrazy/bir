@@ -30,12 +30,14 @@ cc_library(
     srcs = ["lib/IR/BIRContext.cpp"],
     hdrs = [
         "include/bir/IR/BIRContext.h",
+        "include/bir/IR/Interface.h",
         "include/bir/IR/Object.h",
     ],
     includes = ["include"],
     deps = [
         ":Support",
         "//llvm:Support",
+        "//mlir:Support",
     ],
 )
 
