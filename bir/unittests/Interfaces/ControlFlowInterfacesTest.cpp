@@ -7,17 +7,13 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/Interfaces/ControlFlowInterfaces.h"
-#include "bir/IR/Builders.h"
+#include "TestOps.h"
 #include "gtest/gtest.h"
 
 using namespace bir;
 
 namespace {
-struct Repeat : Op<Repeat, OpTrait::ZeroOperands> {
-  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(Repeat)
-  using Op::Op;
-  static StringRef getOperationName() { return "repeat"; }
-};
+using namespace bir::test;
 
 struct RepeatModel : ControlFlowInterface::ExternalModel<RepeatModel, Repeat> {
   explicit RepeatModel(uint64_t start) : start(start) {}
@@ -30,8 +26,8 @@ struct RepeatModel : ControlFlowInterface::ExternalModel<RepeatModel, Repeat> {
 
 TEST(ControlFlowInterfaceTest, AttachToExistingInstruction) {
   BIRContext context;
-  Instruction *inst = Instruction::create(
-      InstructionState(InstructionName::get<Repeat>(&context)));
+  OpBuilder builder(&context);
+  Instruction *inst = Repeat::create(builder);
   EXPECT_FALSE(dyn_cast<ControlFlowInterface>(inst));
 
   context.attachInterface<RepeatModel>(0x1000);
@@ -45,17 +41,10 @@ TEST(ControlFlowInterfaceTest, AttachToExistingInstruction) {
             0x2000u);
 }
 
-struct Halt : Op<Halt, OpTrait::ZeroOperands, ControlFlowInterface::Trait> {
-  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(Halt)
-  using Op::Op;
-  static StringRef getOperationName() { return "halt"; }
-  ControlFlow getControlFlow() { return ControlFlow::getTrap(); }
-};
-
 TEST(ControlFlowInterfaceTest, NativeTrait) {
   BIRContext context;
-  Instruction *inst = Instruction::create(
-      InstructionState(InstructionName::get<Halt>(&context)));
+  OpBuilder builder(&context);
+  Instruction *inst = Halt::create(builder);
   EXPECT_TRUE(inst->hasTrait<ControlFlowInterface::Trait>());
   ASSERT_TRUE(isa<ControlFlowInterface>(inst));
   EXPECT_EQ(cast<ControlFlowInterface>(inst).getControlFlow().getKind(),

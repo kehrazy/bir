@@ -114,6 +114,13 @@ gentbl_cc_library(
     deps = [":OpBaseTdFiles"],
 )
 
+td_library(
+    name = "ControlFlowInterfacesTdFiles",
+    srcs = ["include/bir/Interfaces/ControlFlowInterfaces.td"],
+    includes = ["include"],
+    deps = [":InterfaceTdFiles"],
+)
+
 gentbl_cc_library(
     name = "ControlFlowInterfacesIncGen",
     tbl_outs = {

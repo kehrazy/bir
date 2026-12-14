@@ -12,14 +12,33 @@ package(
 
 licenses(["notice"])
 
+gentbl_cc_library(
+    name = "TestOpsIncGen",
+    testonly = True,
+    tbl_outs = {
+        "Interfaces/TestOps.h.inc": ["-gen-op-decls"],
+        "Interfaces/TestOps.cpp.inc": ["-gen-op-defs"],
+    },
+    tblgen = "//bir:bir-tblgen",
+    td_file = "Interfaces/TestOps.td",
+    deps = [
+        "//bir:ControlFlowInterfacesTdFiles",
+        "//bir:OpBaseTdFiles",
+    ],
+)
+
 cc_test(
     name = "interface_tests",
     size = "small",
     srcs = [
         "Interfaces/ControlFlowInterfacesTest.cpp",
         "Interfaces/SideEffectInterfacesTest.cpp",
+        "Interfaces/TestOps.cpp",
+        "Interfaces/TestOps.h",
     ],
+    includes = ["Interfaces"],
     deps = [
+        ":TestOpsIncGen",
         "//bir:ControlFlowInterfaces",
         "//bir:IR",
         "//bir:SideEffectInterfaces",
