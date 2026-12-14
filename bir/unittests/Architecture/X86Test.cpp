@@ -559,6 +559,62 @@ TEST(X86Test, NearReturn) {
   check(x86::Mode::Legacy16, {0xc3}, 0);
 }
 
+TEST(X86Test, CarryChain) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  X86::InstructionStream stream(*target);
+  auto add = target->decode({0x01, 0xd8}, 0);
+  auto adc = target->decode({0x11, 0xd1}, 2);
+  auto sbb = target->decode({0x19, 0xc0}, 4);
+  ASSERT_TRUE(succeeded(add) && succeeded(adc) && succeeded(sbb));
+  auto first = stream.lift(*add, b);
+  auto second = stream.lift(*adc, b);
+  ASSERT_TRUE(succeeded(first) && succeeded(second));
+  auto sum = cast<Store>(*second).getSource().getOwner<AddCarry>();
+  ASSERT_TRUE(sum && succeeded(verify(sum)));
+  EXPECT_EQ(sum.getCarry().getOwner<ULt>().getLhs(),
+            cast<Store>(*first).getSource());
+  auto last = stream.lift(*sbb, b);
+  ASSERT_TRUE(succeeded(last) && succeeded(verify(*last)));
+  auto difference = cast<Store>(*last).getSource().getOwner<SubBorrow>();
+  ASSERT_TRUE(difference);
+  auto carry = difference.getCarry().getOwner<Or>();
+  ASSERT_TRUE(carry);
+  EXPECT_EQ(carry.getLhs().getOwner<ULt>().getLhs(), sum.getResult());
+  EXPECT_EQ(carry.getRhs().getOwner<And>().getLhs(), sum.getCarry());
+  auto borrow = stream.getCondition(b, b.getAttr<x86::BelowAttr>());
+  auto zero = stream.getCondition(b, b.getAttr<x86::EqualAttr>());
+  ASSERT_TRUE(succeeded(borrow) && succeeded(zero));
+  EXPECT_EQ(borrow->getOwner<Or>().getLhs().getOwner<ULt>().getRhs(),
+            difference.getRhs());
+  EXPECT_EQ(zero->getOwner<Eq>().getLhs(), difference.getResult());
+  EXPECT_TRUE(target->rflags.use_empty());
+}
+
+TEST(X86Test, IndependentCarryChains) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  X86::InstructionStream stream(*target);
+  auto adcx = target->decode({0x66, 0x0f, 0x38, 0xf6, 0xc3}, 0);
+  auto adox = target->decode({0xf3, 0x0f, 0x38, 0xf6, 0xca}, 5);
+  ASSERT_TRUE(succeeded(adcx) && succeeded(adox));
+  auto x = stream.lift(*adcx, b);
+  auto o = stream.lift(*adox, b);
+  ASSERT_TRUE(succeeded(x) && succeeded(o));
+  auto check = [&](FlagConditionAttrInterface predicate, Instruction *writer) {
+    auto bit = stream.getCondition(b, predicate);
+    ASSERT_TRUE(succeeded(bit));
+    auto carry = bit->getOwner<Or>();
+    ASSERT_TRUE(carry);
+    EXPECT_EQ(carry.getLhs().getOwner<ULt>().getLhs(),
+              cast<Store>(writer).getSource());
+  };
+  check(b.getAttr<x86::BelowAttr>(), *x);
+  check(b.getAttr<x86::OverflowAttr>(), *o);
+}
+
 TEST(X86Test, BitCountFeatures) {
   BIRContext ctx;
   auto mode = x86::Mode::Long64;

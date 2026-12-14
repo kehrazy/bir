@@ -637,8 +637,8 @@ bool x86::FlagsAttr::isConditional() const { return getConditional(); }
 
 bool x86::FlagsAttr::supportsProducer(Instruction *producer) const {
   if (!producer ||
-      !isa<Add, Sub, And, Or, Xor, CtPop, CountLeadingZeros,
-           CountTrailingZeros>(producer) ||
+      !isa<Add, Sub, AddCarry, SubBorrow, And, Or, Xor, CtPop,
+           CountLeadingZeros, CountTrailingZeros>(producer) ||
       producer->getNumResults() != 1)
     return false;
   auto type =
@@ -719,11 +719,12 @@ x86::FlagsAttr::materializeCondition(OpBuilder &builder, Instruction *producer,
   }
 
   Value rhs = producer->getOperand(1);
-  bool subtract = isa<Sub>(producer);
+  bool subtract = isa<Sub, SubBorrow>(producer);
+  bool withCarry = isa<AddCarry, SubBorrow>(producer);
   bool logical = isa<And, Or, Xor>(producer);
 
   // Compare the original operands even if the difference wraps.
-  if (subtract) {
+  if (subtract && !withCarry) {
     if (isa<LessAttr>(condition))
       return b.slt(lhs, rhs).getResult();
     if (isa<GreaterAttr>(condition))
@@ -746,7 +747,7 @@ x86::FlagsAttr::materializeCondition(OpBuilder &builder, Instruction *producer,
 
   return buildCondition(b, condition, [&](Attribute flag) -> Value {
     if (isa<ZFAttr>(flag)) {
-      if (subtract)
+      if (subtract && !withCarry)
         return b.eq(lhs, rhs);
       return b.eq(result, b.constant(type, 0));
     }
@@ -762,10 +763,16 @@ x86::FlagsAttr::materializeCondition(OpBuilder &builder, Instruction *producer,
     }
     if (logical)
       return b.constant(b.getI1Type(), 0);
-    if (isa<CFAttr>(flag)) {
-      if (subtract)
-        return b.ult(lhs, rhs);
-      return b.ult(result, lhs);
+    // ADOX uses OF for an independent unsigned carry chain.
+    if (isa<CFAttr>(flag) ||
+        (withCarry && llvm::is_contained(getReadFlags(), flag))) {
+      Value a = subtract ? lhs : result;
+      Value other = subtract ? rhs : lhs;
+      Value carry = b.ult(a, other);
+      if (!withCarry)
+        return carry;
+      Value incoming = producer->getOperand(2);
+      return b.bitOr(carry, b.bitAnd(incoming, b.eq(a, other)));
     }
     // Overflow requires the result to change the sign of the left operand.
     // The inputs must have opposite signs for subtraction and equal signs

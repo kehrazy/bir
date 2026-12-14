@@ -1764,6 +1764,21 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VSQRTPD:
     return writeOperand(
         0, b.sqrt(readOperand(operands.inputs.size() - 1), getRoundingMode()));
+  case XED_ICLASS_ADC:
+  case XED_ICLASS_ADCX:
+  case XED_ICLASS_ADOX:
+  case XED_ICLASS_SBB: {
+    FlagConditionAttrInterface predicate = b.getAttr<x86::BelowAttr>();
+    if (inst.getIClass() == XED_ICLASS_ADOX)
+      predicate = b.getAttr<x86::OverflowAttr>();
+    auto carry = stream.getCondition(b, predicate);
+    if (failed(carry))
+      return b.emitError("cannot resolve carry for ") << inst.getIFormName();
+    Value lhs = readOperand(0), rhs = readOperand(1);
+    if (inst.getIClass() == XED_ICLASS_SBB)
+      return writeOperand(0, b.subBorrow(lhs, rhs, *carry, flags));
+    return writeOperand(0, b.addCarry(lhs, rhs, *carry, flags));
+  }
   case XED_ICLASS_PADDB:
   case XED_ICLASS_PADDW:
   case XED_ICLASS_PADDD:
