@@ -97,14 +97,14 @@ public:
   /// place.
   void setType(Type newType) { impl->setType(newType); }
 
-  /// Return the instruction that owns this slot.
-  Instruction *getDefiningOp() const { return impl->getOwner(); }
+  /// Return the expression that owns this result slot. To visit its parents,
+  /// use getUsers().
+  Instruction *getOwner() const { return impl->getOwner(); }
 
-  /// If this value is the result of an operation of type OpTy, return the
-  /// operation that defines it.
+  /// Return the owner if it is an instance of `OpTy`.
   template <typename OpTy>
-  OpTy getDefiningOp() const {
-    return llvm::dyn_cast_if_present<OpTy>(getDefiningOp());
+  OpTy getOwner() const {
+    return llvm::dyn_cast_if_present<OpTy>(getOwner());
   }
 
   //===--------------------------------------------------------------------===//
@@ -259,9 +259,6 @@ public:
   using Value::Value;
 
   static bool classof(Value value) { return true; }
-
-  /// Returns the operation that owns this result.
-  Instruction *getOwner() const { return getImpl()->getOwner(); }
 
   /// Returns the number of this result.
   unsigned getResultNumber() const { return getImpl()->getResultNumber(); }

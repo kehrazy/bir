@@ -50,7 +50,7 @@ LogicalResult bir::verify(Instruction *inst, bool verifyRecursively) {
       return failure();
     top.setInt(true);
     for (Value operand : llvm::reverse(current->getOperands()))
-      worklist.emplace_back(operand.getDefiningOp(), false);
+      worklist.emplace_back(operand.getOwner(), false);
   }
   return success();
 }

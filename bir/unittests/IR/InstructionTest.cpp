@@ -51,7 +51,7 @@ TEST(InstructionTest, VerifyTraitsAndCustomInvariants) {
   auto typed = cast<Join>(join);
   EXPECT_EQ(typed.getType().getWidth(), 32u);
   Value result = typed;
-  EXPECT_EQ(result.getDefiningOp(), join);
+  EXPECT_EQ(result.getOwner(), join);
   EXPECT_EQ(typed.getOperand(0), source->getResult(0));
 }
 
@@ -125,7 +125,7 @@ TEST(InstructionTest, PreserveResultSelection) {
                                     {low, high}));
   ASSERT_TRUE(isa<Join>(join));
   EXPECT_FALSE(dyn_cast<Split>(join));
-  EXPECT_EQ(join->getOperand(0).getDefiningOp(), split);
+  EXPECT_EQ(join->getOperand(0).getOwner(), split);
   EXPECT_EQ(join->getOperand(0), second);
   EXPECT_EQ(join->getOperand(0).getType(), high);
   EXPECT_EQ(join->getOperand(1), first);

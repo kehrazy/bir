@@ -31,9 +31,12 @@ TEST(BuiltinOpsTest, BuildExpression) {
   EXPECT_TRUE(isa<Add>(root));
   EXPECT_TRUE(root->hasTrait<OpTrait::IsCommutative>());
   EXPECT_EQ(root->getName().getStringRef(), "add");
-  EXPECT_EQ(sum.getLhs().getDefiningOp(), product.getInstruction());
-  EXPECT_EQ(sum.getRhs().getDefiningOp(), difference.getInstruction());
+  EXPECT_EQ(sum.getLhs().getOwner(), product.getInstruction());
+  EXPECT_EQ(sum.getRhs().getOwner(), difference.getInstruction());
   EXPECT_EQ(sum.getResult().getType(), type);
+  EXPECT_EQ(sum.getLhs().getOwner<Mul>().getInstruction(), product.getInstruction());
+  EXPECT_FALSE(sum.getLhs().getOwner<Sub>());
+  EXPECT_EQ(sum.getLhsMutable().getOwner(), root);
   EXPECT_EQ(sum.getLhsMutable().getOperandNumber(), 0u);
   EXPECT_TRUE(product.getResult().hasOneUse());
   sum.getLhsMutable().set(difference);
