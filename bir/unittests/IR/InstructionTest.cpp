@@ -34,6 +34,28 @@ static_assert(sizeof(TypedValue<IntegerType>) == sizeof(OpResult));
 static_assert(sizeof(OpResult) == sizeof(void *));
 static_assert(sizeof(Split) == sizeof(Instruction *));
 
+TEST(InstructionTest, NestedInsertion) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  Region outer, inner;
+  Block *body = b.createBlock(&outer);
+  InstructionState state(InstructionName::get<Split>(&ctx));
+  Instruction *last = b.create(state);
+  b.setInsertionPoint(last);
+  {
+    OpBuilder::InsertionGuard guard(b);
+    Block *nested = b.createBlock(&inner);
+    EXPECT_EQ(b.clone(*last)->getBlock(), nested);
+  }
+  EXPECT_EQ(b.getInsertionBlock(), body);
+  Instruction *first = b.create(state);
+  EXPECT_EQ(&body->front(), first);
+  EXPECT_EQ(&body->back(), last);
+  first->remove();
+  EXPECT_FALSE(first->getBlock());
+  EXPECT_EQ(&body->front(), last);
+}
+
 TEST(InstructionTest, RegionOwnership) {
   BIRContext ctx;
   OpBuilder b(&ctx);

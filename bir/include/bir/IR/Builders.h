@@ -155,6 +155,52 @@ public:
   explicit OpBuilder(Instruction *op, Listener *listener = nullptr)
       : OpBuilder(op->getContext(), listener) {}
 
+  /// Restore the builder's insertion point on leaving a nested body.
+  class InsertionGuard {
+  public:
+    explicit InsertionGuard(OpBuilder &builder)
+        : builder(builder), block(builder.block), point(builder.insertPoint) {}
+    InsertionGuard(const InsertionGuard &) = delete;
+    InsertionGuard &operator=(const InsertionGuard &) = delete;
+    ~InsertionGuard() {
+      builder.block = block;
+      builder.insertPoint = point;
+    }
+
+  private:
+    OpBuilder &builder;
+    Block *block;
+    Block::iterator point;
+  };
+
+  Block *getInsertionBlock() const { return block; }
+  Block::iterator getInsertionPoint() const { return insertPoint; }
+  void clearInsertionPoint() { block = nullptr; }
+  void setInsertionPoint(Block *newBlock, Block::iterator point) {
+    block = newBlock;
+    insertPoint = point;
+  }
+  void setInsertionPoint(Instruction *op) {
+    assert(op->getBlock() && "expected a linked instruction");
+    setInsertionPoint(op->getBlock(), op->getIterator());
+  }
+  void setInsertionPointToStart(Block *block) {
+    setInsertionPoint(block, block->begin());
+  }
+  void setInsertionPointToEnd(Block *block) {
+    setInsertionPoint(block, block->end());
+  }
+  Block *createBlock(Region *region) {
+    Block *body = &region->emplaceBlock();
+    setInsertionPointToEnd(body);
+    return body;
+  }
+  Instruction *insert(Instruction *op) {
+    if (op && block)
+      block->insert(insertPoint, op);
+    return op;
+  }
+
   /// Location used by generated builders when the caller omits it.
   Location getLoc() const {
     return curLoc ? Location(curLoc) : getUnknownLoc();
@@ -230,14 +276,18 @@ public:
   Return ret(Value value = {});
 
   Instruction *clone(Instruction &op, IRMapping &mapper) {
-    return op.clone(mapper);
+    return insert(op.clone(mapper));
   }
-  Instruction *clone(Instruction &op) { return op.clone(); }
+  Instruction *clone(Instruction &op) { return insert(op.clone()); }
 
   Instruction *create(const InstructionState &state) {
     assert(state.name.getContext() == getContext() && "foreign instruction");
-    return Instruction::create(state);
+    return insert(Instruction::create(state));
   }
+
+private:
+  Block *block = nullptr;
+  Block::iterator insertPoint;
 
 protected:
   Listener *listener;
