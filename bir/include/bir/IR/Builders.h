@@ -37,7 +37,7 @@ public:
 
   BIRContext *getContext() const { return context; }
 
-  Location getUnknownLoc() { return UnknownLoc::get(context); }
+  Location getUnknownLoc() const { return UnknownLoc::get(context); }
 
   IntegerType getI1Type();
   IntegerType getI2Type();
@@ -127,6 +127,11 @@ public:
   explicit OpBuilder(Instruction *op, Listener *listener = nullptr)
       : OpBuilder(op->getContext(), listener) {}
 
+  /// Location used by generated builders when the caller omits it.
+  Location getLoc() const {
+    return curLoc ? Location(curLoc) : getUnknownLoc();
+  }
+
   Unknown unknown(Type type);
   Constant constant(IntegerAttr value);
   Constant constant(Type type, int64_t value);
@@ -164,6 +169,42 @@ public:
 
 protected:
   Listener *listener;
+  LocationAttr curLoc;
+};
+
+/// An OpBuilder with an implicit location for nested expressions.
+class ImplicitLocOpBuilder : public OpBuilder {
+public:
+  explicit ImplicitLocOpBuilder(Location loc)
+      : ImplicitLocOpBuilder(loc, loc.getContext()) {}
+
+  template <typename... T>
+  ImplicitLocOpBuilder(Location loc, T &&...operands)
+      : OpBuilder(std::forward<T>(operands)...) {
+    setLoc(loc);
+  }
+
+  void setLoc(Location loc) {
+    assert(loc.getContext() == getContext() && "foreign location");
+    curLoc = loc;
+  }
+
+  using OpBuilder::create;
+
+  template <typename OpTy, typename... Args>
+  OpTy create(Args &&...args) {
+    return OpTy::create(*this, getLoc(), std::forward<Args>(args)...);
+  }
+
+  InFlightDiagnostic emitError(const Twine &message = {}) {
+    return bir::emitError(getLoc(), message);
+  }
+  InFlightDiagnostic emitWarning(const Twine &message = {}) {
+    return bir::emitWarning(getLoc(), message);
+  }
+  InFlightDiagnostic emitRemark(const Twine &message = {}) {
+    return bir::emitRemark(getLoc(), message);
+  }
 };
 } // namespace bir
 

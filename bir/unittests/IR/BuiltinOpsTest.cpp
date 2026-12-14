@@ -64,6 +64,29 @@ TEST(BuiltinOpsTest, Location) {
   EXPECT_EQ(sum.getLoc(), value.getLoc());
 }
 
+TEST(BuiltinOpsTest, ImplicitLocation) {
+  BIRContext ctx;
+  OpBuilder::Listener listener;
+  OpBuilder outer(&ctx, &listener);
+  auto *target = ctx.getOrLoadArchitecture<test::TestArchitecture>();
+  auto site = ByteRangeLoc::get(&ctx, 8, 3);
+  auto other = ByteRangeLoc::get(&ctx, 11, 1);
+  ImplicitLocOpBuilder b(site, outer);
+  EXPECT_EQ(b.getListener(), &listener);
+  auto sum = b.add(target->esp, 4);
+  EXPECT_EQ(sum.getLoc(), site);
+  EXPECT_EQ(sum.getLhs().getOwner()->getLoc(), site);
+  EXPECT_EQ(sum.getRhs().getOwner()->getLoc(), site);
+  EXPECT_EQ(b.store(target->esp, sum).getLoc(), site);
+  EXPECT_EQ(Add::create(b, other, sum, sum).getLoc(), other);
+  EXPECT_EQ(Add::create(b, sum, sum).getLoc(), site);
+  b.setLoc(other);
+  EXPECT_EQ(b.create<Add>(sum, sum).getLoc(), other);
+  EXPECT_EQ(sum.getLoc(), site);
+  EXPECT_TRUE(isa<UnknownLoc>(outer.getLoc()));
+  EXPECT_EQ(ImplicitLocOpBuilder(site).getContext(), &ctx);
+}
+
 static_assert(sizeof(Add) == sizeof(Instruction *));
 static_assert(Add::hasTrait<OpTrait::IsCommutative>());
 static_assert(!Sub::hasTrait<OpTrait::IsCommutative>());

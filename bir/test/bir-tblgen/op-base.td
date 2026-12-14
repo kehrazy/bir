@@ -13,6 +13,7 @@ include "bir/IR/OpBase.td"
 // DECL: static Add create(::bir::OpBuilder &odsBuilder, ::bir::Value lhs, ::bir::Value rhs)
 // DECL: static Add create(::bir::OpBuilder &odsBuilder, ::bir::Location odsLoc, ::bir::Value lhs, ::bir::Value rhs)
 // DEF-LABEL: Add Add::create
+// DEF: return create(odsBuilder, odsBuilder.getLoc(), sum, lhs, rhs);
 // DEF: ::bir::InstructionName::get<Add>(odsLoc.getContext())
 // DEF: build(odsBuilder, odsState, sum, lhs, rhs)
 // DEF-LABEL: void Add::build

@@ -572,7 +572,7 @@ void OpEmitter::genCreate(ArrayRef<MethodParameter> params) {
       opClass.addStaticMethod(op.getCppClassName(), "create", createParams);
   if (!implicit)
     PrintFatalError(op.getLoc(), "duplicate create signature");
-  implicit->body() << "  return create(odsBuilder, odsBuilder.getUnknownLoc()";
+  implicit->body() << "  return create(odsBuilder, odsBuilder.getLoc()";
   for (const auto &param : params.drop_front(2))
     implicit->body() << ", " << param.getName();
   implicit->body() << ");";
