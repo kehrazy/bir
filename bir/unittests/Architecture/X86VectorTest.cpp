@@ -84,6 +84,32 @@ TEST_F(X86VectorTest, MaskedScalarArithmetic) {
   EXPECT_EQ(load.getMask().getType(), b.getVectorType({1}, b.getI1Type()));
 }
 
+TEST_F(X86VectorTest, ScalarFusedOperands) {
+  auto fma3 = lift({0x62, 0x52, 0x85, 0x0a, 0x99, 0xff});
+  ASSERT_TRUE(succeeded(fma3));
+  auto bits = cast<Store>(*fma3).getSource().getOwner<Bitcast>();
+  auto merge = bits.getInput().getOwner<vector::Shuffle>();
+  auto mask = merge.getV1().getOwner<Select>();
+  auto fused = mask.getTrueValue().getOwner<FMA>();
+  EXPECT_EQ(fused.getType(), b.getVectorType({1}, b.getF64Type()));
+  EXPECT_EQ(fused.getLhs(), mask.getFalseValue());
+  EXPECT_EQ(merge.getV2().getOwner<Bitcast>().getInput(),
+            fused.getLhs()
+                .getOwner<Bitcast>()
+                .getInput()
+                .getOwner<Trunc>()
+                .getInput());
+
+  auto fma4 = lift({0xc4, 0xe3, 0x79, 0x6a, 0x00, 0x00});
+  ASSERT_TRUE(succeeded(fma4));
+  bits = cast<Store>(*fma4).getSource().getOwner<Bitcast>();
+  merge = bits.getInput().getOwner<vector::Shuffle>();
+  EXPECT_TRUE(merge.getV2().getOwner<Constant>());
+  fused = merge.getV1().getOwner<FMA>();
+  EXPECT_EQ(fused.getType(), b.getVectorType({1}, b.getF32Type()));
+  EXPECT_TRUE(fused.getRhs().getOwner<Load>());
+}
+
 TEST_F(X86VectorTest, FusedOperands) {
   auto input = [](Value value) {
     return value.getOwner<Bitcast>().getInput().getOwner<Load>().getSource();
