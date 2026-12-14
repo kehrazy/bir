@@ -88,6 +88,8 @@ private:
   liftConditional(FlagConditionAttrInterface predicate);
   Instruction *liftByteShift(bool left);
   Instruction *liftAlign(bool bytes);
+  Instruction *liftPermute(unsigned index);
+  Instruction *liftLaneShuffle(unsigned groupSize);
   Instruction *liftShuffle(unsigned groupSize, unsigned start = 0);
   Value readShiftCount();
   Value getMaskedCount(unsigned index, Type type, unsigned width);
@@ -1004,6 +1006,44 @@ Instruction *X86::Lifter::liftAlign(bool bytes) {
                       (source >= group ? lanes : 0));
   }
   return writeOperand(0, b.create<vector::Shuffle>(low, high, indices));
+}
+
+/// Look up each result element in one vector or two concatenated tables.
+/// The first operand of a two-table permute is also the merge destination.
+Instruction *X86::Lifter::liftPermute(unsigned index) {
+  VectorType type = operands.vectorType;
+  bool twoTables = operands.inputs.size() == 3;
+  Value first = readOperand(0), second = readOperand(1);
+  Value indices = index ? second : first;
+  Value lhs = index ? first : second;
+  Value rhs = twoTables ? readOperand(2) : lhs;
+  unsigned size = type.getShape().front() * (twoTables ? 2 : 1);
+  indices = b.bitAnd(indices, b.constant(type, size - 1));
+  Value result = b.create<vector::Shuffle>(lhs, rhs, indices);
+  return writeOperand(0, result, twoTables ? first : Value());
+}
+
+Instruction *X86::Lifter::liftLaneShuffle(unsigned groupSize) {
+  VectorType type = operands.vectorType;
+  unsigned lanes = type.getShape().front();
+  Value source = readOperand(0), control = readOperand(1);
+  Value index = control;
+  // VPERMILPD uses bit one of each qword to choose between the pair.
+  if (groupSize == 2)
+    index = b.lshr(index, b.constant(type, 1));
+  groupSize = std::min(groupSize, lanes);
+  index = b.bitAnd(index, b.constant(type, groupSize - 1));
+  if (lanes > groupSize) {
+    Value lane = b.create<vector::Step>(type);
+    Value base = b.bitAnd(lane, b.constant(type, -int64_t(groupSize)));
+    index = b.bitOr(base, index);
+  }
+  Value result = b.create<vector::Shuffle>(source, source, index);
+  if (getElementWidth(type) == 8) {
+    Value zero = b.constant(type, 0);
+    result = b.select(b.slt(control, zero), zero, result);
+  }
+  return writeOperand(0, result);
 }
 
 /// Permute groups of two or four elements using an immediate control byte.
@@ -2446,16 +2486,40 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_PSHUFLW:
   case XED_ICLASS_VPSHUFLW:
     return liftShuffle(8);
+  case XED_ICLASS_PSHUFB:
+  case XED_ICLASS_VPSHUFB:
+    return liftLaneShuffle(16);
   case XED_ICLASS_VPERMILPS:
+    if (operands.getControlByte())
+      return liftShuffle(4);
+    return liftLaneShuffle(4);
+  case XED_ICLASS_VPERMILPD:
+    if (operands.getControlByte())
+      return liftShuffle(2);
+    return liftLaneShuffle(2);
   case XED_ICLASS_VPERMQ:
   case XED_ICLASS_VPERMPD:
-    if (!operands.getControlByte())
-      return b.emitError() << "cannot lift " << inst.getIFormName();
-    return liftShuffle(4);
-  case XED_ICLASS_VPERMILPD:
-    if (!operands.getControlByte())
-      return b.emitError() << "cannot lift " << inst.getIFormName();
-    return liftShuffle(2);
+    if (operands.getControlByte())
+      return liftShuffle(4);
+    [[fallthrough]];
+  case XED_ICLASS_VPERMB:
+  case XED_ICLASS_VPERMW:
+  case XED_ICLASS_VPERMD:
+  case XED_ICLASS_VPERMPS:
+  case XED_ICLASS_VPERMI2B:
+  case XED_ICLASS_VPERMI2W:
+  case XED_ICLASS_VPERMI2D:
+  case XED_ICLASS_VPERMI2Q:
+  case XED_ICLASS_VPERMI2PS:
+  case XED_ICLASS_VPERMI2PD:
+    return liftPermute(/*index=*/0);
+  case XED_ICLASS_VPERMT2B:
+  case XED_ICLASS_VPERMT2W:
+  case XED_ICLASS_VPERMT2D:
+  case XED_ICLASS_VPERMT2Q:
+  case XED_ICLASS_VPERMT2PS:
+  case XED_ICLASS_VPERMT2PD:
+    return liftPermute(/*index=*/1);
   case XED_ICLASS_VBLENDMPS:
   case XED_ICLASS_VBLENDMPD:
   case XED_ICLASS_VPBLENDMB:

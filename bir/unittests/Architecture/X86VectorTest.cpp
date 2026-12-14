@@ -951,6 +951,67 @@ TEST_F(X86VectorTest, DotProduct) {
             merge.getFalseValue());
 }
 
+TEST_F(X86VectorTest, RegisterPermute) {
+  auto check = [&](ArrayRef<uint8_t> bytes, Type type, IntegerAttr mask) {
+    auto root = lift(bytes);
+    ASSERT_TRUE(succeeded(root));
+    auto bits = cast<Store>(*root).getSource().getOwner<Bitcast>();
+    auto shuffle = bits.getInput().getOwner<vector::Shuffle>();
+    ASSERT_TRUE(shuffle && shuffle.getIndices());
+    EXPECT_EQ(shuffle.getType(), type);
+    EXPECT_EQ(shuffle.getV1(), shuffle.getV2());
+    auto index = shuffle.getIndices().getOwner<And>();
+    EXPECT_EQ(index.getRhs().getOwner<Constant>().getValue(), mask);
+  };
+  check({0x62, 0x42, 0x2d, 0x48, 0x36, 0xc8},
+        b.getVectorType({16}, b.getI32Type()), b.getI32IntegerAttr(15));
+  check({0x62, 0xa2, 0xc5, 0x40, 0x36, 0xee},
+        b.getVectorType({8}, b.getI64Type()), b.getI64IntegerAttr(7));
+}
+
+TEST_F(X86VectorTest, TwoTablePermute) {
+  for (uint8_t opcode : {0x76, 0x7e}) {
+    auto root = lift({0x62, 0x52, 0x65, 0x49, opcode, 0xc9});
+    ASSERT_TRUE(succeeded(root));
+    auto bits = cast<Store>(*root).getSource().getOwner<Bitcast>();
+    auto merge = bits.getInput().getOwner<Select>();
+    ASSERT_TRUE(merge);
+    auto shuffle = merge.getTrueValue().getOwner<vector::Shuffle>();
+    ASSERT_TRUE(shuffle);
+    auto index = shuffle.getIndices().getOwner<And>();
+    EXPECT_EQ(index.getRhs().getOwner<Constant>().getValue(),
+              b.getI32IntegerAttr(31));
+    EXPECT_EQ(merge.getFalseValue(),
+              opcode == 0x76 ? index.getLhs() : shuffle.getV1());
+    EXPECT_NE(shuffle.getV1(), shuffle.getV2());
+  }
+}
+
+TEST_F(X86VectorTest, LaneShuffle) {
+  auto mmx = lift({0x0f, 0x38, 0, 0xdb});
+  ASSERT_TRUE(succeeded(mmx));
+  auto bits = cast<Store>(*mmx).getSource().getOwner<Bitcast>();
+  auto clear = bits.getInput().getOwner<Select>();
+  ASSERT_TRUE(clear);
+  auto shuffle = clear.getFalseValue().getOwner<vector::Shuffle>();
+  auto index = shuffle.getIndices().getOwner<And>();
+  EXPECT_EQ(index.getLhs(), clear.getCondition().getOwner<SLt>().getLhs());
+  EXPECT_EQ(index.getRhs().getOwner<Constant>().getValue(),
+            b.getI8IntegerAttr(7));
+
+  auto pd = lift({0x62, 2, 0xad, 0x20, 0x0d, 0xd0});
+  ASSERT_TRUE(succeeded(pd));
+  bits = cast<Store>(*pd).getSource().getOwner<Bitcast>();
+  shuffle = bits.getInput().getOwner<vector::Shuffle>();
+  auto absolute = shuffle.getIndices().getOwner<Or>();
+  ASSERT_TRUE(absolute);
+  auto base = absolute.getLhs().getOwner<And>();
+  EXPECT_TRUE(base.getLhs().getOwner<vector::Step>());
+  EXPECT_EQ(base.getRhs().getOwner<Constant>().getValue(),
+            b.getI64IntegerAttr(-2));
+  EXPECT_TRUE(absolute.getRhs().getOwner<And>().getLhs().getOwner<LShr>());
+}
+
 TEST_F(X86VectorTest, FloatPredicates) {
   auto legacy = lift({0x0f, 0xc2, 0xc8, 0x09});
   ASSERT_TRUE(succeeded(legacy));
