@@ -47,6 +47,8 @@ private:
   Instruction *liftWideningReduction(unsigned from, unsigned to, bool isSigned,
                                      bool subtract);
   Instruction *liftMultiplyAdd(bool bytes);
+  Instruction *liftDotProduct(unsigned width, bool lhsSigned, bool rhsSigned,
+                              bool saturate);
   Value negateAlternating(Value value, bool even);
   Instruction *liftHorizontal(bool subtract, bool saturate = false);
   Instruction *liftFMA(FMAKind kind, unsigned x, unsigned y, unsigned z);
@@ -501,6 +503,46 @@ Instruction *X86::Lifter::liftMultiplyAdd(bool bytes) {
   if (bytes)
     return writeSaturated(even, odd, /*isSigned=*/true, /*subtract=*/false);
   return writeOperand(0, b.add(even, odd));
+}
+
+Instruction *X86::Lifter::liftDotProduct(unsigned width, bool lhsSigned,
+                                         bool rhsSigned, bool saturate) {
+  VectorType type = operands.vectorType;
+  unsigned group = 32 / width;
+  unsigned count = type.getShape().front() * group;
+  auto source = b.getVectorType({count}, b.getIntegerType(width));
+  // Saturation occurs once, after accumulating every product in the group.
+  IntegerType element = saturate ? b.getI64Type() : b.getI32Type();
+  auto productType = b.getVectorType({count}, element);
+  auto read = [&](unsigned index, bool isSigned) -> Value {
+    Value value = b.bitcast(source, readOperand(index));
+    if (isSigned)
+      return b.sext(productType, value);
+    return b.zext(productType, value);
+  };
+  Value acc = readOperand(0);
+  Value products = b.mul(read(1, lhsSigned), read(2, rhsSigned));
+  for (unsigned size = group; size > 1; size /= 2) {
+    auto [even, odd] = splitPairs(products);
+    products = b.add(even, odd);
+  }
+  if (!saturate)
+    return writeOperand(0, b.add(acc, products), acc);
+
+  Type wide = products.getType();
+  Value result;
+  if (lhsSigned || rhsSigned) {
+    result = b.add(b.sext(wide, acc), products);
+    Value min = b.constant(wide, INT32_MIN);
+    Value max = b.constant(wide, INT32_MAX);
+    result = b.select(b.slt(result, min), min, result);
+    result = b.select(b.slt(max, result), max, result);
+  } else {
+    result = b.add(b.zext(wide, acc), products);
+    Value max = b.constant(wide, UINT32_MAX);
+    result = b.select(b.ult(max, result), max, result);
+  }
+  return writeOperand(0, b.trunc(type, result), acc);
 }
 
 Value X86::Lifter::negate(Value value) {
@@ -2162,6 +2204,54 @@ FailureOr<Instruction *> X86::Lifter::lift() {
                                  /*subtract=*/false);
   case XED_ICLASS_VPHSUBDQ:
     return liftWideningReduction(32, 64, /*isSigned=*/true, /*subtract=*/true);
+  case XED_ICLASS_VPDPBSSD:
+    return liftDotProduct(8, /*lhsSigned=*/true, /*rhsSigned=*/true,
+                          /*saturate=*/false);
+  case XED_ICLASS_VPDPBSSDS:
+    return liftDotProduct(8, /*lhsSigned=*/true, /*rhsSigned=*/true,
+                          /*saturate=*/true);
+  case XED_ICLASS_VPDPBSUD:
+    return liftDotProduct(8, /*lhsSigned=*/true, /*rhsSigned=*/false,
+                          /*saturate=*/false);
+  case XED_ICLASS_VPDPBSUDS:
+    return liftDotProduct(8, /*lhsSigned=*/true, /*rhsSigned=*/false,
+                          /*saturate=*/true);
+  case XED_ICLASS_VPDPBUSD:
+    return liftDotProduct(8, /*lhsSigned=*/false, /*rhsSigned=*/true,
+                          /*saturate=*/false);
+  case XED_ICLASS_VPDPBUSDS:
+    return liftDotProduct(8, /*lhsSigned=*/false, /*rhsSigned=*/true,
+                          /*saturate=*/true);
+  case XED_ICLASS_VPDPBUUD:
+    return liftDotProduct(8, /*lhsSigned=*/false, /*rhsSigned=*/false,
+                          /*saturate=*/false);
+  case XED_ICLASS_VPDPBUUDS:
+    return liftDotProduct(8, /*lhsSigned=*/false, /*rhsSigned=*/false,
+                          /*saturate=*/true);
+  case XED_ICLASS_VPDPWSSD:
+    return liftDotProduct(16, /*lhsSigned=*/true, /*rhsSigned=*/true,
+                          /*saturate=*/false);
+  case XED_ICLASS_VPDPWSSDS:
+    return liftDotProduct(16, /*lhsSigned=*/true, /*rhsSigned=*/true,
+                          /*saturate=*/true);
+  case XED_ICLASS_VPDPWSUD:
+    return liftDotProduct(16, /*lhsSigned=*/true, /*rhsSigned=*/false,
+                          /*saturate=*/false);
+  case XED_ICLASS_VPDPWSUDS:
+    return liftDotProduct(16, /*lhsSigned=*/true, /*rhsSigned=*/false,
+                          /*saturate=*/true);
+  case XED_ICLASS_VPDPWUSD:
+    return liftDotProduct(16, /*lhsSigned=*/false, /*rhsSigned=*/true,
+                          /*saturate=*/false);
+  case XED_ICLASS_VPDPWUSDS:
+    return liftDotProduct(16, /*lhsSigned=*/false, /*rhsSigned=*/true,
+                          /*saturate=*/true);
+  case XED_ICLASS_VPDPWUUD:
+    return liftDotProduct(16, /*lhsSigned=*/false, /*rhsSigned=*/false,
+                          /*saturate=*/false);
+  case XED_ICLASS_VPDPWUUDS:
+    return liftDotProduct(16, /*lhsSigned=*/false, /*rhsSigned=*/false,
+                          /*saturate=*/true);
   case XED_ICLASS_PMADDUBSW:
   case XED_ICLASS_VPMADDUBSW:
     return liftMultiplyAdd(/*bytes=*/true);
