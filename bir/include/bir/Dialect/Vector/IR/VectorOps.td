@@ -78,7 +78,9 @@ def Vector_Shuffle : Vector_Op<"shuffle", [NoMemoryEffect]> {
     }]>
   ];
   let hasVerifier = 1;
-  let assemblyFormat = "`(` operands `)` `:` type($result) attr-dict";
+  let assemblyFormat = [{
+    `(` $v1 `,` $v2 (`,` $indices^)? `)` `:` type($result) attr-dict
+  }];
 }
 
 def Vector_MaskedLoad : Vector_Op<"maskedload", [
