@@ -297,6 +297,23 @@ private:
 };
 
 //===----------------------------------------------------------------------===//
+// Register
+//===----------------------------------------------------------------------===//
+
+/// A register belongs to an architecture and has no defining instruction.
+class Register : public Value {
+public:
+  using Value::Value;
+  static bool classof(Value value) {
+    return value.getImpl()->getKind() == detail::ValueImpl::Kind::Register;
+  }
+
+  Architecture *getOwner() const;
+  unsigned getRegisterNumber() const;
+  StringRef getName() const;
+};
+
+//===----------------------------------------------------------------------===//
 // OpResult
 //===----------------------------------------------------------------------===//
 
@@ -370,6 +387,8 @@ struct DenseMapInfo<bir::Value> {
   static bool isEqual(bir::Value lhs, bir::Value rhs) { return lhs == rhs; }
 };
 template <>
+struct DenseMapInfo<bir::Register> : public DenseMapInfo<bir::Value> {};
+template <>
 struct DenseMapInfo<bir::OpResult> : public DenseMapInfo<bir::Value> {};
 template <typename T>
 struct DenseMapInfo<bir::detail::TypedValue<T>>
@@ -389,6 +408,13 @@ public:
     NumLowBitsAvailable =
         PointerLikeTypeTraits<bir::detail::ValueImpl *>::NumLowBitsAvailable
   };
+};
+template <>
+struct PointerLikeTypeTraits<bir::Register>
+    : public PointerLikeTypeTraits<bir::Value> {
+  static bir::Register getFromVoidPointer(void *pointer) {
+    return static_cast<bir::detail::ValueImpl *>(pointer);
+  }
 };
 template <>
 struct PointerLikeTypeTraits<bir::OpResult>

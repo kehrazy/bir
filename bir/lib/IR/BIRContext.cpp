@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/IR/BIRContext.h"
+#include "bir/IR/Architecture.h"
 #include "bir/IR/Instruction.h"
 #include "mlir/Support/StorageUniquer.h"
 #include "llvm/ADT/DenseMap.h"
@@ -42,6 +43,7 @@ public:
   llvm::BumpPtrAllocator allocator;
   mlir::StorageUniquer typeUniquer;
   mlir::StorageUniquer attributeUniquer;
+  llvm::DenseMap<TypeID, std::unique_ptr<Architecture>> loadedArchitectures;
   llvm::DenseMap<TypeID, AbstractObject *> registeredObjects;
   llvm::StringMap<InstructionName::Impl *> registeredOperationsByName;
   llvm::StringMap<InstructionName::Impl *> unregisteredOperationsByName;
@@ -67,6 +69,27 @@ mlir::StorageUniquer &BIRContext::getAttributeUniquer() {
 }
 
 mlir::StorageUniquer &BIRContext::getTypeUniquer() { return impl->typeUniquer; }
+
+Architecture *BIRContext::getLoadedArchitecture(TypeID typeID) const {
+  auto it = impl->loadedArchitectures.find(typeID);
+  return it == impl->loadedArchitectures.end() ? nullptr : it->second.get();
+}
+
+Architecture *BIRContext::getOrLoadArchitecture(
+    TypeID typeID, llvm::function_ref<std::unique_ptr<Architecture>()> ctor) {
+  auto [it, inserted] = impl->loadedArchitectures.try_emplace(typeID);
+  if (!inserted) {
+    if (!it->second)
+      llvm::report_fatal_error("recursive architecture initialization");
+    return it->second.get();
+  }
+
+  // The constructor may load other architectures and rehash the table.
+  auto arch = ctor();
+  assert(arch->getTypeID() == typeID && arch->getContext() == this &&
+         "invalid architecture registration");
+  return (impl->loadedArchitectures[typeID] = std::move(arch)).get();
+}
 
 AbstractObject *BIRContext::getOrCreateAbstractObject(TypeID typeID) {
   auto &info = impl->registeredObjects[typeID];

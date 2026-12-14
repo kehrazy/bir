@@ -10,6 +10,7 @@
 #define BIR_IR_BIRCONTEXT_H
 
 #include "bir/IR/Object.h"
+#include "llvm/ADT/STLFunctionalExtras.h"
 #include <memory>
 #include <new>
 #include <utility>
@@ -19,6 +20,7 @@ class StorageUniquer;
 } // namespace mlir
 
 namespace bir {
+class Architecture;
 class BIRContextImpl;
 class Instruction;
 
@@ -30,6 +32,19 @@ public:
 
   mlir::StorageUniquer &getAttributeUniquer();
   mlir::StorageUniquer &getTypeUniquer();
+
+  Architecture *getLoadedArchitecture(TypeID typeID) const;
+  template <typename T>
+  T *getLoadedArchitecture() const {
+    return static_cast<T *>(getLoadedArchitecture(TypeID::get<T>()));
+  }
+
+  /// Load a target once per context, preserving the identity of its registers.
+  template <typename T>
+  T *getOrLoadArchitecture() {
+    return static_cast<T *>(getOrLoadArchitecture(
+        TypeID::get<T>(), [this]() { return std::make_unique<T>(this); }));
+  }
 
   /// Bind a caller-owned value without copying it or extending its lifetime.
   template <typename T>
@@ -64,9 +79,12 @@ public:
   }
 
 private:
+  friend class Architecture;
   friend class Instruction;
   friend class InstructionName;
 
+  Architecture *getOrLoadArchitecture(
+      TypeID typeID, llvm::function_ref<std::unique_ptr<Architecture>()> ctor);
   AbstractObject *getOrCreateAbstractObject(TypeID typeID);
   mlir::detail::InterfaceMap &getInterfaceMap(TypeID typeID);
 

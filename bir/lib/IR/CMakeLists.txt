@@ -1,4 +1,5 @@
 llvm_add_library(BIRIR
+  Architecture.cpp
   AsmPrinter.cpp
   BIRContext.cpp
   Builders.cpp

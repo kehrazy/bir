@@ -28,6 +28,7 @@ cc_library(
 cc_library(
     name = "IR",
     srcs = [
+        "lib/IR/Architecture.cpp",
         "lib/IR/AsmPrinter.cpp",
         "lib/IR/BIRContext.cpp",
         "lib/IR/Builders.cpp",
@@ -40,6 +41,7 @@ cc_library(
         "lib/IR/Verifier.cpp",
     ],
     hdrs = [
+        "include/bir/IR/Architecture.h",
         "include/bir/IR/Attributes.h",
         "include/bir/IR/BIRContext.h",
         "include/bir/IR/Builders.h",
