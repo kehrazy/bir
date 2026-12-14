@@ -445,6 +445,8 @@ static bool isImplicitDataOperand(const xed_decoded_inst_t *inst,
   switch (xed_decoded_inst_get_iclass(inst)) {
   case XED_ICLASS_MOVDIR64B:
     return xed_operand_name(operand) == XED_OPERAND_MEM1;
+  case XED_ICLASS_DIV:
+  case XED_ICLASS_IDIV:
   case XED_ICLASS_IMUL:
   case XED_ICLASS_MUL:
   case XED_ICLASS_MULX:

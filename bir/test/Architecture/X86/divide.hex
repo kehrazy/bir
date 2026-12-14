@@ -1,0 +1,40 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# DIV CL. Guard the division before evaluating the quotient. Both
+# exceptional paths must leave the dividend unchanged.
+# CHECK-LABEL: scf.if (load(cl) == 0)
+# CHECK-NEXT: trap 0 : i8
+# CHECK: } else {
+# CHECK: if (zext(trunc(divui(load(ax), zext(load(cl)) : i16)) : i8) : i16 == divui(
+# CHECK: ax = zext(trunc(remui(
+# CHECK-SAME: << 8 | zext(trunc(divui(
+# CHECK: } else {
+# CHECK-NEXT: trap 0 : i8
+f6 f1
+
+# IDIV qword ptr [rbx]. An extra sign bit keeps MIN / -1 defined until
+# the quotient is tested for representability in the destination.
+# CHECK-LABEL: scf.if (load([load(rbx)] : i64) == 0)
+# CHECK: if (sext(trunc(divsi(
+# CHECK-SAME: sext(zext(load(rdx)) : i128 << 64 | zext(load(rax)) : i128) : i129
+# CHECK-SAME: sext(load([load(rbx)] : i64)) : i129)) : i64) : i129 == divsi(
+# CHECK: rax = trunc(divsi(
+# CHECK: rdx = trunc(remsi(
+# CHECK: } else {
+# CHECK-NEXT: trap 0 : i8
+48 f7 3b
+
+# CHECK-LABEL: scf.if (load(cx) == 0)
+# CHECK: ax = trunc(divui(zext(load(dx)) : i32 << 16 | zext(load(ax)) : i32
+# CHECK: dx = trunc(remui(
+66 f7 f1
+
+# CHECK-LABEL: scf.if (load(ecx) == 0)
+# CHECK: eax = trunc(divui(zext(load(edx)) : i64 << 32 | zext(load(eax)) : i64
+# CHECK: edx = trunc(remui(
+f7 f1
+
+# CHECK-LABEL: scf.if (load(bl) == 0)
+# CHECK: ax = zext(trunc(remsi(sext(load(ax)) : i17, sext(load(bl)) : i17)
+# CHECK-SAME: << 8 | zext(trunc(divsi(
+f6 fb

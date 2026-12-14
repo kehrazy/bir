@@ -29,6 +29,7 @@ private:
   Value pop(Value offset);
   Instruction *liftStackTransfer();
   Instruction *liftMultiply();
+  Instruction *liftDivide(bool isSigned);
   Value getMask();
   Value getPassThru(Value dest);
   Value readVector(Value source, VectorType type);
@@ -258,6 +259,59 @@ Instruction *X86::Lifter::liftMultiply() {
     unsigned low = inst.getIClass() == XED_ICLASS_MULX ? 1 : 0;
     writeOperand(low, product->getResult(0));
     writeOperand(1 - low, product->getResult(1));
+  });
+}
+
+Instruction *X86::Lifter::liftDivide(bool isSigned) {
+  Value divisor = readOperand(0);
+  auto type = cast<IntegerType>(divisor.getType());
+  unsigned width = type.getWidth();
+  auto pair = b.getIntegerType(2 * width);
+  auto join = [&](Value high, Value low) -> Value {
+    Value shifted = b.shl(b.zext(pair, high), b.constant(pair, width));
+    return b.bitOr(shifted, b.zext(pair, low));
+  };
+  // The byte form reads AX directly. Wider dividends are split between
+  // two registers, with the low half first in the decoded operands.
+  Value dividend = readOperand(1);
+  if (width != 8)
+    dividend = join(readOperand(2), dividend);
+
+  // The signed 2N-bit minimum divided by -1 overflows even at twice the
+  // destination width. Compute in one extra bit so the range test below
+  // handles that case without ever executing an undefined division.
+  auto wide = isSigned ? b.getIntegerType(2 * width + 1) : pair;
+  auto extend = [&](Value x) -> Value {
+    if (isSigned)
+      return b.sext(wide, x);
+    return b.zext(wide, x);
+  };
+  if (isSigned)
+    dividend = extend(dividend);
+  Value zero = b.eq(divisor, b.constant(type, 0));
+  Value rhs = extend(divisor);
+  auto divideError = [&](OpBuilder &, Location) {
+    b.trap(b.constant(b.getI8Type(), 0));
+  };
+  return b.create<scf::If>(zero, divideError, [&](OpBuilder &, Location) {
+    Value quotient = isSigned ? Value(b.divsi(dividend, rhs))
+                              : Value(b.divui(dividend, rhs));
+    Value low = b.trunc(type, quotient);
+    Value fits = b.eq(extend(low), quotient);
+    b.create<scf::If>(
+        fits,
+        [&](OpBuilder &, Location) {
+          Value rem = isSigned ? Value(b.remsi(dividend, rhs))
+                               : Value(b.remui(dividend, rhs));
+          Value high = b.trunc(type, rem);
+          if (width == 8) {
+            writeOperand(0, join(high, low));
+            return;
+          }
+          writeOperand(0, low);
+          writeOperand(1, high);
+        },
+        divideError);
   });
 }
 
@@ -1859,6 +1913,10 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VSQRTPD:
     return writeOperand(
         0, b.sqrt(readOperand(operands.inputs.size() - 1), getRoundingMode()));
+  case XED_ICLASS_DIV:
+    return liftDivide(/*isSigned=*/false);
+  case XED_ICLASS_IDIV:
+    return liftDivide(/*isSigned=*/true);
   case XED_ICLASS_MUL:
   case XED_ICLASS_IMUL:
   case XED_ICLASS_MULX:
