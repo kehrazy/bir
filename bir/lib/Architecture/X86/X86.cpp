@@ -308,6 +308,10 @@ X86::Operands::MemoryOperand::decode(const DecodedInstruction &inst,
   return success();
 }
 
+void x86::CPUID::print(OpAsmPrinter &printer) {
+  printer << "cpuid(" << getLeaf() << ", " << getSubleaf() << ')';
+}
+
 void x86::FlagsAttr::print(AsmPrinter &printer) const {
   printer << '#' << name << "<read = [";
   llvm::interleaveComma(getReadFlags(), printer);

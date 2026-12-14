@@ -150,6 +150,23 @@ TEST(X86Test, CPUID) {
   EXPECT_TRUE(cpuid.getEdx().use_empty());
 }
 
+TEST(X86Test, PrintCPUID) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  auto cpuid = x86::CPUID::create(b, b.load(target->eax), b.load(target->ecx));
+  auto write = b.store(target->ecx, cpuid.getEcx());
+  std::string text;
+  llvm::raw_string_ostream os(text);
+  os << write;
+  EXPECT_EQ(text, "ecx = cpuid(eax, ecx)#2");
+  text.clear();
+  cpuid->print(os, OpPrintingFlags().printGenericOpForm());
+  EXPECT_EQ(text, R"("x86.cpuid"("load"(eax) : (i32) -> i32, )"
+                  R"("load"(ecx) : (i32) -> i32) : )"
+                  "(i32, i32) -> (i32, i32, i32, i32)");
+}
+
 TEST(X86Test, VerifyCPUID) {
   BIRContext ctx;
   OpBuilder b(&ctx);

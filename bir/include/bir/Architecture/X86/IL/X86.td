@@ -70,6 +70,7 @@ def X86_CPUID : X86_Op<"cpuid", [NoMemoryEffect]> {
   let arguments = (ins Bits<32>:$leaf, Bits<32>:$subleaf);
   let results = (outs Bits<32>:$eax, Bits<32>:$ebx,
                       Bits<32>:$ecx, Bits<32>:$edx);
+  let hasCustomAssemblyFormat = 1;
 }
 
 #endif // BIR_ARCHITECTURE_X86_IL_X86_TD
