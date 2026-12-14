@@ -52,6 +52,7 @@ cc_library(
         "include/bir/IR/BuiltinTypes.h",
         "include/bir/IR/Diagnostics.h",
         "include/bir/IR/Instruction.h",
+        "include/bir/IR/InstructionGraphTraits.h",
         "include/bir/IR/InstructionSupport.h",
         "include/bir/IR/Interface.h",
         "include/bir/IR/Location.h",

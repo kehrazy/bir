@@ -7,6 +7,7 @@ add_bir_unittest(BIRIRTests
   AttributeTest.cpp
   BuiltinOpsTest.cpp
   Diagnostic.cpp
+  InstructionGraphTraitsTest.cpp
   InstructionTest.cpp
   InterfaceTest.cpp
   ObjectTest.cpp
