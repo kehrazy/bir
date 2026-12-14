@@ -29,6 +29,21 @@ X86::DecodedInstruction::lift(OpBuilder &builder) const {
 
   auto opcode = xed_decoded_inst_get_iclass(&xed);
   switch (opcode) {
+  case XED_ICLASS_JMP: {
+    Value destination;
+    if (auto address = getControlFlow().getTarget()) {
+      unsigned width = getBranchTargetWidth();
+      destination = Constant::create(builder, loc,
+                                     builder.getIntegerType(width), *address);
+    } else {
+      Value input =
+          target->getValue(xed_decoded_inst_get_reg(&xed, XED_OPERAND_REG0));
+      if (!input || xed_decoded_inst_number_of_memory_operands(&xed))
+        return emitError(loc, "cannot lift jump target");
+      destination = Load::create(builder, loc, input);
+    }
+    return Jump::create(builder, loc, destination).getInstruction();
+  }
   case XED_ICLASS_CPUID: {
     Value leaf = Load::create(builder, loc, target->eax);
     Value subleaf = Load::create(builder, loc, target->ecx);

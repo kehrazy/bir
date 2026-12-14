@@ -45,6 +45,34 @@ TEST(X86Test, Decode) {
   EXPECT_EQ(branch->getControlFlow().getTarget(), 0x1002u);
 }
 
+TEST(X86Test, LiftJump) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  for (auto [mode, width] : {std::pair{x86::Mode::Legacy16, 16u},
+                             std::pair{x86::Mode::Legacy32, 32u},
+                             std::pair{x86::Mode::Long64, 64u}}) {
+    auto *target = ctx.getOrLoadArchitecture<X86>(mode);
+    auto branch = target->decode({0xeb, 0xfd}, 0);
+    ASSERT_TRUE(succeeded(branch));
+    auto lifted = branch->lift(b);
+    ASSERT_TRUE(succeeded(lifted));
+    auto jump = cast<Jump>(*lifted);
+    EXPECT_EQ(jump.getTarget().getType(), b.getIntegerType(width));
+    auto flow = cast<ControlFlowInterface>(*lifted).getControlFlow();
+    EXPECT_EQ(flow.getKind(), ControlFlow::Kind::Jump);
+    EXPECT_EQ(flow.getTarget(), APInt::getAllOnes(width).getZExtValue());
+  }
+
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  auto indirect = target->decode({0xff, 0xe0}, 0x40);
+  ASSERT_TRUE(succeeded(indirect));
+  auto lifted = indirect->lift(b);
+  ASSERT_TRUE(succeeded(lifted));
+  auto jump = cast<Jump>(*lifted);
+  EXPECT_EQ(jump.getTarget().getOwner<Load>().getSource(), target->rax);
+  EXPECT_FALSE(jump.getControlFlow().getTarget());
+}
+
 TEST(X86Test, DecodeFailure) {
   BIRContext ctx;
   auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);

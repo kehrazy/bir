@@ -47,6 +47,7 @@ public:
 
     StringRef getMnemonic() const;
     std::string getText() const;
+    unsigned getBranchTargetWidth() const;
     ControlFlow getControlFlow() const;
     x86::FlagsAttr getFlags() const;
 

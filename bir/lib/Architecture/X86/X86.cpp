@@ -9,6 +9,7 @@
 #include "bir/Architecture/X86/X86.h"
 #include "bir/IR/BuiltinOps.h"
 #include "bir/IR/Verifier.h"
+#include "llvm/Support/MathExtras.h"
 #include "llvm/Support/Threading.h"
 
 #define GET_ATTRDEF_CLASSES
@@ -95,11 +96,19 @@ std::string X86::DecodedInstruction::getText() const {
   return text;
 }
 
+unsigned X86::DecodedInstruction::getBranchTargetWidth() const {
+  if (target->getMode() == x86::Mode::Long64)
+    return 64;
+  return xed_operand_values_get_effective_operand_width(&xed);
+}
+
 ControlFlow X86::DecodedInstruction::getControlFlow() const {
   std::optional<uint64_t> destination;
   if (xed_decoded_inst_get_branch_displacement_width(&xed)) {
     uint64_t next = loc.getOffset() + loc.getLength();
-    destination = next + xed_decoded_inst_get_branch_displacement(&xed);
+    uint64_t address = next + xed_decoded_inst_get_branch_displacement(&xed);
+    destination =
+        address & llvm::maskTrailingOnes<uint64_t>(getBranchTargetWidth());
   }
   switch (xed_decoded_inst_get_category(&xed)) {
   case XED_CATEGORY_COND_BR:
