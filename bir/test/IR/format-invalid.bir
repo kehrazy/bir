@@ -47,3 +47,13 @@ test.oilist fast,
 
 // expected-error @+1 {{expected attribute value}}
 test.format_optional enabled label
+
+// -----
+
+// expected-error @+1 {{properties dictionary is missing required property: other}}
+test.format_properties 7 : i8 <name = "hi">
+
+// -----
+
+// expected-error @+1 {{duplicate or unknown property in properties dictionary: other}}
+test.format_properties 7 : i8 <other = "first", other = "second">

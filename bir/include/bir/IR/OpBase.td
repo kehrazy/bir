@@ -51,7 +51,7 @@ def BIR_DenseI64ArrayAttr : BIR_Attr<"::bir::DenseI64ArrayAttr", "i64 array"> {
 def BIR_IntegerAttr : BIR_Attr<"::bir::IntegerAttr", "integer">;
 def BIR_DictionaryAttr : BIR_Attr<"::bir::DictionaryAttr", "dictionary">;
 
-def BIR_AttrProp : Property<"::bir::Attribute"> {
+def BIR_AttrProp : Property<"::bir::Attribute", "attribute"> {
   let convertFromAttribute = [{
     $_storage = $_attr;
     return ::llvm::success();

@@ -1367,6 +1367,15 @@ static void genPropertyParser(PropertyVariable *propVar, MethodBody &body,
         optionalPropertyParserCode, name, propAccess,
         tgfmtOrFatal(FmtOrigin::at(prop.getDef().getLoc(), "property parser"),
                      prop.getOptionalParserCall(), fmtContext));
+  } else if (prop.usesDefaultParser()) {
+    body << formatv(
+        propertyParserCode, name, propAccess,
+        formatv("auto value = ::bir::FieldParser<{0}>::parse(parser);\n"
+                "    if (::bir::failed(value)) return ::bir::failure();\n"
+                "    propStorage = std::move(*value);",
+                prop.getStorageType())
+            .str(),
+        prop.getSummary());
   } else {
     body << formatv(
         propertyParserCode, name, propAccess,
@@ -1476,6 +1485,48 @@ static void genKeyValuePropDictParser(OperationFormat &fmt, Operator &op,
 
   body << R"decl(
 if (succeeded(parser.parseOptionalLess())) {
+  auto dictionaryLoc = parser.getCurrentLocation();
+  ::bir::NamedAttrList propertyAttributes;
+  if (parser.parseOptionalAttrDict(propertyAttributes, /*isTrailing=*/false))
+    return ::bir::failure();
+  if (dictionaryLoc != parser.getCurrentLocation()) {
+    if (parser.parseGreater())
+      return ::bir::failure();
+)decl";
+  for (const NamedProperty &property : op.getProperties()) {
+    if (!shouldParseProperty(property))
+      continue;
+    FmtContext ctx;
+    ctx.addSubst("_attr", "attr")
+        .addSubst("_storage", "prop." + property.name)
+        .addSubst("_diag", "[&]() { return parser.emitError(dictionaryLoc); }")
+        .withBuilder("parser.getBuilder()");
+    body << "    if (auto attr = propertyAttributes.erase(\"" << property.name
+         << "\")) {\n"
+         << "      seen_" << property.name << " = true;\n"
+         << "      auto convert = [&]() -> ::bir::LogicalResult {\n"
+         << tgfmtOrFatal(getConstraintFmtOrigin(property.prop, op,
+                                                "property conversion"),
+                         property.prop.getConvertFromAttributeCall(), ctx)
+         << "\n      };\n"
+            "      if (failed(convert())) return ::bir::failure();\n"
+            "    }\n";
+  }
+  for (const NamedAttribute &attribute : op.getAttributes()) {
+    if (!shouldParseAttribute(attribute))
+      continue;
+    body << "    if (auto attr = propertyAttributes.erase(\"" << attribute.name
+         << "\")) {\n"
+         << "      seen_" << attribute.name << " = true;\n"
+         << "      result.addAttribute(\"" << attribute.name
+         << "\", attr);\n"
+            "    }\n";
+  }
+  body << R"decl(
+    if (!propertyAttributes.empty())
+      return parser.emitError(dictionaryLoc, "unknown property in properties dictionary: ")
+             << propertyAttributes.begin()->getName().getValue();
+  } else {
   bool reachedEnd = succeeded(parser.parseOptionalGreater());
   while (!reachedEnd) {
     ::llvm::SMLoc keyLoc = parser.getCurrentLocation();
@@ -1627,6 +1678,7 @@ if (succeeded(parser.parseOptionalLess())) {
     reachedEnd = succeeded(parser.parseOptionalGreater());
     if (!reachedEnd && parser.parseComma())
       return ::bir::failure();
+  }
   }
 }
 )decl";

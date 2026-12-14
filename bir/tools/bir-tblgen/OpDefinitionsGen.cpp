@@ -982,6 +982,8 @@ static bool emitOpDecls(const RecordKeeper &records, raw_ostream &os) {
     if (op.hasAssemblyFormat() || op.getNumCoreAttributes() ||
         op.getDef().getValueAsBit("hasCustomAssemblyFormat"))
       includes.push_back("bir/IR/OpImplementation.h");
+    if (op.hasAssemblyFormat() && op.getNumCoreAttributes())
+      includes.push_back("bir/IR/DialectImplementation.h");
     for (const auto &trait : op.getTraits())
       llvm::append_range(includes, trait.getCppIncludes());
     for (const auto &attr : op.getAttributes())

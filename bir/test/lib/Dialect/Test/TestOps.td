@@ -117,3 +117,9 @@ def TestTypeCustom : TypeDef<Test_Dialect, "TestTypeCustom"> {
   let assemblyFormat = [{ `<` custom<CustomTypeA>($a) ``
                               custom<CustomTypeB>(ref($a), $b) `>` }];
 }
+
+def FormatPropertiesOp : TEST_Op<"format_properties"> {
+  let arguments = (ins BIR_AttrProp:$value, BIR_AttrProp:$other,
+                       BIR_StringAttr:$name, BIR_UnitAttr:$enabled);
+  let assemblyFormat = "$value prop-dict attr-dict-with-keyword";
+}
