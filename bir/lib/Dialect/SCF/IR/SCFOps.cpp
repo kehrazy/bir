@@ -53,6 +53,27 @@ LogicalResult If::verify() {
   return success();
 }
 
+ControlFlow If::getControlFlow() {
+  ControlFlow result = ControlFlow::getFallThrough();
+  for (Region &region : getInstruction()->getRegions()) {
+    for (Block &block : region) {
+      for (Instruction &op : block) {
+        auto control = dyn_cast<ControlFlowInterface>(&op);
+        if (!control)
+          continue;
+        ControlFlow flow = control.getControlFlow();
+        if (flow.getKind() == ControlFlow::Kind::FallThrough)
+          continue;
+        if (result.getKind() != ControlFlow::Kind::FallThrough ||
+            flow.getKind() != ControlFlow::Kind::Jump)
+          return ControlFlow::getStructured();
+        result = ControlFlow::getConditionalJump(flow.getTarget());
+      }
+    }
+  }
+  return result;
+}
+
 void If::print(OpAsmPrinter &printer) {
   printer << "if (" << getCondition() << ") ";
   printer.printRegion(getThenRegion(), getNumResults() != 0);

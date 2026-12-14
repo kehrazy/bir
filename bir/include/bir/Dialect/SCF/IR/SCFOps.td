@@ -10,6 +10,7 @@
 #define BIR_DIALECT_SCF_IR_SCFOPS_TD
 
 include "bir/IR/OpBase.td"
+include "bir/Interfaces/ControlFlowInterfaces.td"
 include "bir/Interfaces/SideEffectInterfaces.td"
 
 def SCF : Dialect {
@@ -23,7 +24,8 @@ class SCF_Op<string mnemonic, list<Trait> traits = []>
   let hasVerifier = 1;
 }
 
-def SCF_If : SCF_Op<"if", [RecursiveMemoryEffects]> {
+def SCF_If : SCF_Op<"if", [RecursiveMemoryEffects,
+    DeclareOpInterfaceMethods<ControlFlowInterface>]> {
   let summary = "Execute the selected region and return its yielded values";
   let description = [{
     The condition is evaluated once. Only the selected block executes,

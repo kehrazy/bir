@@ -41,6 +41,19 @@ TEST(SCFOpsTest, ConditionalStore) {
   EXPECT_NE(text.find("\"store\""), std::string::npos);
 }
 
+TEST(SCFOpsTest, ConditionalTransfer) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  Value condition = b.unknown(b.getI1Type());
+  auto jump = [](OpBuilder &nested, Location) { nested.jump(42); };
+  auto branch = scf::If::create(b, condition, jump);
+  EXPECT_EQ(branch.getControlFlow().getKind(),
+            ControlFlow::Kind::ConditionalJump);
+  EXPECT_EQ(branch.getControlFlow().getTarget(), 42u);
+  auto split = scf::If::create(b, condition, jump, jump);
+  EXPECT_EQ(split.getControlFlow().getKind(), ControlFlow::Kind::Structured);
+}
+
 TEST(SCFOpsTest, YieldTypes) {
   BIRContext ctx;
   OpBuilder b(&ctx);
