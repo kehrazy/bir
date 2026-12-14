@@ -135,6 +135,16 @@ public:
 };
 
 template <typename ConcreteType>
+class IsTerminator : public TraitBase<ConcreteType, IsTerminator> {
+public:
+  static LogicalResult verifyTrait(Instruction *op) {
+    if (op->getBlock() && &op->getBlock()->back() != op)
+      return op->emitOpError("must be the last instruction in its block");
+    return success();
+  }
+};
+
+template <typename ConcreteType>
 class ZeroOperands : public TraitBase<ConcreteType, ZeroOperands> {
 public:
   static LogicalResult verifyTrait(Instruction *op) {

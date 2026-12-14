@@ -1,0 +1,58 @@
+//===- SCFOps.td - Structured control flow -----------------*- tablegen -*-===//
+//
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+
+#ifndef BIR_DIALECT_SCF_IR_SCFOPS_TD
+#define BIR_DIALECT_SCF_IR_SCFOPS_TD
+
+include "bir/IR/OpBase.td"
+include "bir/Interfaces/SideEffectInterfaces.td"
+
+def SCF : Dialect {
+  let name = "scf";
+  let cppNamespace = "::bir::scf";
+}
+
+class SCF_Op<string mnemonic, list<Trait> traits = []>
+    : Op<SCF, mnemonic, traits> {
+  let hasCustomAssemblyFormat = 1;
+  let hasVerifier = 1;
+}
+
+def SCF_If : SCF_Op<"if", [RecursiveMemoryEffects]> {
+  let summary = "Execute the selected region and return its yielded values";
+  let description = [{
+    The condition is evaluated once. Only the selected block executes,
+    including any loads or stores in its expressions. Both blocks must yield
+    the same types. The else block may be omitted for a statement.
+  }];
+  let arguments = (ins Bits<1>:$condition);
+  let results = (outs Variadic<AnyValue>:$results);
+  let regions = (region SizedRegion<1>:$thenRegion,
+                        MaxSizedRegion<1>:$elseRegion);
+  let skipDefaultBuilders = 1;
+  let builders = [
+    OpBuilder<(ins "::bir::Value":$condition,
+      "::llvm::function_ref<void(::bir::OpBuilder &, ::bir::Location)>":$thenBuilder,
+      CArg<"::llvm::function_ref<void(::bir::OpBuilder &, ::bir::Location)>",
+           "nullptr">:$elseBuilder)>
+  ];
+  let extraClassDeclaration = [{
+    ::bir::Block *thenBlock() { return &getThenRegion().front(); }
+    ::bir::Block *elseBlock() {
+      return getElseRegion().empty() ? nullptr : &getElseRegion().front();
+    }
+  }];
+}
+
+def SCF_Yield : SCF_Op<"yield", [NoMemoryEffect, Terminator]> {
+  let summary = "Return expressions to the enclosing structured operation";
+  let arguments = (ins Variadic<AnyValue>:$values);
+  let builders = [OpBuilder<(ins), [{ build($_builder, $_state, ::bir::ValueRange{}); }]>];
+}
+
+#endif // BIR_DIALECT_SCF_IR_SCFOPS_TD

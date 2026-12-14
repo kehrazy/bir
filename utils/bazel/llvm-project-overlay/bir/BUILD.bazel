@@ -261,6 +261,42 @@ cc_library(
 )
 
 td_library(
+    name = "SCFOpsTdFiles",
+    srcs = ["include/bir/Dialect/SCF/IR/SCFOps.td"],
+    includes = ["include"],
+    deps = [
+        ":BuiltinTypesTdFiles",
+        ":SideEffectInterfacesTdFiles",
+    ],
+)
+
+gentbl_cc_library(
+    name = "SCFIncGen",
+    tbl_outs = {
+        "include/bir/Dialect/SCF/IR/SCFOps.h.inc": ["-gen-op-decls"],
+        "include/bir/Dialect/SCF/IR/SCFOps.cpp.inc": ["-gen-op-defs"],
+    },
+    tblgen = ":bir-tblgen",
+    td_file = "include/bir/Dialect/SCF/IR/SCFOps.td",
+    deps = [
+        ":BuiltinTypesTdFiles",
+        ":SideEffectInterfacesTdFiles",
+    ],
+)
+
+cc_library(
+    name = "SCF",
+    srcs = ["lib/Dialect/SCF/IR/SCFOps.cpp"],
+    hdrs = ["include/bir/Dialect/SCF/IR/SCFOps.h"],
+    includes = ["include"],
+    deps = [
+        ":IR",
+        ":SCFIncGen",
+        "//llvm:Support",
+    ],
+)
+
+td_library(
     name = "VectorOpsTdFiles",
     srcs = ["include/bir/Dialect/Vector/IR/VectorOps.td"],
     includes = ["include"],
