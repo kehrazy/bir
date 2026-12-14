@@ -1286,6 +1286,7 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     Value count = b.load(inst.target->rcx);
     return liftBranch(b.eq(count, b.constant(count.getType(), 0)));
   }
+  case XED_ICLASS_JMPABS:
   case XED_ICLASS_JMP:
     return b.jump(readOperand(0)).getInstruction();
   case XED_ICLASS_CPUID: {

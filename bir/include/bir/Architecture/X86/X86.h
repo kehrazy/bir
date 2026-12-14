@@ -59,7 +59,7 @@ public:
     StringRef getIFormName() const;
     std::string getText() const;
 
-    /// Return the absolute target of a relative branch, if present.
+    /// Return the target of a direct branch, if present.
     IntegerAttr getBranchTarget() const;
     ControlFlow getControlFlow() const;
     x86::FlagsAttr getFlags() const;

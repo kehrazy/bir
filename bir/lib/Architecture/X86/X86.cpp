@@ -141,6 +141,9 @@ IntegerAttr X86::DecodedInstruction::getBranchTarget() const {
   if (!target->is64Bit())
     type = IntegerType::get(
         loc.getContext(), xed_operand_values_get_effective_operand_width(&xed));
+  if (getIClass() == XED_ICLASS_JMPABS)
+    return IntegerAttr::get(type,
+                            xed_decoded_inst_get_branch_displacement(&xed));
   uint64_t next = loc.getOffset() + loc.getLength();
   return IntegerAttr::get(
       type, next + xed_decoded_inst_get_branch_displacement(&xed));
@@ -368,7 +371,7 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
       inputs.emplace_back(b.getIntegerAttr(type, bits));
       continue;
     }
-    if (kind == XED_OPERAND_RELBR) {
+    if (kind == XED_OPERAND_RELBR || kind == XED_OPERAND_ABSBR) {
       inputs.emplace_back(inst.getBranchTarget());
       continue;
     }

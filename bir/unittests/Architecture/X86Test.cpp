@@ -100,6 +100,21 @@ TEST(X86Test, LiftJump) {
   EXPECT_FALSE(jump.getControlFlow().getTarget());
 }
 
+TEST(X86Test, AbsoluteJump) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  auto branch =
+      target->decode({0xd5, 0x00, 0xa1, 0x08, 7, 6, 5, 4, 3, 2, 0x81}, 0x1000);
+  ASSERT_TRUE(succeeded(branch));
+  auto result = branch->lift(b);
+  ASSERT_TRUE(succeeded(result));
+  ASSERT_TRUE(succeeded(verify(*result)));
+  EXPECT_EQ(branch->getControlFlow().getTarget(), 0x8102030405060708ULL);
+  EXPECT_EQ(cast<Jump>(*result).getControlFlow().getTarget(),
+            0x8102030405060708ULL);
+}
+
 TEST(X86Test, ConditionCodes) {
   BIRContext ctx;
   OpBuilder b(&ctx);
