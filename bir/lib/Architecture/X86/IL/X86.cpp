@@ -23,6 +23,34 @@ void x86::CPUID::print(OpAsmPrinter &printer) {
   printer << "cpuid(" << getLeaf() << ", " << getSubleaf() << ')';
 }
 
+Attribute x86::FlagsAttr::parse(AsmParser &parser) {
+  auto parseFlags = [&](StringRef name,
+                        llvm::SmallVectorImpl<Attribute> &flags) {
+    if (failed(parser.parseKeyword(name)) || failed(parser.parseEqual()) ||
+        failed(parser.parseLSquare()))
+      return failure();
+    if (parser.parseOptionalKeyword("]"))
+      return success();
+    do {
+      Attribute flag;
+      if (failed(parser.parseAttribute(flag)))
+        return failure();
+      flags.push_back(flag);
+    } while (parser.parseOptionalComma());
+    return parser.parseRSquare();
+  };
+  SmallVector<Attribute> read, written, undefined;
+  if (failed(parser.parseLess()) || failed(parseFlags("read", read)) ||
+      failed(parser.parseComma()) || failed(parseFlags("written", written)) ||
+      failed(parser.parseComma()) || failed(parseFlags("undefined", undefined)))
+    return {};
+  bool conditional = parser.parseOptionalComma();
+  if ((conditional && failed(parser.parseKeyword("conditional"))) ||
+      failed(parser.parseGreater()))
+    return {};
+  return get(parser.getContext(), read, written, undefined, conditional);
+}
+
 void x86::FlagsAttr::print(AsmPrinter &printer) const {
   printer << '#' << name << "<read = [";
   llvm::interleaveComma(getReadFlags(), printer);

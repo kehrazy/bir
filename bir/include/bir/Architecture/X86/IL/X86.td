@@ -59,6 +59,9 @@ def X86_Flags : AttrDef<X86, "Flags", [
       ArrayRefParameter<"::bir::Attribute">:$undefinedFlags,
       "bool":$conditional);
   let hasCustomAssemblyFormat = 1;
+  let extraClassDeclaration = [{
+    static ::bir::Attribute parse(::bir::AsmParser &parser);
+  }];
 }
 
 class X86_Condition<string name, string cc, list<AttrDef> reads>

@@ -4,6 +4,8 @@ add_bir_tool(bir-opt
   bir-opt.cpp
 
   DEPENDS
+  BIRPythonIncGen
+  BIRX86IncGen
   BIRSCFIncGen
   BIRVectorIncGen
   )

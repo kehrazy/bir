@@ -47,6 +47,22 @@ static LogicalResult configure(ParserConfig &config) {
 #define GET_OP_LIST
 #include "bir/Dialect/Vector/IR/VectorOps.cpp.inc"
       >();
+  config.addOperations<
+#define GET_OP_LIST
+#include "bir/Architecture/X86/IL/X86Ops.cpp.inc"
+      >();
+  config.addAttributes<
+#define GET_ATTRDEF_LIST
+#include "bir/Architecture/X86/IL/X86Attributes.cpp.inc"
+      >();
+  config.addOperations<
+#define GET_OP_LIST
+#include "bir/Architecture/Python/IL/PythonOps.cpp.inc"
+      >();
+  config.addTypes<
+#define GET_TYPEDEF_LIST
+#include "bir/Architecture/Python/IL/PythonTypes.cpp.inc"
+      >();
   BIRContext *ctx = config.getContext();
   if (architecture != Arch::X86 && mode.getNumOccurrences()) {
     llvm::errs() << "--mode requires --arch=x86\n";

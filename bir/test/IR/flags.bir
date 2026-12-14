@@ -1,0 +1,7 @@
+// RUN: bir-opt --arch=x86 --mode=long64 --verify-roundtrip %s | FileCheck %s
+
+// CHECK: eax = (load(eax) + 1 {flags = #x86.flags<read = [], written = [#x86.zf], undefined = [#x86.af]>})
+eax = (load(eax) + 1 {flags = #x86.flags<read = [], written = [#x86.zf], undefined = [#x86.af]>})
+
+// CHECK: eax = (eax << ecx {flags = #x86.flags<read = [#x86.cf], written = [#x86.cf], undefined = [], conditional>})
+eax = (eax << ecx {flags = #x86.flags<read = [#x86.cf], written = [#x86.cf], undefined = [], conditional>})

@@ -9,7 +9,8 @@
 #ifndef BIR_PARSER_PARSER_H
 #define BIR_PARSER_PARSER_H
 
-#include "bir/IR/InstructionSupport.h"
+#include "bir/IR/OpImplementation.h"
+#include "llvm/ADT/StringMap.h"
 #include <functional>
 
 namespace bir {
@@ -23,6 +24,22 @@ public:
   }
 
   ArrayRef<InstructionName> getInfixOperators() const { return infixOperators; }
+
+  template <typename... Ts>
+  void addAttributes() {
+    (attributes.try_emplace(Ts::name, &parse<Ts, Attribute>), ...);
+  }
+  template <typename... Ts>
+  void addTypes() {
+    (types.try_emplace(Ts::name, &parse<Ts, Type>), ...);
+  }
+
+  using AttributeParser = Attribute (*)(AsmParser &);
+  using TypeParser = Type (*)(AsmParser &);
+  AttributeParser getAttributeParser(StringRef name) const {
+    return attributes.lookup(name);
+  }
+  TypeParser getTypeParser(StringRef name) const { return types.lookup(name); }
 
   using InputResolver = std::function<Value(StringRef)>;
   void setInputResolver(InputResolver resolver) {
@@ -40,6 +57,19 @@ public:
   BIRContext *getContext() const { return context; }
 
 private:
+  template <typename T>
+  using has_parse = decltype(T::parse(std::declval<AsmParser &>()));
+
+  template <typename T, typename Base>
+  static Base parse(AsmParser &parser) {
+    if constexpr (llvm::is_detected<has_parse, T>::value)
+      return T::parse(parser);
+    else
+      return T::get(parser.getContext());
+  }
+
+  llvm::StringMap<AttributeParser> attributes;
+  llvm::StringMap<TypeParser> types;
   void addOperation(InstructionName name);
   SmallVector<InstructionName> infixOperators;
   InputResolver resolveInput;

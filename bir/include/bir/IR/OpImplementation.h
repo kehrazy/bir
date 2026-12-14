@@ -15,6 +15,26 @@
 #include "llvm/Support/raw_ostream.h"
 
 namespace bir {
+/// Common assembly primitives for custom attribute and type syntax.
+class AsmParser {
+public:
+  virtual ~AsmParser() = default;
+  virtual BIRContext *getContext() const = 0;
+  virtual LogicalResult parseAttribute(Attribute &attr) = 0;
+  virtual LogicalResult parseType(Type &type) = 0;
+  virtual LogicalResult parseKeyword(StringRef keyword) = 0;
+  virtual bool parseOptionalKeyword(StringRef keyword) = 0;
+  virtual InFlightDiagnostic emitError(const Twine &message) = 0;
+
+  LogicalResult parseLess() { return parseKeyword("<"); }
+  LogicalResult parseGreater() { return parseKeyword(">"); }
+  LogicalResult parseEqual() { return parseKeyword("="); }
+  LogicalResult parseComma() { return parseKeyword(","); }
+  bool parseOptionalComma() { return parseOptionalKeyword(","); }
+  LogicalResult parseLSquare() { return parseKeyword("["); }
+  LogicalResult parseRSquare() { return parseKeyword("]"); }
+};
+
 class AsmPrinter {
 public:
   /// This class contains the internal default implementation of the base

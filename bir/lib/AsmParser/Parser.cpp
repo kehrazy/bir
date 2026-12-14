@@ -33,7 +33,7 @@ void ParserConfig::addOperation(InstructionName name) {
 }
 
 namespace {
-class Parser {
+class Parser final : public AsmParser {
 public:
   Parser(StringRef source, const ParserConfig &config,
          StringRef sourceName = "<string>")
@@ -43,11 +43,18 @@ public:
   }
 
   LogicalResult parseBlock(Block &block);
-  LogicalResult parseType(Type &type);
-  LogicalResult parseAttribute(Attribute &attr);
+  BIRContext *getContext() const override { return context; }
+  LogicalResult parseKeyword(StringRef keyword) override {
+    return expect(keyword);
+  }
+  bool parseOptionalKeyword(StringRef keyword) override {
+    return consume(keyword);
+  }
+  LogicalResult parseType(Type &type) override;
+  LogicalResult parseAttribute(Attribute &attr) override;
   LogicalResult parseEnd() {
     if (!input.empty())
-      return error("unexpected trailing input");
+      return emitError("unexpected trailing input");
     return success();
   }
 
@@ -56,8 +63,8 @@ private:
     return ByteRangeLoc::get(context, pos.data() - source.data(), !pos.empty(),
                              view);
   }
-  InFlightDiagnostic error(const Twine &message) {
-    return emitError(getLoc(input), message);
+  InFlightDiagnostic emitError(const Twine &message) override {
+    return bir::emitError(getLoc(input), message);
   }
 
   void skipTrivia() {
@@ -75,7 +82,7 @@ private:
   LogicalResult expect(StringRef spelling) {
     if (consume(spelling))
       return success();
-    return error("expected '" + spelling + "'");
+    return emitError("expected '" + spelling + "'");
   }
 
   LogicalResult parseVectorType(Type &type);
@@ -151,7 +158,7 @@ LogicalResult Parser::parseVectorType(Type &type) {
       }
     } else {
       if (input.consumeInteger(10, size) || size <= 0)
-        return error("expected a positive vector dimension or '?'");
+        return emitError("expected a positive vector dimension or '?'");
       skipTrivia();
     }
     shape.push_back(size);
@@ -163,7 +170,7 @@ LogicalResult Parser::parseVectorType(Type &type) {
   if (!element && failed(parseType(element)))
     return failure();
   if (!isa<IntegerType, FloatType, NoneType>(element))
-    return error("expected a numeric vector element type or '?'");
+    return emitError("expected a numeric vector element type or '?'");
   if (failed(expect(">")))
     return failure();
   type = VectorType::get(shape, element);
@@ -172,8 +179,18 @@ LogicalResult Parser::parseVectorType(Type &type) {
 
 LogicalResult Parser::parseType(Type &type) {
   if (depth == maxDepth)
-    return error("exceeded maximum nesting depth");
+    return emitError("exceeded maximum nesting depth");
   llvm::SaveAndRestore<unsigned> guard(depth, depth + 1);
+  if (consume("!")) {
+    std::string name;
+    if (failed(parseName(name)))
+      return failure();
+    auto parse = config.getTypeParser(name);
+    if (!parse)
+      return emitError("unknown type '!") << name << "'";
+    type = parse(*this);
+    return success(bool(type));
+  }
   if (consume("none")) {
     type = NoneType::get(context);
     return success();
@@ -191,17 +208,17 @@ LogicalResult Parser::parseType(Type &type) {
 
   bool integer = input.consume_front("i");
   if (!integer && !input.consume_front("f"))
-    return error("expected type");
+    return emitError("expected type");
   unsigned width;
   if (input.consumeInteger(10, width) || !width)
-    return error("expected a positive bit width");
+    return emitError("expected a positive bit width");
   if (integer) {
     if (width >= 1u << 24)
-      return error("integer width exceeds 16777215 bits");
+      return emitError("integer width exceeds 16777215 bits");
     type = IntegerType::get(context, width);
   } else {
     if (width != 16 && width != 32 && width != 64)
-      return error("expected f16, f32 or f64");
+      return emitError("expected f16, f32 or f64");
     type = FloatType::get(context, width);
   }
   skipTrivia();
@@ -222,7 +239,7 @@ Type bir::parseType(StringRef text, const ParserConfig &config) {
 
 LogicalResult Parser::parseString(std::string &value) {
   if (!input.consume_front("\""))
-    return error("expected string");
+    return emitError("expected string");
   while (!input.empty()) {
     if (consume("\""))
       return success();
@@ -233,24 +250,24 @@ LogicalResult Parser::parseString(std::string &value) {
       }
       if (input.size() < 2 || !llvm::isHexDigit(input[0]) ||
           !llvm::isHexDigit(input[1]))
-        return error("expected a backslash or two hexadecimal digits");
+        return emitError("expected a backslash or two hexadecimal digits");
       value.push_back(llvm::hexFromNibbles(input[0], input[1]));
       input = input.drop_front(2);
       continue;
     }
     if (!llvm::isPrint(input.front()))
-      return error("unescaped byte in string");
+      return emitError("unescaped byte in string");
     value.push_back(input.front());
     input = input.drop_front();
   }
-  return error("unterminated string");
+  return emitError("unterminated string");
 }
 
 LogicalResult Parser::parseName(std::string &name) {
   if (input.starts_with("\""))
     return parseString(name);
   if (input.empty() || !(llvm::isAlpha(input.front()) || input.front() == '_'))
-    return error("expected identifier or string");
+    return emitError("expected identifier or string");
   StringRef token = input.take_while([](char c) {
     return llvm::isAlnum(c) || c == '_' || c == '$' || c == '.';
   });
@@ -278,13 +295,13 @@ LogicalResult Parser::parseNumber(Attribute &attr, Type type,
   }
   StringRef number = start.take_front(start.size() - input.size());
   if (number.empty())
-    return error("expected numeric literal");
+    return emitError("expected numeric literal");
   skipTrivia();
   if (consume(":")) {
     if (failed(parseType(type)))
       return failure();
   } else if (!type) {
-    return error("expected a type for the literal");
+    return emitError("expected a type for the literal");
   }
 
   if (resultType) {
@@ -296,11 +313,11 @@ LogicalResult Parser::parseNumber(Attribute &attr, Type type,
     unsigned radix = number.consume_front("0x") ? 16 : 10;
     APInt bits;
     if (number.getAsInteger(radix, bits))
-      return emitError(getLoc(start), "invalid integer literal");
+      return bir::emitError(getLoc(start), "invalid integer literal");
     unsigned width = integer.getWidth();
     if (!bits.isIntN(width) ||
         (negative && bits.getActiveBits() == width && !bits.isPowerOf2()))
-      return emitError(getLoc(start))
+      return bir::emitError(getLoc(start))
              << "integer literal out of range for " << type;
     bits = bits.zextOrTrunc(width);
     attr = IntegerAttr::get(integer, negative ? -bits : bits);
@@ -309,12 +326,13 @@ LogicalResult Parser::parseNumber(Attribute &attr, Type type,
 
   auto fp = dyn_cast<FloatType>(type);
   if (!fp)
-    return emitError(getLoc(start),
-                     "expected an integer or floating-point type");
+    return bir::emitError(getLoc(start),
+                          "expected an integer or floating-point type");
   if (number.consume_front("0x")) {
     APInt bits;
     if (number.getAsInteger(16, bits) || !bits.isIntN(fp.getWidth()))
-      return emitError(getLoc(start), "invalid floating-point bit pattern");
+      return bir::emitError(getLoc(start),
+                            "invalid floating-point bit pattern");
     attr = FloatAttr::get(
         fp, APFloat(fp.getFloatSemantics(), bits.zextOrTrunc(fp.getWidth())));
     return success();
@@ -322,9 +340,9 @@ LogicalResult Parser::parseNumber(Attribute &attr, Type type,
   APFloat value(fp.getFloatSemantics());
   auto status = value.convertFromString(number, APFloat::rmNearestTiesToEven);
   if (!status)
-    return emitError(getLoc(start), llvm::toString(status.takeError()));
+    return bir::emitError(getLoc(start), llvm::toString(status.takeError()));
   if (*status & APFloat::opOverflow)
-    return emitError(getLoc(start))
+    return bir::emitError(getLoc(start))
            << "floating-point literal out of range for " << type;
   attr = FloatAttr::get(fp, value);
   return success();
@@ -341,14 +359,15 @@ LogicalResult Parser::parseDictionary(DictionaryAttr &dict) {
         failed(parseAttribute(value)))
       return failure();
     if (name.empty())
-      return error("expected non-empty attribute name");
+      return emitError("expected non-empty attribute name");
     attrs.append(name, value);
     return success();
   };
   if (failed(parseList("}", parseEntry)))
     return failure();
   if (auto dup = attrs.findDuplicate())
-    return error("duplicate attribute '") << dup->getName().getValue() << "'";
+    return emitError("duplicate attribute '")
+           << dup->getName().getValue() << "'";
   dict = attrs.getDictionary(context);
   return success();
 }
@@ -361,7 +380,7 @@ LogicalResult Parser::parseArray(Attribute &attr) {
     do {
       int64_t value;
       if (input.consumeInteger(10, value))
-        return error("expected a signed 64-bit integer");
+        return emitError("expected a signed 64-bit integer");
       skipTrivia();
       values.push_back(value);
     } while (consume(","));
@@ -375,7 +394,7 @@ LogicalResult Parser::parseArray(Attribute &attr) {
 LogicalResult Parser::parseUInt64(uint64_t &value) {
   unsigned radix = input.consume_front("0x") ? 16 : 10;
   if (input.consumeInteger(radix, value))
-    return error("expected an unsigned 64-bit integer");
+    return emitError("expected an unsigned 64-bit integer");
   skipTrivia();
   return success();
 }
@@ -383,6 +402,13 @@ LogicalResult Parser::parseUInt64(uint64_t &value) {
 LogicalResult Parser::parseLocation(Attribute &attr) {
   if (failed(expect("loc")) || failed(expect("(")))
     return failure();
+  if (input.starts_with("#")) {
+    if (failed(parseAttribute(attr)))
+      return failure();
+    if (!isa<LocationAttr>(attr))
+      return emitError("expected a location attribute");
+    return expect(")");
+  }
   if (consume("unknown")) {
     attr = UnknownLoc::get(context);
     return expect(")");
@@ -412,7 +438,7 @@ LogicalResult Parser::parseLocation(Attribute &attr) {
 
 LogicalResult Parser::parseAttribute(Attribute &attr) {
   if (depth == maxDepth)
-    return error("exceeded maximum nesting depth");
+    return emitError("exceeded maximum nesting depth");
   llvm::SaveAndRestore<unsigned> guard(depth, depth + 1);
   if (input.starts_with("\"")) {
     std::string value;
@@ -430,6 +456,16 @@ LogicalResult Parser::parseAttribute(Attribute &attr) {
       return failure();
     attr = dict;
     return success();
+  }
+  if (consume("#")) {
+    std::string name;
+    if (failed(parseName(name)))
+      return failure();
+    auto parse = config.getAttributeParser(name);
+    if (!parse)
+      return emitError("unknown attribute '#") << name << "'";
+    attr = parse(*this);
+    return success(bool(attr));
   }
   if (input.starts_with("loc"))
     return parseLocation(attr);
@@ -470,13 +506,13 @@ LogicalResult Parser::parseOperand(Block &block, Operand &operand) {
   unsigned index = 0;
   if (consume("#")) {
     if (input.consumeInteger(10, index))
-      return error("expected result number");
+      return emitError("expected result number");
     skipTrivia();
   } else if (owner->getNumResults() > 1) {
-    return error("expected '#<index>' to select a result");
+    return emitError("expected '#<index>' to select a result");
   }
   if (index >= owner->getNumResults())
-    return emitError(getLoc(operand.start))
+    return bir::emitError(getLoc(operand.start))
            << "result #" << index << " out of range for '" << owner->getName()
            << "'";
   operand.value = owner->getResult(index);
@@ -489,8 +525,9 @@ LogicalResult Parser::resolveOperands(InstructionState &state,
   if (failed(parseTypeList(types)))
     return failure();
   if (types.size() != operands.size())
-    return emitError(state.location) << "expected " << operands.size()
-                                     << " operand types, got " << types.size();
+    return bir::emitError(state.location)
+           << "expected " << operands.size() << " operand types, got "
+           << types.size();
 
   // Every occurrence of an operation has been built independently. Only the
   // inputs need the enclosing signature to determine their types.
@@ -505,7 +542,7 @@ LogicalResult Parser::resolveOperands(InstructionState &state,
       value = input;
     }
     if (value.getType() != type)
-      return emitError(getLoc(operand.start))
+      return bir::emitError(getLoc(operand.start))
              << "operand has type " << value.getType() << ", expected " << type;
     state.operands.push_back(value);
   }
@@ -523,7 +560,7 @@ LogicalResult Parser::parseRegion(Region &region) {
     if (consume("^bb")) {
       unsigned number;
       if (input.consumeInteger(10, number) || number != blockNumber)
-        return error("expected block number ") << blockNumber;
+        return emitError("expected block number ") << blockNumber;
       skipTrivia();
       if (failed(expect(":")))
         return failure();
@@ -550,13 +587,13 @@ LogicalResult Parser::parseOperation(Block &block, Instruction *&op) {
 LogicalResult Parser::parseOperation(Block &block, StringRef start,
                                      StringRef name, Instruction *&op) {
   if (depth == maxDepth)
-    return error("exceeded maximum nesting depth");
+    return emitError("exceeded maximum nesting depth");
   llvm::SaveAndRestore<unsigned> guard(depth, depth + 1);
   if (name.empty())
-    return emitError(getLoc(start), "expected non-empty operation name");
+    return bir::emitError(getLoc(start), "expected non-empty operation name");
   InstructionState state(getLoc(start), name);
   if (!state.name.isRegistered() && !config.allowsUnregisteredDialects())
-    return emitError(state.location)
+    return bir::emitError(state.location)
            << "unregistered operation '" << name << "'";
 
   SmallVector<Operand, 2> operands;
@@ -642,7 +679,7 @@ LogicalResult Parser::parsePrimary(Block &block, Value &value, Type expected) {
     return success();
   }
   if (input.empty())
-    return error("expected expression");
+    return emitError("expected expression");
   if (llvm::isDigit(input.front()) || input.front() == '-') {
     Attribute attr;
     Type type;
@@ -659,7 +696,7 @@ LogicalResult Parser::parsePrimary(Block &block, Value &value, Type expected) {
     if (consume(":") && failed(parseType(expected)))
       return failure();
     if (!expected)
-      return error("expected a type for '?'");
+      return emitError("expected a type for '?'");
     InstructionState state(getLoc(start),
                            InstructionName::get<Unknown>(context));
     state.types.push_back(expected);
@@ -693,9 +730,10 @@ LogicalResult Parser::parsePrimary(Block &block, Value &value, Type expected) {
   if (!binding && type)
     binding = Value::createInput(operand.name, type);
   if (!binding)
-    return emitError(getLoc(start)) << "unknown input '" << operand.name << "'";
+    return bir::emitError(getLoc(start))
+           << "unknown input '" << operand.name << "'";
   if (type && type != binding.getType())
-    return emitError(getLoc(start))
+    return bir::emitError(getLoc(start))
            << "input '" << operand.name << "' has type " << binding.getType()
            << ", expected " << type;
   value = binding;
@@ -705,7 +743,7 @@ LogicalResult Parser::parsePrimary(Block &block, Value &value, Type expected) {
 LogicalResult Parser::parseExpression(Block &block, Value &value, Type expected,
                                       unsigned minPrecedence) {
   if (depth == maxDepth)
-    return error("exceeded maximum nesting depth");
+    return emitError("exceeded maximum nesting depth");
   llvm::SaveAndRestore<unsigned> guard(depth, depth + 1);
   if (failed(parsePrimary(block, value, expected)))
     return failure();
@@ -743,7 +781,7 @@ LogicalResult Parser::parseSuffix(Instruction *op) {
       return failure();
     for (NamedAttribute attr : attrs) {
       if (op->getAttr(attr.getName()))
-        return error("duplicate attribute '")
+        return emitError("duplicate attribute '")
                << attr.getName().getValue() << "'";
       op->setAttr(attr.getName(), attr.getValue());
     }
@@ -754,7 +792,7 @@ LogicalResult Parser::parseSuffix(Instruction *op) {
       return failure();
     if (locations.empty() || locations.back().first != op ||
         !isa<UnknownLoc>(locations.back().second))
-      return error("unexpected location");
+      return emitError("unexpected location");
     locations.back().second = cast<LocationAttr>(loc);
   }
   return success();
@@ -771,7 +809,7 @@ LogicalResult Parser::parseStatementImpl(Block &block, Instruction *&op) {
   if (input.starts_with("\""))
     return parseOperation(block, op);
   if (depth == maxDepth)
-    return error("exceeded maximum nesting depth");
+    return emitError("exceeded maximum nesting depth");
   llvm::SaveAndRestore<unsigned> guard(depth, depth + 1);
 
   if (!input.empty() && llvm::isAlpha(input.front())) {
@@ -808,7 +846,7 @@ LogicalResult Parser::parseStatementImpl(Block &block, Instruction *&op) {
   }
   op = lhs.getOwner();
   if (!op)
-    return error("expected '=' or an expression");
+    return emitError("expected '=' or an expression");
   return success();
 }
 
