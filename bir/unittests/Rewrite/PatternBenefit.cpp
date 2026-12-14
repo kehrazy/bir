@@ -8,6 +8,7 @@
 
 #include "bir/IR/BuiltinOps.h"
 #include "bir/IR/PatternMatch.h"
+#include "bir/IR/Verifier.h"
 #include "bir/Rewrite/PatternApplicator.h"
 #include "gtest/gtest.h"
 
@@ -116,5 +117,60 @@ TEST(PatternBenefitTest, DynamicallyImpossiblePattern) {
 
   EXPECT_TRUE(called1);
   EXPECT_FALSE(called2);
+}
+struct ConstantOnRight : OpTraitRewritePattern<OpTrait::IsCommutative> {
+  using Base::Base;
+
+  LogicalResult matchAndRewrite(Instruction *op,
+                                PatternRewriter &rewriter) const override {
+    if (op->getNumOperands() != 2)
+      return failure();
+    Value lhs = op->getOperand(0), rhs = op->getOperand(1);
+    if (!lhs.getOwner<Constant>() || rhs.getOwner<Constant>())
+      return failure();
+    rewriter.modifyOpInPlace(op, [&] { op->setOperands({rhs, lhs}); });
+    return success();
+  }
+};
+
+LogicalResult foldAddZero(Add op, PatternRewriter &rewriter) {
+  auto rhs = op.getRhs().getOwner<Constant>();
+  if (!rhs || !rhs.getValue().getValue().isZero())
+    return failure();
+  rewriter.replaceOp(op, op.getLhs());
+  return success();
+}
+
+TEST(PatternBenefitTest, InterleaveTraitAndConcreteRoots) {
+  BIRContext ctx;
+  RewritePatternSet patterns(&ctx);
+  patterns.add(foldAddZero, /*benefit=*/2).add<ConstantOnRight>(&ctx);
+  FrozenRewritePatternSet frozen(std::move(patterns));
+  PatternApplicator applicator(frozen);
+  applicator.applyCostModel([](const Pattern &pattern) {
+    return PatternBenefit(pattern.getRootTraitID() ? 3 : 1);
+  });
+
+  PatternRewriter b(&ctx);
+  Value x = b.unknown(b.getI32Type());
+  auto sum = b.add(0, x);
+  auto root = b.mul(sum, sum);
+  unsigned failures = 0;
+  ASSERT_TRUE(succeeded(applicator.matchAndRewrite(
+      sum, b, {}, [&](const Pattern &) { ++failures; })));
+  EXPECT_EQ(failures, 0u);
+  EXPECT_EQ(sum.getLhs(), x);
+  EXPECT_TRUE(sum.getResult().hasNUses(2));
+
+  applicator.applyDefaultCostModel();
+  ASSERT_TRUE(succeeded(applicator.matchAndRewrite(sum, b)));
+  EXPECT_EQ(root.getLhs(), x);
+  EXPECT_EQ(root.getRhs(), x);
+  EXPECT_TRUE(x.hasNUses(2));
+  EXPECT_TRUE(succeeded(verify(root)));
+
+  auto sub = b.sub(0, x);
+  EXPECT_TRUE(failed(applicator.matchAndRewrite(sub, b)));
+  EXPECT_EQ(sub.getRhs(), x);
 }
 } // namespace
