@@ -326,6 +326,21 @@ TEST(BuiltinOpsTest, ElementwiseArithmetic) {
   EXPECT_TRUE(failed(verify(b.add(x, b.unknown(b.getI32Type())))));
 }
 
+TEST(BuiltinOpsTest, BitwiseArithmetic) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto type = b.getVectorType({16}, b.getI8Type());
+  auto a = b.unknown(type);
+  auto x = b.bitAnd(a, b.bitOr(a, b.bitXor(a, b.add(a, 1))));
+  ASSERT_TRUE(succeeded(verify(x)));
+  EXPECT_EQ(x.getType(), type);
+  std::string text;
+  llvm::raw_string_ostream(text) << x;
+  EXPECT_EQ(text, "? & (? | ? ^ ? + 1)");
+  ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
+  EXPECT_TRUE(failed(verify(b.bitXor(a, b.unknown(b.getI8Type())))));
+}
+
 TEST(BuiltinOpsTest, ElementwiseComparison) {
   BIRContext ctx;
   OpBuilder b(&ctx);

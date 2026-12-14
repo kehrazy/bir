@@ -21,6 +21,9 @@ class SExt;
 class Trunc;
 class Bitcast;
 class Select;
+class And;
+class Or;
+class Xor;
 class Add;
 class Constant;
 class Deref;
@@ -164,6 +167,10 @@ public:
   Trunc trunc(IntegerType type, Value input);
   Bitcast bitcast(Type type, Value input);
   Select select(Value condition, Value trueValue, Value falseValue);
+
+  And bitAnd(Value lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
+  Or bitOr(Value lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
+  Xor bitXor(Value lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
 
   Jump jump(uint64_t address);
   Jump jump(Value target);

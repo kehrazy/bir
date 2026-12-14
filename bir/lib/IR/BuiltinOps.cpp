@@ -160,6 +160,18 @@ Select OpBuilder::select(Value condition, Value trueValue, Value falseValue) {
   return Select::create(*this, condition, trueValue, falseValue);
 }
 
+And OpBuilder::bitAnd(Value lhs, Value rhs, FlagWriteAttrInterface flags) {
+  return And::create(*this, lhs, rhs, flags);
+}
+
+Or OpBuilder::bitOr(Value lhs, Value rhs, FlagWriteAttrInterface flags) {
+  return Or::create(*this, lhs, rhs, flags);
+}
+
+Xor OpBuilder::bitXor(Value lhs, Value rhs, FlagWriteAttrInterface flags) {
+  return Xor::create(*this, lhs, rhs, flags);
+}
+
 Jump OpBuilder::jump(uint64_t address) {
   return jump(constant(getIntegerAttr(getI64Type(), APInt(64, address))));
 }

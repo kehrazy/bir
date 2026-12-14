@@ -106,20 +106,32 @@ class BIR_BinaryOp<string mnemonic, string symbol, int precedence,
   let results = (outs BitsLike:$result);
 }
 
-def BIR_Add : BIR_BinaryOp<"add", "+", 1, [Commutative]> {
+def BIR_Add : BIR_BinaryOp<"add", "+", 5, [Commutative]> {
   let summary = "Add modulo the result width";
 }
 
-def BIR_Sub : BIR_BinaryOp<"sub", "-", 1> {
+def BIR_Sub : BIR_BinaryOp<"sub", "-", 5> {
   let summary = "Subtract modulo the result width";
 }
 
-def BIR_Mul : BIR_BinaryOp<"mul", "*", 2, [Commutative]> {
+def BIR_Mul : BIR_BinaryOp<"mul", "*", 6, [Commutative]> {
   let summary = "Multiply modulo the result width";
 }
 
+def BIR_And : BIR_BinaryOp<"and", "&", 2, [Commutative]> {
+  let summary = "Bitwise conjunction";
+}
+
+def BIR_Xor : BIR_BinaryOp<"xor", "^", 1, [Commutative]> {
+  let summary = "Bitwise exclusive disjunction";
+}
+
+def BIR_Or : BIR_BinaryOp<"or", "|", 0, [Commutative]> {
+  let summary = "Bitwise disjunction";
+}
+
 class BIR_Compare<string mnemonic, string symbol, list<Trait> traits = []>
-    : BIR_InfixOp<mnemonic, symbol, 0,
+    : BIR_InfixOp<mnemonic, symbol, 3,
                   !listconcat([SameTypeOperands, PredOpTrait<
                     "expected one result bit per element",
                     CPred<"$result.getType() == ::bir::getMaskType($lhs.getType())">>],
