@@ -11,10 +11,12 @@ llvm_add_library(BIRX86
   BIRControlFlowInterfacesIncGen
   BIRFlagInterfacesIncGen
   BIRSideEffectInterfacesIncGen
+  BIRSCFIncGen
   BIRVectorIncGen
 
   LINK_LIBS PUBLIC
   BIRIR
+  BIRSCF
   BIRVector
   BIRXED
   )

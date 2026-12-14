@@ -313,7 +313,7 @@ def BIR_Select : BIR_Op<"select", [NoMemoryEffect,
 def BIR_Jump : BIR_Op<"jump", [
     DeclareOpInterfaceMethods<ControlFlowInterface>]> {
   let summary = "Transfer control to a target address";
-  let arguments = (ins AnyBits:$target, Optional<Bits<1>>:$condition);
+  let arguments = (ins AnyBits:$target);
   let hasCustomAssemblyFormat = 1;
 }
 

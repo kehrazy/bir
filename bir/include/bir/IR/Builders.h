@@ -269,7 +269,7 @@ public:
   FMA fma(Value lhs, Value rhs, Value addend, Value roundingMode = {});
 
   Jump jump(uint64_t address);
-  Jump jump(Value target, Value condition = {});
+  Jump jump(Value target);
   Return ret(Value value = {});
 
   Instruction *clone(Instruction &op, IRMapping &mapper) {

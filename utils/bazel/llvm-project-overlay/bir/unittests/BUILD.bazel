@@ -123,6 +123,7 @@ cc_test(
         "//bir:IR",
         "//bir:Python",
         "//bir:RISCV",
+        "//bir:SCF",
         "//bir:Vector",
         "//bir:X86",
         "//llvm:Support",

@@ -74,16 +74,10 @@ static std::optional<uint64_t> getConstantTarget(Value target) {
 }
 
 ControlFlow Jump::getControlFlow() {
-  auto target = getConstantTarget(getTarget());
-  return getCondition() ? ControlFlow::getConditionalJump(target)
-                        : ControlFlow::getJump(target);
+  return ControlFlow::getJump(getConstantTarget(getTarget()));
 }
 
-void Jump::print(OpAsmPrinter &printer) {
-  if (Value condition = getCondition())
-    printer << "if (" << condition << ") ";
-  printer << "jump " << getTarget();
-}
+void Jump::print(OpAsmPrinter &printer) { printer << "jump " << getTarget(); }
 
 ControlFlow Return::getControlFlow() { return ControlFlow::getReturn(); }
 
@@ -211,9 +205,7 @@ Jump OpBuilder::jump(uint64_t address) {
   return jump(constant(getIntegerAttr(getI64Type(), APInt(64, address))));
 }
 
-Jump OpBuilder::jump(Value target, Value condition) {
-  return Jump::create(*this, target, condition);
-}
+Jump OpBuilder::jump(Value target) { return Jump::create(*this, target); }
 
 Return OpBuilder::ret(Value value) { return Return::create(*this, value); }
 

@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/Architecture/X86/X86.h"
+#include "bir/Dialect/SCF/IR/SCFOps.h"
 #include "bir/IR/BuiltinOps.h"
 #include "bir/IR/Verifier.h"
 #include "gtest/gtest.h"
@@ -120,7 +121,9 @@ TEST(X86Test, ConditionCodes) {
     auto result = stream.lift(*branch, b);
     ASSERT_TRUE(succeeded(result));
     ASSERT_TRUE(succeeded(verify(*result)));
-    auto jump = cast<Jump>(*result);
+    auto jump = cast<scf::If>(*result);
+    EXPECT_FALSE(jump.elseBlock());
+    EXPECT_TRUE(isa<Jump>(*std::next(jump.thenBlock()->begin())));
     auto flow = cast<ControlFlowInterface>(*result).getControlFlow();
     EXPECT_EQ(flow.getKind(), ControlFlow::Kind::ConditionalJump);
     EXPECT_EQ(flow.getTarget(), 0xffeu);
@@ -211,7 +214,7 @@ TEST(X86Test, ReachingCondition) {
   EXPECT_TRUE(sub.getLhs().hasOneUse());
   auto second = stream.lift(*jl, b);
   ASSERT_TRUE(succeeded(second));
-  auto less = cast<Jump>(*second).getCondition().getOwner<SLt>();
+  auto less = cast<scf::If>(*second).getCondition().getOwner<SLt>();
   ASSERT_TRUE(less);
   EXPECT_EQ(less.getLhs(), sub.getLhs());
   EXPECT_EQ(less.getRhs(), sub.getRhs());
@@ -232,7 +235,7 @@ TEST(X86Test, PartialConditionWrites) {
   auto last = stream.lift(*jbe, b);
   ASSERT_TRUE(succeeded(first) && succeeded(second) && succeeded(last));
   ASSERT_TRUE(succeeded(verify(*last)));
-  auto both = cast<Jump>(*last).getCondition().getOwner<Or>();
+  auto both = cast<scf::If>(*last).getCondition().getOwner<Or>();
   ASSERT_TRUE(both);
   EXPECT_EQ(both.getLhs().getOwner<ULt>().getLhs(),
             cast<Store>(*first).getSource());
@@ -250,7 +253,7 @@ TEST(X86Test, CounterJump) {
   auto result = branch->lift(b);
   ASSERT_TRUE(succeeded(result));
   ASSERT_TRUE(succeeded(verify(*result)));
-  auto jump = cast<Jump>(*result);
+  auto jump = cast<scf::If>(*result);
   auto eq = jump.getCondition().getOwner<Eq>();
   EXPECT_EQ(eq.getLhs().getOwner<Load>().getSource(), target->ecx);
   EXPECT_EQ(eq.getRhs().getOwner<Constant>().getValue(),
