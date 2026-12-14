@@ -10,6 +10,7 @@
 #define BIR_DIALECT_SCF_IR_SCFOPS_TD
 
 include "bir/IR/OpBase.td"
+include "bir/IR/OpAsmInterface.td"
 include "bir/Interfaces/ControlFlowInterfaces.td"
 include "bir/Interfaces/SideEffectInterfaces.td"
 
@@ -24,8 +25,11 @@ class SCF_Op<string mnemonic, list<Trait> traits = []>
   let hasVerifier = 1;
 }
 
-def SCF_ExecuteRegion : SCF_Op<"execute_region", [RecursiveMemoryEffects,
+def SCF_ExecuteRegion : SCF_Op<"execute_region", [OpAsmOpInterface, RecursiveMemoryEffects,
     DeclareOpInterfaceMethods<ControlFlowInterface>]> {
+  let extraClassDeclaration = [{
+    static ::llvm::StringRef getDefaultDialect() { return "scf"; }
+  }];
   let summary = "Execute the statements of a region exactly once";
   let description = [{
     A region groups ordered effects into a single expression. Its final
@@ -40,7 +44,7 @@ def SCF_ExecuteRegion : SCF_Op<"execute_region", [RecursiveMemoryEffects,
   ];
 }
 
-def SCF_If : SCF_Op<"if", [RecursiveMemoryEffects,
+def SCF_If : SCF_Op<"if", [OpAsmOpInterface, RecursiveMemoryEffects,
     DeclareOpInterfaceMethods<ControlFlowInterface>]> {
   let summary = "Execute the selected region and return its yielded values";
   let description = [{
@@ -60,6 +64,7 @@ def SCF_If : SCF_Op<"if", [RecursiveMemoryEffects,
            "nullptr">:$elseBuilder)>
   ];
   let extraClassDeclaration = [{
+    static ::llvm::StringRef getDefaultDialect() { return "scf"; }
     ::bir::Block *thenBlock() { return &getThenRegion().front(); }
     ::bir::Block *elseBlock() {
       return getElseRegion().empty() ? nullptr : &getElseRegion().front();

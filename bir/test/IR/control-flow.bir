@@ -10,3 +10,8 @@ exchange(eax, ebx)
 call load(rax)
 jump 4096 : i64
 trap 3 : i8
+
+// CHECK-NEXT: return eax
+// CHECK-NEXT: return
+return eax
+return

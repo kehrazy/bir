@@ -13,11 +13,35 @@
 
 using namespace bir;
 
+ParseResult Unknown::parse(OpAsmParser &parser, InstructionState &result) {
+  if (parser.parseQuestion())
+    return failure();
+  Type type = parser.getExpectedType();
+  if (succeeded(parser.parseOptionalColon()) && parser.parseType(type))
+    return failure();
+  if (!type)
+    return parser.emitError("expected a type for '?'");
+  result.addTypes(type);
+  return success();
+}
+
 void Unknown::print(OpAsmPrinter &printer) {
   printer << '?';
   if (getType() != printer.getExpectedType())
     printer << " : " << getType();
   printer.printOptionalAttrDict(getInstruction()->getAttrs());
+}
+
+ParseResult Constant::parse(OpAsmParser &parser, InstructionState &result) {
+  Attribute value;
+  if (parser.parseAttribute(value))
+    return failure();
+  Type type = getLiteralType(value);
+  if (!type)
+    return parser.emitError("expected an integer or floating-point value");
+  result.getOrAddProperties<Properties>().setValue(value);
+  result.addTypes(type);
+  return success();
 }
 
 void Constant::print(OpAsmPrinter &printer) {
@@ -27,14 +51,45 @@ void Constant::print(OpAsmPrinter &printer) {
   printer.printOptionalAttrDict(getInstruction()->getAttrs());
 }
 
+ParseResult Deref::parse(OpAsmParser &parser, InstructionState &result) {
+  Type element;
+  if (parser.parseLSquare() ||
+      parser.parseOperand(result.operands.emplace_back()) ||
+      parser.parseRSquare() || parser.parseColon() || parser.parseType(element))
+    return failure();
+  result.addTypes(RefType::get(element));
+  return success();
+}
+
 void Deref::print(OpAsmPrinter &printer) {
   printer << '[' << getAddress() << "] : " << getType().getElementType();
   printer.printOptionalAttrDict(getInstruction()->getAttrs());
 }
 
+ParseResult Load::parse(OpAsmParser &parser, InstructionState &result) {
+  Value source;
+  if (parser.parseLParen() || parser.parseOperand(source) ||
+      parser.parseRParen())
+    return failure();
+  result.addOperands(source);
+  result.addTypes(getElementTypeOrSelf(source.getType()));
+  return success();
+}
+
 void Load::print(OpAsmPrinter &printer) {
   printer << "load(" << getSource() << ')';
   printer.printOptionalAttrDict(getInstruction()->getAttrs());
+}
+
+ParseResult Store::parse(OpAsmParser &parser, InstructionState &result) {
+  if (result.operands.empty() &&
+      parser.parseOperand(result.operands.emplace_back()))
+    return failure();
+  Type type = getElementTypeOrSelf(result.operands.front().getType());
+  if (parser.parseEqual() ||
+      parser.parseOperand(result.operands.emplace_back(), type))
+    return failure();
+  return parser.parseOptionalAttrDict(result.attributes);
 }
 
 void Store::print(OpAsmPrinter &printer) {
@@ -64,6 +119,13 @@ ControlFlow Jump::getControlFlow() {
 }
 
 ControlFlow Return::getControlFlow() { return ControlFlow::getReturn(); }
+
+ParseResult Return::parse(OpAsmParser &parser, InstructionState &result) {
+  if (!parser.isEndOfStatement() &&
+      parser.parseOperand(result.operands.emplace_back()))
+    return failure();
+  return parser.parseOptionalAttrDict(result.attributes);
+}
 
 void Return::print(OpAsmPrinter &printer) {
   printer << "return";

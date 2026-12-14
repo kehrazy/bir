@@ -108,6 +108,19 @@ class BIR_InfixOp<string mnemonic, string symbol, int precedence,
     static unsigned getAsmPrecedence() { return }] # precedence # [{; }
   }] # declarations;
   let extraClassDefinition = [{
+    ::bir::ParseResult $_cppClass::parse(::bir::OpAsmParser &parser,
+                                        ::bir::InstructionState &result) {
+      if (parser.parseLParen() || parser.parseOperandList(result.operands) ||
+          parser.parseRParen())
+        return ::llvm::failure();
+      if (result.operands.empty())
+        return parser.emitError("expected operands");
+      ::bir::Type type = getAsmResultType(result.operands.front().getType());
+      if (::llvm::succeeded(parser.parseOptionalColon()) && parser.parseType(type))
+        return ::llvm::failure();
+      result.addTypes(type);
+      return ::llvm::success();
+    }
     void $_cppClass::print(::bir::OpAsmPrinter &printer) {
       if (getInstruction()->getNumOperands() != 2)
         printer.printFunctionalOp(getInstruction());

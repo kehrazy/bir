@@ -923,20 +923,15 @@ ParseResult Parser::parsePrimary(Block &block, Value &value, Type expected) {
       return failure();
     return parseToken(Token::r_paren, "expected ')'");
   }
-  if (consumeIf(Token::l_square)) {
-    Value address;
-    Type element;
-    if (failed(parseExpression(block, address)) ||
-        failed(parseToken(Token::r_square, "expected ']'")) ||
-        failed(parseToken(Token::colon, "expected ':'")) ||
-        failed(parseType(element)))
+  if (getToken().isAny(Token::l_square, Token::question)) {
+    InstructionName name = getToken().is(Token::question)
+                               ? InstructionName::get<Unknown>(context)
+                               : InstructionName::get<Deref>(context);
+    InstructionState state(getEncodedSourceLocation(start), name);
+    Instruction *owner;
+    if (parseCustomOperation(start, block, state, owner, expected))
       return failure();
-    InstructionState state(getEncodedSourceLocation(start),
-                           InstructionName::get<Deref>(context));
-    state.operands.push_back(address);
-    state.types.push_back(RefType::get(element));
-    value = create(block, state)->getResult(0);
-    return success();
+    return parseResult(owner, start, value);
   }
   if (getToken().is(Token::eof))
     return emitError("expected expression");
@@ -952,17 +947,6 @@ ParseResult Parser::parsePrimary(Block &block, Value &value, Type expected) {
     value = create(block, state)->getResult(0);
     return success();
   }
-  if (consumeIf(Token::question)) {
-    if (consumeIf(Token::colon) && failed(parseType(expected)))
-      return failure();
-    if (!expected)
-      return emitError("expected a type for '?'");
-    InstructionState state(getEncodedSourceLocation(start),
-                           InstructionName::get<Unknown>(context));
-    state.types.push_back(expected);
-    value = create(block, state)->getResult(0);
-    return success();
-  }
 
   Operand operand;
   if (failed(parseOperand(block, operand)))
@@ -971,21 +955,11 @@ ParseResult Parser::parsePrimary(Block &block, Value &value, Type expected) {
     value = operand.value;
     return success();
   }
-  if (operand.name == Load::getOperationName() && consumeIf(Token::l_paren)) {
-    Value source;
-    if (failed(parseExpression(block, source)) ||
-        failed(parseToken(Token::r_paren, "expected ')'")))
-      return failure();
-    InstructionState state(getEncodedSourceLocation(start),
-                           InstructionName::get<Load>(context));
-    state.operands.push_back(source);
-    state.types.push_back(getElementTypeOrSelf(source.getType()));
-    value = create(block, state)->getResult(0);
-    return success();
-  }
-  if (getToken().is(Token::l_paren)) {
-    InstructionState state(getEncodedSourceLocation(start),
-                           parseCustomOperationName(operand.name));
+  InstructionName opName = parseCustomOperationName(operand.name);
+  if (getToken().is(Token::l_paren) ||
+      (opName.getParseAssemblyFn() &&
+       getToken().isNot(Token::colon, Token::equal))) {
+    InstructionState state(getEncodedSourceLocation(start), opName);
     Instruction *owner;
     if (failed(parseCustomOperation(start, block, state, owner, expected)))
       return failure();
@@ -1084,7 +1058,8 @@ ParseResult Parser::parseStatementImpl(Block &block, Instruction *&op) {
     if (failed(parseName(name)))
       return failure();
     InstructionName opName = parseCustomOperationName(name);
-    if ((opName.getParseAssemblyFn() && getToken().isNot(Token::l_paren)) ||
+    if ((opName.getParseAssemblyFn() &&
+         getToken().isNot(Token::l_paren, Token::equal, Token::colon)) ||
         (getToken().is(Token::l_paren) &&
          !opName.hasTrait<OpTrait::OneResult>())) {
       InstructionState state(getEncodedSourceLocation(start), opName);
@@ -1105,16 +1080,11 @@ ParseResult Parser::parseStatementImpl(Block &block, Instruction *&op) {
   Value lhs;
   if (failed(parseExpression(block, lhs)))
     return failure();
-  if (consumeIf(Token::equal)) {
-    Value rhs;
-    if (failed(
-            parseExpression(block, rhs, getElementTypeOrSelf(lhs.getType()))))
-      return failure();
+  if (getToken().is(Token::equal)) {
     InstructionState state(getEncodedSourceLocation(start),
                            InstructionName::get<Store>(context));
-    state.addOperands({lhs, rhs});
-    op = create(block, state);
-    return success();
+    state.addOperands(lhs);
+    return parseCustomOperation(start, block, state, op);
   }
   op = lhs.getOwner();
   if (!op)

@@ -124,6 +124,9 @@ OpEmitter::OpEmitter(const Operator &op)
     opClass.declare<UsingDeclaration>("Op::print");
     bir::tblgen::generateOpFormat(op, opClass);
   } else if (op.getDef().getValueAsBit("hasCustomAssemblyFormat")) {
+    opClass.addMethod("::bir::ParseResult", "parse", Method::StaticDeclaration,
+                      MethodParameter("::bir::OpAsmParser &", "parser"),
+                      MethodParameter("::bir::InstructionState &", "result"));
     opClass.declare<UsingDeclaration>("Op::print");
     opClass.addMethod("void", "print", Method::Declaration,
                       MethodParameter("::bir::OpAsmPrinter &", "printer"));

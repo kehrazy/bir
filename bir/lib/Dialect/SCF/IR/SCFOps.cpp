@@ -68,7 +68,34 @@ ControlFlow ExecuteRegion::getControlFlow() {
   return result;
 }
 
+static void ensureTerminator(Region &region, Builder &builder) {
+  if (region.empty())
+    region.emplaceBlock();
+  Block &block = region.back();
+  if (!block.empty() && block.back().hasTrait<OpTrait::IsTerminator>())
+    return;
+  OpBuilder opBuilder(builder.getContext());
+  opBuilder.setInsertionPointToEnd(&block);
+  Yield::create(opBuilder);
+}
+
+ParseResult ExecuteRegion::parse(OpAsmParser &parser,
+                                 InstructionState &result) {
+  if (parser.parseOptionalArrowTypeList(result.types))
+    return failure();
+
+  Region *body = result.addRegion();
+  if (parser.parseRegion(*body) ||
+      parser.parseOptionalAttrDict(result.attributes))
+    return failure();
+  ensureTerminator(*body, parser.getBuilder());
+  return success();
+}
+
 void ExecuteRegion::print(OpAsmPrinter &printer) {
+  printer.printOpName(getInstruction());
+  printer.printOptionalArrowTypeList(getResultTypes());
+  printer << ' ';
   printer.printRegion(getRegion(), getNumResults() != 0);
   printer.printOptionalAttrDict(getInstruction()->getAttrs());
 }
@@ -109,8 +136,42 @@ ControlFlow If::getControlFlow() {
   return result;
 }
 
+ParseResult If::parse(OpAsmParser &parser, InstructionState &result) {
+  // Create the regions for 'then'.
+  result.regions.reserve(2);
+  Region *thenRegion = result.addRegion();
+  Region *elseRegion = result.addRegion();
+
+  auto &builder = parser.getBuilder();
+  Type i1Type = builder.getIntegerType(1);
+  if (parser.parseOperand(result.operands.emplace_back(), i1Type))
+    return failure();
+  // Parse optional results type list.
+  if (parser.parseOptionalArrowTypeList(result.types))
+    return failure();
+  // Parse the 'then' region.
+  if (parser.parseRegion(*thenRegion))
+    return failure();
+  ensureTerminator(*thenRegion, builder);
+
+  // If we find an 'else' keyword then parse the 'else' region.
+  if (!parser.parseOptionalKeyword("else")) {
+    if (parser.parseRegion(*elseRegion))
+      return failure();
+    ensureTerminator(*elseRegion, builder);
+  }
+
+  // Parse the optional attribute list.
+  if (parser.parseOptionalAttrDict(result.attributes))
+    return failure();
+  return success();
+}
+
 void If::print(OpAsmPrinter &printer) {
-  printer << "if (" << getCondition() << ") ";
+  printer.printOpName(getInstruction());
+  printer << " (" << getCondition() << ")";
+  printer.printOptionalArrowTypeList(getResultTypes());
+  printer << ' ';
   printer.printRegion(getThenRegion(), getNumResults() != 0);
   if (elseBlock()) {
     printer << " else ";
@@ -126,8 +187,14 @@ LogicalResult Yield::verify() {
   return success();
 }
 
+ParseResult Yield::parse(OpAsmParser &parser, InstructionState &result) {
+  if (!parser.isEndOfStatement() && parser.parseOperandList(result.operands))
+    return failure();
+  return parser.parseOptionalAttrDict(result.attributes);
+}
+
 void Yield::print(OpAsmPrinter &printer) {
-  printer << "yield";
+  printer.printOpName(getInstruction());
   if (!getValues().empty())
     printer << ' ' << getValues();
   printer.printOptionalAttrDict(getInstruction()->getAttrs());
