@@ -130,6 +130,41 @@ public:
   //===--------------------------------------------------------------------===//
 
   /// Parse a `->` token.
+  OptionalParseResult parseOptionalInteger(APInt &result) override {
+    return parser.parseOptionalInteger(result);
+  }
+
+  /// Parse an optional integer value from the stream.
+  OptionalParseResult parseOptionalDecimalInteger(APInt &result) override {
+    return parser.parseOptionalDecimalInteger(result);
+  }
+
+  /// Parse a keyword if it is one of the 'allowedKeywords'.
+  ParseResult
+  parseOptionalKeyword(StringRef *keyword,
+                       ArrayRef<StringRef> allowedKeywords) override {
+
+    // Check that the current token is a keyword.
+    if (!parser.isCurrentTokenAKeyword())
+      return failure();
+
+    StringRef currentKeyword = parser.getTokenSpelling();
+    if (llvm::is_contained(allowedKeywords, currentKeyword)) {
+      *keyword = currentKeyword;
+      parser.consumeToken();
+      return success();
+    }
+
+    return failure();
+  }
+  ParseResult parseOptionalKeywordOrString(std::string *result) override {
+    return parser.parseOptionalKeywordOrString(result);
+  }
+  ParseResult parseCommaSeparatedList(
+      llvm::function_ref<ParseResult()> parseElement) override {
+    return parser.parseCommaSeparatedList(parseElement);
+  }
+
   ParseResult parseArrow() override {
     return parser.parseToken(Token::arrow, "expected '->'");
   }

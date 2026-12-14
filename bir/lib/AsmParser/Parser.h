@@ -120,6 +120,9 @@ public:
   /// output a diagnostic and return failure.
   ParseResult parseToken(Token::Kind expectedToken, const Twine &message);
 
+  OptionalParseResult parseOptionalInteger(APInt &result);
+  OptionalParseResult parseOptionalDecimalInteger(APInt &result);
+
   /// Parses a quoted string token if present.
   ParseResult parseOptionalString(std::string *string);
 

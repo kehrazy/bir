@@ -57,6 +57,7 @@ cc_library(
         "include/bir/IR/BuiltinOps.h",
         "include/bir/IR/BuiltinTypes.h",
         "include/bir/IR/Diagnostics.h",
+        "include/bir/IR/DialectImplementation.h",
         "include/bir/IR/DialectRegistry.h",
         "include/bir/IR/IRMapping.h",
         "include/bir/IR/Instruction.h",
