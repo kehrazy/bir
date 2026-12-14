@@ -259,6 +259,7 @@ cc_library(
         "lib/AsmParser/DialectSymbolParser.cpp",
         "lib/AsmParser/Lexer.cpp",
         "lib/AsmParser/Lexer.h",
+        "lib/AsmParser/LocationParser.cpp",
         "lib/AsmParser/Parser.cpp",
         "lib/AsmParser/Parser.h",
         "lib/AsmParser/ParserState.h",

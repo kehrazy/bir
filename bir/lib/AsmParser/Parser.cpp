@@ -445,7 +445,15 @@ private:
   BlockScope *blockScope = nullptr;
   Block *getBlockNamed(StringRef name, SMLoc loc);
   llvm::StringMap<Value> inputs;
-  SmallVector<std::pair<Instruction *, Location>> locations;
+  ParseResult parseTrailingLocationSpecifier(Instruction *op);
+  ParseResult parseLocationAlias(LocationAttr &loc);
+  struct DeferredLocInfo {
+    SMLoc loc;
+    StringRef identifier;
+    size_t index;
+  };
+  SmallVector<DeferredLocInfo> deferredLocsReferences;
+  SmallVector<std::pair<Instruction *, LocationAttr>> locations;
 };
 } // namespace
 
@@ -668,17 +676,12 @@ ParseResult OperationParser::parseGenericOperation(Block &block, SMLoc start,
   if (parseFunctionResultTypes(state.types))
     return failure();
 
-  Attribute loc = UnknownLoc::get(context);
-  if (getToken().is(Token::kw_loc) && failed(parseLocation(loc)))
-    return failure();
-  op = Instruction::create(state);
+  op = create(block, state);
   if (!op)
     return failure();
-  block.push_back(op);
   if (properties && failed(op->setPropertiesFromAttr(properties)))
     return failure();
-  locations.emplace_back(op, cast<LocationAttr>(loc));
-  return success();
+  return parseTrailingLocationSpecifier(op);
 }
 
 //===----------------------------------------------------------------------===//
@@ -689,7 +692,7 @@ Instruction *OperationParser::create(Block &block, InstructionState &state) {
   Instruction *op = Instruction::create(state);
   if (op) {
     block.push_back(op);
-    locations.emplace_back(op, UnknownLoc::get(context));
+    locations.emplace_back(op, LocationAttr());
   }
   return op;
 }
@@ -1027,15 +1030,57 @@ ParseResult OperationParser::parseSuffix(Instruction *op) {
       op->setAttr(attr.getName(), attr.getValue());
     }
   }
-  if (getToken().is(Token::kw_loc)) {
-    Attribute loc;
-    if (failed(parseLocation(loc)))
-      return failure();
-    if (locations.empty() || locations.back().first != op ||
-        !isa<UnknownLoc>(locations.back().second))
-      return emitError("unexpected location");
-    locations.back().second = cast<LocationAttr>(loc);
+  return parseTrailingLocationSpecifier(op);
+}
+
+ParseResult OperationParser::parseLocationAlias(LocationAttr &loc) {
+  Token tok = getToken();
+  consumeToken(Token::hash_identifier);
+  StringRef identifier = tok.getSpelling().drop_front();
+  assert(!identifier.contains('.') &&
+         "unexpected dialect attribute token, expected alias");
+
+  // If this alias can be resolved, do it now.
+  Attribute attr = state.symbols.attributeAliasDefinitions.lookup(identifier);
+  if (attr) {
+    if (!(loc = dyn_cast<LocationAttr>(attr)))
+      return emitError(tok.getLoc())
+             << "expected location, but found '" << attr << "'";
+  } else {
+    // Otherwise, remember this operation and resolve its location later.
+    loc = UnknownLoc::get(context);
+    deferredLocsReferences.push_back(
+        {tok.getLoc(), identifier, locations.size() - 1});
   }
+  return success();
+}
+
+ParseResult OperationParser::parseTrailingLocationSpecifier(Instruction *op) {
+  // If there is a 'loc' we parse a trailing location.
+  if (!consumeIf(Token::kw_loc))
+    return success();
+  if (locations.empty() || locations.back().first != op ||
+      locations.back().second)
+    return emitError("unexpected location");
+  if (parseToken(Token::l_paren, "expected '(' in location"))
+    return failure();
+  Token tok = getToken();
+
+  // Check to see if we are parsing a location alias. We are parsing a location
+  // alias if the token is a hash identifier *without* a dot in it - the dot
+  // signifies a dialect attribute. Otherwise, we parse the location directly.
+  LocationAttr directLoc;
+  if (tok.is(Token::hash_identifier) && !tok.getSpelling().contains('.')) {
+    if (parseLocationAlias(directLoc))
+      return failure();
+  } else if (parseLocationInstance(directLoc)) {
+    return failure();
+  }
+
+  if (parseToken(Token::r_paren, "expected ')' in location"))
+    return failure();
+
+  locations.back().second = directLoc;
   return success();
 }
 
@@ -1094,10 +1139,23 @@ ParseResult OperationParser::parseOperation(Block &block) {
 }
 
 ParseResult OperationParser::finalize() {
+  // Resolve the locations of any deferred operations.
+  auto &attributeAliases = state.symbols.attributeAliasDefinitions;
+  for (auto &locInfo : deferredLocsReferences) {
+    Attribute attr = attributeAliases.lookup(locInfo.identifier);
+    if (!attr)
+      return this->emitError(locInfo.loc)
+             << "operation location alias was never defined";
+    auto locAttr = dyn_cast<LocationAttr>(attr);
+    if (!locAttr)
+      return this->emitError(locInfo.loc)
+             << "expected location, but found '" << attr << "'";
+    locations[locInfo.index].second = locAttr;
+  }
   // Verifier diagnostics refer to the assembly. Preserve the program's
   // byte ranges, including unknown locations, in the resulting IR.
   for (auto [op, location] : locations)
-    op->setLoc(location);
+    op->setLoc(location ? location : UnknownLoc::get(context));
   return success();
 }
 

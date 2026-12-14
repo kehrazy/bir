@@ -2,6 +2,7 @@ llvm_add_library(BIRParser
   AttributeParser.cpp
   DialectSymbolParser.cpp
   Lexer.cpp
+  LocationParser.cpp
   Parser.cpp
   Token.cpp
   TypeParser.cpp

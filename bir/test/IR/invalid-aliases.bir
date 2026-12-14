@@ -34,3 +34,14 @@ test.format_types arg : !missing to i64
 
 // expected-error @+1 {{unbalanced '<' character in pretty dialect name}}
 nop {value = #test.layout<name = ">", offset = 1}
+
+// -----
+
+// expected-error @+1 {{operation location alias was never defined}}
+nop loc(#missing)
+
+// -----
+
+// expected-error @+1 {{expected location, but found}}
+nop loc(#other)
+#other = "other"

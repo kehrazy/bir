@@ -188,6 +188,7 @@ protected:
                           Type *resultType = nullptr);
   ParseResult parseArray(Attribute &attr);
   ParseResult parseLocation(Attribute &attr);
+  ParseResult parseLocationInstance(LocationAttr &loc);
   ParseResult parseUInt64(uint64_t &value);
 
   unsigned depth = 0;

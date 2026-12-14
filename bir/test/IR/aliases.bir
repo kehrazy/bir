@@ -16,3 +16,11 @@ test.regions {
   nop {layout = #layout}
   test.format_types s : vector<2x!byte> to !word
 }
+
+// CHECK: nop loc(bytes<0x40, 4>)
+nop loc(#later)
+// CHECK: nop loc(bytes<0x40, 4>)
+"nop"() : () -> () loc(#later)
+#later = loc(bytes<0x40, 4>)
+// CHECK: nop loc(bytes<0x40, 4>)
+nop loc(#later)

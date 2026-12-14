@@ -206,64 +206,6 @@ ParseResult Parser::parseArray(Attribute &attr) {
   return success();
 }
 
-ParseResult Parser::parseUInt64(uint64_t &value) {
-  if (getToken().isNot(Token::integer))
-    return emitError("expected an unsigned 64-bit integer");
-  auto integer = getToken().getUInt64IntegerValue();
-  if (!integer)
-    return emitError("expected an unsigned 64-bit integer");
-  value = *integer;
-  consumeToken();
-  return success();
-}
-
-ParseResult Parser::parseLocation(Attribute &attr) {
-  if (failed(parseToken(Token::kw_loc, "expected 'loc'")) ||
-      failed(parseToken(Token::l_paren, "expected '('")))
-    return failure();
-  if (getToken().is(Token::hash_identifier)) {
-    if (failed(parseAttribute(attr)))
-      return failure();
-    if (!isa<LocationAttr>(attr))
-      return emitError("expected a location attribute");
-    return parseToken(Token::r_paren, "expected ')'");
-  }
-  if (consumeIf(Token::kw_unknown)) {
-    attr = UnknownLoc::get(context);
-    return parseToken(Token::r_paren, "expected ')'");
-  }
-  if (failed(parseToken(Token::kw_bytes, "expected 'bytes'")) ||
-      failed(parseToken(Token::less, "expected '<'")))
-    return failure();
-
-  // An untyped number starts the range. A typed literal is a view attribute.
-  uint64_t offset, length;
-  Attribute rangeView;
-  bool hasOffset = false;
-  if (getToken().is(Token::integer)) {
-    SMLoc start = getToken().getLoc();
-    consumeToken();
-    hasOffset = getToken().is(Token::comma);
-    resetToken(start.getPointer());
-  }
-  if (hasOffset) {
-    if (parseUInt64(offset))
-      return failure();
-  } else {
-    if (failed(parseAttribute(rangeView)) ||
-        failed(parseToken(Token::comma, "expected ','")) ||
-        failed(parseUInt64(offset)))
-      return failure();
-  }
-  if (failed(parseToken(Token::comma, "expected ','")) ||
-      failed(parseUInt64(length)) ||
-      failed(parseToken(Token::greater, "expected '>'")) ||
-      failed(parseToken(Token::r_paren, "expected ')'")))
-    return failure();
-  attr = ByteRangeLoc::get(context, offset, length, rangeView);
-  return success();
-}
-
 ParseResult Parser::parseAttribute(Attribute &attr, Type type) {
   if (depth == maxDepth)
     return emitError("exceeded maximum nesting depth");
