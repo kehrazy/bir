@@ -20,3 +20,30 @@ def RegionsOp : TEST_Op<"regions"> {
   let regions = (region AnyRegion:$body);
   let assemblyFormat = "$body attr-dict";
 }
+
+def FormatTypesOp : TEST_Op<"format_types"> {
+  let arguments = (ins AnyValue:$input);
+  let results = (outs AnyValue:$result);
+  let assemblyFormat = "$input attr-dict `:` type($input) `to` qualified(type($result))";
+}
+
+def FormatFunctionalTypeOp : TEST_Op<"format_functional_type"> {
+  let arguments = (ins Variadic<AnyValue>:$inputs);
+  let results = (outs Variadic<AnyValue>:$outputs);
+  let assemblyFormat = [{
+    `(` operands `)` attr-dict `:` functional-type(operands, results)
+  }];
+}
+
+def FormatVariadicOp : TEST_Op<"format_variadic"> {
+  let arguments = (ins Variadic<AnyValue>:$inputs);
+  let results = (outs Variadic<AnyValue>:$outputs);
+  let assemblyFormat = [{
+    `(` $inputs `)` `:` `(` type($inputs) `)` `->` `(` type($outputs) `)` attr-dict
+  }];
+}
+
+def FormatOptionalResultOp : TEST_Op<"format_optional_result"> {
+  let results = (outs Optional<AnyValue>:$output);
+  let assemblyFormat = "(`->` type($output)^)? attr-dict";
+}

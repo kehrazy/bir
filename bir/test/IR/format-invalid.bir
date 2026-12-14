@@ -1,0 +1,14 @@
+// RUN: bir-opt --split-input-file --verify-diagnostics %s
+
+// expected-error @+1 {{expected 2 operand types, got 1}}
+test.format_functional_type(a, b) : (i32) -> i32
+
+// -----
+
+// expected-error @+1 {{operand has type 'i32', expected 'i8'}}
+test.format_types test.format_types a : i16 to i32 : i8 to i32
+
+// -----
+
+// expected-error @+1 {{expected 0 operand types, got 1}}
+test.format_variadic() : (i8) -> ()
