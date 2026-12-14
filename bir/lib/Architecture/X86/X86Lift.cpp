@@ -21,6 +21,7 @@ public:
 
 private:
   Value getStorage(Operands::Storage storage);
+  Value getRoundingMode();
   Value getMask();
   Value getPassThru(Value dest);
   Value readOperand(unsigned index, VectorType type = {});
@@ -81,6 +82,13 @@ Value X86::Lifter::getStorage(Operands::Storage storage) {
     mem->reference = b.deref(mem->elementType, address);
   }
   return mem->reference;
+}
+
+Value X86::Lifter::getRoundingMode() {
+  if (operands.roundingMode)
+    return b.constant(operands.roundingMode);
+  Value mxcsr = b.load(inst.target->mxcsr);
+  return b.trunc(b.getI2Type(), b.lshr(mxcsr, b.constant(b.getI32Type(), 13)));
 }
 
 Value X86::Lifter::getMask() {
@@ -387,6 +395,40 @@ FailureOr<Instruction *> X86::Lifter::lift() {
 
   auto flags = inst.getFlags();
   switch (inst.getIClass()) {
+  case XED_ICLASS_ADDPS:
+  case XED_ICLASS_ADDPD:
+  case XED_ICLASS_VADDPH:
+  case XED_ICLASS_VADDPS:
+  case XED_ICLASS_VADDPD:
+    return writeOperand(
+        0, b.fadd(readOperand(0), readOperand(1), getRoundingMode()));
+  case XED_ICLASS_SUBPS:
+  case XED_ICLASS_SUBPD:
+  case XED_ICLASS_VSUBPH:
+  case XED_ICLASS_VSUBPS:
+  case XED_ICLASS_VSUBPD:
+    return writeOperand(
+        0, b.fsub(readOperand(0), readOperand(1), getRoundingMode()));
+  case XED_ICLASS_MULPS:
+  case XED_ICLASS_MULPD:
+  case XED_ICLASS_VMULPH:
+  case XED_ICLASS_VMULPS:
+  case XED_ICLASS_VMULPD:
+    return writeOperand(
+        0, b.fmul(readOperand(0), readOperand(1), getRoundingMode()));
+  case XED_ICLASS_DIVPS:
+  case XED_ICLASS_DIVPD:
+  case XED_ICLASS_VDIVPH:
+  case XED_ICLASS_VDIVPS:
+  case XED_ICLASS_VDIVPD:
+    return writeOperand(
+        0, b.fdiv(readOperand(0), readOperand(1), getRoundingMode()));
+  case XED_ICLASS_SQRTPS:
+  case XED_ICLASS_SQRTPD:
+  case XED_ICLASS_VSQRTPH:
+  case XED_ICLASS_VSQRTPS:
+  case XED_ICLASS_VSQRTPD:
+    return writeOperand(0, b.fsqrt(readOperand(0), getRoundingMode()));
   case XED_ICLASS_PADDB:
   case XED_ICLASS_PADDW:
   case XED_ICLASS_PADDD:

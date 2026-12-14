@@ -33,6 +33,44 @@ protected:
   }
 };
 
+TEST_F(X86VectorTest, FloatingPointRounding) {
+  auto dynamic = lift({0x62, 0xf1, 0x74, 0x49, 0x58, 0xc2});
+  ASSERT_TRUE(succeeded(dynamic));
+  auto bits = cast<Store>(*dynamic).getSource().getOwner<Bitcast>();
+  auto add = bits.getInput().getOwner<Select>().getTrueValue().getOwner<FAdd>();
+  ASSERT_TRUE(add);
+  EXPECT_EQ(add.getType(), b.getVectorType({16}, b.getI32Type()));
+  auto rounding = add.getRoundingMode().getOwner<Trunc>();
+  auto field = rounding.getInput().getOwner<LShr>();
+  EXPECT_EQ(field.getLhs().getOwner<Load>().getSource(), target->mxcsr);
+  EXPECT_EQ(field.getRhs().getOwner<Constant>().getValue(),
+            b.getI32IntegerAttr(13));
+  for (uint8_t mode = 0; mode < 4; ++mode) {
+    uint8_t control = 0x18 | (mode << 5);
+    auto embedded = lift({0x62, 0xf1, 0x74, control, 0x58, 0xc2});
+    ASSERT_TRUE(succeeded(embedded));
+    bits = cast<Store>(*embedded).getSource().getOwner<Bitcast>();
+    auto sum = bits.getInput().getOwner<FAdd>();
+    auto constant = sum.getRoundingMode().getOwner<Constant>();
+    ASSERT_TRUE(constant);
+    EXPECT_EQ(constant.getValue(), b.getIntegerAttr(b.getI2Type(), mode));
+  }
+  EXPECT_TRUE(target->mxcsr.hasOneUse());
+}
+
+TEST_F(X86VectorTest, FloatingPointWidths) {
+  auto half = lift({0x62, 0x05, 0x14, 0x10, 0x58, 0xf4});
+  ASSERT_TRUE(succeeded(half));
+  auto bits = cast<Store>(*half).getSource().getOwner<Bitcast>();
+  EXPECT_EQ(bits.getInput().getOwner<FAdd>().getType(),
+            b.getVectorType({32}, b.getI16Type()));
+  auto root = lift({0x62, 0x71, 0xfd, 0x18, 0x51, 0xcd});
+  ASSERT_TRUE(succeeded(root));
+  bits = cast<Store>(*root).getSource().getOwner<Bitcast>();
+  EXPECT_EQ(bits.getInput().getOwner<FSqrt>().getType(),
+            b.getVectorType({8}, b.getI64Type()));
+}
+
 TEST_F(X86VectorTest, PackedAdd) {
   auto check = [&](ArrayRef<uint8_t> bytes, Value dest, Value lhs, Value rhs,
                    int64_t lanes) {
@@ -457,7 +495,9 @@ TEST_F(X86VectorTest, MaskedMemorySource) {
     auto store = cast<Store>(*result);
     auto select =
         store.getSource().getOwner<Bitcast>().getInput().getOwner<Select>();
-    Value rhs = select.getTrueValue().getOwner<Add>().getRhs();
+    auto add = select.getTrueValue().getOwner<Add>();
+    ASSERT_TRUE(add);
+    Value rhs = add.getRhs();
     if (control == 0x49) {
       auto load = rhs.getOwner<vector::MaskedLoad>();
       ASSERT_TRUE(load);

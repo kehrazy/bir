@@ -49,6 +49,7 @@ struct X86::Operands {
   SmallVector<std::variant<Storage, IntegerAttr>, 2> inputs;
   SmallVector<Storage, 1> outputs;
   MemoryOperand memory;
+  IntegerAttr roundingMode;
   IntegerType maskType;
   VectorType vectorType;
   Value mask;

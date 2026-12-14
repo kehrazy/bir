@@ -351,6 +351,8 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
   const auto *xed = &inst.xed;
   const auto *instruction = xed_decoded_inst_inst(xed);
   maskType = getMaskOperandType(b, inst.getIClass());
+  if (unsigned control = xed3_operand_get_roundc(xed))
+    roundingMode = b.getIntegerAttr(b.getI2Type(), control - 1);
   for (unsigned i = 0, e = xed_inst_noperands(instruction); i != e; ++i) {
     const auto *operand = xed_inst_operand(instruction, i);
     if (xed_operand_operand_visibility(operand) == XED_OPVIS_SUPPRESSED)
