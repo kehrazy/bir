@@ -116,10 +116,12 @@ cc_test(
     name = "architecture_tests",
     size = "small",
     srcs = [
+        "Architecture/RISCVTest.cpp",
         "Architecture/X86Test.cpp",
     ],
     deps = [
         "//bir:IR",
+        "//bir:RISCV",
         "//bir:X86",
         "//llvm:Support",
         "//third-party/unittest:gtest",
