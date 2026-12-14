@@ -16,6 +16,7 @@
 namespace llvm {
 class APFloat;
 class APInt;
+struct fltSemantics;
 class Twine;
 class raw_ostream;
 } // namespace llvm

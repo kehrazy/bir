@@ -107,21 +107,8 @@ ArrayRef<int64_t> DenseI64ArrayAttr::asArrayRef() const {
   return getImpl()->value;
 }
 
-static const llvm::fltSemantics &getSemantics(FloatType type) {
-  switch (type.getWidth()) {
-  case 16:
-    return APFloat::IEEEhalf();
-  case 32:
-    return APFloat::IEEEsingle();
-  case 64:
-    return APFloat::IEEEdouble();
-  default:
-    llvm_unreachable("unknown floating-point format");
-  }
-}
-
 FloatAttr FloatAttr::get(FloatType type, const APFloat &value) {
-  assert(&value.getSemantics() == &getSemantics(type) &&
+  assert(&value.getSemantics() == &type.getFloatSemantics() &&
          "mismatched float semantics");
   return Base::get(type.getContext(), type, value);
 }
@@ -129,7 +116,8 @@ FloatAttr FloatAttr::get(FloatType type, const APFloat &value) {
 FloatAttr FloatAttr::get(FloatType type, double value) {
   APFloat number(value);
   bool losesInfo;
-  number.convert(getSemantics(type), APFloat::rmNearestTiesToEven, &losesInfo);
+  number.convert(type.getFloatSemantics(), APFloat::rmNearestTiesToEven,
+                 &losesInfo);
   return get(type, number);
 }
 

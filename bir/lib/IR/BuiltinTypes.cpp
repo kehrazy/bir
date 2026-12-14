@@ -8,6 +8,7 @@
 
 #include "bir/IR/BuiltinTypes.h"
 #include "bir/IR/OpImplementation.h"
+#include "llvm/ADT/APFloat.h"
 #include "llvm/Support/MathExtras.h"
 
 #define GET_TYPEDEF_CLASSES
@@ -45,6 +46,19 @@ unsigned IntegerType::getWidth() const { return getImpl()->width; }
 
 void RefType::print(AsmPrinter &printer) const {
   printer << getMnemonic() << '<' << getElementType() << '>';
+}
+
+const llvm::fltSemantics &FloatType::getFloatSemantics() const {
+  switch (getWidth()) {
+  case 16:
+    return APFloat::IEEEhalf();
+  case 32:
+    return APFloat::IEEEsingle();
+  case 64:
+    return APFloat::IEEEdouble();
+  default:
+    llvm_unreachable("unknown floating-point format");
+  }
 }
 
 void FloatType::print(AsmPrinter &printer) const {

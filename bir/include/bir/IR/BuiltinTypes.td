@@ -33,6 +33,9 @@ def BIR_Float : TypeDef<BIR, "Float"> {
   let summary = "An IEEE binary floating-point type";
   let mnemonic = "f";
   let typeName = "float";
+  let extraClassDeclaration = [{
+    const ::llvm::fltSemantics &getFloatSemantics() const;
+  }];
   let parameters = (ins "unsigned":$width);
   let skipDefaultBuilders = 1;
   let builders = [
