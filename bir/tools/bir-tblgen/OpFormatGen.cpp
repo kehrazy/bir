@@ -1930,23 +1930,29 @@ void OperationFormat::genElementParser(FormatElement *element, MethodBody &body,
 
     /// Directives.
   } else if (auto *attrDict = dyn_cast<AttrDictDirective>(element)) {
+    bool checkInherent =
+        useStrictPropertiesInAssemblyFormat && !inherentAttrNames.empty();
     body.indent() << "{\n";
-    body.indent() << "auto loc = parser.getCurrentLocation();(void)loc;\n"
-                  << "if (parser.parseOptionalAttrDict"
-                  << (attrDict->isWithKeyword() ? "WithKeyword" : "")
-                  << "(result.attributes"
-                  << (!attrDict->isWithKeyword() && element != elements.back()
-                          ? ", /*isTrailing=*/false"
-                          : "")
-                  << "))\n"
-                  << "  return ::bir::failure();\n";
-    if (useStrictPropertiesInAssemblyFormat) {
+    body.indent();
+    if (checkInherent)
+      body << "auto loc = parser.getCurrentLocation();\n"
+              "::bir::NamedAttrList attrs;\n";
+    body << "if (parser.parseOptionalAttrDict"
+         << (attrDict->isWithKeyword() ? "WithKeyword" : "")
+         << (checkInherent ? "(attrs" : "(result.attributes")
+         << (!attrDict->isWithKeyword() && element != elements.back()
+                 ? ", /*isTrailing=*/false"
+                 : "")
+         << "))\n"
+         << "  return ::bir::failure();\n";
+    if (checkInherent) {
       for (StringRef name : inherentAttrNames) {
-        body << "if (result.attributes.get(\"" << name << "\"))\n"
+        body << "if (attrs.get(\"" << name << "\"))\n"
              << "  return parser.emitError(loc, \"inherent attribute '" << name
              << "' cannot be parsed from attr-dict when strict properties in "
                 "assembly format is enabled\");\n";
       }
+      body << "result.addAttributes(attrs.getAttrs());\n";
     }
     body.unindent() << "}\n";
     body.unindent();
