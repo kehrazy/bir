@@ -21,35 +21,40 @@ TEST(PythonTest, FastLocals) {
   Value x = target->createLocal("x");
   Value y = target->createLocal("y");
   EXPECT_NE(x, target->createLocal("x"));
-  EXPECT_TRUE(isa<python::LocalType>(x.getType()));
-  auto lhs = python::LoadFast::create(b, x);
-  auto rhs = python::LoadFast::create(b, y);
+  EXPECT_TRUE(isa<python::ObjectType>(x.getType()));
+  auto lhs = b.load(x);
+  auto rhs = b.load(y);
   auto sum = python::BinaryAdd::create(b, lhs, rhs);
   EXPECT_EQ(sum.getType(), python::ObjectType::get(&ctx));
+  EXPECT_FALSE(sum->hasTrait<OpTrait::IsCommutative>());
   EXPECT_FALSE(sum->hasAttr("flags"));
   EXPECT_FALSE(isa<MemoryEffectOpInterface>(sum.getInstruction()));
-  auto assign = python::StoreFast::create(b, x, sum);
+  auto assign = b.store(x, sum);
   ASSERT_TRUE(succeeded(verify(assign)));
-  EXPECT_EQ(assign.getValue(), sum.getResult());
+  EXPECT_EQ(assign.getSource(), sum.getResult());
   auto load = cast<MemoryEffectOpInterface>(lhs.getInstruction());
   auto store = cast<MemoryEffectOpInterface>(assign.getInstruction());
   EXPECT_TRUE(load.getEffectOnValue<MemoryEffects::Read>(x));
   EXPECT_TRUE(store.getEffectOnValue<MemoryEffects::Write>(x));
   EXPECT_FALSE(store.getEffectOnValue<MemoryEffects::Write>(y));
-  auto ret = python::ReturnValue::create(b, sum);
+  auto ret = b.ret(sum);
   EXPECT_EQ(ret.getControlFlow().getKind(), ControlFlow::Kind::Return);
   EXPECT_EQ(ret.getValue(), sum.getResult());
 }
 
-TEST(PythonTest, RejectSlotAsObject) {
+TEST(PythonTest, RejectIntegerArithmeticOnObjects) {
   BIRContext ctx;
   OpBuilder b(&ctx);
-  Value slot = ctx.getOrLoadArchitecture<Python>()->createLocal("x");
-  auto ret = python::ReturnValue::create(b, slot);
-  std::string error;
+  Value local = ctx.getOrLoadArchitecture<Python>()->createLocal("x");
+  Value object = b.load(local);
+  Value integer = b.constant(b.getI32Type(), 1);
+  SmallVector<std::string> errors;
   ScopedDiagnosticHandler handler(
-      &ctx, [&](Diagnostic &diag) { error = diag.str(); });
-  EXPECT_TRUE(failed(verify(ret)));
-  EXPECT_NE(error.find("!python.local"), std::string::npos);
+      &ctx, [&](Diagnostic &diag) { errors.push_back(diag.str()); });
+  EXPECT_TRUE(failed(verify(b.add(object, object))));
+  EXPECT_TRUE(failed(verify(python::BinaryAdd::create(b, object, integer))));
+  EXPECT_TRUE(failed(verify(b.store(local, integer))));
+  ASSERT_EQ(errors.size(), 3u);
+  EXPECT_NE(errors.front().find("!python.object"), std::string::npos);
 }
 } // namespace

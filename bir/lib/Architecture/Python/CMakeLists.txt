@@ -6,8 +6,6 @@ llvm_add_library(BIRPython
 
   DEPENDS
   BIRPythonIncGen
-  BIRControlFlowInterfacesIncGen
-  BIRSideEffectInterfacesIncGen
 
   LINK_LIBS PUBLIC
   BIRIR

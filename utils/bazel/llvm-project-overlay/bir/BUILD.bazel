@@ -289,11 +289,7 @@ td_library(
     name = "PythonTdFiles",
     srcs = ["include/bir/Architecture/Python/IL/Python.td"],
     includes = ["include"],
-    deps = [
-        ":ControlFlowInterfacesTdFiles",
-        ":OpBaseTdFiles",
-        ":SideEffectInterfacesTdFiles",
-    ],
+    deps = [":OpBaseTdFiles"],
 )
 
 gentbl_cc_library(
@@ -306,11 +302,7 @@ gentbl_cc_library(
     },
     tblgen = ":bir-tblgen",
     td_file = "include/bir/Architecture/Python/IL/Python.td",
-    deps = [
-        ":ControlFlowInterfacesTdFiles",
-        ":OpBaseTdFiles",
-        ":SideEffectInterfacesTdFiles",
-    ],
+    deps = [":OpBaseTdFiles"],
 )
 
 cc_library(

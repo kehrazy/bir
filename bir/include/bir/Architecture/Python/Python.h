@@ -20,16 +20,8 @@ public:
   /// Allocate a distinct binding even when two frames use the same local name.
   Value createLocal(StringRef name);
 
-  void getEffects(
-      python::LoadFast op,
-      llvm::SmallVectorImpl<MemoryEffects::EffectInstance> &effects) const;
-  void getEffects(
-      python::StoreFast op,
-      llvm::SmallVectorImpl<MemoryEffects::EffectInstance> &effects) const;
-  ControlFlow getControlFlow(python::ReturnValue) const;
-
 private:
-  python::LocalType localType;
+  python::ObjectType objectType;
 };
 } // namespace bir
 

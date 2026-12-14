@@ -28,11 +28,11 @@ TEST(ArchitectureTest, MixedViews) {
   auto local = bytecode->createLocal("esp");
   EXPECT_NE(local, native->esp);
 
-  auto load = python::LoadFast::create(b, payload, local);
+  auto load = Load::create(b, payload, local);
   Instruction *roots[] = {x86::CPUID::create(b, image),
                           x86::Ret::create(b, image),
                           load,
-                          python::ReturnValue::create(b, payload, load),
+                          Return::create(b, payload, load),
                           b.add(rv->getX(2), rv->getX(0)),
                           b.jump(64)};
 
