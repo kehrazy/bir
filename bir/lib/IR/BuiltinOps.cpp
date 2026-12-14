@@ -64,10 +64,6 @@ void Select::print(OpAsmPrinter &printer) {
           << getFalseValue() << ')';
 }
 
-void FlagCondition::print(OpAsmPrinter &printer) {
-  printer << "test(" << getPredicate() << ')';
-}
-
 static std::optional<uint64_t> getConstantTarget(Value target) {
   if (auto constant = target.getOwner<Constant>()) {
     const APInt &address = cast<IntegerAttr>(constant.getValue()).getValue();
@@ -209,10 +205,6 @@ Sqrt OpBuilder::sqrt(Value input, Value roundingMode) {
 
 FMA OpBuilder::fma(Value lhs, Value rhs, Value addend, Value roundingMode) {
   return FMA::create(*this, lhs, rhs, addend, roundingMode);
-}
-
-FlagCondition OpBuilder::flagCondition(FlagConditionAttrInterface predicate) {
-  return FlagCondition::create(*this, predicate);
 }
 
 Jump OpBuilder::jump(uint64_t address) {

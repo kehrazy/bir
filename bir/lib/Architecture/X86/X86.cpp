@@ -635,3 +635,75 @@ x86::FlagsAttr::materializeCondition(OpBuilder &builder, Instruction *producer,
     return b.slt(b.bitAnd(signChange, other), b.constant(type, 0));
   });
 }
+
+FailureOr<Value>
+X86::InstructionStream::getCondition(OpBuilder &b,
+                                     FlagConditionAttrInterface predicate) {
+  if (!predicate || predicate.getContext() != target.getContext() ||
+      b.getContext() != target.getContext())
+    return failure();
+  if (Value cached = conditions.lookup(predicate))
+    return cached;
+
+  ArrayRef<Attribute> flags = predicate.getFlagEffects().getReadFlags();
+  if (flags.empty())
+    return failure();
+
+  // When one producer determines the condition, let it fold comparisons
+  // directly to the original operands.
+  auto *producer = writers.lookup(flags.front());
+  if (producer && llvm::all_of(flags, [&](Attribute flag) {
+        return writers.lookup(flag) == producer;
+      })) {
+    auto writer = cast<FlagsInterface>(producer);
+    auto result = writer.materializeCondition(b, predicate);
+    if (succeeded(result))
+      conditions[predicate] = *result;
+    return result;
+  }
+
+  // Partial writes such as INC can leave CF and ZF with different owners.
+  // Read only live-in bits from RFLAGS. An undefined write kills a live-in.
+  llvm::SmallDenseMap<Attribute, Value, 4> bits;
+  Value incoming;
+  for (Attribute flag : flags) {
+    auto it = writers.find(flag);
+    if (it == writers.end()) {
+      if (!incoming)
+        incoming = b.load(target.rflags);
+      unsigned shift = isa<x86::CFAttr>(flag)   ? 0
+                       : isa<x86::PFAttr>(flag) ? 2
+                       : isa<x86::ZFAttr>(flag) ? 6
+                       : isa<x86::SFAttr>(flag) ? 7
+                                                : 11;
+      Value value = incoming;
+      if (shift)
+        value = b.lshr(value, b.constant(value.getType(), shift));
+      bits[flag] = b.trunc(b.getI1Type(), value);
+      continue;
+    }
+    if (!it->second)
+      return failure();
+    auto writer = cast<FlagsInterface>(it->second);
+    Attribute test;
+    if (isa<x86::CFAttr>(flag))
+      test = b.getAttr<x86::BelowAttr>();
+    else if (isa<x86::ZFAttr>(flag))
+      test = b.getAttr<x86::EqualAttr>();
+    else if (isa<x86::SFAttr>(flag))
+      test = b.getAttr<x86::SignAttr>();
+    else if (isa<x86::OFAttr>(flag))
+      test = b.getAttr<x86::OverflowAttr>();
+    else
+      test = b.getAttr<x86::ParityAttr>();
+    auto bit = writer.materializeCondition(b, test);
+    if (failed(bit))
+      return failure();
+    bits[flag] = *bit;
+  }
+  auto result = buildCondition(
+      b, predicate, [&](Attribute flag) { return bits.lookup(flag); });
+  if (succeeded(result))
+    conditions[predicate] = *result;
+  return result;
+}

@@ -116,18 +116,20 @@ TEST(X86Test, ConditionCodes) {
     SCOPED_TRACE(i);
     auto branch = target->decode({uint8_t(0x70 + i), 0xfc}, 0x1000);
     ASSERT_TRUE(succeeded(branch));
-    auto result = branch->lift(b);
+    X86::InstructionStream stream(*target);
+    auto result = stream.lift(*branch, b);
     ASSERT_TRUE(succeeded(result));
     ASSERT_TRUE(succeeded(verify(*result)));
     auto jump = cast<Jump>(*result);
     auto flow = cast<ControlFlowInterface>(*result).getControlFlow();
     EXPECT_EQ(flow.getKind(), ControlFlow::Kind::ConditionalJump);
     EXPECT_EQ(flow.getTarget(), 0xffeu);
-    auto test = jump.getCondition().getOwner<FlagCondition>();
-    ASSERT_TRUE(test);
-    EXPECT_EQ(test.getPredicate(), predicates[i]);
-    auto flags = cast<FlagsInterface>(test.getInstruction());
-    EXPECT_TRUE(flags.getWrittenFlags().empty());
+    auto predicate = cast<FlagConditionAttrInterface>(predicates[i]);
+    auto expected = stream.getCondition(b, predicate);
+    ASSERT_TRUE(succeeded(expected));
+    EXPECT_EQ(jump.getCondition(), *expected);
+    EXPECT_EQ(expected->getType(), b.getI1Type());
+    auto flags = predicate.getFlagEffects();
     EXPECT_EQ(flags.getReadFlags().size(),
               branch->getFlags().getReadFlags().size());
     for (Attribute flag : flags.getReadFlags())
@@ -150,24 +152,23 @@ TEST(X86Test, ConditionCodes) {
 
     auto set = target->decode({0x0f, uint8_t(0x90 + i), 0xc0}, 0);
     ASSERT_TRUE(succeeded(set));
-    auto byte = set->lift(b);
+    auto byte = stream.lift(*set, b);
     ASSERT_TRUE(succeeded(byte));
     ASSERT_TRUE(succeeded(verify(*byte)));
     auto store = cast<Store>(*byte);
     EXPECT_EQ(store.getDestination(), target->al);
     auto bit = store.getSource().getOwner<ZExt>().getInput();
-    EXPECT_EQ(bit.getOwner<FlagCondition>().getPredicate(), predicates[i]);
+    EXPECT_EQ(bit, *expected);
 
     auto move = target->decode({0x0f, uint8_t(0x40 + i), 0xc3}, 0);
     ASSERT_TRUE(succeeded(move));
-    auto value = move->lift(b);
+    auto value = stream.lift(*move, b);
     ASSERT_TRUE(succeeded(value));
     ASSERT_TRUE(succeeded(verify(*value)));
     store = cast<Store>(*value);
     EXPECT_EQ(store.getDestination(), target->eax);
     auto select = store.getSource().getOwner<Select>();
-    EXPECT_EQ(select.getCondition().getOwner<FlagCondition>().getPredicate(),
-              predicates[i]);
+    EXPECT_EQ(select.getCondition(), *expected);
     EXPECT_EQ(select.getTrueValue().getOwner<Load>().getSource(), target->ebx);
     EXPECT_EQ(select.getFalseValue().getOwner<Load>().getSource(), target->eax);
   }
@@ -194,6 +195,50 @@ TEST(X86Test, ExtendedConditionCodes) {
   auto select = store.getSource().getOwner<Select>();
   EXPECT_EQ(select.getTrueValue().getOwner<Load>().getSource(), target->r9);
   EXPECT_EQ(select.getFalseValue().getOwner<Load>().getSource(), target->r15);
+}
+
+TEST(X86Test, ReachingCondition) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  X86::InstructionStream stream(*target);
+  auto cmp = target->decode({0x39, 0xd8}, 0);
+  auto jl = target->decode({0x7c, 0xfc}, 2);
+  ASSERT_TRUE(succeeded(cmp) && succeeded(jl));
+  auto first = stream.lift(*cmp, b);
+  ASSERT_TRUE(succeeded(first));
+  auto sub = cast<Sub>(*first);
+  EXPECT_TRUE(sub.getLhs().hasOneUse());
+  auto second = stream.lift(*jl, b);
+  ASSERT_TRUE(succeeded(second));
+  auto less = cast<Jump>(*second).getCondition().getOwner<SLt>();
+  ASSERT_TRUE(less);
+  EXPECT_EQ(less.getLhs(), sub.getLhs());
+  EXPECT_EQ(less.getRhs(), sub.getRhs());
+  EXPECT_TRUE(target->rflags.use_empty());
+}
+
+TEST(X86Test, PartialConditionWrites) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  X86::InstructionStream stream(*target);
+  auto add = target->decode({0x83, 0xc0, 0x7f}, 0);
+  auto inc = target->decode({0xff, 0xc3}, 3);
+  auto jbe = target->decode({0x76, 0xfe}, 5);
+  ASSERT_TRUE(succeeded(add) && succeeded(inc) && succeeded(jbe));
+  auto first = stream.lift(*add, b);
+  auto second = stream.lift(*inc, b);
+  auto last = stream.lift(*jbe, b);
+  ASSERT_TRUE(succeeded(first) && succeeded(second) && succeeded(last));
+  ASSERT_TRUE(succeeded(verify(*last)));
+  auto both = cast<Jump>(*last).getCondition().getOwner<Or>();
+  ASSERT_TRUE(both);
+  EXPECT_EQ(both.getLhs().getOwner<ULt>().getLhs(),
+            cast<Store>(*first).getSource());
+  EXPECT_EQ(both.getRhs().getOwner<Eq>().getLhs(),
+            cast<Store>(*second).getSource());
+  EXPECT_TRUE(target->rflags.use_empty());
 }
 
 TEST(X86Test, CounterJump) {

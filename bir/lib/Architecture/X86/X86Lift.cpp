@@ -14,8 +14,9 @@ using namespace bir;
 
 class X86::Lifter {
 public:
-  Lifter(const DecodedInstruction &inst, OpBuilder &builder)
-      : inst(inst), b(inst.loc, builder) {}
+  Lifter(const DecodedInstruction &inst, OpBuilder &builder,
+         InstructionStream &stream)
+      : inst(inst), b(inst.loc, builder), stream(stream) {}
 
   FailureOr<Instruction *> lift();
 
@@ -33,7 +34,8 @@ private:
   Instruction *writeComparison(Value predicate);
   Instruction *liftPackedCompare(bool isSigned);
   Instruction *liftMove();
-  Instruction *liftConditional(FlagConditionAttrInterface predicate);
+  FailureOr<Instruction *>
+  liftConditional(FlagConditionAttrInterface predicate);
   Instruction *liftShuffle(unsigned groupSize, unsigned start = 0);
   Value readShiftCount();
   Instruction *liftUnpack(bool high);
@@ -43,6 +45,7 @@ private:
 
   const DecodedInstruction &inst;
   ImplicitLocOpBuilder b;
+  InstructionStream &stream;
   Operands operands;
   Value maskBits, mask;
 };
@@ -418,23 +421,27 @@ Instruction *X86::Lifter::liftBlend() {
   return writeOperand(0, b.create<vector::Shuffle>(lhs, rhs, indices));
 }
 
-Instruction *
+FailureOr<Instruction *>
 X86::Lifter::liftConditional(FlagConditionAttrInterface predicate) {
-  Value condition = b.flagCondition(predicate);
+  auto resolved = stream.getCondition(b, predicate);
+  if (failed(resolved))
+    return b.emitError("cannot resolve condition for ") << inst.getIFormName();
+  Value condition = *resolved;
   if (operands.outputs.empty())
-    return b.jump(readOperand(0), condition);
+    return b.jump(readOperand(0), condition).getInstruction();
 
   Value dest = getStorage(operands.outputs.front());
   if (operands.inputs.empty())
-    return b.store(dest,
-                   b.zext(getElementTypeOrSelf(dest.getType()), condition));
+    return b
+        .store(dest, b.zext(getElementTypeOrSelf(dest.getType()), condition))
+        .getInstruction();
 
   // CMOV always reads the source, including a potentially faulting load.
   // With a separate APX destination, the first source replaces the old value.
   Value source = readOperand(operands.inputs.size() - 1);
   Value previous =
       operands.inputs.size() == 1 ? Value(b.load(dest)) : readOperand(0);
-  return b.store(dest, b.select(condition, source, previous));
+  return b.store(dest, b.select(condition, source, previous)).getInstruction();
 }
 
 Instruction *X86::Lifter::liftMove() {
@@ -1109,7 +1116,31 @@ FailureOr<Instruction *> X86::Lifter::lift() {
 
 FailureOr<Instruction *>
 X86::DecodedInstruction::lift(OpBuilder &builder) const {
-  if (builder.getContext() != target->getContext())
-    return emitError(loc, "cannot lift into a different context");
-  return Lifter(*this, builder).lift();
+  return InstructionStream(*target).lift(*this, builder);
+}
+
+FailureOr<Instruction *>
+X86::InstructionStream::lift(const DecodedInstruction &inst,
+                             OpBuilder &builder) {
+  if (builder.getContext() != target.getContext())
+    return emitError(inst.loc, "cannot lift into a different context");
+  if (inst.target != &target)
+    return emitError(inst.loc,
+                     "cannot mix architectures in one instruction stream");
+  auto result = Lifter(inst, builder, *this).lift();
+  if (failed(result))
+    return failure();
+  auto flags = inst.getFlags();
+  if (!flags ||
+      (flags.getWrittenFlags().empty() && flags.getUndefinedFlags().empty()))
+    return result;
+
+  conditions.clear();
+  for (Attribute flag : flags.getWrittenFlags()) {
+    FlagsInterface writer = findReachingFlagWrite({*result}, flag);
+    writers[flag] = writer ? writer.getInstruction() : nullptr;
+  }
+  for (Attribute flag : flags.getUndefinedFlags())
+    writers[flag] = nullptr;
+  return result;
 }

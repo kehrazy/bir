@@ -12,6 +12,7 @@
 #include "bir/Architecture/X86/IL/X86.h"
 #include "bir/IR/Architecture.h"
 #include "bir/Interfaces/ControlFlowInterfaces.h"
+#include "llvm/ADT/DenseMap.h"
 
 extern "C" {
 #include "xed/xed-interface.h"
@@ -73,6 +74,22 @@ public:
         : target(target), loc(loc), bytes(bytes), xed(xed) {}
 
     xed_decoded_inst_t xed;
+  };
+
+  /// Reaching flag writes for one straight-line instruction stream. A new
+  /// stream starts with the architecture's incoming flags.
+  class InstructionStream {
+  public:
+    explicit InstructionStream(const X86 &target) : target(target) {}
+    FailureOr<Instruction *> lift(const DecodedInstruction &inst,
+                                  OpBuilder &builder);
+    FailureOr<Value> getCondition(OpBuilder &builder,
+                                  FlagConditionAttrInterface predicate);
+
+  private:
+    const X86 &target;
+    llvm::SmallDenseMap<Attribute, Instruction *, 8> writers;
+    llvm::SmallDenseMap<Attribute, Value, 4> conditions;
   };
 
   /// Decode the first instruction and retain only the bytes it consumed.

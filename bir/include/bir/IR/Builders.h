@@ -18,7 +18,6 @@
 
 namespace bir {
 class AShr;
-class FlagCondition;
 class Add;
 class And;
 class Bitcast;
@@ -268,8 +267,6 @@ public:
   std::enable_if_t<std::is_arithmetic_v<T>, Div> div(T lhs, Value rhs);
   Sqrt sqrt(Value input, Value roundingMode = {});
   FMA fma(Value lhs, Value rhs, Value addend, Value roundingMode = {});
-
-  FlagCondition flagCondition(FlagConditionAttrInterface predicate);
 
   Jump jump(uint64_t address);
   Jump jump(Value target, Value condition = {});
