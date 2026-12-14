@@ -89,6 +89,28 @@ td_library(
 )
 
 gentbl_cc_library(
+    name = "BuiltinOpsIncGen",
+    tbl_outs = {
+        "include/bir/IR/BuiltinOps.h.inc": ["-gen-op-decls"],
+        "include/bir/IR/BuiltinOps.cpp.inc": ["-gen-op-defs"],
+    },
+    tblgen = ":bir-tblgen",
+    td_file = "include/bir/IR/BuiltinOps.td",
+    deps = [":OpBaseTdFiles"],
+)
+
+cc_library(
+    name = "BuiltinOps",
+    srcs = ["lib/IR/BuiltinOps.cpp"],
+    hdrs = ["include/bir/IR/BuiltinOps.h"],
+    includes = ["include"],
+    deps = [
+        ":BuiltinOpsIncGen",
+        ":IR",
+    ],
+)
+
+gentbl_cc_library(
     name = "ControlFlowInterfacesIncGen",
     tbl_outs = {
         "include/bir/Interfaces/ControlFlowInterfaces.h.inc": ["-gen-op-interface-decls"],

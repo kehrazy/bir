@@ -14,3 +14,16 @@ llvm_add_library(BIRIR
   LINK_LIBS PUBLIC
   MLIRSupport
   )
+
+llvm_add_library(BIRBuiltinOps
+  BuiltinOps.cpp
+
+  ADDITIONAL_HEADER_DIRS
+  ${BIR_SOURCE_DIR}/include/bir/IR
+
+  DEPENDS
+  BIRBuiltinOpsIncGen
+
+  LINK_LIBS PUBLIC
+  BIRIR
+  )

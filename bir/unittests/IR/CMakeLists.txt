@@ -3,13 +3,15 @@ bir_tablegen(TestInterfaces.h.inc -gen-object-interface-decls)
 add_private_tablegen_target(BIRTestInterfacesIncGen)
 
 add_bir_unittest(BIRIRTests
+  BuiltinOpsTest.cpp
   InstructionTest.cpp
   InterfaceTest.cpp
   ObjectTest.cpp
   TypesTest.cpp
 
   DEPENDS
+  BIRBuiltinOpsIncGen
   BIRTestInterfacesIncGen
   )
 
-target_link_libraries(BIRIRTests PRIVATE BIRIR)
+target_link_libraries(BIRIRTests PRIVATE BIRBuiltinOps BIRIR)

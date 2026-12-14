@@ -37,6 +37,7 @@ cc_test(
     name = "ir_tests",
     size = "small",
     srcs = [
+        "IR/BuiltinOpsTest.cpp",
         "IR/InstructionTest.cpp",
         "IR/InterfaceTest.cpp",
         "IR/ObjectTest.cpp",
@@ -45,6 +46,7 @@ cc_test(
     includes = ["IR"],
     deps = [
         ":TestInterfacesIncGen",
+        "//bir:BuiltinOps",
         "//bir:IR",
         "//llvm:Support",
         "//third-party/unittest:gtest",
