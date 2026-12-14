@@ -53,11 +53,14 @@ def FormatOptionalResultOp : TEST_Op<"format_optional_result"> {
 
 def Test_Width : TypeDef<Test_Dialect, "Width"> {
   let mnemonic = "width";
+  let genVerifyDecl = 1;
   let parameters = (ins "unsigned":$width);
   let assemblyFormat = "`<` params `>`";
 }
 
-def Test_Layout : AttrDef<Test_Dialect, "Layout"> {
+def Test_Layout : AttrDef<Test_Dialect, "Layout", [
+    PredAttrTrait<"alignment is a power of two",
+                  CPred<"::llvm::isPowerOf2_32($alignment)">>]> {
   let mnemonic = "layout";
   let parameters = (ins StringRefParameter<>:$name, "int64_t":$offset,
                         DefaultValuedParameter<"unsigned", "1">:$alignment);

@@ -204,3 +204,18 @@ test.format_functional_type_single x : (i16) -> ()
 
 // expected-error @+1 {{expected one type for 'result' in functional type}}
 test.format_functional_type_single x : (i16) -> (i8, i16)
+
+// -----
+
+// expected-error @+1 {{expected a positive width}}
+test.format_types x : !test.width<0> to i32
+
+// -----
+
+// expected-error @+1 {{failed to verify that alignment is a power of two}}
+nop {layout = #test.layout<name = "a", offset = 0, alignment = 3>}
+
+// -----
+
+// expected-error @+1 {{expected a positive width}}
+test.format_qualified <name = "x", offset = 0>, #test.layout<name = "b", offset = 2> -> <0>, !test.width<8>

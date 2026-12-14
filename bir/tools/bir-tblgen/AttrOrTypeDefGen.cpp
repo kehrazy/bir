@@ -102,7 +102,13 @@ private:
   // Builder Emission
 
   /// Emit the default builder `Attribute::get`
+  void emitBuilders();
   void emitDefaultBuilder();
+  void emitCheckedBuilder();
+  void emitCheckedCustomBuilder(const AttrOrTypeBuilder &builder);
+  void emitVerifierDecl();
+  void emitInvariantsVerifierImpl();
+  void emitInvariantsVerifier(bool hasImpl, bool hasCustomVerifier);
   /// Emit a custom builder.
   void emitCustomBuilder(const AttrOrTypeBuilder &builder);
 
@@ -185,15 +191,24 @@ DefGen::DefGen(const AttrOrTypeDef &def)
   createParentWithTraits();
   // Emit top-level declarations.
   emitTopLevelDeclarations();
-  if (storageCls && !def.skipDefaultBuilders())
-    emitDefaultBuilder();
-  for (const auto &builder : def.getBuilders())
-    emitCustomBuilder(builder);
+  // Emit builders for defs with parameters
+  if (storageCls)
+    emitBuilders();
+  // Emit the type name.
   emitName();
+  // Emit the dialect name.
   emitDialectName();
-  if (def.genVerifyDecl() || def.genVerifyInvariantsImpl())
-    PrintFatalError(def.getLoc(),
-                    "custom attribute and type verification is not supported");
+  // Emit verification of type constraints.
+  bool genVerifyInvariantsImpl = def.genVerifyInvariantsImpl();
+  if (storageCls && genVerifyInvariantsImpl)
+    emitInvariantsVerifierImpl();
+  // Emit the custom verifier (written by the user).
+  bool genVerifyDecl = def.genVerifyDecl();
+  if (storageCls && genVerifyDecl)
+    emitVerifierDecl();
+  // Emit the "verifyInvariants" function if there is any verification at all.
+  if (storageCls)
+    emitInvariantsVerifier(genVerifyInvariantsImpl, genVerifyDecl);
   if (def.getMnemonic())
     emitParserPrinter();
   if (def.genAccessors())
@@ -304,6 +319,120 @@ void DefGen::emitDialectName() {
   defCls.declare<ExtraClassDeclaration>(std::move(decl));
 }
 
+void DefGen::emitBuilders() {
+  if (!def.skipDefaultBuilders()) {
+    emitDefaultBuilder();
+    if (def.genVerifyDecl() || def.genVerifyInvariantsImpl())
+      emitCheckedBuilder();
+  }
+  for (auto &builder : def.getBuilders()) {
+    emitCustomBuilder(builder);
+    if (def.genVerifyDecl() || def.genVerifyInvariantsImpl())
+      emitCheckedCustomBuilder(builder);
+  }
+}
+
+void DefGen::emitVerifierDecl() {
+  defCls.declareStaticMethod(
+      "::llvm::LogicalResult", "verify",
+      getBuilderParams({{"::llvm::function_ref<::bir::InFlightDiagnostic()>",
+                         "emitError"}}));
+}
+
+static const char *const patternParameterVerificationCode = R"(
+if (!({0})) {
+  emitError() << "failed to verify '{1}': {2}";
+  return ::bir::failure();
+}
+)";
+
+void DefGen::emitInvariantsVerifierImpl() {
+  SmallVector<MethodParameter> builderParams = getBuilderParams(
+      {{"::llvm::function_ref<::bir::InFlightDiagnostic()>", "emitError"}});
+  Method *verifier =
+      defCls.addMethod("::llvm::LogicalResult", "verifyInvariantsImpl",
+                       Method::Static, builderParams);
+  verifier->body().indent();
+
+  // Generate verification for each parameter that is a type constraint.
+  for (auto it : llvm::enumerate(def.getParameters())) {
+    const AttrOrTypeParameter &param = it.value();
+    std::optional<Constraint> constraint = param.getConstraint();
+    // No verification needed for parameters that are not type constraints.
+    if (!constraint.has_value())
+      continue;
+    FmtContext ctx;
+    // Note: Skip over the first method parameter (`emitError`).
+    ctx.withSelf(builderParams[it.index() + 1].getName());
+    std::string condition =
+        tgfmtOrFatal(FmtOrigin::at(constraint->getDef().getLoc(),
+                                   "parameter constraint predicate")
+                         .withUse(def.getLoc(), "attribute/type verifier"),
+                     constraint->getConditionTemplate(), ctx);
+    verifier->body() << formatv(patternParameterVerificationCode, condition,
+                                param.getName(), constraint->getSummary())
+                     << "\n";
+  }
+  {
+    // Generate verification for PredTraits.
+    FmtContext traitCtx;
+    for (auto it : llvm::enumerate(def.getParameters())) {
+      // Note: Skip over the first method parameter (`emitError`).
+      traitCtx.addSubst(it.value().getName(),
+                        builderParams[it.index() + 1].getName());
+    }
+    for (const Trait &trait : def.getTraits()) {
+      if (auto *t = dyn_cast<PredTrait>(&trait)) {
+        verifier->body() << tgfmtOrFatal(
+            FmtOrigin::at(def.getLoc(), "attribute/type template"),
+            "if (!($0)) {\n"
+            "  emitError() << \"failed to verify that $1\";\n"
+            "  return ::bir::failure();\n"
+            "}\n",
+            traitCtx,
+            tgfmtOrFatal(FmtOrigin::at(t->getDef().getLoc(), "trait predicate")
+                             .withUse(def.getLoc(), "attribute/type verifier"),
+                         t->getPredTemplate(), traitCtx),
+            t->getSummary());
+      }
+    }
+  }
+
+  verifier->body() << "return ::bir::success();";
+}
+
+void DefGen::emitInvariantsVerifier(bool hasImpl, bool hasCustomVerifier) {
+  if (!hasImpl && !hasCustomVerifier)
+    return;
+  defCls.declare<UsingDeclaration>("Base::getChecked");
+  SmallVector<MethodParameter> builderParams = getBuilderParams(
+      {{"::llvm::function_ref<::bir::InFlightDiagnostic()>", "emitError"}});
+  Method *verifier =
+      defCls.addMethod("::llvm::LogicalResult", "verifyInvariants",
+                       Method::Static, builderParams);
+  verifier->body().indent();
+
+  auto emitVerifierCall = [&](StringRef name) {
+    verifier->body() << strfmt("if (::bir::failed({0}(", name);
+    llvm::interleaveComma(
+        llvm::map_range(builderParams,
+                        [](auto &param) { return param.getName(); }),
+        verifier->body());
+    verifier->body() << ")))\n";
+    verifier->body() << "  return ::bir::failure();\n";
+  };
+
+  if (hasImpl) {
+    // Call the verifier that checks the type constraints.
+    emitVerifierCall("verifyInvariantsImpl");
+  }
+  if (hasCustomVerifier) {
+    // Call the custom verifier that is provided by the user.
+    emitVerifierCall("verify");
+  }
+  verifier->body() << "return ::bir::success();";
+}
+
 void DefGen::emitParserPrinter() {
   auto *mnemonic = defCls.addStaticMethod<Method::Constexpr>(
       "::llvm::StringLiteral", "getMnemonic");
@@ -387,6 +516,18 @@ void DefGen::emitDefaultBuilder() {
     body << ", std::move(" << param.getName() << ")";
 }
 
+void DefGen::emitCheckedBuilder() {
+  Method *m = defCls.addStaticMethod(
+      def.getCppClassName(), "getChecked",
+      getBuilderParams(
+          {{"::llvm::function_ref<::bir::InFlightDiagnostic()>", "emitError"},
+           {"::bir::BIRContext *", "context"}}));
+  MethodBody &body = m->body().indent();
+  auto scope = body.scope("return Base::getChecked(emitError, context", ");");
+  for (const auto &param : params)
+    body << ", std::move(" << param.getName() << ")";
+}
+
 static SmallVector<MethodParameter>
 getCustomBuilderParams(std::initializer_list<MethodParameter> prefix,
                        const AttrOrTypeBuilder &builder) {
@@ -462,6 +603,47 @@ void DefGen::emitCustomBuilder(const AttrOrTypeBuilder &builder) {
   std::string bodyStr =
       tgfmtOrFatal(FmtOrigin::at(def.getLoc(), "attribute/type template"),
                    *builder.getBody(), ctx);
+  m->body().indent().getStream().printReindented(bodyStr);
+}
+
+static std::string replaceInStr(std::string str, StringRef from, StringRef to) {
+  size_t pos = 0;
+  while ((pos = str.find(from.data(), pos, from.size())) != std::string::npos)
+    str.replace(pos, from.size(), to.data(), to.size());
+  return str;
+}
+
+void DefGen::emitCheckedCustomBuilder(const AttrOrTypeBuilder &builder) {
+  // Don't emit a body if there isn't one.
+  auto props = builder.getBody() ? Method::Static : Method::StaticDeclaration;
+  StringRef returnType = def.getCppClassName();
+  if (std::optional<StringRef> builderReturnType = builder.getReturnType())
+    returnType = *builderReturnType;
+
+  llvm::StringRef methodName = "getChecked";
+  auto parameters = getCustomBuilderParams(
+      {{"::llvm::function_ref<::bir::InFlightDiagnostic()>", "emitError"}},
+      builder);
+  Method *m = defCls.addMethod(returnType, methodName, props, parameters);
+
+  // If method is pruned, report error and terminate.
+  if (!m) {
+    auto curMethod = Method(returnType, methodName, props, parameters);
+    emitDuplicatedBuilderError(curMethod, methodName, defCls, def);
+  }
+
+  if (!builder.getBody())
+    return;
+
+  // Format the body and emit it. Replace $_get(...) with
+  // Base::getChecked(emitError, ...)
+  FmtContext ctx;
+  if (!builder.hasInferredContextParameter())
+    ctx.addSubst("_ctxt", "context");
+  std::string bodyStr = replaceInStr(builder.getBody()->str(), "$_get(",
+                                     "Base::getChecked(emitError, ");
+  bodyStr = tgfmtOrFatal(FmtOrigin::at(def.getLoc(), "attribute/type template"),
+                         bodyStr, ctx);
   m->body().indent().getStream().printReindented(bodyStr);
 }
 

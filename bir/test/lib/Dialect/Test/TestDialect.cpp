@@ -163,6 +163,14 @@ static ParseResult parseCustomFloatAttr(AsmParser &p, StringAttr &typeStrAttr,
 #include "TestOps.cpp.inc"
 
 namespace test {
+LogicalResult
+WidthType::verify(llvm::function_ref<InFlightDiagnostic()> emitError,
+                  unsigned width) {
+  if (!width)
+    return emitError() << "expected a positive width";
+  return success();
+}
+
 class TestOpAsmDialectInterface : public OpAsmDialectInterface {
 public:
   TestOpAsmDialectInterface() : OpAsmDialectInterface(getDialectNamespace()) {}

@@ -186,3 +186,12 @@ StringRef InstructionName::getStringRef() const { return impl->name; }
 const InstructionName::InterfaceMap &InstructionName::getExtensions() const {
   return impl->object.interfaceMap;
 }
+
+llvm::unique_function<InFlightDiagnostic()>
+bir::detail::getDefaultDiagnosticEmitFn(BIRContext *ctx) {
+  return [ctx] { return emitError(UnknownLoc::get(ctx)); };
+}
+llvm::unique_function<InFlightDiagnostic()>
+bir::detail::getDefaultDiagnosticEmitFn(const Location &loc) {
+  return [=] { return emitError(loc); };
+}
