@@ -22,21 +22,11 @@ public:
       : state(state), config(state.config), context(config.getContext()),
         builder(context) {}
 
-  using Operand = OpAsmParser::UnresolvedOperand;
-  ParseResult resolveOperand(const Operand &operand, Type type,
-                             llvm::SmallVectorImpl<Value> &result);
-  ParseResult parseBlock(Block &block);
   ParseResult parseType(Type &type);
   ParseResult parseTypeListParens(llvm::SmallVectorImpl<Type> &types);
   ParseResult parseFunctionResultTypes(llvm::SmallVectorImpl<Type> &elements);
   ParseResult parseAttribute(Attribute &attr, Type type = {});
   ParseResult parseDictionary(DictionaryAttr &dict);
-  ParseResult parseRegion(Region &region);
-  ParseResult parseSuccessor(Block *&dest);
-  ParseResult parseSuccessors(llvm::SmallVectorImpl<Block *> &destinations);
-  ParseResult parseExpression(Block &block, Value &value, Type expected = {},
-                              unsigned minPrecedence = 0,
-                              Operand *unresolved = nullptr);
   ParseResult parseEnd() {
     if (getToken().isNot(Token::eof))
       return emitError("unexpected trailing input");
@@ -166,7 +156,7 @@ public:
   BIRContext *context;
   Builder builder;
 
-private:
+protected:
   ParseResult parseIntegerInDimensionList(int64_t &value);
   ParseResult parseXInDimensionList();
   ParseResult parseVectorType(Type &type);
@@ -187,29 +177,6 @@ private:
   ParseResult parseLocation(Attribute &attr);
   ParseResult parseUInt64(uint64_t &value);
 
-  ParseResult parseOperand(Block &block, Operand &operand);
-  ParseResult resolveOperands(InstructionState &state,
-                              ArrayRef<Operand> operands);
-  std::optional<InstructionName> parseCustomOperationName(StringRef name);
-  ParseResult parseCustomOperation(SMLoc nameLoc, Block &block,
-                                   InstructionState &state, Instruction *&op,
-                                   Type expected = {},
-                                   bool isExpression = false);
-  ParseResult parseResult(Instruction *op, SMLoc start, Value &result);
-  ParseResult parsePrimary(Block &block, Value &value, Type expected,
-                           Operand *unresolved);
-  ParseResult parseStatement(Block &block, Instruction *&op);
-  ParseResult parseStatementImpl(Block &block, Instruction *&op);
-  ParseResult parseSuffix(Instruction *op);
-  Instruction *create(Block &block, InstructionState &state);
-  ParseResult parseOperation(Block &block, SMLoc start, StringRef name,
-                             Instruction *&op);
-
-  struct BlockScope;
-  BlockScope *blockScope = nullptr;
-  Block *getBlockNamed(StringRef name, SMLoc loc);
-  llvm::StringMap<Value> inputs;
-  SmallVector<std::pair<Instruction *, Location>> locations;
   unsigned depth = 0;
   static constexpr unsigned maxDepth = 256;
 };

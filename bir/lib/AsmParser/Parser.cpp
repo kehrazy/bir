@@ -405,7 +405,51 @@ ParseResult Parser::parseName(std::string &name) {
 // Operations
 //===----------------------------------------------------------------------===//
 
-ParseResult Parser::parseOperand(Block &block, Operand &operand) {
+namespace {
+/// This parser handles operations, their operands and nested regions.
+class OperationParser : public Parser {
+public:
+  explicit OperationParser(ParserState &state) : Parser(state) {}
+  ParseResult parseOperation(Block &block);
+  ParseResult finalize();
+  using Operand = OpAsmParser::UnresolvedOperand;
+  ParseResult resolveOperand(const Operand &operand, Type type,
+                             llvm::SmallVectorImpl<Value> &result);
+  ParseResult parseRegion(Region &region);
+  ParseResult parseSuccessor(Block *&dest);
+  ParseResult parseSuccessors(llvm::SmallVectorImpl<Block *> &destinations);
+  ParseResult parseExpression(Block &block, Value &value, Type expected = {},
+                              unsigned minPrecedence = 0,
+                              Operand *unresolved = nullptr);
+
+private:
+  ParseResult parseOperand(Block &block, Operand &operand);
+  ParseResult resolveOperands(InstructionState &state,
+                              ArrayRef<Operand> operands);
+  std::optional<InstructionName> parseCustomOperationName(StringRef name);
+  ParseResult parseCustomOperation(SMLoc nameLoc, Block &block,
+                                   InstructionState &state, Instruction *&op,
+                                   Type expected = {},
+                                   bool isExpression = false);
+  ParseResult parseResult(Instruction *op, SMLoc start, Value &result);
+  ParseResult parsePrimary(Block &block, Value &value, Type expected,
+                           Operand *unresolved);
+  ParseResult parseStatement(Block &block, Instruction *&op);
+  ParseResult parseStatementImpl(Block &block, Instruction *&op);
+  ParseResult parseSuffix(Instruction *op);
+  Instruction *create(Block &block, InstructionState &state);
+  ParseResult parseGenericOperation(Block &block, SMLoc start, StringRef name,
+                                    Instruction *&op);
+
+  struct BlockScope;
+  BlockScope *blockScope = nullptr;
+  Block *getBlockNamed(StringRef name, SMLoc loc);
+  llvm::StringMap<Value> inputs;
+  SmallVector<std::pair<Instruction *, Location>> locations;
+};
+} // namespace
+
+ParseResult OperationParser::parseOperand(Block &block, Operand &operand) {
   operand.start = getToken().getLoc();
   bool quoted = getToken().is(Token::string);
   if (failed(parseName(operand.name)))
@@ -414,13 +458,13 @@ ParseResult Parser::parseOperand(Block &block, Operand &operand) {
     return success();
 
   Instruction *owner;
-  if (failed(parseOperation(block, operand.start, operand.name, owner)))
+  if (failed(parseGenericOperation(block, operand.start, operand.name, owner)))
     return failure();
   return parseResult(owner, operand.start, operand.value);
 }
 
-ParseResult Parser::parseResult(Instruction *owner, SMLoc start,
-                                Value &result) {
+ParseResult OperationParser::parseResult(Instruction *owner, SMLoc start,
+                                         Value &result) {
   if (owner->getNumResults() > 1 && parseSuffix(owner))
     return failure();
 
@@ -442,8 +486,8 @@ ParseResult Parser::parseResult(Instruction *owner, SMLoc start,
   return success();
 }
 
-ParseResult Parser::resolveOperands(InstructionState &state,
-                                    ArrayRef<Operand> operands) {
+ParseResult OperationParser::resolveOperands(InstructionState &state,
+                                             ArrayRef<Operand> operands) {
   SmallVector<Type> types;
   if (failed(parseTypeListParens(types)))
     return failure();
@@ -460,8 +504,9 @@ ParseResult Parser::resolveOperands(InstructionState &state,
   return success();
 }
 
-ParseResult Parser::resolveOperand(const Operand &operand, Type type,
-                                   llvm::SmallVectorImpl<Value> &result) {
+ParseResult
+OperationParser::resolveOperand(const Operand &operand, Type type,
+                                llvm::SmallVectorImpl<Value> &result) {
   Value value = operand.value;
   if (!value) {
     Value &input = inputs[operand.name];
@@ -481,7 +526,7 @@ ParseResult Parser::resolveOperand(const Operand &operand, Type type,
   return success();
 }
 
-struct Parser::BlockScope {
+struct OperationParser::BlockScope {
   llvm::StringMap<Block *> blocks;
   llvm::SmallMapVector<Block *, SMLoc, 2> forwardRefs;
 
@@ -493,7 +538,7 @@ struct Parser::BlockScope {
   }
 };
 
-Block *Parser::getBlockNamed(StringRef name, SMLoc loc) {
+Block *OperationParser::getBlockNamed(StringRef name, SMLoc loc) {
   auto &block = blockScope->blocks[name];
   if (!block) {
     block = new Block();
@@ -505,7 +550,7 @@ Block *Parser::getBlockNamed(StringRef name, SMLoc loc) {
 ///
 ///   successor ::= block-id
 ///
-ParseResult Parser::parseSuccessor(Block *&dest) {
+ParseResult OperationParser::parseSuccessor(Block *&dest) {
   if (!blockScope)
     return emitError("successor outside of a region");
 
@@ -522,7 +567,7 @@ ParseResult Parser::parseSuccessor(Block *&dest) {
 ///   successor-list ::= `[` successor (`,` successor )* `]`
 ///
 ParseResult
-Parser::parseSuccessors(llvm::SmallVectorImpl<Block *> &destinations) {
+OperationParser::parseSuccessors(llvm::SmallVectorImpl<Block *> &destinations) {
   if (parseToken(Token::l_square, "expected '['"))
     return failure();
 
@@ -536,7 +581,7 @@ Parser::parseSuccessors(llvm::SmallVectorImpl<Block *> &destinations) {
                                       /*allowEmptyList=*/false);
 }
 
-ParseResult Parser::parseRegion(Region &region) {
+ParseResult OperationParser::parseRegion(Region &region) {
   if (failed(parseToken(Token::l_brace, "expected '{'")))
     return failure();
   if (consumeIf(Token::r_brace))
@@ -573,8 +618,9 @@ ParseResult Parser::parseRegion(Region &region) {
   return success();
 }
 
-ParseResult Parser::parseOperation(Block &block, SMLoc start, StringRef name,
-                                   Instruction *&op) {
+ParseResult OperationParser::parseGenericOperation(Block &block, SMLoc start,
+                                                   StringRef name,
+                                                   Instruction *&op) {
   if (depth == maxDepth)
     return emitError("exceeded maximum nesting depth");
   llvm::SaveAndRestore<unsigned> guard(depth, depth + 1);
@@ -639,7 +685,7 @@ ParseResult Parser::parseOperation(Block &block, SMLoc start, StringRef name,
 // Custom expression assembly
 //===----------------------------------------------------------------------===//
 
-Instruction *Parser::create(Block &block, InstructionState &state) {
+Instruction *OperationParser::create(Block &block, InstructionState &state) {
   Instruction *op = Instruction::create(state);
   if (op) {
     block.push_back(op);
@@ -651,10 +697,28 @@ Instruction *Parser::create(Block &block, InstructionState &state) {
 namespace {
 class CustomOpAsmParser : public AsmParserImpl<OpAsmParser> {
 public:
-  CustomOpAsmParser(SMLoc nameLoc, Parser &parser, Block &block, Type expected,
-                    bool isExpression)
-      : AsmParserImpl<OpAsmParser>(nameLoc, parser), block(block),
-        expected(expected), isExpression(isExpression) {}
+  CustomOpAsmParser(SMLoc nameLoc, OperationParser &parser, Block &block,
+                    Type expected, bool isExpression)
+      : AsmParserImpl<OpAsmParser>(nameLoc, parser), parser(parser),
+        block(block), expected(expected), isExpression(isExpression) {}
+
+  /// Parse an instance of the operation described by 'opDefinition' into the
+  /// provided operation state.
+  ParseResult parseOperation(InstructionState &opState) {
+    if (opState.name.getParseAssemblyFn()(*this, opState))
+      return failure();
+    // Verify that the parsed attributes does not have duplicate attributes.
+    // This can happen if an attribute set during parsing is also specified in
+    // the attribute dictionary in the assembly, or the attribute is set
+    // multiple during parsing.
+    std::optional<NamedAttribute> duplicate =
+        opState.attributes.findDuplicate();
+    if (duplicate)
+      return emitError(getNameLoc(), "attribute '")
+             << duplicate->getName().getValue()
+             << "' occurs more than once in the attribute list";
+    return success();
+  }
 
   ParseResult parseOperand(Value &value, Type type = {}) override {
     return parser.parseExpression(block, value, type);
@@ -795,6 +859,7 @@ public:
   Type getExpectedType() const override { return expected; }
 
 private:
+  OperationParser &parser;
   Block &block;
   Type expected;
   bool isExpression;
@@ -802,7 +867,7 @@ private:
 } // namespace
 
 std::optional<InstructionName>
-Parser::parseCustomOperationName(StringRef opName) {
+OperationParser::parseCustomOperationName(StringRef opName) {
   if (auto opInfo = InstructionName::lookup(opName, context))
     return opInfo;
 
@@ -814,10 +879,11 @@ Parser::parseCustomOperationName(StringRef opName) {
   return InstructionName::lookup((dialectName + "." + opName).str(), context);
 }
 
-ParseResult Parser::parseCustomOperation(SMLoc nameLoc, Block &block,
-                                         InstructionState &state,
-                                         Instruction *&op, Type expected,
-                                         bool isExpression) {
+ParseResult OperationParser::parseCustomOperation(SMLoc nameLoc, Block &block,
+                                                  InstructionState &state,
+                                                  Instruction *&op,
+                                                  Type expected,
+                                                  bool isExpression) {
   StringRef defaultDialect;
   if (auto *iface = state.name.getInterface<OpAsmOpInterface>())
     defaultDialect = iface->getDefaultDialect();
@@ -830,17 +896,14 @@ ParseResult Parser::parseCustomOperation(SMLoc nameLoc, Block &block,
   if (!parseAssemblyFn)
     return emitError(nameLoc, "operation '")
            << state.name << "' has no custom assembly form";
-  if (parseAssemblyFn(opParser, state) || opParser.didEmitError())
+  if (opParser.parseOperation(state) || opParser.didEmitError())
     return failure();
-  if (auto dup = state.attributes.findDuplicate())
-    return emitError(nameLoc)
-           << "duplicate attribute '" << dup->getName().getValue() << "'";
   op = create(block, state);
   return success(op != nullptr);
 }
 
-ParseResult Parser::parsePrimary(Block &block, Value &value, Type expected,
-                                 Operand *unresolved) {
+ParseResult OperationParser::parsePrimary(Block &block, Value &value,
+                                          Type expected, Operand *unresolved) {
   SMLoc start = getToken().getLoc();
   if (consumeIf(Token::l_paren)) {
     if (failed(parseExpression(block, value, expected)))
@@ -920,9 +983,10 @@ ParseResult Parser::parsePrimary(Block &block, Value &value, Type expected,
   return success();
 }
 
-ParseResult Parser::parseExpression(Block &block, Value &value, Type expected,
-                                    unsigned minPrecedence,
-                                    Operand *unresolved) {
+ParseResult OperationParser::parseExpression(Block &block, Value &value,
+                                             Type expected,
+                                             unsigned minPrecedence,
+                                             Operand *unresolved) {
   if (depth == maxDepth)
     return emitError("exceeded maximum nesting depth");
   llvm::SaveAndRestore<unsigned> guard(depth, depth + 1);
@@ -951,7 +1015,7 @@ ParseResult Parser::parseExpression(Block &block, Value &value, Type expected,
   }
 }
 
-ParseResult Parser::parseSuffix(Instruction *op) {
+ParseResult OperationParser::parseSuffix(Instruction *op) {
   if (getToken().is(Token::l_brace)) {
     DictionaryAttr attrs;
     if (failed(parseDictionary(attrs)))
@@ -975,18 +1039,20 @@ ParseResult Parser::parseSuffix(Instruction *op) {
   return success();
 }
 
-ParseResult Parser::parseStatement(Block &block, Instruction *&op) {
+ParseResult OperationParser::parseStatement(Block &block, Instruction *&op) {
   if (failed(parseStatementImpl(block, op)))
     return failure();
   return parseSuffix(op);
 }
 
-ParseResult Parser::parseStatementImpl(Block &block, Instruction *&op) {
+ParseResult OperationParser::parseStatementImpl(Block &block,
+                                                Instruction *&op) {
   SMLoc start = getToken().getLoc();
   if (getToken().is(Token::string)) {
     consumeToken();
     if (getToken().is(Token::l_paren))
-      return parseOperation(block, start, getLastToken().getStringValue(), op);
+      return parseGenericOperation(block, start,
+                                   getLastToken().getStringValue(), op);
     if (getToken().is(Token::error))
       return failure();
     resetToken(start.getPointer());
@@ -1020,32 +1086,74 @@ ParseResult Parser::parseStatementImpl(Block &block, Instruction *&op) {
   return success();
 }
 
-ParseResult Parser::parseBlock(Block &block) {
-  while (getToken().isNot(Token::eof)) {
-    Instruction *root;
-    if (failed(parseStatement(block, root)) || failed(verify(root)))
-      return failure();
-    // Verifier diagnostics refer to the assembly. Preserve the program's
-    // byte ranges, including unknown locations, in the resulting IR.
-    for (auto [op, location] : locations)
-      op->setLoc(location);
-    locations.clear();
-  }
+ParseResult OperationParser::parseOperation(Block &block) {
+  Instruction *root;
+  if (parseStatement(block, root))
+    return failure();
+  return verify(root);
+}
+
+ParseResult OperationParser::finalize() {
+  // Verifier diagnostics refer to the assembly. Preserve the program's
+  // byte ranges, including unknown locations, in the resulting IR.
+  for (auto [op, location] : locations)
+    op->setLoc(location);
   return success();
+}
+
+//===----------------------------------------------------------------------===//
+// TopLevelOperationParser
+//===----------------------------------------------------------------------===//
+
+namespace {
+/// This parser handles entities that are only valid at the top level of the
+/// file.
+class TopLevelOperationParser : public Parser {
+public:
+  explicit TopLevelOperationParser(ParserState &state) : Parser(state) {}
+
+  /// Parse a set of operations into the end of the given Block.
+  ParseResult parse(Block *topLevelBlock);
+};
+} // namespace
+
+ParseResult TopLevelOperationParser::parse(Block *topLevelBlock) {
+  Block parsed;
+  OperationParser opParser(state);
+  while (true) {
+    switch (getToken().getKind()) {
+    default:
+      // Parse a top-level operation.
+      if (opParser.parseOperation(parsed))
+        return failure();
+      break;
+
+    // If we got to the end of the file, then we're done.
+    case Token::eof: {
+      if (opParser.finalize())
+        return failure();
+
+      while (!parsed.empty()) {
+        Instruction *op = &parsed.front();
+        op->remove();
+        topLevelBlock->push_back(op);
+      }
+      return success();
+    }
+
+    // If we got an error token, then the lexer already emitted an error, just
+    // stop.  Someday we could introduce error recovery if there was demand
+    // for it.
+    case Token::error:
+      return failure();
+    }
+  }
 }
 
 LogicalResult bir::parseSourceFile(const llvm::SourceMgr &sourceMgr,
                                    Block *block, const ParserConfig &config) {
   ParserState state(sourceMgr, config);
-  Block parsed;
-  if (failed(Parser(state).parseBlock(parsed)))
-    return failure();
-  while (!parsed.empty()) {
-    Instruction *op = &parsed.front();
-    op->remove();
-    block->push_back(op);
-  }
-  return success();
+  return TopLevelOperationParser(state).parse(block);
 }
 
 LogicalResult bir::parseSourceString(llvm::StringRef sourceStr, Block *block,
