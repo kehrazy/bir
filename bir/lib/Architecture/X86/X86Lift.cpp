@@ -1006,6 +1006,35 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     Value bits = b.bitAnd(readOperand(0), readOperand(1));
     return writeComparison(b.eq(bits, b.constant(bits.getType(), 0)));
   }
+  case XED_ICLASS_CBW:
+    return b
+        .store(inst.target->ax, b.sext(b.getI16Type(), b.load(inst.target->al)))
+        .getInstruction();
+  case XED_ICLASS_CWDE:
+    return b
+        .store(inst.target->eax,
+               b.sext(b.getI32Type(), b.load(inst.target->ax)))
+        .getInstruction();
+  case XED_ICLASS_CDQE:
+    return b
+        .store(inst.target->rax,
+               b.sext(b.getI64Type(), b.load(inst.target->eax)))
+        .getInstruction();
+  case XED_ICLASS_CWD:
+    return b
+        .store(inst.target->dx,
+               b.ashr(b.load(inst.target->ax), b.constant(b.getI16Type(), 15)))
+        .getInstruction();
+  case XED_ICLASS_CDQ:
+    return b
+        .store(inst.target->edx,
+               b.ashr(b.load(inst.target->eax), b.constant(b.getI32Type(), 31)))
+        .getInstruction();
+  case XED_ICLASS_CQO:
+    return b
+        .store(inst.target->rdx,
+               b.ashr(b.load(inst.target->rax), b.constant(b.getI64Type(), 63)))
+        .getInstruction();
   case XED_ICLASS_CMP:
     return b.sub(readOperand(0), readOperand(1), flags).getInstruction();
   case XED_ICLASS_INC:

@@ -1014,6 +1014,37 @@ TEST(X86Test, EffectiveAddress) {
   EXPECT_TRUE(target->fsbase.use_empty());
 }
 
+TEST(X86Test, ExtendAccumulator) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  auto check = [&](ArrayRef<uint8_t> bytes, Value dest, Value src) {
+    auto inst = target->decode(bytes, 0);
+    ASSERT_TRUE(succeeded(inst));
+    auto result = inst->lift(b);
+    ASSERT_TRUE(succeeded(result));
+    ASSERT_TRUE(succeeded(verify(*result)));
+    auto store = cast<Store>(*result);
+    EXPECT_EQ(store.getDestination(), dest);
+    if (dest.getType() != src.getType()) {
+      auto input = store.getSource().getOwner<SExt>().getInput();
+      EXPECT_EQ(input.getOwner<Load>().getSource(), src);
+    } else {
+      auto high = store.getSource().getOwner<AShr>();
+      EXPECT_EQ(high.getLhs().getOwner<Load>().getSource(), src);
+      auto type = cast<IntegerType>(dest.getType());
+      EXPECT_EQ(high.getRhs().getOwner<Constant>().getValue(),
+                b.getIntegerAttr(type, type.getWidth() - 1));
+    }
+  };
+  check({0x66, 0x98}, target->ax, target->al);
+  check({0x98}, target->eax, target->ax);
+  check({0x48, 0x98}, target->rax, target->eax);
+  check({0x66, 0x99}, target->dx, target->ax);
+  check({0x99}, target->edx, target->eax);
+  check({0x48, 0x99}, target->rdx, target->rax);
+}
+
 TEST(X86Test, ExtendOnMove) {
   BIRContext ctx;
   OpBuilder b(&ctx);
