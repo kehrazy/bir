@@ -274,41 +274,13 @@ cc_library(
     ],
 )
 
-td_library(
-    name = "RISCVTdFiles",
-    srcs = ["include/bir/Architecture/RISCV/IL/RISCV.td"],
-    includes = ["include"],
-    deps = [
-        ":ControlFlowInterfacesTdFiles",
-        ":OpBaseTdFiles",
-    ],
-)
-
-gentbl_cc_library(
-    name = "RISCVIncGen",
-    tbl_outs = {
-        "include/bir/Architecture/RISCV/IL/RISCVOps.h.inc": ["-gen-op-decls"],
-        "include/bir/Architecture/RISCV/IL/RISCVOps.cpp.inc": ["-gen-op-defs"],
-    },
-    tblgen = ":bir-tblgen",
-    td_file = "include/bir/Architecture/RISCV/IL/RISCV.td",
-    deps = [
-        ":ControlFlowInterfacesTdFiles",
-        ":OpBaseTdFiles",
-    ],
-)
-
 cc_library(
     name = "RISCV",
     srcs = ["lib/Architecture/RISCV/RISCV.cpp"],
-    hdrs = [
-        "include/bir/Architecture/RISCV/IL/RISCV.h",
-        "include/bir/Architecture/RISCV/RISCV.h",
-    ],
+    hdrs = ["include/bir/Architecture/RISCV/RISCV.h"],
     includes = ["include"],
     deps = [
         ":IR",
-        ":RISCVIncGen",
         "//llvm:Support",
     ],
 )

@@ -29,13 +29,12 @@ TEST(ArchitectureTest, MixedViews) {
   EXPECT_NE(local, native->esp);
 
   auto load = python::LoadFast::create(b, payload, local);
-  Instruction *roots[] = {
-      x86::CPUID::create(b, image),
-      x86::Ret::create(b, image),
-      load,
-      python::ReturnValue::create(b, payload, load),
-      riscv::Add::create(b, b.load(rv->getX(2)), rv->getX(0)),
-      riscv::J::create(b, 64)};
+  Instruction *roots[] = {x86::CPUID::create(b, image),
+                          x86::Ret::create(b, image),
+                          load,
+                          python::ReturnValue::create(b, payload, load),
+                          b.add(rv->getX(2), rv->getX(0)),
+                          b.jump(64)};
 
   SmallVector<ControlFlow::Kind> transfers;
   SmallVector<MemoryEffects::EffectInstance> effects;

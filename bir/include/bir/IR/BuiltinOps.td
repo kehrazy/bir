@@ -114,6 +114,13 @@ def BIR_ULt : BIR_Compare<"ult", "u<"> {
   let summary = "Compare two unsigned integers";
 }
 
+def BIR_BoolToInt : BIR_Op<"bool_to_int"> {
+  let summary = "Produce zero or one in the result width";
+  let arguments = (ins Bits<1>:$input);
+  let results = (outs AnyBits:$result);
+  let hasCustomAssemblyFormat = 1;
+}
+
 def BIR_Jump : BIR_Op<"jump", [
     DeclareOpInterfaceMethods<ControlFlowInterface>]> {
   let summary = "Transfer control to a target address";

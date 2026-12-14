@@ -18,6 +18,7 @@
 
 namespace bir {
 class Add;
+class BoolToInt;
 class Constant;
 class Eq;
 class Jump;
@@ -145,6 +146,7 @@ public:
   Eq eq(Value lhs, Value rhs);
   SLt slt(Value lhs, Value rhs);
   ULt ult(Value lhs, Value rhs);
+  BoolToInt boolToInt(IntegerType type, Value input);
 
   Jump jump(uint64_t address);
   Jump jump(Value target);

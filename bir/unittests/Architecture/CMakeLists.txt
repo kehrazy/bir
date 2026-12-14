@@ -5,8 +5,8 @@ add_bir_unittest(BIRArchitectureTests
   X86Test.cpp
 
   DEPENDS
+  BIRBuiltinOpsIncGen
   BIRPythonIncGen
-  BIRRISCVIncGen
   BIRX86IncGen
   )
 

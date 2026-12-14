@@ -24,32 +24,38 @@ TEST(RISCVTest, IntegerRegisters) {
   EXPECT_EQ(target->getX(31).getName(), "x31");
   Value sp = target->getX(2);
   EXPECT_EQ(sp, target->getX(2));
-  auto sum = riscv::Add::create(b, b.load(sp), zero);
+  auto sum = b.add(sp, zero);
   EXPECT_TRUE(succeeded(verify(sum)));
   EXPECT_TRUE(sum->hasTrait<OpTrait::IsCommutative>());
   EXPECT_FALSE(sum->hasAttr("flags"));
   EXPECT_EQ(sum.getRhs(), zero);
-  auto less = riscv::SLT::create(b, sum, zero);
+  EXPECT_EQ(sum.getLhs().getOwner<Load>().getSource(), sp);
+  auto less = b.boolToInt(b.getI64Type(), b.slt(sum, zero));
   EXPECT_TRUE(succeeded(verify(less)));
   EXPECT_EQ(less.getType(), b.getI64Type());
-  EXPECT_FALSE(less->hasAttr("flags"));
+  EXPECT_TRUE(less.getInput().getOwner<SLt>());
+  auto below = b.boolToInt(b.getI64Type(), b.ult(sum, zero));
+  EXPECT_TRUE(below.getInput().getOwner<ULt>());
+  auto write = b.store(sp, below);
+  EXPECT_TRUE(succeeded(verify(write)));
+  ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
+  EXPECT_TRUE(failed(verify(b.boolToInt(b.getI64Type(), sum))));
+  EXPECT_TRUE(failed(verify(b.store(sp, b.unknown(b.getI32Type())))));
 }
 
 TEST(RISCVTest, ResolvedJump) {
   BIRContext ctx;
   OpBuilder b(&ctx);
   uint64_t address = 0xffffffff80000000ULL;
-  auto jump = riscv::J::create(b, address);
+  auto jump = b.jump(address);
   ASSERT_TRUE(succeeded(verify(jump)));
   auto transfer =
       cast<ControlFlowInterface>(jump.getInstruction()).getControlFlow();
   EXPECT_EQ(transfer.getKind(), ControlFlow::Kind::Jump);
   EXPECT_EQ(transfer.getTarget(), address);
-  EXPECT_EQ(riscv::Ret::create(b).getControlFlow().getKind(),
-            ControlFlow::Kind::Return);
-  ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
-  EXPECT_TRUE(failed(verify(riscv::J::create(b, b.getI32IntegerAttr(4)))));
-  EXPECT_TRUE(failed(verify(riscv::Add::create(b, b.unknown(b.getI32Type()),
-                                               b.unknown(b.getI32Type())))));
+  auto link = ctx.getOrLoadArchitecture<RISCV>()->getX(1);
+  auto ret = b.ret(link);
+  EXPECT_EQ(ret.getControlFlow().getKind(), ControlFlow::Kind::Return);
+  EXPECT_EQ(ret.getValue().getOwner<Load>().getSource(), link);
 }
 } // namespace

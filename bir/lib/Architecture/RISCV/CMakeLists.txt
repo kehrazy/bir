@@ -5,8 +5,7 @@ llvm_add_library(BIRRISCV
   ${BIR_SOURCE_DIR}/include/bir/Architecture/RISCV
 
   DEPENDS
-  BIRRISCVIncGen
-  BIRControlFlowInterfacesIncGen
+  BIRBuiltinOpsIncGen
 
   LINK_LIBS PUBLIC
   BIRIR

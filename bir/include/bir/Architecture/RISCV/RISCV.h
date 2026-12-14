@@ -9,7 +9,6 @@
 #ifndef BIR_ARCHITECTURE_RISCV_RISCV_H
 #define BIR_ARCHITECTURE_RISCV_RISCV_H
 
-#include "bir/Architecture/RISCV/IL/RISCV.h"
 #include "bir/IR/Architecture.h"
 
 namespace bir {
@@ -17,12 +16,8 @@ class RISCV final : public Architecture {
 public:
   explicit RISCV(BIRContext *context);
 
-  /// Return the hardwired zero for x0 and the implicit input for x1 through
-  /// x31.
+  /// Return zero for x0 and the implicit input for x1 through x31.
   Value getX(unsigned index) const;
-
-  ControlFlow getControlFlow(riscv::J jump) const;
-  ControlFlow getControlFlow(riscv::Ret) const;
 
 private:
   Value registers[31];

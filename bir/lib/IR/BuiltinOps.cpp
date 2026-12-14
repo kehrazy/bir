@@ -40,6 +40,10 @@ void Store::print(OpAsmPrinter &printer) {
   printer << getDestination() << " = " << getSource();
 }
 
+void BoolToInt::print(OpAsmPrinter &printer) {
+  printer << "bool_to_int(" << getInput() << ')';
+}
+
 ControlFlow Jump::getControlFlow() {
   if (auto constant = getTarget().getOwner<Constant>()) {
     const APInt &address = constant.getValue().getValue();
@@ -130,6 +134,10 @@ SLt OpBuilder::slt(Value lhs, Value rhs) {
 
 ULt OpBuilder::ult(Value lhs, Value rhs) {
   return ULt::create(*this, readOperand(*this, lhs), readOperand(*this, rhs));
+}
+
+BoolToInt OpBuilder::boolToInt(IntegerType type, Value input) {
+  return BoolToInt::create(*this, type, readOperand(*this, input));
 }
 
 Jump OpBuilder::jump(uint64_t address) {
