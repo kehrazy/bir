@@ -34,6 +34,16 @@ def Vector_Broadcast : Vector_Op<"broadcast", [NoMemoryEffect]> {
   let hasVerifier = 1;
 }
 
+def Vector_Step : Vector_Op<"step", [NoMemoryEffect]> {
+  let summary = "Produce the sequence of lane indices from zero to N-1";
+  let description = [{
+    The result is a rank-one vector of integers at least eight bits wide.
+    Each lane index is truncated to the result element width.
+  }];
+  let results = (outs BIR_Vector:$result);
+  let hasVerifier = 1;
+}
+
 def Vector_Shuffle : Vector_Op<"shuffle", [NoMemoryEffect]> {
   let summary = "Select rows from two fixed vectors";
   let description = [{

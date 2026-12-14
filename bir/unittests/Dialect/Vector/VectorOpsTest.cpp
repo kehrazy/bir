@@ -30,6 +30,18 @@ TEST(VectorOpsTest, Broadcast) {
   EXPECT_TRUE(failed(broadcast(b.getVectorType({1, 4, 8}, b.getI32Type()))));
 }
 
+TEST(VectorOpsTest, Step) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto step = [&](Type type) { return verify(vector::Step::create(b, type)); };
+  EXPECT_TRUE(succeeded(step(b.getVectorType({256}, b.getI8Type()))));
+  EXPECT_TRUE(succeeded(step(b.getVectorType({-1}, b.getI32Type()))));
+  ScopedDiagnosticHandler handler(&ctx, [](Diagnostic &) {});
+  EXPECT_TRUE(failed(step(b.getVectorType({8, 8}, b.getI16Type()))));
+  EXPECT_TRUE(failed(step(b.getVectorType({4}, b.getF32Type()))));
+  EXPECT_TRUE(failed(step(b.getVectorType({4}, b.getI4Type()))));
+}
+
 TEST(VectorOpsTest, Shuffle) {
   BIRContext ctx;
   ImplicitLocOpBuilder b(UnknownLoc::get(&ctx));

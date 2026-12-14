@@ -37,6 +37,16 @@ void vector::Broadcast::print(OpAsmPrinter &printer) {
   printer << "broadcast(" << getSource() << ')';
 }
 
+LogicalResult vector::Step::verify() {
+  auto element = dyn_cast<IntegerType>(getType().getElementType());
+  if (getType().getShape().size() != 1 || !element || element.getWidth() < 8)
+    return emitOpError(
+        "expected a rank-one vector of integers at least 8 bits wide");
+  return success();
+}
+
+void vector::Step::print(OpAsmPrinter &printer) { printer << "step()"; }
+
 LogicalResult vector::Shuffle::verify() {
   VectorType lhs = getV1().getType(), rhs = getV2().getType();
   VectorType result = getType();
