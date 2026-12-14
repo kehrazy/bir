@@ -21,6 +21,7 @@ add_subdirectory(lib)
 if(LLVM_INCLUDE_TESTS)
   add_subdirectory(test/lib/Dialect/Test)
 endif()
+add_subdirectory(tools/bir-lift)
 add_subdirectory(tools/bir-opt)
 
 if(LLVM_INCLUDE_TESTS)

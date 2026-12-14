@@ -1,0 +1,4 @@
+# RUN: not bir-lift --mode=long64 --hex %s 2>&1 | FileCheck %s
+
+# CHECK: :[[#@LINE+1]]:5: error: expected two hex digits
+90, 4

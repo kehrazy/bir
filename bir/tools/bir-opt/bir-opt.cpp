@@ -8,7 +8,7 @@
 
 #include "bir/Architecture/Python/Python.h"
 #include "bir/Architecture/RISCV/RISCV.h"
-#include "bir/Architecture/X86/X86Architecture.h"
+#include "bir/Architecture/X86/X86Options.h"
 #include "bir/Dialect/SCF/IR/SCFOps.h"
 #include "bir/Dialect/Vector/IR/VectorOps.h"
 #include "bir/IR/DialectRegistry.h"
@@ -30,16 +30,8 @@ cl::opt<Arch>
                  cl::values(clEnumValN(Arch::X86, "x86", "X86"),
                             clEnumValN(Arch::RISCV, "riscv", "RISC-V"),
                             clEnumValN(Arch::Python, "python", "Python")));
-cl::opt<x86::Mode> mode(
-    "mode", cl::desc("X86 machine mode"),
-    cl::values(
-        clEnumValN(x86::Mode::Long64, "long64", "64-bit"),
-        clEnumValN(x86::Mode::Compat32, "compat32", "32-bit compatibility"),
-        clEnumValN(x86::Mode::Compat16, "compat16", "16-bit compatibility"),
-        clEnumValN(x86::Mode::Legacy32, "legacy32", "32-bit protected"),
-        clEnumValN(x86::Mode::Legacy16, "legacy16", "16-bit protected"),
-        clEnumValN(x86::Mode::Real32, "real32", "32-bit real"),
-        clEnumValN(x86::Mode::Real16, "real16", "16-bit real")));
+cl::opt<x86::Mode> mode("mode", cl::desc("X86 machine mode"),
+                        x86::getModeValues());
 } // namespace
 
 static LogicalResult configure(DialectRegistry &registry) {

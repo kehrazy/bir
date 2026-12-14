@@ -1,0 +1,28 @@
+//===- X86Options.h - X86 command-line options ------------------*- C++ -*-===//
+//
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+
+#ifndef BIR_ARCHITECTURE_X86_X86OPTIONS_H
+#define BIR_ARCHITECTURE_X86_X86OPTIONS_H
+
+#include "bir/Architecture/X86/X86Architecture.h"
+#include "llvm/Support/CommandLine.h"
+
+namespace bir::x86 {
+inline llvm::cl::ValuesClass getModeValues() {
+  return llvm::cl::values(
+      clEnumValN(Mode::Long64, "long64", "64-bit"),
+      clEnumValN(Mode::Compat32, "compat32", "32-bit compatibility"),
+      clEnumValN(Mode::Compat16, "compat16", "16-bit compatibility"),
+      clEnumValN(Mode::Legacy32, "legacy32", "32-bit protected"),
+      clEnumValN(Mode::Legacy16, "legacy16", "16-bit protected"),
+      clEnumValN(Mode::Real32, "real32", "32-bit real"),
+      clEnumValN(Mode::Real16, "real16", "16-bit real"));
+}
+} // namespace bir::x86
+
+#endif // BIR_ARCHITECTURE_X86_X86OPTIONS_H

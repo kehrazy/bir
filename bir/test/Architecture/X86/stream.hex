@@ -1,0 +1,12 @@
+# RUN: bir-lift --mode=long64 --base-address=0x1000 --hex %s | FileCheck %s
+# RUN: bir-lift --mode=long64 --base-address=0x1000 --hex --bir-print-op-generic %s | \
+# RUN:   bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s --check-prefix=LOC
+
+# CMP, JNZ. The branch uses the comparison and the address after the jump.
+# CHECK: load(eax) - 1
+# CHECK: scf.if (load(eax) == 1 ^ 1)
+# CHECK: jump 4091 : i64
+# LOC: loc(bytes<0x1000, 3>)
+# LOC: loc(bytes<0x1003, 2>)
+83 f8 01
+75f6
