@@ -81,6 +81,29 @@ TEST(NamedAttrListTest, DictionaryUniquing) {
   EXPECT_FALSE(list.getDictionary(&ctx).contains("z"));
 }
 
+TEST(InstructionAttributeTest, AttributeStorage) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  InstructionState state(b.getUnknownLoc(), "test.producer");
+  auto name = b.getStringAttr("test.effect");
+  auto kind = b.getI8IntegerAttr(1);
+  state.addAttribute(name, kind);
+  auto *first = b.create(state);
+  InstructionState moved(std::move(state));
+  auto *second = b.create(moved);
+  EXPECT_EQ(first->getAttrDictionary(), second->getAttrDictionary());
+  EXPECT_EQ(first->getAttrOfType<IntegerAttr>("test.effect"), kind);
+  EXPECT_FALSE(first->getAttrOfType<StringAttr>(name));
+  first->setAttr(name, b.getStringAttr("changed"));
+  EXPECT_TRUE(first->hasAttrOfType<StringAttr>("test.effect"));
+  EXPECT_EQ(second->getAttr(name), kind);
+  EXPECT_EQ(first->removeAttr(name), b.getStringAttr("changed"));
+  EXPECT_FALSE(first->hasAttr(name));
+  EXPECT_FALSE(first->removeAttr(name));
+  first->setAttrs(second->getAttrs());
+  EXPECT_EQ(first->getAttrDictionary(), second->getAttrDictionary());
+}
+
 TEST(IntegerAttrTest, CorrectBitWidths) {
   BIRContext context;
 

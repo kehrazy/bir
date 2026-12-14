@@ -58,6 +58,40 @@ public:
     return name.hasTrait<Trait>();
   }
 
+  DictionaryAttr getAttrDictionary() { return attrs; }
+  ArrayRef<NamedAttribute> getAttrs() { return attrs.getValue(); }
+  void setAttrs(DictionaryAttr dictionary) {
+    assert(dictionary && dictionary.getContext() == getContext() &&
+           "invalid dictionary");
+    attrs = dictionary;
+  }
+  void setAttrs(ArrayRef<NamedAttribute> attributes) {
+    setAttrs(DictionaryAttr::get(getContext(), attributes));
+  }
+  Attribute getAttr(StringRef name) { return attrs.get(name); }
+  Attribute getAttr(StringAttr name) { return attrs.get(name); }
+  template <typename AttrClass, typename NameT>
+  AttrClass getAttrOfType(NameT &&name) {
+    return llvm::dyn_cast_if_present<AttrClass>(
+        getAttr(std::forward<NameT>(name)));
+  }
+  bool hasAttr(StringAttr name) { return attrs.contains(name); }
+  bool hasAttr(StringRef name) { return attrs.contains(name); }
+  template <typename AttrClass, typename NameT>
+  bool hasAttrOfType(NameT &&name) {
+    return static_cast<bool>(
+        getAttrOfType<AttrClass>(std::forward<NameT>(name)));
+  }
+
+  void setAttr(StringAttr name, Attribute value);
+  void setAttr(StringRef name, Attribute value) {
+    setAttr(StringAttr::get(getContext(), name), value);
+  }
+  Attribute removeAttr(StringAttr name);
+  Attribute removeAttr(StringRef name) {
+    return removeAttr(StringAttr::get(getContext(), name));
+  }
+
   /// Returns the properties storage size.
   int getPropertiesStorageSize() const {
     return ((int)propertiesStorageSize) * 8;
@@ -190,6 +224,7 @@ private:
     return *getTrailingObjects<detail::OperandStorage>();
   }
 
+  DictionaryAttr attrs;
   Location location;
   InstructionName name;
   uint32_t numResults;

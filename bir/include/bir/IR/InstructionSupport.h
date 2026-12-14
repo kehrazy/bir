@@ -470,6 +470,15 @@ struct InstructionState {
     properties = PropertyRef(TypeID::get<T>(), &newProperties);
   }
 
+  void addAttribute(StringRef name, Attribute attr) {
+    attributes.append(name, attr);
+  }
+  void addAttribute(StringAttr name, Attribute attr) {
+    attributes.append(name, attr);
+  }
+  void addAttributes(ArrayRef<NamedAttribute> attrs) {
+    attributes.append(attrs);
+  }
   void addOperands(ValueRange values) {
     operands.append(values.begin(), values.end());
   }
@@ -481,6 +490,7 @@ struct InstructionState {
   InstructionName name;
   SmallVector<Value, 4> operands;
   SmallVector<Type, 2> types;
+  NamedAttrList attributes;
 
 private:
   PropertyRef properties;

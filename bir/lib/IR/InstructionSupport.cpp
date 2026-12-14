@@ -157,6 +157,7 @@ NamedAttrList::operator ArrayRef<NamedAttribute>() const { return attrs; }
 InstructionState::InstructionState(InstructionState &&other)
     : location(other.location), name(other.name),
       operands(std::move(other.operands)), types(std::move(other.types)),
+      attributes(std::move(other.attributes)),
       properties(std::exchange(other.properties, {})),
       propertiesDeleter(std::exchange(other.propertiesDeleter, nullptr)) {}
 

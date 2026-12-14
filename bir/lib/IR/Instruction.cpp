@@ -45,6 +45,7 @@ Instruction *Instruction::create(const InstructionState &state) {
   auto *inst = new (storage + prefix)
       Instruction(state.location, state.name, needsOperands, state.types.size(),
                   opPropertiesAllocSize);
+  inst->attrs = state.attributes.getDictionary(context);
   if (opPropertiesAllocSize)
     state.name.initOpProperties(inst->getPropertiesStorage(),
                                 state.getRawProperties());
@@ -270,4 +271,21 @@ LogicalResult OpTrait::impl::verifySameOperandsAndResultType(Instruction *op) {
       return op->emitOpError() << "result #" << i << " has type "
                                << result.getType() << ", expected " << type;
   return success();
+}
+
+void Instruction::setAttr(StringAttr name, Attribute value) {
+  assert(name && name.getContext() == getContext() && "invalid attribute name");
+  assert(value && value.getContext() == getContext() &&
+         "invalid attribute value");
+  NamedAttrList attributes(attrs);
+  if (attributes.set(name, value) != value)
+    attrs = attributes.getDictionary(getContext());
+}
+
+Attribute Instruction::removeAttr(StringAttr name) {
+  NamedAttrList attributes(attrs);
+  Attribute removedAttr = attributes.erase(name);
+  if (removedAttr)
+    attrs = attributes.getDictionary(getContext());
+  return removedAttr;
 }
