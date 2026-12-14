@@ -324,6 +324,25 @@ def BIR_Select : BIR_Op<"select", [NoMemoryEffect,
   let hasCustomAssemblyFormat = 1;
 }
 
+def BIR_Nop : BIR_Op<"nop", [NoMemoryEffect]> {
+  let summary = "Preserve an instruction location without changing state";
+  let hasCustomAssemblyFormat = 1;
+}
+
+def BIR_Trap : BIR_Op<"trap", [
+    DeclareOpInterfaceMethods<ControlFlowInterface>]> {
+  let summary = "Raise the target exception identified by the given code";
+  let arguments = (ins AnyBits:$code);
+  let hasCustomAssemblyFormat = 1;
+}
+
+def BIR_Call : BIR_Op<"call", [
+    DeclareOpInterfaceMethods<ControlFlowInterface>]> {
+  let summary = "Call a target address after establishing the return linkage";
+  let arguments = (ins AnyBits:$target);
+  let hasCustomAssemblyFormat = 1;
+}
+
 def BIR_Jump : BIR_Op<"jump", [
     DeclareOpInterfaceMethods<ControlFlowInterface>]> {
   let summary = "Transfer control to a target address";

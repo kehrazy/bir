@@ -21,6 +21,7 @@ class AShr;
 class Add;
 class And;
 class Bitcast;
+class Call;
 class Constant;
 class Deref;
 class Div;
@@ -31,6 +32,7 @@ class Jump;
 class LShr;
 class Load;
 class Mul;
+class Nop;
 class Or;
 class Return;
 class SExt;
@@ -40,6 +42,7 @@ class Shl;
 class Sqrt;
 class Store;
 class Sub;
+class Trap;
 class Trunc;
 class ULt;
 class Unknown;
@@ -269,6 +272,10 @@ public:
   std::enable_if_t<std::is_arithmetic_v<T>, Div> div(T lhs, Value rhs);
   Sqrt sqrt(Value input, Value roundingMode = {});
   FMA fma(Value lhs, Value rhs, Value addend, Value roundingMode = {});
+
+  Call call(Value target);
+  Nop nop();
+  Trap trap(Value code);
 
   Jump jump(uint64_t address);
   Jump jump(Value target);

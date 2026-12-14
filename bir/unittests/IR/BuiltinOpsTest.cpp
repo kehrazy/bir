@@ -47,6 +47,18 @@ TEST(BuiltinOpsTest, ControlFlow) {
   BIRContext ctx;
   OpBuilder b(&ctx);
   auto *target = ctx.getOrLoadArchitecture<test::TestArchitecture>();
+  auto nop = b.nop();
+  ASSERT_TRUE(succeeded(verify(nop)));
+  EXPECT_TRUE(getEffectsRecursively(nop)->empty());
+  auto call = b.call(b.constant(b.getI32Type(), 0x1000));
+  ASSERT_TRUE(succeeded(verify(call)));
+  EXPECT_EQ(call.getControlFlow().getTarget(), 0x1000u);
+  EXPECT_EQ(call.getControlFlow().getKind(), ControlFlow::Kind::Call);
+  call.getTargetMutable().set(b.load(target->a));
+  EXPECT_FALSE(call.getControlFlow().getTarget());
+  auto trap = b.trap(b.constant(b.getI8Type(), 3));
+  ASSERT_TRUE(succeeded(verify(trap)));
+  EXPECT_EQ(trap.getControlFlow().getKind(), ControlFlow::Kind::Trap);
   auto jump = b.jump(0xffffffff80000000ULL);
   ASSERT_TRUE(succeeded(verify(jump)));
   auto iface = cast<ControlFlowInterface>(jump.getInstruction());

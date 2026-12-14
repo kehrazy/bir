@@ -77,6 +77,18 @@ static std::optional<uint64_t> getConstantTarget(Value target) {
   return std::nullopt;
 }
 
+void Nop::print(OpAsmPrinter &printer) { printer << "nop"; }
+
+ControlFlow Trap::getControlFlow() { return ControlFlow::getTrap(); }
+
+void Trap::print(OpAsmPrinter &printer) { printer << "trap " << getCode(); }
+
+ControlFlow Call::getControlFlow() {
+  return ControlFlow::getCall(getConstantTarget(getTarget()));
+}
+
+void Call::print(OpAsmPrinter &printer) { printer << "call " << getTarget(); }
+
 ControlFlow Jump::getControlFlow() {
   return ControlFlow::getJump(getConstantTarget(getTarget()));
 }
@@ -208,6 +220,12 @@ Sqrt OpBuilder::sqrt(Value input, Value roundingMode) {
 FMA OpBuilder::fma(Value lhs, Value rhs, Value addend, Value roundingMode) {
   return FMA::create(*this, lhs, rhs, addend, roundingMode);
 }
+
+Call OpBuilder::call(Value target) { return Call::create(*this, target); }
+
+Nop OpBuilder::nop() { return Nop::create(*this); }
+
+Trap OpBuilder::trap(Value code) { return Trap::create(*this, code); }
 
 Jump OpBuilder::jump(uint64_t address) {
   return jump(constant(getIntegerAttr(getI64Type(), APInt(64, address))));
