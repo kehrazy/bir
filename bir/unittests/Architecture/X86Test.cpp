@@ -698,6 +698,43 @@ TEST(X86Test, ShiftConditions) {
             b.getIntegerAttr(b.getI1Type(), 0));
 }
 
+TEST(X86Test, VariableShiftConditions) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  auto cmp = target->decode({0x39, 0xd8}, 0);
+  auto shr = target->decode({0xd3, 0xe8}, 2);
+  auto jz = target->decode({0x74, 0xfa}, 4);
+  ASSERT_TRUE(succeeded(cmp) && succeeded(shr) && succeeded(jz));
+  X86::InstructionStream stream(*target);
+  auto before = stream.lift(*cmp, b);
+  auto root = stream.lift(*shr, b);
+  ASSERT_TRUE(succeeded(before) && succeeded(root) && succeeded(verify(*root)));
+  auto shift = cast<Store>(*root).getSource().getOwner<LShr>();
+  ASSERT_TRUE(shift && shift.getFlagsAttr().isConditional());
+  EXPECT_TRUE(shift.getResult().hasOneUse());
+  auto count = shift.getRhs().getOwner<And>();
+  EXPECT_EQ(
+      count.getLhs().getOwner<ZExt>().getInput().getOwner<Load>().getSource(),
+      target->cl);
+  auto branch = stream.lift(*jz, b);
+  ASSERT_TRUE(succeeded(branch) && succeeded(verify(*branch)));
+  auto condition = cast<scf::If>(*branch).getCondition().getOwner<Select>();
+  ASSERT_TRUE(condition);
+  EXPECT_EQ(condition.getCondition().getOwner<Eq>().getLhs(), shift.getRhs());
+  EXPECT_EQ(condition.getTrueValue().getOwner<Eq>().getLhs(),
+            cast<Sub>(*before).getLhs());
+  EXPECT_EQ(condition.getFalseValue().getOwner<Eq>().getLhs(),
+            shift.getResult());
+  EXPECT_TRUE(target->rflags.use_empty());
+  auto overflow = stream.getCondition(b, b.getAttr<x86::OverflowAttr>());
+  ASSERT_TRUE(succeeded(overflow));
+  auto defined =
+      overflow->getOwner<Select>().getFalseValue().getOwner<Select>();
+  ASSERT_TRUE(defined);
+  EXPECT_TRUE(defined.getFalseValue().getOwner<Unknown>());
+}
+
 TEST(X86Test, BMI2Shift) {
   BIRContext ctx;
   OpBuilder b(&ctx);

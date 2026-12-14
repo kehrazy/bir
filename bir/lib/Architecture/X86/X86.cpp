@@ -840,6 +840,39 @@ x86::FlagsAttr::materializeCondition(OpBuilder &builder, Instruction *producer,
   });
 }
 
+static FailureOr<Value> materializeFlag(OpBuilder &b, Instruction *producer,
+                                        Attribute flag) {
+  Attribute test;
+  if (isa<x86::CFAttr>(flag))
+    test = b.getAttr<x86::BelowAttr>();
+  else if (isa<x86::ZFAttr>(flag))
+    test = b.getAttr<x86::EqualAttr>();
+  else if (isa<x86::SFAttr>(flag))
+    test = b.getAttr<x86::SignAttr>();
+  else if (isa<x86::OFAttr>(flag))
+    test = b.getAttr<x86::OverflowAttr>();
+  else
+    test = b.getAttr<x86::ParityAttr>();
+  return cast<FlagsInterface>(producer).materializeCondition(b, test);
+}
+
+static Value applyConditionalShift(OpBuilder &builder, Instruction *shift,
+                                   Attribute flag, Value previous) {
+  ImplicitLocOpBuilder b(shift->getLoc(), builder);
+  Value count = shift->getOperand(1);
+  auto type = cast<IntegerType>(count.getType());
+  Value value = getShiftFlag(b, shift, flag);
+  if (isa<x86::OFAttr>(flag)) {
+    Value one = b.eq(count, b.constant(type, 1));
+    value = b.select(one, value, b.unknown(b.getI1Type()));
+  } else if (isa<x86::CFAttr>(flag) && !isa<AShr>(shift) &&
+             type.getWidth() < 32) {
+    Value inRange = b.ult(count, b.constant(type, type.getWidth()));
+    value = b.select(inRange, value, b.unknown(b.getI1Type()));
+  }
+  return b.select(b.eq(count, b.constant(type, 0)), previous, value);
+}
+
 FailureOr<Value>
 X86::InstructionStream::getCondition(OpBuilder &b,
                                      FlagConditionAttrInterface predicate) {
@@ -855,9 +888,15 @@ X86::InstructionStream::getCondition(OpBuilder &b,
 
   // When one producer determines the condition, let it fold comparisons
   // directly to the original operands.
-  auto *producer = writers.lookup(flags.front());
+  auto definiteWriter = [&](Attribute flag) -> Instruction * {
+    auto it = writers.find(flag);
+    if (it == writers.end() || !it->second.conditional.empty())
+      return nullptr;
+    return it->second.writer.value_or(nullptr);
+  };
+  auto *producer = definiteWriter(flags.front());
   if (producer && llvm::all_of(flags, [&](Attribute flag) {
-        return writers.lookup(flag) == producer;
+        return definiteWriter(flag) == producer;
       })) {
     auto writer = cast<FlagsInterface>(producer);
     auto result = writer.materializeCondition(b, predicate);
@@ -871,8 +910,8 @@ X86::InstructionStream::getCondition(OpBuilder &b,
   llvm::SmallDenseMap<Attribute, Value, 4> bits;
   Value incoming;
   for (Attribute flag : flags) {
-    auto it = writers.find(flag);
-    if (it == writers.end()) {
+    const auto &state = writers[flag];
+    if (!state.writer) {
       if (!incoming)
         incoming = b.load(target.rflags);
       unsigned shift = isa<x86::CFAttr>(flag)   ? 0
@@ -884,26 +923,18 @@ X86::InstructionStream::getCondition(OpBuilder &b,
       if (shift)
         value = b.lshr(value, b.constant(value.getType(), shift));
       bits[flag] = b.trunc(b.getI1Type(), value);
-      continue;
+    } else if (!*state.writer) {
+      if (state.conditional.empty())
+        return failure();
+      bits[flag] = b.unknown(b.getI1Type());
+    } else {
+      auto bit = materializeFlag(b, *state.writer, flag);
+      if (failed(bit))
+        return failure();
+      bits[flag] = *bit;
     }
-    if (!it->second)
-      return failure();
-    auto writer = cast<FlagsInterface>(it->second);
-    Attribute test;
-    if (isa<x86::CFAttr>(flag))
-      test = b.getAttr<x86::BelowAttr>();
-    else if (isa<x86::ZFAttr>(flag))
-      test = b.getAttr<x86::EqualAttr>();
-    else if (isa<x86::SFAttr>(flag))
-      test = b.getAttr<x86::SignAttr>();
-    else if (isa<x86::OFAttr>(flag))
-      test = b.getAttr<x86::OverflowAttr>();
-    else
-      test = b.getAttr<x86::ParityAttr>();
-    auto bit = writer.materializeCondition(b, test);
-    if (failed(bit))
-      return failure();
-    bits[flag] = *bit;
+    for (Instruction *shift : state.conditional)
+      bits[flag] = applyConditionalShift(b, shift, flag, bits[flag]);
   }
   auto result = buildCondition(
       b, predicate, [&](Attribute flag) { return bits.lookup(flag); });

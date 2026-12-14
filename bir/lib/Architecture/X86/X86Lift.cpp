@@ -2944,11 +2944,31 @@ X86::InstructionStream::lift(const DecodedInstruction &inst,
     return result;
 
   conditions.clear();
-  for (Attribute flag : flags.getWrittenFlags()) {
-    FlagsInterface writer = findReachingFlagWrite({*result}, flag);
-    writers[flag] = writer ? writer.getInstruction() : nullptr;
-  }
+  Instruction *expression = *result;
+  if (auto store = dyn_cast<Store>(expression))
+    expression = store.getSource().getOwner();
+
+  auto record = [&](Attribute flag, bool undefined) {
+    auto &state = writers[flag];
+    // A runtime shift count may be zero. Preserve the previous writer
+    // without materializing either expression until a condition uses it.
+    if (flags.isConditional() &&
+        llvm::isa_and_present<Shl, LShr, AShr>(expression)) {
+      state.conditional.push_back(expression);
+      return;
+    }
+    state.conditional.clear();
+    if (undefined) {
+      state.writer = nullptr;
+      return;
+    }
+    auto writer = findReachingFlagWrite({*result}, flag);
+    state.writer = writer ? writer.getInstruction() : nullptr;
+  };
+  for (Attribute flag : flags.getWrittenFlags())
+    if (!llvm::is_contained(flags.getUndefinedFlags(), flag))
+      record(flag, /*undefined=*/false);
   for (Attribute flag : flags.getUndefinedFlags())
-    writers[flag] = nullptr;
+    record(flag, /*undefined=*/true);
   return result;
 }

@@ -13,6 +13,7 @@
 #include "bir/IR/Architecture.h"
 #include "bir/Interfaces/ControlFlowInterfaces.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/SmallVector.h"
 
 extern "C" {
 #include "xed/xed-interface.h"
@@ -99,7 +100,12 @@ public:
 
   private:
     const X86 &target;
-    llvm::SmallDenseMap<Attribute, Instruction *, 8> writers;
+    struct FlagState {
+      // An absent writer denotes a live-in. A null writer kills the flag.
+      std::optional<Instruction *> writer;
+      SmallVector<Instruction *, 1> conditional;
+    };
+    llvm::SmallDenseMap<Attribute, FlagState, 8> writers;
     llvm::SmallDenseMap<Attribute, Value, 4> conditions;
   };
 
