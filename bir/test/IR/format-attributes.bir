@@ -10,3 +10,21 @@ nop {layout = #test.layout<name = "quoted", offset = 2, alignment = 1>}
 
 // CHECK: test.format_qualified <name = "x", offset = 1>, #test.layout<name = "y", offset = 2> -> <16>, !test.width<8>
 test.format_qualified #test.layout<name = "x", offset = 1>, #test.layout<name = "y", offset = 2> -> !test.width<16>, !test.width<8>
+
+// CHECK: test.oilist fast, exact, label = "foo" attributes {other}
+// GENERIC: "test.oilist"() {exact, fast, label = "foo", other}
+test.oilist label = "foo", exact, fast attributes {other}
+
+// CHECK: test.oilist{{$}}
+test.oilist
+
+// CHECK: test.format_optional enabled label "a"
+// GENERIC: "test.format_optional"() {enabled, label = "a"}
+test.format_optional enabled label "a"
+
+// CHECK: test.format_optional disabled
+// GENERIC: "test.format_optional"() : () -> ()
+test.format_optional disabled
+
+// CHECK: nop {x, y}
+nop {x, y = unit}

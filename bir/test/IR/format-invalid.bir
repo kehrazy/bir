@@ -27,3 +27,23 @@ nop {layout = #test.layout<name = "foo">}
 
 // expected-error @+1 {{inherent attribute 'first' cannot be parsed from attr-dict}}
 test.format_qualified <name = "x", offset = 1>, #test.layout<name = "y", offset = 2> {first = "bad"} -> <16>, !test.width<8>
+
+// -----
+
+// expected-error @+1 {{`fast` clause can appear at most once}}
+test.oilist fast, fast
+
+// -----
+
+// expected-error @+1 {{expected ',' between oilist clauses}}
+test.oilist exact fast
+
+// -----
+
+// expected-error @+1 {{expected oilist clause after separator}}
+test.oilist fast,
+
+// -----
+
+// expected-error @+1 {{expected attribute value}}
+test.format_optional enabled label

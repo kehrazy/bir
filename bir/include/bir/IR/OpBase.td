@@ -30,7 +30,15 @@ class BIR_Attr<string cppType, string desc>
   let cppIncludes = ["bir/IR/BuiltinAttributes.h"];
 }
 
+def BIR_UnitAttr : BIR_Attr<"::bir::UnitAttr", "unit attribute"> {
+  let isOptional = 1;
+  let returnType = "bool";
+  let convertFromStorage = "static_cast<bool>($_self)";
+  let constBuilderCall = "($0 ? $_builder.getUnitAttr() : ::bir::UnitAttr())";
+}
+
 def BIR_StringAttr : BIR_Attr<"::bir::StringAttr", "string"> {
+  let constBuilderCall = "$_builder.getStringAttr($0)";
   let returnType = "::llvm::StringRef";
   let convertFromStorage = "$_self.getValue()";
 }

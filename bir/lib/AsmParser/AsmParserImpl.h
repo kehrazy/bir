@@ -66,8 +66,8 @@ public:
                                              Type type) override {
     if (!parser.getToken().isAny(Token::string, Token::integer, Token::minus,
                                  Token::floatliteral, Token::kw_array,
-                                 Token::l_brace, Token::hash_identifier,
-                                 Token::kw_loc))
+                                 Token::kw_unit, Token::l_brace,
+                                 Token::hash_identifier, Token::kw_loc))
       return std::nullopt;
     return parser.parseAttribute(attr, type);
   }

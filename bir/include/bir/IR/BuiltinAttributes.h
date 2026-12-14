@@ -24,6 +24,13 @@ struct IntegerAttrStorage;
 struct StringAttrStorage;
 } // namespace detail
 
+/// An attribute whose presence is its only value.
+class UnitAttr
+    : public Attribute::AttrBase<UnitAttr, Attribute, AttributeStorage> {
+public:
+  using Base::Base;
+};
+
 class DenseI64ArrayAttr
     : public Attribute::AttrBase<DenseI64ArrayAttr, Attribute,
                                  detail::ArrayAttrStorage<int64_t>> {

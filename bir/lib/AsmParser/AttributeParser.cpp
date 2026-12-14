@@ -160,10 +160,14 @@ ParseResult Parser::parseDictionary(DictionaryAttr &dict) {
   auto parseEntry = [&]() -> LogicalResult {
     std::string name;
     Attribute value;
-    if (failed(parseName(name)) ||
-        failed(parseToken(Token::equal, "expected '='")) ||
-        failed(parseAttribute(value)))
+    if (failed(parseName(name)))
       return failure();
+    if (consumeIf(Token::equal)) {
+      if (failed(parseAttribute(value)))
+        return failure();
+    } else {
+      value = UnitAttr::get(context);
+    }
     if (name.empty())
       return emitError("expected non-empty attribute name");
     attrs.append(name, value);
@@ -298,8 +302,14 @@ ParseResult Parser::parseAttribute(Attribute &attr, Type type) {
   }
   if (getToken().is(Token::kw_loc))
     return parseLocation(attr);
+  if (consumeIf(Token::kw_unit)) {
+    attr = UnitAttr::get(context);
+    return success();
+  }
   if (consumeIf(Token::kw_array))
     return parseArray(attr);
+  if (getToken().isNot(Token::integer, Token::floatliteral, Token::minus))
+    return emitError("expected attribute value");
   return parseNumber(attr, type);
 }
 

@@ -69,3 +69,19 @@ def FormatQualifiedOp : TEST_Op<"format_qualified"> {
     type($plain) `,` qualified(type($full))
   }];
 }
+
+def OIListOp : TEST_Op<"oilist"> {
+  let arguments = (ins BIR_UnitAttr:$fast, BIR_UnitAttr:$exact,
+                       OptionalAttr<BIR_StringAttr>:$label);
+  let assemblyFormat = [{
+    oilist<`,`>(`fast` $fast | `exact` $exact | `label` `=` $label)
+    attr-dict-with-keyword
+  }];
+}
+
+def FormatOptionalOp : TEST_Op<"format_optional"> {
+  let arguments = (ins BIR_UnitAttr:$enabled, OptionalAttr<BIR_StringAttr>:$label);
+  let assemblyFormat = [{
+    (`enabled` $enabled^) : (`disabled`)? (`label` $label^)? attr-dict
+  }];
+}

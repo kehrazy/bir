@@ -81,6 +81,10 @@ void AsmPrinter::Impl::printAttribute(Attribute attr, bool elideType) {
     os << "<<NULL ATTRIBUTE>>";
     return;
   }
+  if (isa<UnitAttr>(attr)) {
+    os << "unit";
+    return;
+  }
   if (auto array = dyn_cast<DenseI64ArrayAttr>(attr)) {
     os << "array<i64";
     if (!array.asArrayRef().empty()) {
@@ -98,8 +102,10 @@ void AsmPrinter::Impl::printAttribute(Attribute attr, bool elideType) {
         os << name;
       else
         printEscapedString(name);
-      os << " = ";
-      printAttribute(named.getValue());
+      if (!isa<UnitAttr>(named.getValue())) {
+        os << " = ";
+        printAttribute(named.getValue());
+      }
     });
     os << '}';
     return;
@@ -277,8 +283,10 @@ void OpAsmPrinter::printOptionalAttrDict(ArrayRef<NamedAttribute> attrs,
   os << " {";
   llvm::interleaveComma(toPrint, os, [&](NamedAttribute attr) {
     printKeywordOrString(attr.getName().getValue());
-    os << " = ";
-    printAttribute(attr.getValue());
+    if (!isa<UnitAttr>(attr.getValue())) {
+      os << " = ";
+      printAttribute(attr.getValue());
+    }
   });
   os << '}';
 }

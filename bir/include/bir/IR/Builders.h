@@ -99,6 +99,7 @@ public:
   NamedAttribute getNamedAttr(StringRef name, Attribute value) {
     return NamedAttribute(name, value);
   }
+  UnitAttr getUnitAttr() { return UnitAttr::get(context); }
   DenseI64ArrayAttr getDenseI64ArrayAttr(ArrayRef<int64_t> values) {
     return DenseI64ArrayAttr::get(context, values);
   }

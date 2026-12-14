@@ -96,6 +96,7 @@ TOK_KEYWORD(loc)
 TOK_KEYWORD(none)
 TOK_KEYWORD(ref)
 TOK_KEYWORD(true)
+TOK_KEYWORD(unit)
 TOK_KEYWORD(unknown)
 TOK_KEYWORD(vector)
 
