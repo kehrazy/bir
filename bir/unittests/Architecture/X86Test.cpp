@@ -763,6 +763,22 @@ TEST(X86Test, RejectUnrelatedFlags) {
   EXPECT_EQ(errors.size(), 2u);
 }
 
+TEST(X86Test, ExtendedDestination) {
+  BIRContext ctx;
+  OpBuilder b(&ctx);
+  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
+  auto inst = target->decode({0x62, 0xfc, 0xf4, 0x10, 0x83, 0xc0, 0x7f}, 0);
+  ASSERT_TRUE(succeeded(inst));
+  auto add = inst->lift(b);
+  ASSERT_TRUE(succeeded(add));
+  EXPECT_TRUE(succeeded(verify(*add)));
+  auto store = cast<Store>(*add);
+  EXPECT_EQ(store.getDestination(), target->r17);
+  EXPECT_EQ(
+      store.getSource().getOwner<Add>().getLhs().getOwner<Load>().getSource(),
+      target->r16);
+}
+
 TEST(X86Test, NamedInputs) {
   BIRContext ctx;
   OpBuilder b(&ctx);
@@ -772,6 +788,8 @@ TEST(X86Test, NamedInputs) {
   EXPECT_EQ(target->r15w.getType(), b.getI16Type());
   EXPECT_EQ(target->r15d.getType(), b.getI32Type());
   EXPECT_EQ(target->r15.getType(), b.getI64Type());
+  EXPECT_EQ(target->r16b.getType(), b.getI8Type());
+  EXPECT_EQ(target->r31.getType(), b.getI64Type());
   EXPECT_EQ(target->mm7.getType(), b.getI64Type());
   EXPECT_EQ(target->k1.getType(), b.getI64Type());
   EXPECT_EQ(target->xmm0.getType(), b.getIntegerType(128));
