@@ -55,7 +55,17 @@ Instruction *Instruction::create(const InstructionState &state) {
   return inst;
 }
 
+void Instruction::erase() {
+  assert(!erased && use_empty() && "expected a live instruction with no users");
+  destroy();
+}
+
 Instruction::~Instruction() {
+  if (!erased)
+    destroy();
+}
+
+void Instruction::destroy() {
   // A rewrite can make an older instruction refer to a younger one. Unlink
   // any such uses before reclaiming this instruction's result storage.
   if (hasOperandStorage)
@@ -67,6 +77,9 @@ Instruction::~Instruction() {
     else
       cast<detail::OutOfLineOpResult>(result.impl)->~OutOfLineOpResult();
   }
+  hasOperandStorage = false;
+  numResults = 0;
+  erased = true;
 }
 
 void Instruction::setOperands(ArrayRef<OpResult> operands) {

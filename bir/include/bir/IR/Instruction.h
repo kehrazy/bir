@@ -26,6 +26,11 @@ public:
 
   static Instruction *create(const InstructionState &state);
 
+  /// Unlink this instruction and release its storage. The instruction must
+  /// have no users. The arena retains its address until context destruction.
+  void erase();
+  bool isErased() const { return erased; }
+
   BIRContext *getContext() const { return name.getContext(); }
   TypeID getTypeID() const { return name.getTypeID(); }
   InstructionName getName() const { return name; }
@@ -102,9 +107,10 @@ public:
 private:
   Instruction(InstructionName name, bool hasOperandStorage, unsigned numResults)
       : name(name), numResults(numResults),
-        hasOperandStorage(hasOperandStorage) {}
+        hasOperandStorage(hasOperandStorage), erased(false) {}
 
   ~Instruction();
+  void destroy();
 
   static size_t prefixAllocSize(unsigned numOutOfLine, unsigned numInline) {
     return sizeof(detail::OutOfLineOpResult) * numOutOfLine +
@@ -131,6 +137,7 @@ private:
   InstructionName name;
   uint32_t numResults;
   bool hasOperandStorage : 1;
+  bool erased : 1;
 
   friend TrailingObjects;
   size_t numTrailingObjects(OverloadToken<detail::OperandStorage>) const {

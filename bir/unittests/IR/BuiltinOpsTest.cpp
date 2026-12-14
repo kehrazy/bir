@@ -40,6 +40,23 @@ TEST(BuiltinOpsTest, BuildExpression) {
   EXPECT_EQ(llvm::range_size(difference.getResult().getUses()), 2u);
 }
 
+TEST(BuiltinOpsTest, EraseSharedExpression) {
+  BIRContext context;
+  OpBuilder b(&context);
+  auto leaf = Unknown::create(b, b.getIntegerType(32));
+  auto shared = Sub::create(b, leaf, leaf);
+  auto first = Mul::create(b, shared, shared);
+  auto second = Add::create(b, shared, leaf);
+  first->erase();
+  EXPECT_TRUE(first->isErased());
+  EXPECT_TRUE(shared.getResult().hasOneUse());
+  EXPECT_EQ(*shared.getResult().user_begin(), second.getInstruction());
+  second->erase();
+  EXPECT_TRUE(shared->use_empty());
+  shared->erase();
+  EXPECT_TRUE(leaf->use_empty());
+}
+
 TEST(BuiltinOpsTest, CheckOperandAndResultTypes) {
   BIRContext context;
   OpBuilder b(&context);
