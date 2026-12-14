@@ -1,0 +1,35 @@
+// RUN: bir-opt --arch=x86 --mode=long64 --split-input-file --verify-diagnostics %s
+
+// expected-error @+1 {{unknown input 'missing'}}
+eax = missing + 4
+
+// -----
+
+// expected-error @+1 {{integer literal out of range for 'i8'}}
+al = 256
+
+// -----
+
+// expected-error @+2 {{'add' op operand #0 has type 'i8', expected 'i32'}}
+// expected-note @+1 {{operand #0 is a result of 'unknown'}}
+"add"("unknown"() : () -> i8, eax) : (i8, i32) -> i32
+
+// -----
+
+// expected-error @+1 {{duplicate attribute 'tag'}}
+"nop"() {tag = "one", tag = "two"} : () -> ()
+
+// -----
+
+// expected-error @+1 {{'constant' op requires property 'value'}}
+"constant"() <{}> : () -> i32
+
+// -----
+
+// expected-error @+1 {{'load' op result must have the source element type}}
+"load"(eax) : (i32) -> i8 loc(bytes<0xA000, 4>)
+
+// -----
+
+// expected-error @+1 {{expected 2 operand types, got 1}}
+"store"(eax, ebx) : (i32) -> ()

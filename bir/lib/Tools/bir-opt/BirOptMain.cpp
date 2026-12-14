@@ -15,6 +15,7 @@
 #include "llvm/Support/InitLLVM.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/SourceMgr.h"
+#include "llvm/Support/SourceMgrDiagnosticVerifier.h"
 #include "llvm/Support/ToolOutputFile.h"
 
 using namespace bir;
@@ -29,6 +30,9 @@ cl::opt<std::string> outputFilename("o", cl::desc("Output filename"),
 cl::opt<bool>
     printGeneric("bir-print-op-generic",
                  cl::desc("Print generic assembly with types and locations"));
+cl::opt<bool> verifyDiagnostics(
+    "verify-diagnostics",
+    cl::desc("Check emitted diagnostics against expected-* comments"));
 cl::opt<bool> allowUnregistered("allow-unregistered-dialect",
                                 cl::desc("Allow unregistered operations"));
 cl::opt<std::string> splitInputFile(
@@ -99,13 +103,28 @@ bir::BirOptMain(int argc, char **argv, StringRef toolName,
     if (failed(configure(config)))
       return failure();
 
+    using Verifier = llvm::SourceMgrDiagnosticVerifier;
+    std::optional<Verifier> verifier;
+    if (verifyDiagnostics)
+      verifier.emplace();
+
     auto report = [&](Diagnostic &diag) {
       llvm::SMLoc loc;
       if (auto range = dyn_cast<ByteRangeLoc>(diag.getLocation()))
         if (range.getOffset() <= source->getBufferSize())
           loc = llvm::SMLoc::getFromPointer(source->getBufferStart() +
                                             range.getOffset());
-      mgr.PrintMessage(loc, getDiagKind(diag.getSeverity()), diag.str());
+      auto kind = getDiagKind(diag.getSeverity());
+      if (!verifier)
+        return mgr.PrintMessage(loc, kind, diag.str());
+      auto [line, col] =
+          loc.isValid() ? mgr.getLineAndColumn(loc) : std::make_pair(0u, 0u);
+      auto result = verifier->process(llvm::errs(), mgr, kind, loc.isValid(),
+                                      source, line, col, diag.str());
+      if (result == Verifier::MatchResult::Unexpected)
+        mgr.PrintMessage(loc, SourceMgr::DK_Error,
+                         "unexpected " + Verifier::getDiagKindStr(kind) + ": " +
+                             diag.str());
     };
     ScopedDiagnosticHandler handler(&context, [&](Diagnostic &diag) {
       report(diag);
@@ -113,8 +132,11 @@ bir::BirOptMain(int argc, char **argv, StringRef toolName,
         report(note);
     });
     Block block;
-    if (failed(parseSourceString(source->getBuffer(), &block, config,
-                                 source->getBufferIdentifier())))
+    LogicalResult parsed = parseSourceString(
+        source->getBuffer(), &block, config, source->getBufferIdentifier());
+    if (verifier)
+      return success(verifier->verify(llvm::errs(), mgr));
+    if (failed(parsed))
       return failure();
     printBlock(block, os, printGeneric);
     return success();
