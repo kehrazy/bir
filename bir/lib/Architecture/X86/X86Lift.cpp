@@ -30,6 +30,8 @@ private:
   Instruction *liftPackedCompare(bool isSigned);
   Instruction *liftMove();
   Instruction *liftShuffle(unsigned groupSize, unsigned start = 0);
+  Instruction *liftUnpack(bool high);
+  Instruction *liftBlockShuffle();
   Instruction *liftBlend();
   Instruction *writeOperand(unsigned index, Value value);
 
@@ -253,6 +255,47 @@ Instruction *X86::Lifter::liftShuffle(unsigned groupSize, unsigned start) {
   return writeOperand(0, b.create<vector::Shuffle>(lhs, rhs, indices));
 }
 
+Instruction *X86::Lifter::liftUnpack(bool high) {
+  VectorType type = operands.vectorType;
+  unsigned lanes = type.getShape().front();
+  unsigned width = cast<IntegerType>(type.getElementType()).getWidth();
+  unsigned group = std::min(lanes, 128 / width);
+  Value lhs = readOperand(0);
+  // The MMX low forms take only four bytes from memory.
+  VectorType sourceType;
+  if (!high && operands.memory.elementType && group * width == 64)
+    sourceType = b.getVectorType({lanes / 2}, type.getElementType());
+  Value rhs = readOperand(1, sourceType);
+  SmallVector<int64_t, 16> indices;
+  for (unsigned base = 0; base < lanes; base += group) {
+    unsigned first = base + (high ? group / 2 : 0);
+    for (unsigned j = 0; j < group / 2; ++j) {
+      indices.push_back(first + j);
+      indices.push_back(lanes + first + j);
+    }
+  }
+  return writeOperand(0, b.create<vector::Shuffle>(lhs, rhs, indices));
+}
+
+Instruction *X86::Lifter::liftBlockShuffle() {
+  Value lhs = readOperand(0), rhs = readOperand(1);
+  VectorType type = operands.vectorType;
+  unsigned lanes = type.getShape().front();
+  unsigned group = 128 / cast<IntegerType>(type.getElementType()).getWidth();
+  unsigned groups = lanes / group;
+  unsigned imm = *operands.getControlByte();
+  SmallVector<int64_t, 16> indices;
+  for (unsigned i = 0; i < groups; ++i) {
+    unsigned base = (imm % groups) * group;
+    if (i >= groups / 2)
+      base += lanes;
+    for (unsigned j = 0; j < group; ++j)
+      indices.push_back(base + j);
+    imm /= groups;
+  }
+  return writeOperand(0, b.create<vector::Shuffle>(lhs, rhs, indices));
+}
+
 Instruction *X86::Lifter::liftBlend() {
   Value lhs = readOperand(0), rhs = readOperand(1);
   unsigned imm = *operands.getControlByte();
@@ -465,6 +508,37 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VPMULLD:
   case XED_ICLASS_VPMULLQ:
     return writeOperand(0, b.mul(readOperand(0), readOperand(1)));
+  case XED_ICLASS_PUNPCKHBW:
+  case XED_ICLASS_PUNPCKHWD:
+  case XED_ICLASS_PUNPCKHDQ:
+  case XED_ICLASS_PUNPCKHQDQ:
+  case XED_ICLASS_UNPCKHPS:
+  case XED_ICLASS_UNPCKHPD:
+  case XED_ICLASS_VPUNPCKHBW:
+  case XED_ICLASS_VPUNPCKHWD:
+  case XED_ICLASS_VPUNPCKHDQ:
+  case XED_ICLASS_VPUNPCKHQDQ:
+  case XED_ICLASS_VUNPCKHPS:
+  case XED_ICLASS_VUNPCKHPD:
+    return liftUnpack(/*high=*/true);
+  case XED_ICLASS_PUNPCKLBW:
+  case XED_ICLASS_PUNPCKLWD:
+  case XED_ICLASS_PUNPCKLDQ:
+  case XED_ICLASS_PUNPCKLQDQ:
+  case XED_ICLASS_UNPCKLPS:
+  case XED_ICLASS_UNPCKLPD:
+  case XED_ICLASS_VPUNPCKLBW:
+  case XED_ICLASS_VPUNPCKLWD:
+  case XED_ICLASS_VPUNPCKLDQ:
+  case XED_ICLASS_VPUNPCKLQDQ:
+  case XED_ICLASS_VUNPCKLPS:
+  case XED_ICLASS_VUNPCKLPD:
+    return liftUnpack(/*high=*/false);
+  case XED_ICLASS_VSHUFI32X4:
+  case XED_ICLASS_VSHUFF32X4:
+  case XED_ICLASS_VSHUFI64X2:
+  case XED_ICLASS_VSHUFF64X2:
+    return liftBlockShuffle();
   case XED_ICLASS_PSHUFW:
   case XED_ICLASS_PSHUFD:
   case XED_ICLASS_VPSHUFD:

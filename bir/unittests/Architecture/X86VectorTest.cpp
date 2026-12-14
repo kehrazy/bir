@@ -65,6 +65,30 @@ TEST_F(X86VectorTest, PackedAdd) {
         target->zmm2, 16);
 }
 
+TEST_F(X86VectorTest, Unpack) {
+  auto packed = lift({0x62, 0x01, 0x2d, 0x40, 0x69, 0xf0});
+  ASSERT_TRUE(succeeded(packed));
+  auto bits = cast<Store>(*packed).getSource().getOwner<Bitcast>();
+  auto shuffle = bits.getInput().getOwner<vector::Shuffle>();
+  EXPECT_EQ(shuffle.getMask().take_front(10),
+            ArrayRef<int64_t>({4, 36, 5, 37, 6, 38, 7, 39, 12, 44}));
+
+  auto mmx = lift({0x0f, 0x60, 0x00});
+  ASSERT_TRUE(succeeded(mmx));
+  bits = cast<Store>(*mmx).getSource().getOwner<Bitcast>();
+  shuffle = bits.getInput().getOwner<vector::Shuffle>();
+  EXPECT_EQ(shuffle.getV2().getType(), b.getVectorType({4}, b.getI8Type()));
+  EXPECT_EQ(shuffle.getMask(), ArrayRef<int64_t>({0, 8, 1, 9, 2, 10, 3, 11}));
+}
+
+TEST_F(X86VectorTest, ShuffleBlocks) {
+  auto result = lift({0x62, 0x53, 0xb5, 0x40, 0x23, 0xfb, 0x1b});
+  ASSERT_TRUE(succeeded(result));
+  auto bits = cast<Store>(*result).getSource().getOwner<Bitcast>();
+  auto shuffle = bits.getInput().getOwner<vector::Shuffle>();
+  EXPECT_EQ(shuffle.getMask(), ArrayRef<int64_t>({6, 7, 4, 5, 10, 11, 8, 9}));
+}
+
 TEST_F(X86VectorTest, Shuffle) {
   // Reverse the dwords within each 128-bit lane, even across a 512-bit source.
   auto packed = lift({0x62, 0x81, 0x7d, 0x48, 0x70, 0xd9, 0x1b});
