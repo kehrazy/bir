@@ -53,6 +53,23 @@ X86::X86(BIRContext *context, x86::Mode mode)
   name = addValue(#name, IntegerType::get(context, width));
 #include "bir/Architecture/X86/X86Values.def"
 
+  switch (xed_state_get_stack_address_width(&state)) {
+  case XED_ADDRESS_WIDTH_16b:
+    stackPointer = sp;
+    framePointer = bp;
+    break;
+  case XED_ADDRESS_WIDTH_32b:
+    stackPointer = esp;
+    framePointer = ebp;
+    break;
+  case XED_ADDRESS_WIDTH_64b:
+    stackPointer = rsp;
+    framePointer = rbp;
+    break;
+  default:
+    llvm_unreachable("unknown X86 stack width");
+  }
+
   if (!is64Bit()) {
     csbase = addValue("csbase", linearAddressType);
     dsbase = addValue("dsbase", linearAddressType);
@@ -509,6 +526,11 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
       outputs.push_back(storage);
   }
   switch (inst.getIClass()) {
+  case XED_ICLASS_PUSH:
+  case XED_ICLASS_POP:
+  case XED_ICLASS_LEAVE:
+    stackType = b.getIntegerType(xed_decoded_inst_get_operand_width(xed));
+    break;
   case XED_ICLASS_JCXZ:
   case XED_ICLASS_JECXZ:
   case XED_ICLASS_JRCXZ:

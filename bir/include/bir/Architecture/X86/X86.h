@@ -41,6 +41,9 @@ public:
   x86::Mode getMode() const { return mode; }
   bool is64Bit() const { return mode == x86::Mode::Long64; }
 
+  Value getStackPointer() const { return stackPointer; }
+  Value getFramePointer() const { return framePointer; }
+
   /// Type of a linear address after applying the segment base.
   IntegerType getLinearAddressType() const { return linearAddressType; }
 
@@ -111,6 +114,7 @@ private:
   x86::Mode mode;
   xed_state_t state;
   IntegerType linearAddressType;
+  Value stackPointer, framePointer;
 };
 } // namespace bir
 

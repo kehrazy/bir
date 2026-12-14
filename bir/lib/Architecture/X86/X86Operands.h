@@ -50,6 +50,7 @@ struct X86::Operands {
   SmallVector<Storage, 1> outputs;
   MemoryOperand memory;
   IntegerAttr roundingMode;
+  IntegerType stackType;
   IntegerType maskType;
   VectorType vectorType;
   Value counter;
