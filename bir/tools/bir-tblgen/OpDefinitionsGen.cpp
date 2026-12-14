@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "CppGenUtilities.h"
+#include "OpFormatGen.h"
 #include "mlir/TableGen/Builder.h"
 #include "mlir/TableGen/Class.h"
 #include "mlir/TableGen/CodeGenHelpers.h"
@@ -115,7 +116,14 @@ OpEmitter::OpEmitter(const Operator &op)
   genNamedAccessors();
   genBuilder();
   genVerifier();
-  if (op.getDef().getValueAsBit("hasCustomAssemblyFormat")) {
+  if (op.hasAssemblyFormat()) {
+    if (op.getDef().getValueAsBit("hasCustomAssemblyFormat"))
+      PrintFatalError(
+          op.getLoc(),
+          "cannot specify both 'assemblyFormat' and 'hasCustomAssemblyFormat'");
+    opClass.declare<UsingDeclaration>("Op::print");
+    bir::tblgen::generateOpFormat(op, opClass);
+  } else if (op.getDef().getValueAsBit("hasCustomAssemblyFormat")) {
     opClass.declare<UsingDeclaration>("Op::print");
     opClass.addMethod("void", "print", Method::Declaration,
                       MethodParameter("::bir::OpAsmPrinter &", "printer"));
@@ -919,7 +927,7 @@ static bool emitOpDecls(const RecordKeeper &records, raw_ostream &os) {
   llvm::raw_string_ostream declOs(decls);
   for (const Record *def : defs) {
     Operator op(*def);
-    if (op.getNumCoreAttributes() ||
+    if (op.hasAssemblyFormat() || op.getNumCoreAttributes() ||
         op.getDef().getValueAsBit("hasCustomAssemblyFormat"))
       includes.push_back("bir/IR/OpImplementation.h");
     for (const auto &trait : op.getTraits())

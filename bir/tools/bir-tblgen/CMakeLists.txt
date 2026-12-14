@@ -11,6 +11,7 @@ add_tablegen(bir-tblgen BIR
   ${MLIR_SOURCE_DIR}/tools/mlir-tblgen/FormatGen.cpp
   InterfaceGen.cpp
   OpDefinitionsGen.cpp
+  OpFormatGen.cpp
   OpInterfacesGen.cpp
   bir-tblgen.cpp
   )
