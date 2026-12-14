@@ -60,6 +60,19 @@ private:
 };
 
 namespace OpTrait {
+namespace impl {
+LogicalResult verifyZeroOperands(Instruction *op);
+LogicalResult verifyOneOperand(Instruction *op);
+LogicalResult verifyNOperands(Instruction *op, unsigned numOperands);
+LogicalResult verifyAtLeastNOperands(Instruction *op, unsigned numOperands);
+LogicalResult verifySameTypeOperands(Instruction *op);
+LogicalResult verifyZeroResults(Instruction *op);
+LogicalResult verifyOneResult(Instruction *op);
+LogicalResult verifyNResults(Instruction *op, unsigned numResults);
+LogicalResult verifyAtLeastNResults(Instruction *op, unsigned numResults);
+LogicalResult verifySameOperandsAndResultType(Instruction *op);
+} // namespace impl
+
 template <typename ConcreteType, template <typename> class TraitType>
 class TraitBase {
 protected:
@@ -112,7 +125,7 @@ template <typename ConcreteType>
 class ZeroOperands : public TraitBase<ConcreteType, ZeroOperands> {
 public:
   static LogicalResult verifyTrait(Instruction *op) {
-    return success(op->getNumOperands() == 0);
+    return impl::verifyZeroOperands(op);
   }
 };
 
@@ -124,7 +137,7 @@ public:
   void setOperand(Value value) { this->getInstruction()->setOperand(0, value); }
 
   static LogicalResult verifyTrait(Instruction *op) {
-    return success(op->getNumOperands() == 1);
+    return impl::verifyOneOperand(op);
   }
 };
 
@@ -138,7 +151,7 @@ public:
       : public detail::MultiOperandTraitBase<ConcreteType, NOperands<N>::Impl> {
   public:
     static LogicalResult verifyTrait(Instruction *op) {
-      return success(op->getNumOperands() == N);
+      return impl::verifyNOperands(op, N);
     }
   };
 };
@@ -151,7 +164,7 @@ public:
                                                     AtLeastNOperands<N>::Impl> {
   public:
     static LogicalResult verifyTrait(Instruction *op) {
-      return success(op->getNumOperands() >= N);
+      return impl::verifyAtLeastNOperands(op, N);
     }
   };
 };
@@ -168,7 +181,7 @@ template <typename ConcreteType>
 class ZeroResults : public TraitBase<ConcreteType, ZeroResults> {
 public:
   static LogicalResult verifyTrait(Instruction *op) {
-    return success(op->getNumResults() == 0);
+    return impl::verifyZeroResults(op);
   }
 };
 
@@ -204,7 +217,7 @@ public:
   }
 
   static LogicalResult verifyTrait(Instruction *op) {
-    return success(op->getNumResults() == 1);
+    return impl::verifyOneResult(op);
   }
 };
 
@@ -236,7 +249,7 @@ public:
       : public detail::MultiResultTraitBase<ConcreteType, NResults<N>::Impl> {
   public:
     static LogicalResult verifyTrait(Instruction *op) {
-      return success(op->getNumResults() == N);
+      return impl::verifyNResults(op, N);
     }
   };
 };
@@ -249,7 +262,7 @@ public:
                                                    AtLeastNResults<N>::Impl> {
   public:
     static LogicalResult verifyTrait(Instruction *op) {
-      return success(op->getNumResults() >= N);
+      return impl::verifyAtLeastNResults(op, N);
     }
   };
 };
@@ -266,13 +279,7 @@ template <typename ConcreteType>
 class SameTypeOperands : public TraitBase<ConcreteType, SameTypeOperands> {
 public:
   static LogicalResult verifyTrait(Instruction *op) {
-    if (op->getNumOperands() < 2)
-      return success();
-    auto type = op->getOperand(0).getType();
-    for (auto opType : llvm::drop_begin(op->getOperandTypes(), 1))
-      if (opType != type)
-        return failure();
-    return success();
+    return impl::verifySameTypeOperands(op);
   }
 };
 
@@ -281,12 +288,7 @@ class SameOperandsAndResultType
     : public TraitBase<ConcreteType, SameOperandsAndResultType> {
 public:
   static LogicalResult verifyTrait(Instruction *inst) {
-    if (!inst->getNumOperands() || !inst->getNumResults())
-      return failure();
-    Type type = inst->getOperand(0).getType();
-    auto matches = [type](Value value) { return value.getType() == type; };
-    return success(llvm::all_of(inst->getOperands(), matches) &&
-                   llvm::all_of(inst->getResults(), matches));
+    return impl::verifySameOperandsAndResultType(inst);
   }
 };
 

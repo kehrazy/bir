@@ -174,3 +174,100 @@ InFlightDiagnostic OpState::emitRemark(const Twine &message) {
 InFlightDiagnostic OpState::emitNote(const Twine &message) {
   return getInstruction()->emitNote(message);
 }
+
+//===----------------------------------------------------------------------===//
+// Trait verification
+//===----------------------------------------------------------------------===//
+
+LogicalResult OpTrait::impl::verifyZeroOperands(Instruction *op) {
+  if (op->getNumOperands() != 0)
+    return op->emitOpError() << "requires zero operands";
+  return success();
+}
+
+LogicalResult OpTrait::impl::verifyOneOperand(Instruction *op) {
+  if (op->getNumOperands() != 1)
+    return op->emitOpError() << "requires a single operand";
+  return success();
+}
+
+LogicalResult OpTrait::impl::verifyNOperands(Instruction *op,
+                                             unsigned numOperands) {
+  if (op->getNumOperands() != numOperands) {
+    return op->emitOpError() << "expected " << numOperands
+                             << " operands, but found " << op->getNumOperands();
+  }
+  return success();
+}
+
+LogicalResult OpTrait::impl::verifyAtLeastNOperands(Instruction *op,
+                                                    unsigned numOperands) {
+  if (op->getNumOperands() < numOperands)
+    return op->emitOpError()
+           << "expected " << numOperands << " or more operands, but found "
+           << op->getNumOperands();
+  return success();
+}
+
+LogicalResult OpTrait::impl::verifyZeroResults(Instruction *op) {
+  if (op->getNumResults() != 0)
+    return op->emitOpError() << "requires zero results";
+  return success();
+}
+
+LogicalResult OpTrait::impl::verifyOneResult(Instruction *op) {
+  if (op->getNumResults() != 1)
+    return op->emitOpError() << "requires one result";
+  return success();
+}
+
+LogicalResult OpTrait::impl::verifyNResults(Instruction *op,
+                                            unsigned numResults) {
+  if (op->getNumResults() != numResults)
+    return op->emitOpError() << "expected " << numResults << " results";
+  return success();
+}
+
+LogicalResult OpTrait::impl::verifyAtLeastNResults(Instruction *op,
+                                                   unsigned numResults) {
+  if (op->getNumResults() < numResults)
+    return op->emitOpError() << "expected " << numResults << " or more results";
+  return success();
+}
+
+LogicalResult OpTrait::impl::verifySameTypeOperands(Instruction *op) {
+  // Zero or one operand always have the "same" type.
+  unsigned nOperands = op->getNumOperands();
+  if (nOperands < 2)
+    return success();
+
+  auto type = op->getOperand(0).getType();
+  for (auto opType : llvm::drop_begin(op->getOperandTypes(), 1))
+    if (opType != type)
+      return op->emitOpError() << "requires all operands to have the same type";
+  return success();
+}
+
+LogicalResult OpTrait::impl::verifySameOperandsAndResultType(Instruction *op) {
+  if (failed(verifyAtLeastNOperands(op, 1)) ||
+      failed(verifyAtLeastNResults(op, 1)))
+    return failure();
+
+  Type type = op->getResult(0).getType();
+  for (auto [i, operand] : llvm::enumerate(op->getOperands())) {
+    if (operand.getType() == type)
+      continue;
+    auto error = op->emitOpError()
+                 << "operand #" << i << " has type " << operand.getType()
+                 << ", expected " << type;
+    if (auto *owner = operand.getOwner())
+      error.attachNote(owner->getLoc())
+          << "operand #" << i << " is a result of '" << owner->getName() << "'";
+    return error;
+  }
+  for (auto [i, result] : llvm::enumerate(op->getResults()))
+    if (result.getType() != type)
+      return op->emitOpError() << "result #" << i << " has type "
+                               << result.getType() << ", expected " << type;
+  return success();
+}

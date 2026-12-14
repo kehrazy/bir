@@ -30,6 +30,31 @@ static_assert(sizeof(Add) == sizeof(Instruction *));
 static_assert(Add::hasTrait<OpTrait::IsCommutative>());
 static_assert(!Sub::hasTrait<OpTrait::IsCommutative>());
 
+TEST(BuiltinOpsTest, DiagnoseMismatchedTypes) {
+  BIRContext ctx;
+  OpBuilder builder(&ctx);
+  Location site = ByteRangeLoc::get(&ctx, 8, 2);
+  Location input = ByteRangeLoc::get(&ctx, 4, 1);
+  auto lhs = Unknown::create(builder, builder.getI32Type());
+  auto rhs = Unknown::create(builder, input, builder.getI8Type());
+  auto sum = Add::create(builder, site, lhs, rhs);
+  SmallVector<Diagnostic> reports;
+  ScopedDiagnosticHandler handler(
+      &ctx, [&](Diagnostic &diag) { reports.push_back(std::move(diag)); });
+  EXPECT_TRUE(failed(verify(sum)));
+  ASSERT_EQ(reports.size(), 1u);
+  auto &error = reports.front();
+  EXPECT_EQ(error.getLocation(), site);
+  EXPECT_EQ(error.str(), "'add' op operand #1 has type 'i8', expected 'i32'");
+  SmallVector<Type> types;
+  for (const auto &arg : error.getArguments())
+    if (arg.getKind() == DiagnosticArgument::DiagnosticArgumentKind::Type)
+      types.push_back(arg.getAsType());
+  EXPECT_EQ(types, (SmallVector<Type>{rhs.getType(), lhs.getType()}));
+  ASSERT_TRUE(llvm::hasSingleElement(error.getNotes()));
+  EXPECT_EQ(error.getNotes().begin()->getLocation(), input);
+}
+
 TEST(BuiltinOpsTest, BuildExpression) {
   BIRContext context;
   OpBuilder b(&context);

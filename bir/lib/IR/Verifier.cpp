@@ -15,12 +15,17 @@ using namespace bir;
 
 static LogicalResult verifyOnEntrance(Instruction &inst) {
   BIRContext *context = inst.getContext();
-  for (OpResult result : inst.getResults())
-    if (result.getType().getContext() != context)
-      return failure();
-  for (Value operand : inst.getOperands())
-    if (!operand || operand.getType().getContext() != context)
-      return failure();
+  for (auto [i, result] : llvm::enumerate(inst.getResults()))
+    if (!result.getType() || result.getType().getContext() != context)
+      return inst.emitOpError()
+             << "requires a result type in this context at index " << i;
+  for (auto [i, operand] : llvm::enumerate(inst.getOperands())) {
+    if (!operand)
+      return inst.emitOpError() << "operand #" << i << " is null";
+    if (!operand.getType() || operand.getType().getContext() != context)
+      return inst.emitOpError()
+             << "requires an operand type in this context at index " << i;
+  }
   return inst.getName().verifyInvariants(&inst);
 }
 
@@ -46,7 +51,9 @@ LogicalResult bir::verify(Instruction *inst, bool verifyRecursively) {
       worklist.pop_back();
       continue;
     }
-    if (!active.insert(current).second || failed(verifyOnEntrance(*current)))
+    if (!active.insert(current).second)
+      return current->emitOpError("cycle in expression");
+    if (failed(verifyOnEntrance(*current)))
       return failure();
     top.setInt(true);
     for (Value operand : llvm::reverse(current->getOperands()))
