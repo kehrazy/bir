@@ -256,6 +256,7 @@ cc_library(
     srcs = [
         "lib/AsmParser/AsmParserImpl.h",
         "lib/AsmParser/AttributeParser.cpp",
+        "lib/AsmParser/DialectSymbolParser.cpp",
         "lib/AsmParser/Lexer.cpp",
         "lib/AsmParser/Lexer.h",
         "lib/AsmParser/Parser.cpp",

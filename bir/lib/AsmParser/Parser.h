@@ -27,6 +27,19 @@ public:
   ParseResult parseFunctionResultTypes(llvm::SmallVectorImpl<Type> &elements);
   ParseResult parseAttribute(Attribute &attr, Type type = {});
   ParseResult parseDictionary(DictionaryAttr &dict);
+  /// Parse the body of a dialect symbol, which starts and ends with <>'s, and
+  /// may be recursive. Return with the 'body' StringRef encompassing the entire
+  /// body. `isCodeCompletion` is set to true if the body contained a code
+  /// completion location, in which case the body is only populated up to the
+  /// completion.
+  ParseResult parseDialectSymbolBody(StringRef &body, bool &isCodeCompletion);
+  ParseResult parseDialectSymbolBody(StringRef &body) {
+    bool isCodeCompletion = false;
+    return parseDialectSymbolBody(body, isCodeCompletion);
+  }
+
+  Attribute parseExtendedAttr(Type type);
+  Type parseExtendedType();
   ParseResult parseEnd() {
     if (getToken().isNot(Token::eof))
       return emitError("unexpected trailing input");

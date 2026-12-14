@@ -13,12 +13,27 @@
 #include "bir/Parser/Parser.h"
 
 namespace bir::detail {
+//===----------------------------------------------------------------------===//
+// SymbolState
+//===----------------------------------------------------------------------===//
+
+/// This class contains record of any parsed top-level symbols.
+struct SymbolState {
+  /// A map from attribute alias identifier to Attribute.
+  llvm::StringMap<Attribute> attributeAliasDefinitions;
+
+  /// A map from type alias identifier to Type.
+  llvm::StringMap<Type> typeAliasDefinitions;
+};
+
 /// This class refers to all of the state maintained globally by the parser,
 /// such as the current lexer position etc.
 struct ParserState {
-  ParserState(const llvm::SourceMgr &sourceMgr, const ParserConfig &config)
+  ParserState(const llvm::SourceMgr &sourceMgr, const ParserConfig &config,
+              SymbolState &symbols)
       : config(config), lex(sourceMgr, config.getContext()),
-        curToken(lex.lexToken()), lastToken(Token::error, "") {}
+        curToken(lex.lexToken()), lastToken(Token::error, ""),
+        symbols(symbols) {}
 
   ParserState(const ParserState &) = delete;
   void operator=(const ParserState &) = delete;
@@ -34,6 +49,9 @@ struct ParserState {
 
   /// This is the last token that has been consumed.
   Token lastToken;
+
+  /// The current state for symbol parsing.
+  SymbolState &symbols;
 
   SmallVector<StringRef> defaultDialectStack{""};
 };

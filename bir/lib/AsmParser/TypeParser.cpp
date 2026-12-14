@@ -6,7 +6,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "AsmParserImpl.h"
 #include "Parser.h"
 #include "bir/IR/BuiltinTypes.h"
 #include "llvm/Support/SaveAndRestore.h"
@@ -110,16 +109,7 @@ ParseResult Parser::parseType(Type &type) {
     return emitError("exceeded maximum nesting depth");
   llvm::SaveAndRestore<unsigned> guard(depth, depth + 1);
   if (getToken().is(Token::exclamation_identifier)) {
-    SMLoc nameLoc = getToken().getLoc();
-    StringRef name = getTokenSpelling().drop_front();
-    consumeToken();
-    auto parse = config.getRegistry()
-                     ? config.getRegistry()->getTypeParser(name)
-                     : nullptr;
-    if (!parse)
-      return emitError(nameLoc, "unknown type '!") << name << "'";
-    AsmParserImpl<AsmParser> asmParser(nameLoc, *this);
-    type = parse(asmParser);
+    type = parseExtendedType();
     return success(bool(type));
   }
   if (consumeIf(Token::kw_none)) {
@@ -163,7 +153,8 @@ Type bir::parseType(StringRef text, const ParserConfig &config) {
       llvm::MemoryBuffer::getMemBuffer(text, "<string>",
                                        /*RequiresNullTerminator=*/false),
       SMLoc());
-  ParserState state(sourceMgr, config);
+  SymbolState aliasState;
+  ParserState state(sourceMgr, config, aliasState);
   Parser parser(state);
   Type type;
   if (failed(parser.parseType(type)) || failed(parser.parseEnd()))

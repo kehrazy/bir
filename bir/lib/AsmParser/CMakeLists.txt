@@ -1,5 +1,6 @@
 llvm_add_library(BIRParser
   AttributeParser.cpp
+  DialectSymbolParser.cpp
   Lexer.cpp
   Parser.cpp
   Token.cpp

@@ -1,5 +1,4 @@
-//===- DialectImplementation.h - Dialect parser and printer utilities *- C++
-//-*-===//
+//===- DialectImplementation.h - Dialect utilities --------------*- C++ -*-===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -14,6 +13,22 @@
 #include "bir/IR/OpImplementation.h"
 
 namespace bir {
+//===----------------------------------------------------------------------===//
+// DialectAsmParser
+//===----------------------------------------------------------------------===//
+
+/// The DialectAsmParser has methods for interacting with the asm parser when
+/// parsing attributes and types.
+class DialectAsmParser : public AsmParser {
+public:
+  using AsmParser::AsmParser;
+  ~DialectAsmParser() override = default;
+
+  /// Returns the full specification of the symbol being parsed. This allows for
+  /// using a separate parser if necessary.
+  virtual StringRef getFullSymbolSpec() const = 0;
+};
+
 //===----------------------------------------------------------------------===//
 // Parse Fields
 //===----------------------------------------------------------------------===//

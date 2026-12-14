@@ -1114,8 +1114,79 @@ public:
 
   /// Parse a set of operations into the end of the given Block.
   ParseResult parse(Block *topLevelBlock);
+
+private:
+  /// Parse an attribute alias declaration.
+  ///
+  ///   attribute-alias-def ::= '#' alias-name `=` attribute-value
+  ///
+  ParseResult parseAttributeAliasDef();
+
+  /// Parse a type alias declaration.
+  ///
+  ///   type-alias-def ::= '!' alias-name `=` type
+  ///
+  ParseResult parseTypeAliasDef();
 };
 } // namespace
+
+ParseResult TopLevelOperationParser::parseAttributeAliasDef() {
+  assert(getToken().is(Token::hash_identifier));
+  StringRef aliasName = getTokenSpelling().drop_front();
+
+  // Check for redefinitions.
+  if (state.symbols.attributeAliasDefinitions.count(aliasName) > 0)
+    return emitError("redefinition of attribute alias id '" + aliasName + "'");
+
+  // Make sure this isn't invading the dialect attribute namespace.
+  if (aliasName.contains('.'))
+    return emitError("attribute names with a '.' are reserved for "
+                     "dialect-defined names");
+
+  consumeToken(Token::hash_identifier);
+
+  // Parse the '='.
+  if (parseToken(Token::equal, "expected '=' in attribute alias definition"))
+    return failure();
+
+  // Parse the attribute value.
+  Attribute attr;
+  if (parseAttribute(attr))
+    return failure();
+
+  // Register this alias with the parser state.
+  state.symbols.attributeAliasDefinitions[aliasName] = attr;
+  return success();
+}
+
+ParseResult TopLevelOperationParser::parseTypeAliasDef() {
+  assert(getToken().is(Token::exclamation_identifier));
+  StringRef aliasName = getTokenSpelling().drop_front();
+
+  // Check for redefinitions.
+  if (state.symbols.typeAliasDefinitions.count(aliasName) > 0)
+    return emitError("redefinition of type alias id '" + aliasName + "'");
+
+  // Make sure this isn't invading the dialect type namespace.
+  if (aliasName.contains('.'))
+    return emitError("type names with a '.' are reserved for "
+                     "dialect-defined names");
+
+  consumeToken(Token::exclamation_identifier);
+
+  // Parse the '='.
+  if (parseToken(Token::equal, "expected '=' in type alias definition"))
+    return failure();
+
+  // Parse the type.
+  Type aliasedType;
+  if (parseType(aliasedType))
+    return failure();
+
+  // Register this alias with the parser state.
+  state.symbols.typeAliasDefinitions.try_emplace(aliasName, aliasedType);
+  return success();
+}
 
 ParseResult TopLevelOperationParser::parse(Block *topLevelBlock) {
   Block parsed;
@@ -1146,13 +1217,26 @@ ParseResult TopLevelOperationParser::parse(Block *topLevelBlock) {
     // for it.
     case Token::error:
       return failure();
+
+    // Parse an attribute alias.
+    case Token::hash_identifier:
+      if (parseAttributeAliasDef())
+        return failure();
+      break;
+
+    // Parse a type alias.
+    case Token::exclamation_identifier:
+      if (parseTypeAliasDef())
+        return failure();
+      break;
     }
   }
 }
 
 LogicalResult bir::parseSourceFile(const llvm::SourceMgr &sourceMgr,
                                    Block *block, const ParserConfig &config) {
-  ParserState state(sourceMgr, config);
+  SymbolState aliasState;
+  ParserState state(sourceMgr, config, aliasState);
   return TopLevelOperationParser(state).parse(block);
 }
 

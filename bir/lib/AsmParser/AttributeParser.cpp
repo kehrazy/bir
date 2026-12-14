@@ -6,7 +6,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "AsmParserImpl.h"
 #include "Parser.h"
 #include "bir/IR/BuiltinTypes.h"
 #include "llvm/ADT/APFloat.h"
@@ -288,16 +287,7 @@ ParseResult Parser::parseAttribute(Attribute &attr, Type type) {
     return success();
   }
   if (getToken().is(Token::hash_identifier)) {
-    SMLoc nameLoc = getToken().getLoc();
-    StringRef name = getTokenSpelling().drop_front();
-    consumeToken();
-    auto parse = config.getRegistry()
-                     ? config.getRegistry()->getAttributeParser(name)
-                     : nullptr;
-    if (!parse)
-      return emitError(nameLoc, "unknown attribute '#") << name << "'";
-    AsmParserImpl<AsmParser> asmParser(nameLoc, *this);
-    attr = parse(asmParser, type);
+    attr = parseExtendedAttr(type);
     return success(bool(attr));
   }
   if (getToken().is(Token::kw_loc))
@@ -319,7 +309,8 @@ Attribute bir::parseAttribute(StringRef text, const ParserConfig &config) {
       llvm::MemoryBuffer::getMemBuffer(text, "<string>",
                                        /*RequiresNullTerminator=*/false),
       SMLoc());
-  ParserState state(sourceMgr, config);
+  SymbolState aliasState;
+  ParserState state(sourceMgr, config, aliasState);
   Parser parser(state);
   Attribute attr;
   if (failed(parser.parseAttribute(attr)) || failed(parser.parseEnd()))
