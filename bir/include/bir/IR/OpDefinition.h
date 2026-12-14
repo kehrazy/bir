@@ -436,6 +436,17 @@ public:
   }
 
   template <typename T>
+  using has_populate_default_attrs = decltype(&T::populateDefaultAttrs);
+
+  static constexpr InstructionName::PopulateDefaultAttrsFn
+  getPopulateDefaultAttrsFn() {
+    if constexpr (llvm::is_detected<has_populate_default_attrs,
+                                    ConcreteType>::value)
+      return &ConcreteType::populateDefaultAttrs;
+    return nullptr;
+  }
+
+  template <typename T>
   using has_parse = decltype(T::parse(std::declval<OpAsmParser &>(),
                                       std::declval<InstructionState &>()));
 

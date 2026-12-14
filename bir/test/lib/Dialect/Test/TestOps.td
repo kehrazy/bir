@@ -85,3 +85,8 @@ def FormatOptionalOp : TEST_Op<"format_optional"> {
     (`enabled` $enabled^) : (`disabled`)? (`label` $label^)? attr-dict
   }];
 }
+
+def FormatDefaultOp : TEST_Op<"format_default"> {
+  let arguments = (ins DefaultValuedStrAttr<BIR_StringAttr, "none">:$mode);
+  let assemblyFormat = "(`mode` $mode^)? attr-dict";
+}

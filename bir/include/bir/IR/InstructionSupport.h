@@ -24,6 +24,7 @@ class BitVector;
 
 namespace bir {
 class Instruction;
+class NamedAttrList;
 class OpAsmParser;
 class OpAsmPrinter;
 struct InstructionState;
@@ -134,6 +135,11 @@ public:
     return impl->verifyInvariants(inst);
   }
 
+  using PopulateDefaultAttrsFn = void (*)(InstructionName, NamedAttrList &);
+  PopulateDefaultAttrsFn getPopulateDefaultAttrsFn() const {
+    return impl->populateDefaultAttrs;
+  }
+
   using ParseAssemblyFn = ParseResult (*)(OpAsmParser &, InstructionState &);
   ParseAssemblyFn getParseAssemblyFn() const { return impl->parseAssembly; }
 
@@ -196,6 +202,7 @@ private:
     virtual bool hasTrait(TypeID id) const = 0;
     virtual LogicalResult verifyInvariants(Instruction *inst) const = 0;
 
+    PopulateDefaultAttrsFn populateDefaultAttrs = nullptr;
     ParseAssemblyFn parseAssembly = nullptr;
     PrintAssemblyFn printAssembly = nullptr;
     virtual void printProperties(Instruction *, OpAsmPrinter &) const {}
@@ -222,6 +229,7 @@ private:
     explicit Model(AbstractObject &object)
         : Impl(object, ConcreteOp::getOperationName(),
                ConcreteOp::getInterfaceMap()) {
+      populateDefaultAttrs = ConcreteOp::getPopulateDefaultAttrsFn();
       parseAssembly = ConcreteOp::getParseAssemblyFn();
       printAssembly = ConcreteOp::getPrintAssemblyFn();
       propertiesTypeID = TypeID::get<Properties>();

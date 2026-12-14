@@ -28,3 +28,10 @@ test.format_optional disabled
 
 // CHECK: nop {x, y}
 nop {x, y = unit}
+
+// CHECK: test.format_default{{$}}
+// GENERIC: "test.format_default"() {mode = "none"}
+test.format_default mode "none"
+
+// CHECK: test.format_default mode "other"
+test.format_default mode "other"

@@ -75,6 +75,7 @@ private:
   void genOpInterfaceMethods(const InterfaceTrait &trait);
   void genPropertiesSupport();
   void genAttributeAccessors();
+  void genPopulateDefaultAttributes();
   void genNamedAccessors();
   void genBuilder();
   void genDefaultBuilder(bool inferTypes);
@@ -113,6 +114,7 @@ OpEmitter::OpEmitter(const Operator &op)
                  << "\");";
   genPropertiesSupport();
   genAttributeAccessors();
+  genPopulateDefaultAttributes();
   genNamedAccessors();
   genBuilder();
   genVerifier();
@@ -516,12 +518,44 @@ void OpEmitter::genPropertiesSupport() {
 // Attributes
 //===----------------------------------------------------------------------===//
 
+void OpEmitter::genPopulateDefaultAttributes() {
+  // All done if no attributes, except optional ones, have default values.
+  if (llvm::all_of(op.getAttributes(), [](const NamedAttribute &named) {
+        return !named.attr.hasDefaultValue() || named.attr.isOptional();
+      }))
+    return;
+
+  SmallVector<MethodParameter> paramList;
+  paramList.emplace_back("::bir::InstructionName", "opName");
+  paramList.emplace_back("::bir::NamedAttrList &", "attrs");
+  auto *m = opClass.addStaticMethod("void", "populateDefaultAttrs", paramList);
+  auto &body = m->body();
+  body.indent();
+  body << "::bir::Builder odsBuilder(opName.getContext());\n";
+  for (const NamedAttribute &namedAttr : op.getAttributes()) {
+    auto &attr = namedAttr.attr;
+    if (!attr.hasDefaultValue() || attr.isOptional())
+      continue;
+    StringRef name = namedAttr.name;
+    FmtContext fctx;
+    fctx.withBuilder("odsBuilder");
+    body << "if (!attrs.get(\"" << name << "\"))\n"
+         << "  attrs.append(\"" << name << "\", "
+         << tgfmtOrFatal(
+                getConstraintFmtOrigin(attr, op, "attribute constant builder"),
+                attr.getConstBuilderTemplate(), fctx,
+                tgfmtOrFatal(getConstraintFmtOrigin(attr, op, "default value"),
+                             attr.getDefaultValue(), fctx))
+         << ");\n";
+  }
+}
+
 void OpEmitter::genAttributeAccessors() {
   for (const auto &named : op.getAttributes()) {
     const auto &attr = named.attr;
-    if (attr.hasDefaultValue())
+    if (attr.hasDefaultValue() && !attr.isConstBuildable())
       PrintFatalError(op.getLoc(),
-                      "default-valued attributes are not supported");
+                      "default-valued attribute requires a constant builder");
     std::string getter = op.getGetterName(named.name);
     std::string setter = op.getSetterName(named.name);
     auto *rawGetter = opClass.addMethod(attr.getStorageType(), getter + "Attr",
@@ -538,8 +572,23 @@ void OpEmitter::genAttributeAccessors() {
                       << attr.getStorageType() << ">(\"" << named.name
                       << "\");";
     FmtContext ctx;
+    valueGetter->body() << "  auto attr = " << getter << "Attr();\n";
+    ctx.withBuilder("::bir::Builder(getContext())");
+    if (attr.hasDefaultValue() && attr.isOptional()) {
+      std::string defaultValue = tgfmtOrFatal(
+          getConstraintFmtOrigin(attr, op, "attribute constant builder"),
+          attr.getConstBuilderTemplate(), ctx,
+          tgfmtOrFatal(getConstraintFmtOrigin(attr, op, "default value"),
+                       attr.getDefaultValue(), ctx));
+      valueGetter->body() << "    if (!attr)\n      return "
+                          << tgfmtOrFatal(getConstraintFmtOrigin(
+                                              attr, op, "attribute template"),
+                                          attr.getConvertFromStorageCall(),
+                                          ctx.withSelf(defaultValue))
+                          << ";\n";
+    }
     ctx.withSelf("attr");
-    valueGetter->body() << "  auto attr = " << getter << "Attr();\n  return "
+    valueGetter->body() << "  return "
                         << tgfmtOrFatal(getConstraintFmtOrigin(
                                             attr, op, "attribute conversion"),
                                         attr.getConvertFromStorageCall(), ctx)
@@ -686,7 +735,7 @@ void OpEmitter::genDefaultBuilder(bool inferTypes) {
   while (defaultStart) {
     auto arg = op.getArg(defaultStart - 1);
     if (auto *attr = dyn_cast_if_present<tblgen::NamedAttribute *>(arg)) {
-      if (!attr->attr.isOptional())
+      if (!attr->attr.isOptional() && !attr->attr.hasDefaultValue())
         break;
       --defaultStart;
       continue;
@@ -737,7 +786,7 @@ void OpEmitter::genDefaultBuilder(bool inferTypes) {
     body << "  odsState.addOperands(" << operand << ");\n";
   }
   for (const auto &attr : op.getAttributes()) {
-    if (attr.attr.isOptional())
+    if (attr.attr.isOptional() || attr.attr.hasDefaultValue())
       body << "  if (" << attr.name << ")\n  ";
     body << "  odsState.addAttribute(\"" << attr.name << "\", " << attr.name
          << ");\n";

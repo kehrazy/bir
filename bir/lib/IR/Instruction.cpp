@@ -67,6 +67,11 @@ Instruction *Instruction::create(Location location, InstructionName name,
                   opPropertiesAllocSize, numRegions);
   for (Region &region : inst->getRegions())
     new (&region) Region(inst);
+  if (auto populateDefaults = name.getPopulateDefaultAttrsFn()) {
+    NamedAttrList attrs(attributes);
+    populateDefaults(name, attrs);
+    attributes = attrs.getDictionary(context);
+  }
   inst->attrs = attributes;
   if (opPropertiesAllocSize)
     name.initOpProperties(inst->getPropertiesStorage(), properties);
