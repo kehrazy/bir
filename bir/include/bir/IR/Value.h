@@ -18,6 +18,8 @@ class Instruction;
 class OpOperand;
 
 namespace detail {
+class OperandStorage;
+
 /// The low bits of the type encode the first seven result numbers. The
 /// remaining tag denotes a slot whose index follows the common header.
 class alignas(8) OpResultImpl : public IRObjectWithUseList<OpOperand> {
@@ -124,7 +126,7 @@ public:
 
 private:
   using IROperand<OpOperand, OpResult>::IROperand;
-  friend class Instruction;
+  friend class detail::OperandStorage;
 };
 } // namespace bir
 

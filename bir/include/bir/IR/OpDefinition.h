@@ -38,6 +38,9 @@ protected:
 };
 
 template <typename ConcreteType>
+class ZeroOperands : public TraitBase<ConcreteType, ZeroOperands> {};
+
+template <typename ConcreteType>
 class IsCommutative : public TraitBase<ConcreteType, IsCommutative> {};
 } // namespace OpTrait
 

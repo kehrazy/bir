@@ -9,12 +9,13 @@
 #include "bir/IR/Instruction.h"
 #include "bir/IR/Builders.h"
 #include "bir/IR/OpDefinition.h"
+#include "llvm/ADT/BitVector.h"
 #include "gtest/gtest.h"
 
 using namespace bir;
 
 namespace {
-struct Split : Op<Split> {
+struct Split : Op<Split, OpTrait::ZeroOperands> {
   MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(Split)
   using Op::Op;
   static StringRef getOperationName() { return "split"; }
@@ -99,5 +100,66 @@ TEST(InstructionTest, RelinkRepeatedOperands) {
   join->setOperand(1, newer->getResult(1));
   EXPECT_TRUE(first.hasOneUse());
   EXPECT_TRUE(newer->getResult(1).hasOneUse());
+}
+
+TEST(InstructionTest, GrowAndShrinkOperands) {
+  BIRContext context;
+  OpBuilder builder(&context);
+  Type type = IntegerType::get(&context, 32);
+  auto split = builder.create<Split>({type, type}, {});
+  OpResult a = split->getResult(0);
+  OpResult b = split->getResult(1);
+  auto join = builder.create<Join>({type}, {a, b});
+  auto *inlineStorage = join->getOpOperands().data();
+  OpResult result = join->getResult(0);
+
+  join->eraseOperand(0);
+  EXPECT_TRUE(a.use_empty());
+  EXPECT_EQ(b.use_begin()->getOperandNumber(), 0u);
+  join->insertOperands(0, a);
+  EXPECT_EQ(inlineStorage, join->getOpOperands().data());
+
+  join->insertOperands(1, {b, a});
+  EXPECT_NE(inlineStorage, join->getOpOperands().data());
+  EXPECT_EQ(join->getOperandResult(2), a);
+  EXPECT_EQ(join->getOperandResult(3), b);
+  join->setOperands(1, 2, b);
+  EXPECT_TRUE(a.hasOneUse());
+  EXPECT_EQ(llvm::range_size(b.getUses()), 2u);
+
+  SmallVector<OpResult> extra(128, a);
+  join->insertOperands(2, extra);
+  ASSERT_EQ(join->getNumOperands(), 131u);
+  EXPECT_EQ(result, join->getResult(0));
+  EXPECT_EQ(llvm::range_size(a.getUses()), 129u);
+  for (OpOperand &use : a.getUses()) {
+    EXPECT_EQ(use.getOwner(), join.getInstruction());
+    EXPECT_EQ(&join->getOpOperand(use.getOperandNumber()), &use);
+  }
+  llvm::BitVector eraseIndices(131, true);
+  eraseIndices.reset(2);
+  eraseIndices.reset(130);
+  join->eraseOperands(eraseIndices);
+  ASSERT_EQ(join->getNumOperands(), 2u);
+  EXPECT_TRUE(a.hasOneUse());
+  EXPECT_TRUE(b.hasOneUse());
+  EXPECT_EQ(a.use_begin()->getOperandNumber(), 0u);
+  EXPECT_EQ(b.use_begin()->getOperandNumber(), 1u);
+  join->setOperands({});
+  EXPECT_TRUE(a.use_empty());
+  EXPECT_TRUE(b.use_empty());
+}
+
+TEST(InstructionTest, InitiallyEmptyOperands) {
+  BIRContext context;
+  OpBuilder builder(&context);
+  Type type = IntegerType::get(&context, 32);
+  auto split = builder.create<Split>({type, type}, {});
+  EXPECT_EQ(split->getOpOperands().data(), nullptr);
+  auto join = builder.create<Join>({type}, {});
+  join->insertOperands(0, split->getResult(1));
+  EXPECT_EQ(join->getOperandResult(0), split->getResult(1));
+  join->dropAllReferences();
+  EXPECT_TRUE(split->getResult(1).use_empty());
 }
 } // namespace

@@ -7,6 +7,8 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/IR/Instruction.h"
+#include "bir/IR/OpDefinition.h"
+#include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/Support/ErrorHandling.h"
 
@@ -14,7 +16,7 @@ using namespace bir;
 
 Instruction *Instruction::create(const InstructionState &state) {
   BIRContext *context = state.name.getContext();
-  if (state.operands.size() > UINT32_MAX || state.types.size() > UINT32_MAX)
+  if (state.operands.size() > INT32_MAX || state.types.size() > UINT32_MAX)
     llvm::report_fatal_error("too many operands or results");
   assert(llvm::all_of(
              state.types,
@@ -23,11 +25,14 @@ Instruction *Instruction::create(const InstructionState &state) {
   unsigned numInline = OpResult::getNumInline(state.types.size());
   unsigned numTrailing = OpResult::getNumTrailing(state.types.size());
   size_t prefix = prefixAllocSize(numTrailing, numInline);
-  size_t size = totalSizeToAlloc<OpOperand>(state.operands.size());
+  bool needsOperands =
+      !state.operands.empty() || !state.name.hasTrait<OpTrait::ZeroOperands>();
+  size_t size = totalSizeToAlloc<detail::OperandStorage, OpOperand>(
+      needsOperands, state.operands.size());
   auto *storage = static_cast<char *>(
       context->allocate(prefix + size, alignof(Instruction)));
   auto *inst = new (storage + prefix)
-      Instruction(state.name, state.operands.size(), state.types.size());
+      Instruction(state.name, needsOperands, state.types.size());
 
   auto type = state.types.begin();
   for (unsigned i = 0; i < numInline; ++i, ++type)
@@ -41,8 +46,10 @@ Instruction *Instruction::create(const InstructionState &state) {
                                operand.getOwner()->getContext() == context;
                       }) &&
          "expected operands in this context");
-  for (auto [index, operand] : llvm::enumerate(state.operands))
-    new (&inst->getTrailingObjects()[index]) OpOperand(inst, operand);
+  if (needsOperands)
+    new (inst->getTrailingObjects<detail::OperandStorage>())
+        detail::OperandStorage(inst, inst->getTrailingObjects<OpOperand>(),
+                               state.operands);
   context->addDestructor(
       inst, [](void *ptr) { static_cast<Instruction *>(ptr)->~Instruction(); });
   return inst;
@@ -51,8 +58,8 @@ Instruction *Instruction::create(const InstructionState &state) {
 Instruction::~Instruction() {
   // A rewrite can make an older instruction refer to a younger one. Unlink
   // any such uses before reclaiming this instruction's result storage.
-  for (OpOperand &operand : getOpOperands())
-    operand.~OpOperand();
+  if (hasOperandStorage)
+    getOperandStorage().~OperandStorage();
   for (OpResult result : getResults()) {
     result.impl->dropAllUses();
     if (auto *slot = dyn_cast<detail::InlineOpResult>(result.impl))
@@ -60,6 +67,27 @@ Instruction::~Instruction() {
     else
       cast<detail::OutOfLineOpResult>(result.impl)->~OutOfLineOpResult();
   }
+}
+
+void Instruction::setOperands(ArrayRef<OpResult> operands) {
+  if (LLVM_LIKELY(hasOperandStorage))
+    return getOperandStorage().setOperands(this, operands);
+  assert(operands.empty() && "setting operands without an operand storage");
+}
+
+void Instruction::setOperands(unsigned start, unsigned length,
+                              ArrayRef<OpResult> operands) {
+  assert(start <= getNumOperands() && length <= getNumOperands() - start &&
+         "invalid operand range specified");
+  if (LLVM_LIKELY(hasOperandStorage))
+    return getOperandStorage().setOperands(this, start, length, operands);
+  assert(operands.empty() && "setting operands without an operand storage");
+}
+
+void Instruction::eraseOperands(const llvm::BitVector &eraseIndices) {
+  assert(eraseIndices.size() == getNumOperands());
+  if (hasOperandStorage)
+    getOperandStorage().eraseOperands(eraseIndices);
 }
 
 void Instruction::dropAllReferences() {

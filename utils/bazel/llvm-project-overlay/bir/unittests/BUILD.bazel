@@ -47,6 +47,7 @@ cc_test(
     deps = [
         ":TestInterfacesIncGen",
         "//bir:IR",
+        "//llvm:Support",
         "//third-party/unittest:gtest",
         "//third-party/unittest:gtest_main",
     ],

@@ -30,6 +30,7 @@ cc_library(
     srcs = [
         "lib/IR/BIRContext.cpp",
         "lib/IR/Instruction.cpp",
+        "lib/IR/InstructionSupport.cpp",
         "lib/IR/Types.cpp",
         "lib/IR/Value.cpp",
     ],

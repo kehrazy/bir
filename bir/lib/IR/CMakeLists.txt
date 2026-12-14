@@ -1,6 +1,7 @@
 llvm_add_library(BIRIR
   BIRContext.cpp
   Instruction.cpp
+  InstructionSupport.cpp
   Types.cpp
   Value.cpp
 

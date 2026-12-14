@@ -16,9 +16,11 @@
 
 namespace bir {
 /// Results precede the instruction in reverse order. Operands follow it in
-/// source order. The entire node is allocated in one context allocation.
+/// source order. Growing the operand list beyond the inline capacity moves
+/// just the operands out of line. The instruction and its results stay put.
 class alignas(8) Instruction final
-    : private llvm::TrailingObjects<Instruction, OpOperand> {
+    : private llvm::TrailingObjects<Instruction, detail::OperandStorage,
+                                    OpOperand> {
 public:
   Instruction(const Instruction &) = delete;
   Instruction &operator=(const Instruction &) = delete;
@@ -34,9 +36,13 @@ public:
     return name.hasTrait<Trait>();
   }
 
-  unsigned getNumOperands() const { return numOperands; }
+  unsigned getNumOperands() const {
+    return LLVM_LIKELY(hasOperandStorage) ? getOperandStorage().size() : 0;
+  }
   MutableArrayRef<OpOperand> getOpOperands() {
-    return getTrailingObjects(numOperands);
+    if (LLVM_LIKELY(hasOperandStorage))
+      return getOperandStorage().getOperands();
+    return {};
   }
   OpOperand &getOpOperand(unsigned index) { return getOpOperands()[index]; }
   OpResult getOperandResult(unsigned index) {
@@ -48,6 +54,18 @@ public:
   void setOperand(unsigned index, OpResult value) {
     getOpOperand(index).set(value);
   }
+  void setOperands(ArrayRef<OpResult> operands);
+  void setOperands(unsigned start, unsigned length,
+                   ArrayRef<OpResult> operands);
+  void insertOperands(unsigned index, ArrayRef<OpResult> operands) {
+    setOperands(index, /*length=*/0, operands);
+  }
+  void eraseOperand(unsigned index) { eraseOperands(index, 1); }
+  void eraseOperands(unsigned index, unsigned length) {
+    if (length)
+      getOperandStorage().eraseOperands(index, length);
+  }
+  void eraseOperands(const llvm::BitVector &eraseIndices);
   void dropAllReferences();
 
   unsigned getNumResults() const { return numResults; }
@@ -73,8 +91,9 @@ public:
   }
 
 private:
-  Instruction(InstructionName name, unsigned numOperands, unsigned numResults)
-      : name(name), numOperands(numOperands), numResults(numResults) {}
+  Instruction(InstructionName name, bool hasOperandStorage, unsigned numResults)
+      : name(name), numResults(numResults),
+        hasOperandStorage(hasOperandStorage) {}
 
   ~Instruction();
 
@@ -91,11 +110,23 @@ private:
     return reinterpret_cast<detail::OutOfLineOpResult *>(end) - number - 1;
   }
 
+  detail::OperandStorage &getOperandStorage() {
+    assert(hasOperandStorage && "expected operand storage");
+    return *getTrailingObjects<detail::OperandStorage>();
+  }
+  const detail::OperandStorage &getOperandStorage() const {
+    assert(hasOperandStorage && "expected operand storage");
+    return *getTrailingObjects<detail::OperandStorage>();
+  }
+
   InstructionName name;
-  uint32_t numOperands;
   uint32_t numResults;
+  bool hasOperandStorage : 1;
 
   friend TrailingObjects;
+  size_t numTrailingObjects(OverloadToken<detail::OperandStorage>) const {
+    return hasOperandStorage ? 1 : 0;
+  }
 };
 } // namespace bir
 

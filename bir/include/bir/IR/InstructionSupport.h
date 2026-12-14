@@ -13,6 +13,10 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 
+namespace llvm {
+class BitVector;
+} // namespace llvm
+
 namespace bir {
 class Instruction;
 
@@ -83,6 +87,55 @@ struct InstructionState {
   SmallVector<OpResult, 4> operands;
   SmallVector<Type, 2> types;
 };
+
+namespace detail {
+/// This class handles the management of instruction operands. Operands are
+/// stored either in a trailing array, or a dynamically resizable vector.
+class alignas(8) OperandStorage {
+public:
+  OperandStorage(Instruction *owner, OpOperand *trailingOperands,
+                 ArrayRef<OpResult> values);
+  ~OperandStorage();
+
+  /// Replace the operands contained in the storage with the ones provided in
+  /// 'values'.
+  void setOperands(Instruction *owner, ArrayRef<OpResult> values);
+
+  /// Replace the operands beginning at 'start' and ending at 'start' + 'length'
+  /// with the ones provided in 'operands'. 'operands' may be smaller or larger
+  /// than the range pointed to by 'start'+'length'.
+  void setOperands(Instruction *owner, unsigned start, unsigned length,
+                   ArrayRef<OpResult> operands);
+
+  /// Erase the operands held by the storage within the given range.
+  void eraseOperands(unsigned start, unsigned length);
+
+  /// Erase the operands held by the storage that have their corresponding bit
+  /// set in `eraseIndices`.
+  void eraseOperands(const llvm::BitVector &eraseIndices);
+
+  /// Get the instruction operands held by the storage.
+  MutableArrayRef<OpOperand> getOperands() { return {operandStorage, size()}; }
+
+  /// Return the number of operands held in the storage.
+  unsigned size() const { return numOperands; }
+
+private:
+  /// Resize the storage to the given size. Returns the array containing the new
+  /// operands.
+  MutableArrayRef<OpOperand> resize(Instruction *owner, size_t newSize);
+
+  /// Includes unused slots available for in-place growth.
+  unsigned capacity : 31;
+  /// A flag indicating if the operand storage was dynamically allocated, as
+  /// opposed to inlined into the owning instruction.
+  unsigned isStorageDynamic : 1;
+  /// The number of operands within the storage.
+  unsigned numOperands;
+  /// A pointer to the operand storage.
+  OpOperand *operandStorage;
+};
+} // namespace detail
 } // namespace bir
 
 #endif // BIR_IR_INSTRUCTIONSUPPORT_H
