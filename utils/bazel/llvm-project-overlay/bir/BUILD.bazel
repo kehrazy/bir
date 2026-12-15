@@ -600,6 +600,7 @@ cc_library(
         "lib/Architecture/RISCV/RISCVOperands.cpp",
     ] + ["lib/Architecture/RISCV/IL/" + group + ".cpp" for group in RISCV_OP_GROUPS],
     hdrs = [
+        "include/bir/Architecture/RISCV/IL/ExtensionOps.h",
         "include/bir/Architecture/RISCV/IL/RISCV.h",
         "include/bir/Architecture/RISCV/ISA.h",
         "include/bir/Architecture/RISCV/RISCV.h",

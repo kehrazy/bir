@@ -1114,6 +1114,14 @@ def generate(output, directory, bases, extensions):
     for group in sorted(operations):
         print(f"riscv::register{group}(registry);", file=output)
     print("#endif", file=output)
+    print("#ifdef GET_RISCV_EXTENSION_OPS\n#undef GET_RISCV_EXTENSION_OPS", file=output)
+    for group in sorted(operations):
+        print(
+            f'#define GET_OP_CLASSES\n#include "bir/Architecture/RISCV/IL/{group}Ops.h.inc"',
+            file=output,
+        )
+    print("#endif", file=output)
+
     # Constraints that cannot be represented by fixed mask bits.
     print("#ifdef GET_RISCV_CHECKS\n#undef GET_RISCV_CHECKS", file=output)
     constraints = {
