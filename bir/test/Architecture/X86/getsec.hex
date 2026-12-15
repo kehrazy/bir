@@ -15,6 +15,7 @@
 # CHECK: case 4
 # CHECK: x86.measured_launch ([load(ebx)] : i8 {x86.access = #x86.physical}), load(ecx), load(edx)
 # CHECK: case 5
+# CHECK-NOT: load(ebx)
 # CHECK: x86.measured_exit
 
 # PARAMETERS is available at every privilege level.
@@ -25,6 +26,7 @@
 # CHECK: if (load(ebx) == 0)
 # CHECK-NEXT: x86.unmask_smi
 # CHECK: case 8
+# CHECK-NOT: load(ebx)
 # CHECK: x86.wake_processors
 # CHECK: default {
 # CHECK-NEXT: trap 6

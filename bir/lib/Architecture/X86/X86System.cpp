@@ -1581,16 +1581,15 @@ Instruction *X86::Lifter::liftGetSec() {
 void X86::Lifter::liftSecureFunction(int64_t leaf) {
   const X86 &arch = *inst.arch;
   auto type = b.getI32Type();
-  Value ebx = b.load(arch.ebx);
   switch (leaf) {
   case 0:
-    b.store(arch.eax, b.create<x86::SMXCapabilities>(type, ebx));
+    b.store(arch.eax, b.create<x86::SMXCapabilities>(type, b.load(arch.ebx)));
     break;
   case 2: {
     Value next = b.constant(arch.getLinearAddressType(),
                             inst.loc.getOffset() + inst.loc.getLength());
-    b.create<x86::EnterAC>(physicalSlot(b.getI8Type(), ebx), b.load(arch.ecx),
-                           next);
+    b.create<x86::EnterAC>(physicalSlot(b.getI8Type(), b.load(arch.ebx)),
+                           b.load(arch.ecx), next);
     break;
   }
   case 3:
@@ -1600,20 +1599,21 @@ void X86::Lifter::liftSecureFunction(int64_t leaf) {
     });
     break;
   case 4:
-    b.create<x86::MeasuredLaunch>(physicalSlot(b.getI8Type(), ebx),
+    b.create<x86::MeasuredLaunch>(physicalSlot(b.getI8Type(), b.load(arch.ebx)),
                                   b.load(arch.ecx), b.load(arch.edx));
     break;
   case 5:
     b.create<x86::MeasuredExit>();
     break;
   case 6: {
-    auto info = b.create<x86::SMXParameters>(type, type, type, ebx);
+    auto info =
+        b.create<x86::SMXParameters>(type, type, type, b.load(arch.ebx));
     b.parallelStore({arch.eax, arch.ebx, arch.ecx},
                     {info.getEax(), info.getEbx(), info.getEcx()});
     break;
   }
   case 7:
-    guardTransfer(b.eq(ebx, b.constant(type, 0)),
+    guardTransfer(b.eq(b.load(arch.ebx), b.constant(type, 0)),
                   [&] { b.create<x86::UnmaskSMI>(); });
     break;
   case 8:
