@@ -1,0 +1,31 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# Gate GETSEC on SMXE and dispatch once on the incoming EAX.
+# CHECK: scf.if (trunc(load(cr4) u>> 14) : i1)
+# CHECK-NEXT: index_switch(load(eax))
+# CHECK-NEXT: case 0
+# CHECK-NEXT: eax = x86.smx_capabilities(load(ebx))
+# CHECK: case 2
+# CHECK-NEXT: if (trunc(x86.smx_capabilities(0 : i32) u>> 2) : i1)
+# CHECK-NEXT: if (trunc(load(cs)) : i2 == 0)
+# CHECK-NEXT: x86.enter_ac ([load(ebx)] : i8 {x86.access = #x86.physical}), load(ecx) return_to 2 : i64
+# CHECK: case 3
+# CHECK: x86.exit_ac
+# CHECK-NEXT: jump load(rbx)
+# CHECK: case 4
+# CHECK: x86.measured_launch ([load(ebx)] : i8 {x86.access = #x86.physical}), load(ecx), load(edx)
+# CHECK: case 5
+# CHECK: x86.measured_exit
+
+# PARAMETERS is available at every privilege level.
+# CHECK: case 6
+# CHECK-NOT: load(cs)
+# CHECK: parallel_store(eax, ebx, ecx) = (x86.smx_parameters(load(ebx))#0
+# CHECK: case 7
+# CHECK: if (load(ebx) == 0)
+# CHECK-NEXT: x86.unmask_smi
+# CHECK: case 8
+# CHECK: x86.wake_processors
+# CHECK: default {
+# CHECK-NEXT: trap 6
+0f 37

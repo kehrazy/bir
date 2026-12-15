@@ -59,6 +59,8 @@ private:
   Value getCacheLineAddress();
   Instruction *writeEDXEAX(Value value, Value auxiliary = {});
   Instruction *liftMSR(bool write, bool user);
+  Instruction *liftGetSec();
+  void liftSecureFunction(int64_t leaf);
   Instruction *liftSecureInit();
   Instruction *liftPlatformConfig();
   void writePlatformStatus(Value code);

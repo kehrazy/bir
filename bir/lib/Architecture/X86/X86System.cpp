@@ -1549,3 +1549,77 @@ Instruction *X86::Lifter::liftSecureInit() {
     b.jump(b.add(b.load(arch.eax), b.zext(word, entry)));
   });
 }
+
+Instruction *X86::Lifter::liftGetSec() {
+  const X86 &arch = *inst.arch;
+  Value cr4 = b.load(arch.cr4);
+  Value smxe = b.lshr(cr4, b.constant(cr4.getType(), 14));
+  return guardFeature(b.trunc(b.getI1Type(), smxe), [&] {
+    auto dispatch = [&](int64_t leaf) {
+      // CAPABILITIES is always available. Gate the other functions
+      // before their privilege checks to distinguish #UD from #GP.
+      if (leaf == 0)
+        return liftSecureFunction(leaf);
+      auto type = b.getI32Type();
+      Value caps = b.create<x86::SMXCapabilities>(type, b.constant(type, 0));
+      Value enabled =
+          b.trunc(b.getI1Type(), b.lshr(caps, b.constant(type, leaf)));
+      guardFeature(enabled, [&] {
+        if (leaf == 6)
+          return liftSecureFunction(leaf);
+        Value privileged =
+            b.eq(getPrivilegeLevel(), b.constant(b.getI2Type(), 0));
+        guardTransfer(privileged, [&] { liftSecureFunction(leaf); });
+      });
+    };
+    b.create<scf::IndexSwitch>(
+        b.load(arch.eax), ArrayRef<int64_t>{0, 2, 3, 4, 5, 6, 7, 8}, dispatch,
+        [&] { b.trap(b.constant(b.getI8Type(), 6)); });
+  });
+}
+
+void X86::Lifter::liftSecureFunction(int64_t leaf) {
+  const X86 &arch = *inst.arch;
+  auto type = b.getI32Type();
+  Value ebx = b.load(arch.ebx);
+  switch (leaf) {
+  case 0:
+    b.store(arch.eax, b.create<x86::SMXCapabilities>(type, ebx));
+    break;
+  case 2: {
+    Value next = b.constant(arch.getLinearAddressType(),
+                            inst.loc.getOffset() + inst.loc.getLength());
+    b.create<x86::EnterAC>(physicalSlot(b.getI8Type(), ebx), b.load(arch.ecx),
+                           next);
+    break;
+  }
+  case 3:
+    guardTransfer(b.eq(b.load(arch.edx), b.constant(type, 0)), [&] {
+      b.create<x86::ExitAC>();
+      b.jump(b.load(arch.is64Bit() ? arch.rbx : arch.ebx));
+    });
+    break;
+  case 4:
+    b.create<x86::MeasuredLaunch>(physicalSlot(b.getI8Type(), ebx),
+                                  b.load(arch.ecx), b.load(arch.edx));
+    break;
+  case 5:
+    b.create<x86::MeasuredExit>();
+    break;
+  case 6: {
+    auto info = b.create<x86::SMXParameters>(type, type, type, ebx);
+    b.parallelStore({arch.eax, arch.ebx, arch.ecx},
+                    {info.getEax(), info.getEbx(), info.getEcx()});
+    break;
+  }
+  case 7:
+    guardTransfer(b.eq(ebx, b.constant(type, 0)),
+                  [&] { b.create<x86::UnmaskSMI>(); });
+    break;
+  case 8:
+    b.create<x86::WakeProcessors>();
+    break;
+  default:
+    llvm_unreachable("unknown GETSEC leaf");
+  }
+}

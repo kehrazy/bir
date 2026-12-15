@@ -1429,6 +1429,67 @@ def X86_PrepareLoader : X86_Op<"prepare_loader", [
   let assemblyFormat = "$block `,` $size attr-dict";
 }
 
+def X86_SMXCapabilities : X86_Op<"smx_capabilities", [NoMemoryEffect]> {
+  let summary = "Query one word of the processor and chipset SMX capabilities";
+  let arguments = (ins Bits<32>:$index);
+  let results = (outs Bits<32>:$mask);
+  let assemblyFormat = "`(` $index `)` attr-dict";
+}
+
+def X86_SMXParameters : X86_Op<"smx_parameters", [NoMemoryEffect]> {
+  let summary = "Read the indexed SMX parameter and its auxiliary fields";
+  let arguments = (ins Bits<32>:$index);
+  let results = (outs Bits<32>:$eax, Bits<32>:$ebx, Bits<32>:$ecx);
+  let assemblyFormat = "`(` $index `)` attr-dict";
+}
+
+def X86_EnterAC : X86_Op<"enter_ac", [
+    MemoryEffects<[MemWrite]>, DeclareOpInterfaceMethods<ControlFlowInterface>]> {
+  let summary = "Authenticate an execution module and call its entry point";
+  let description = [{
+    Check the physical module against the chipset key. On success
+    enter authenticated code mode with interrupts masked, the caller's
+    continuation in BX at the caller's address width, and the saved
+    descriptor table and code selector in CX and DX.
+  }];
+  let arguments = (ins Arg<X86_ByteRef, "physical module", [MemRead]>:$module,
+                       Bits<32>:$bytes, X86_Address:$continuation);
+  let assemblyFormat = "$module `,` $bytes `return_to` $continuation attr-dict";
+}
+
+def X86_MeasuredLaunch : X86_Op<"measured_launch", [
+    MemoryEffects<[MemWrite]>, DeclareOpInterfaceMethods<ControlFlowInterface>]> {
+  let summary = "Launch a measured environment through the authenticated SINIT module";
+  let description = [{
+    Rendezvous the other logical processors, verify the module, record
+    its measurement and launch controls, and enter SINIT in protected
+    mode. Invalid controls or platform state raise #GP.
+  }];
+  let arguments = (ins Arg<X86_ByteRef, "physical SINIT module", [MemRead]>:$module,
+                       Bits<32>:$bytes, Bits<32>:$controls);
+  let assemblyFormat = "$module `,` $bytes `,` $controls attr-dict";
+}
+
+def X86_ExitAC : X86_Op<"exit_ac", [MemoryEffects<[MemRead, MemWrite]>]> {
+  let summary = "Discard authenticated code RAM and flush cached translations";
+  let assemblyFormat = "attr-dict";
+}
+
+def X86_MeasuredExit : X86_Op<"measured_exit", [MemoryEffects<[MemRead, MemWrite]>]> {
+  let summary = "End measured execution and release the launch event masks";
+  let assemblyFormat = "attr-dict";
+}
+
+def X86_UnmaskSMI : X86_Op<"unmask_smi", [NoMemoryEffect]> {
+  let summary = "Unblock system management interrupts after a measured launch";
+  let assemblyFormat = "attr-dict";
+}
+
+def X86_WakeProcessors : X86_Op<"wake_processors", [MemoryEffects<[MemRead, MemWrite]>]> {
+  let summary = "Release processors waiting at the measured launch rendezvous";
+  let assemblyFormat = "attr-dict";
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",
