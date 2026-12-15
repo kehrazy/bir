@@ -68,6 +68,8 @@ private:
                                       bool saturate);
   Value clampSigned(Value value, unsigned width);
   Instruction *liftFloatDotProduct(FloatType element);
+  enum class SADKind { Packed, Multiple, DoubleBlock };
+  Instruction *liftSumAbsoluteDifferences(SADKind kind);
   Instruction *liftDotProduct(unsigned width, bool lhsSigned, bool rhsSigned,
                               bool saturate);
   Value negateAlternating(Value value, bool even);
@@ -922,6 +924,53 @@ Instruction *X86::Lifter::liftFloatDotProduct(FloatType element) {
   for (unsigned i = 0; i < lanes; ++i)
     indices[i] = control & (1u << (i % group)) ? i / group : lanes / group;
   return writeOperand(0, b.create<vector::Shuffle>(sum, zero, indices));
+}
+
+Instruction *X86::Lifter::liftSumAbsoluteDifferences(SADKind kind) {
+  VectorType type = operands.vectorType;
+  unsigned bytes = type.getShape().front() * getElementWidth(type) / 8;
+  auto input = b.getVectorType({bytes}, b.getI8Type());
+  Value lhs = readOperand(0, input), rhs = readOperand(1, input);
+  unsigned group = 8;
+  if (kind != SADKind::Packed) {
+    // Each result word compares a pair of four-byte windows. Build the
+    // windows in output order so they share the packed reduction below.
+    unsigned control = *operands.getControlByte();
+    SmallVector<int64_t, 64> left, right;
+    group = 4;
+    for (unsigned base = 0; base < bytes; base += 16) {
+      for (unsigned i = 0; i < 8; ++i) {
+        for (unsigned j = 0; j < group; ++j) {
+          if (kind == SADKind::Multiple) {
+            // MPSADBW slides the left window across a fixed right dword.
+            unsigned offsets = control >> (3 * (base / 16));
+            left.push_back(base + (offsets & 4) + i + j);
+            right.push_back(base + 4 * (offsets & 3) + j);
+          } else {
+            // VDBPSADBW permutes right dwords before sliding a window
+            // within each eight-byte block. Two results share a left dword.
+            unsigned offset = (i / 4) * 8 + i % 4 + j;
+            unsigned dword = (control >> (2 * (offset / 4))) & 3;
+            left.push_back(base + (i / 2) * 4 + j);
+            right.push_back(base + dword * 4 + offset % 4);
+          }
+        }
+      }
+    }
+    Value zero = b.constant(input, 0);
+    lhs = b.create<vector::Shuffle>(lhs, zero, left);
+    rhs = b.create<vector::Shuffle>(rhs, zero, right);
+  }
+  Value diff = b.select(b.ult(lhs, rhs), b.sub(rhs, lhs), b.sub(lhs, rhs));
+  auto shape = cast<VectorType>(diff.getType()).getShape();
+  Value sum = b.zext(b.getVectorType(shape, b.getI16Type()), diff);
+  for (unsigned size = group; size > 1; size /= 2) {
+    auto [even, odd] = splitPairs(sum);
+    sum = b.add(even, odd);
+  }
+  if (kind == SADKind::Packed)
+    sum = b.zext(b.getVectorType({bytes / 8}, b.getI64Type()), sum);
+  return writeOperand(0, sum);
 }
 
 Value X86::Lifter::negate(Value value) {
@@ -3344,6 +3393,14 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_PACKUSDW:
   case XED_ICLASS_VPACKUSDW:
     return liftPack(16, /*isSigned=*/false);
+  case XED_ICLASS_PSADBW:
+  case XED_ICLASS_VPSADBW:
+    return liftSumAbsoluteDifferences(SADKind::Packed);
+  case XED_ICLASS_MPSADBW:
+  case XED_ICLASS_VMPSADBW:
+    return liftSumAbsoluteDifferences(SADKind::Multiple);
+  case XED_ICLASS_VDBPSADBW:
+    return liftSumAbsoluteDifferences(SADKind::DoubleBlock);
   case XED_ICLASS_PAVGB:
   case XED_ICLASS_PAVGW:
   case XED_ICLASS_VPAVGB:
