@@ -36,6 +36,8 @@ static xed_state_t getDecoderState(x86::Mode mode) {
 }
 
 static Value getInput(const X86 *arch, xed_reg_enum_t reg) {
+  if (reg >= XED_REG_ST0 && reg <= XED_REG_ST7)
+    return arch->st[reg - XED_REG_ST0];
   switch (reg) {
 #define X86_VALUE(name, id, width)                                             \
   case id:                                                                     \
@@ -613,11 +615,20 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
     roundingMode = b.getIntegerAttr(b.getI2Type(), control - 1);
   for (unsigned i = 0, e = xed_inst_noperands(instruction); i != e; ++i) {
     const auto *operand = xed_inst_operand(instruction, i);
+    auto kind = xed_operand_name(operand);
+    if (x87 && xed_operand_is_register(kind)) {
+      // XED describes a pop separately from the data operands. Both
+      // explicit and implicit stack registers are relative to the old TOP.
+      auto reg = xed_decoded_inst_get_reg(xed, kind);
+      if (reg == XED_REG_X87POP || reg == XED_REG_X87POP2) {
+        x87Pops = reg == XED_REG_X87POP ? 1 : 2;
+        continue;
+      }
+    }
     if (xed_operand_operand_visibility(operand) == XED_OPVIS_SUPPRESSED &&
         !isImplicitDataOperand(xed, operand))
       continue;
 
-    xed_operand_enum_t kind = xed_operand_name(operand);
     if (kind == XED_OPERAND_IMM1) {
       inputs.emplace_back(
           b.getIntegerAttr(b.getI8Type(), xed3_operand_get_uimm1(xed)));

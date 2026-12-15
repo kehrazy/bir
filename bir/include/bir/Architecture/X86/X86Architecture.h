@@ -98,6 +98,11 @@ public:
   /// Aliases of the TOP and C1 fields in the x87 status word.
   Value ftop, fc1;
 
+  /// Logical views of the x87 data and tag words. Slot i names physical
+  /// register (TOP + i) mod 8. A parallel store resolves every slot using
+  /// the incoming TOP, even when it also moves the stack pointer.
+  Value st[8], ftag[8];
+
 private:
   class Lifter;
   struct Operands;

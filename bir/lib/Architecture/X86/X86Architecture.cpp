@@ -8,6 +8,7 @@
 
 #include "bir/Architecture/X86/X86Architecture.h"
 #include "llvm/ADT/StringSwitch.h"
+#include "llvm/ADT/Twine.h"
 
 using namespace bir;
 
@@ -23,6 +24,12 @@ X86::X86(BIRContext *context, x86::Mode mode, x86::Features features)
 
   ftop = addValue("ftop", IntegerType::get(context, 3));
   fc1 = addValue("fc1", IntegerType::get(context, 1));
+  for (unsigned i = 0; i < std::size(st); ++i) {
+    st[i] =
+        addValue(("st" + llvm::Twine(i)).str(), FloatType::get(context, 80));
+    ftag[i] =
+        addValue(("ftag" + llvm::Twine(i)).str(), IntegerType::get(context, 2));
+  }
 
   switch (mode) {
   case x86::Mode::Real16:
@@ -52,6 +59,13 @@ X86::X86(BIRContext *context, x86::Mode mode, x86::Features features)
 }
 
 Value X86::lookupInput(StringRef name) {
+  if (!name.empty() && name.back() >= '0' && name.back() <= '7') {
+    unsigned index = name.back() - '0';
+    if (name.drop_back() == "st")
+      return st[index];
+    if (name.drop_back() == "ftag")
+      return ftag[index];
+  }
   return llvm::StringSwitch<Value>(name)
 #define X86_VALUE(name, reg, width) .Case(#name, name)
 #include "bir/Architecture/X86/X86Values.def"
