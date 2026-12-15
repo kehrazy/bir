@@ -140,6 +140,7 @@ private:
   Value scaleByPowerOfTwo(Value input, Value power);
   Value propagateNaN(Value input, Value result);
   Value prepareCompareOperand(Value value);
+  Instruction *liftRange(bool minMax);
   Instruction *liftScalarCompare(FloatType type, bool quiet, bool enhanced);
   Instruction *liftPackedCompare(bool isSigned, bool xop = false);
   Instruction *liftTernaryLogic();

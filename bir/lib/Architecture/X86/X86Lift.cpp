@@ -1685,6 +1685,81 @@ Value X86::Lifter::prepareCompareOperand(Value value) {
   return b.bitcast(type, b.select(zeroExponent, sign, raw));
 }
 
+Instruction *X86::Lifter::liftRange(bool minMax) {
+  unsigned control = *operands.getControlByte();
+  bool maximum = control & 1;
+  bool magnitude = control & 2;
+  unsigned signControl = (control >> 2) & 3;
+  bool number = minMax && (control & 16);
+  Value x = readOperand(0), y = readOperand(1);
+  Type type = x.getType();
+  Type bits = getIntSameWidth(type);
+  unsigned width = getFloatWidth(type);
+  Value sign = b.constant(bits, APInt::getSignMask(width).getSExtValue());
+  Value absMask =
+      b.constant(bits, APInt::getSignedMaxValue(width).getSExtValue());
+  auto signBit = [&](Value a) { return b.bitAnd(b.bitcast(bits, a), sign); };
+  auto absolute = [&](Value a) {
+    return b.bitAnd(b.bitcast(bits, a), absMask);
+  };
+
+  // BF16 always flushes subnormals, FP16 always preserves them. For the
+  // other formats DAZ affects both the comparison and the returned value.
+  Value daz;
+  if (width > 16) {
+    Value bit = b.trunc(b.getI1Type(), b.lshr(b.load(inst.arch->mxcsr),
+                                              b.constant(b.getI32Type(), 6)));
+    daz = b.create<vector::Broadcast>(getMaskType(type), bit);
+  }
+  auto prepare = [&](Value a) -> Value {
+    if (!daz)
+      return prepareCompareOperand(a);
+    Value flush = b.bitAnd(daz, b.isFPClass(a, llvm::fcSubnormal));
+    return b.select(flush, b.bitcast(type, signBit(a)), a);
+  };
+  Value lhs = prepare(x), rhs = prepare(y);
+  // The ordinary minimum or maximum also breaks ties between opposite
+  // signs of equal magnitude, including the two zeros.
+  Value result =
+      maximum ? Value(b.maximumf(lhs, rhs)) : Value(b.minimumf(lhs, rhs));
+  if (magnitude) {
+    Value left = absolute(lhs), right = absolute(rhs);
+    Value takeLeft = maximum ? b.ult(right, left) : b.ult(left, right);
+    result = b.select(b.eq(left, right), result, b.select(takeLeft, lhs, rhs));
+  }
+  Value xNaN = b.isFPClass(x, llvm::fcNan);
+  Value yNaN = b.isFPClass(y, llvm::fcNan);
+  if (number || !minMax)
+    result = b.select(yNaN, lhs, b.select(xNaN, rhs, result));
+
+  // Sign selection precedes NaN propagation. VMINMAX ignores a request
+  // to copy a NaN's sign when the other source supplies a number.
+  if (signControl != 1) {
+    Value raw = absolute(result);
+    if (signControl == 0) {
+      Value source = number ? Value(b.select(xNaN, y, x)) : x;
+      raw = b.bitOr(raw, signBit(source));
+    } else if (signControl == 3) {
+      raw = b.bitOr(raw, sign);
+    }
+    result = b.bitcast(type, raw);
+  }
+
+  // A signaling NaN takes priority over a quiet one, then the first
+  // operand wins. VRANGE propagates only signaling NaNs unconditionally.
+  Value sx = b.isFPClass(x, llvm::fcSNan);
+  Value sy = b.isFPClass(y, llvm::fcSNan);
+  Value propagate = b.bitOr(sx, sy);
+  Value nan = b.select(sx, x, y);
+  if (minMax) {
+    nan = b.select(propagate, nan, b.select(xNaN, x, y));
+    propagate = number ? b.bitAnd(xNaN, yNaN) : b.bitOr(xNaN, yNaN);
+  }
+  Value quiet = b.add(nan, 0.0);
+  setFloatEnvironment(quiet);
+  return writeFloatResult(b.select(propagate, quiet, result));
+}
+
 /// Compare just the low elements. The ordered less-than result and both
 /// operands remain available when a later instruction requests a condition.
 Instruction *X86::Lifter::liftScalarCompare(FloatType type, bool quiet,
@@ -4186,6 +4261,19 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VCMPSS:
   case XED_ICLASS_VCMPSD:
     return liftFloatCompare(*operands.getControlByte() & 31);
+  case XED_ICLASS_VRANGEPD:
+  case XED_ICLASS_VRANGEPS:
+  case XED_ICLASS_VRANGESD:
+  case XED_ICLASS_VRANGESS:
+    return liftRange(/*minMax=*/false);
+  case XED_ICLASS_VMINMAXBF16:
+  case XED_ICLASS_VMINMAXPD:
+  case XED_ICLASS_VMINMAXPH:
+  case XED_ICLASS_VMINMAXPS:
+  case XED_ICLASS_VMINMAXSD:
+  case XED_ICLASS_VMINMAXSH:
+  case XED_ICLASS_VMINMAXSS:
+    return liftRange(/*minMax=*/true);
   case XED_ICLASS_PFMIN:
   case XED_ICLASS_MINPS:
   case XED_ICLASS_MINPD:

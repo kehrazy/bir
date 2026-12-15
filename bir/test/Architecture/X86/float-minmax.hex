@@ -1,0 +1,44 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# AVX10.2 encodings adapted from llvm/test/MC/X86/avx10.2minmax-64-intel.s.
+# BF16 always flushes subnormals and suppresses exceptions.
+# CHECK: maximumf(bitcast(select(
+# CHECK-SAME: vector<8xi16> & 32767) : vector<8xbf16>
+# CHECK-SAME: {x86.denormals = #x86.preserve_sign, x86.sae}
+62 83 47 00 52 f0 1b
+
+# Ordinary minimum propagates a NaN on either side. A signaling NaN
+# takes priority over a quiet NaN.
+# CHECK-LABEL: xmm22 = bitcast(select((is_fpclass(bitcast(load(xmm23)) : vector<2xf64>, 3 : i32)
+# CHECK-SAME: | (is_fpclass(bitcast(load(xmm24)) : vector<2xf64>, 3 : i32)
+# CHECK-SAME: vector<2xf64>, 1 : i32
+# CHECK-SAME: minimumf(
+# CHECK-SAME: load(mxcsr) u>> 6
+62 83 c5 00 52 f0 04
+
+# FP16 retains subnormals and forces a negative sign here.
+# CHECK-NEXT: minimumf(bitcast(load(xmm23)) : vector<8xf16>
+# CHECK-NOT: mxcsr
+# CHECK-SAME: vector<8xi16> & 32767 | -32768
+62 83 44 00 52 f0 0e
+
+# MinimumMagnitudeNumber returns a number when exactly one source is
+# a NaN, including when source one would otherwise supply the sign.
+# CHECK-LABEL: xmm22 = bitcast(select((is_fpclass(bitcast(load(xmm23)) : vector<4xf32>, 3 : i32)
+# CHECK-SAME: & (is_fpclass(bitcast(load(xmm24)) : vector<4xf32>, 3 : i32)
+# CHECK-SAME: minimumf(
+# CHECK-SAME: u<
+# CHECK-SAME: bitcast(load(xmm24)) : vector<4xf32>, bitcast(load(xmm23)) : vector<4xf32>
+# CHECK-SAME: & -2147483648
+62 83 45 00 52 f0 12
+
+# Scalar forms copy upper bits from the first source.
+# CHECK-NEXT: maximumf(
+# CHECK-SAME: bitcast(load(xmm23)) : vector<2xf64>
+62 83 c5 00 53 f0 01
+# CHECK-NEXT: maximumf(bitcast(trunc(load(xmm23)) : i16) : vector<1xf16>
+# CHECK-SAME: bitcast(load(xmm23)) : vector<8xf16>
+62 83 44 00 53 f0 15
+# CHECK-NEXT: minimumf(
+# CHECK-SAME: bitcast(load(xmm23)) : vector<4xf32>
+62 83 45 00 53 f0 08
