@@ -913,3 +913,59 @@ FailureOr<Instruction *> X86::Lifter::liftSavePrevSSP() {
     });
   });
 }
+
+/// Bounds registers always contain two 64-bit fields. Non-64-bit
+/// memory forms transfer the low dword of each field consecutively.
+Value X86::Lifter::convertBounds(Value bounds, bool toMemory) {
+  if (inst.arch->is64Bit())
+    return bounds;
+  auto full = b.getVectorType({2}, b.getI64Type());
+  auto packed = b.getVectorType({2}, b.getI32Type());
+  if (toMemory)
+    return b.bitcast(b.getI64Type(), b.trunc(packed, b.bitcast(full, bounds)));
+  return b.bitcast(b.getIntegerType(128),
+                   b.zext(full, b.bitcast(packed, bounds)));
+}
+
+Instruction *X86::Lifter::liftBoundMove() {
+  const auto &mem = operands.memory;
+  if (inst.getIClass() == XED_ICLASS_BNDMOV) {
+    Value value = readOperand(0);
+    if (mem.elementType)
+      value = convertBounds(
+          value, isa<Operands::MemoryOperand *>(operands.outputs.front()));
+    return writeOperand(0, value);
+  }
+
+  // BNDMK takes the lower bound from the base alone. The upper bound
+  // is the complement of the full effective address, without a load.
+  auto type = inst.arch->getLinearAddressType();
+  Value lower =
+      mem.base ? b.load(mem.base).getResult() : b.constant(type, 0).getResult();
+  if (lower.getType() != type)
+    lower = b.zext(type, lower);
+  Value upper = b.bitXor(mem.getAddress(b, type), b.constant(type, -1));
+  return writeOperand(0, convertBounds(join(upper, lower), /*toMemory=*/false));
+}
+
+Instruction *X86::Lifter::liftBoundCheck() {
+  auto type = inst.arch->getLinearAddressType();
+  Value bounds = readOperand(0);
+  Value address = operands.memory.offsetType
+                      ? operands.memory.getAddress(b, type)
+                      : readOperand(1);
+  Value outside;
+  if (inst.getIClass() == XED_ICLASS_BNDCL) {
+    outside = b.ult(address, b.trunc(type, bounds));
+  } else {
+    Value high = b.lshr(bounds, b.constant(bounds.getType(), 64));
+    Value upper = b.trunc(type, high);
+    if (inst.getIClass() == XED_ICLASS_BNDCU)
+      upper = b.bitXor(upper, b.constant(type, -1));
+    outside = b.ult(upper, address);
+  }
+  return b.create<scf::If>(outside, [&](OpBuilder &, Location) {
+    b.store(inst.arch->bndstatus, b.constant(b.getI64Type(), 1));
+    b.trap(b.constant(b.getI8Type(), 5));
+  });
+}

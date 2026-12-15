@@ -6503,6 +6503,13 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return liftRestoreSSP();
   case XED_ICLASS_SAVEPREVSSP:
     return liftSavePrevSSP();
+  case XED_ICLASS_BNDMOV:
+  case XED_ICLASS_BNDMK:
+    return liftBoundMove();
+  case XED_ICLASS_BNDCL:
+  case XED_ICLASS_BNDCU:
+  case XED_ICLASS_BNDCN:
+    return liftBoundCheck();
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));

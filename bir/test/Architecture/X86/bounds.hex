@@ -1,0 +1,37 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s --check-prefix=LONG
+# RUN: bir-lift --mode=legacy32 --hex %s | bir-opt --arch=x86 --mode=legacy32 --verify-roundtrip | FileCheck %s --check-prefix=LEGACY
+
+# BNDMK takes the lower bound from the base. Complement the effective
+# address for the upper bound without accessing memory.
+# LONG: bnd0 = zext(load(rax) + load(rcx) * 2 + 16 ^ -1) : i128 << 64 | zext(load(rax)) : i128
+# LEGACY: bnd0 =
+# LEGACY-SAME: load(eax) + load(ecx) * 2 + 16 ^ -1
+# LEGACY-SAME: vector<2xi32>) : vector<2xi64>
+f3 0f 1b 44 48 10
+
+# Register copies are full width in both modes.
+# LONG-NEXT: bnd1 = load(bnd0)
+# LONG-NEXT: bnd2 = load([load(rax)] : i128)
+# LONG-NEXT: [load(rax)] : i128 = load(bnd3)
+# LEGACY-NEXT: bnd1 = load(bnd0)
+# LEGACY-NEXT: bnd2 = bitcast(zext(bitcast(load([load(dsbase) + load(eax)] : i64))
+# LEGACY-SAME: vector<2xi32>) : vector<2xi64>
+# LEGACY-NEXT: [load(dsbase) + load(eax)] : i64 = bitcast(trunc(bitcast(load(bnd3))
+# LEGACY-SAME: vector<2xi64>) : vector<2xi32>
+66 0f 1a c8
+66 0f 1a 10
+66 0f 1b 18
+
+# Lower bounds are inclusive. BNDCU complements the upper bound and
+# BNDCN compares the same field directly.
+# LONG: scf.if (load(rcx) u< trunc(load(bnd0)) : i64)
+# LONG-NEXT: bndstatus = 1
+# LONG-NEXT: trap 5 : i8
+# LONG: scf.if ((trunc(load(bnd1) u>> 64) : i64 ^ -1) u< load(rax))
+# LONG: scf.if (trunc(load(bnd2) u>> 64) : i64 u< load(rbx))
+# LEGACY: scf.if (load(ecx) u< trunc(load(bnd0)) : i32)
+# LEGACY: scf.if ((trunc(load(bnd1) u>> 64) : i32 ^ -1) u< load(eax))
+# LEGACY: scf.if (trunc(load(bnd2) u>> 64) : i32 u< load(ebx))
+f3 0f 1a c1
+f2 0f 1a 08
+f2 0f 1b d3

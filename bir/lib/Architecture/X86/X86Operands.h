@@ -34,7 +34,8 @@ struct X86::Operands {
     bool masked = false;
     bool ripRelative = false;
 
-    LogicalResult decode(const DecodedInstruction &inst, unsigned number);
+    LogicalResult decode(const DecodedInstruction &inst, unsigned number,
+                         bool addressOnly);
     Value getAddress(OpBuilder &b, IntegerType addressType,
                      Value extraOffset = {}) const;
   };

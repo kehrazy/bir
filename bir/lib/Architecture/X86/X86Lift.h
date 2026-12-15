@@ -59,6 +59,9 @@ private:
   Value getCacheLineAddress();
   Instruction *writeEDXEAX(Value value, Value auxiliary = {});
   Instruction *liftMSR(bool write, bool user);
+  Instruction *liftBoundMove();
+  Instruction *liftBoundCheck();
+  Value convertBounds(Value bounds, bool toMemory);
   FailureOr<Instruction *> liftSavePrevSSP();
   Instruction *liftRestoreSSP();
   Instruction *liftShadowBusy(bool set);

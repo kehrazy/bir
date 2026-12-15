@@ -84,6 +84,7 @@ X86::decode(ArrayRef<uint8_t> bytes, uint64_t address, Attribute view) const {
   xed3_operand_set_cldemote(&inst, features.cldemote);
   xed3_operand_set_wbnoinvd(&inst, features.wbnoinvd);
   xed3_operand_set_p4(&inst, features.pause);
+  xed3_operand_set_mpxmode(&inst, features.mpx);
   xed3_operand_set_cet(&inst, features.cet);
   bytes = bytes.take_front(XED_MAX_INSTRUCTION_BYTES);
   auto error = bytes.empty() ? XED_ERROR_BUFFER_TOO_SHORT
@@ -195,6 +196,9 @@ ControlFlow X86::DecodedInstruction::getControlFlow() const {
       return ControlFlow::getTrap();
     return ControlFlow::getFallThrough();
   case XED_ICLASS_BOUND:
+  case XED_ICLASS_BNDCL:
+  case XED_ICLASS_BNDCU:
+  case XED_ICLASS_BNDCN:
   case XED_ICLASS_HLT:
   case XED_ICLASS_HRESET:
   case XED_ICLASS_INCSSPD:
@@ -948,7 +952,7 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
                kind == XED_OPERAND_AGEN) {
       bool second = kind == XED_OPERAND_MEM1;
       auto &mem = second ? secondMemory : memory;
-      if (failed(mem.decode(inst, second)))
+      if (failed(mem.decode(inst, second, kind == XED_OPERAND_AGEN)))
         return failure();
       if (x87) {
         switch (xed_decoded_inst_operand_element_type(xed, i)) {
@@ -1077,7 +1081,7 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
   case XED_ICLASS_MASKMOVQ:
   case XED_ICLASS_MASKMOVDQU:
   case XED_ICLASS_VMASKMOVDQU:
-    if (failed(memory.decode(inst, 0)))
+    if (failed(memory.decode(inst, 0, /*addressOnly=*/false)))
       return failure();
     outputs.push_back(&memory);
     break;
@@ -1132,12 +1136,12 @@ void X86::Operands::setVectorMemoryType(Builder &b) {
 
 LogicalResult
 X86::Operands::MemoryOperand::decode(const DecodedInstruction &inst,
-                                     unsigned number) {
+                                     unsigned number, bool addressOnly) {
   Builder b(inst.loc.getContext());
   const auto *xed = &inst.xed;
   offsetType =
       b.getIntegerType(xed_decoded_inst_get_memop_address_width(xed, number));
-  if (inst.getIClass() != XED_ICLASS_LEA) {
+  if (!addressOnly) {
     unsigned size = xed_decoded_inst_get_memory_operand_length(xed, number);
     // A tile SIB encodes a row stride. TILECFG sets the number of bytes
     // accessed dynamically, so form a byte reference for each active lane.
