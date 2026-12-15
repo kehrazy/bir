@@ -1,0 +1,20 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# BZHI uses the whole low byte. Shifting by the word width gives zero,
+# so the mask calculation borrows for every out-of-range index.
+# CHECK-LABEL: eax = (load(edx) & ((1 << (load(ecx) & 255)) - 1 {written = [cf]}
+# CHECK-NEXT: al = zext(1 : i32 << (load(ecx) & 255) u< 1)
+c4 e2 70 f5 c2
+0f 92 c0
+
+# SETZ tests the masked value.
+# CHECK-LABEL: rdx = (load([load(rax)] : i64) &
+# CHECK-NEXT: dl = zext(
+# CHECK-SAME: load([load(rax)] : i64) & ((1 << (load(rbx) & 255)) - 1
+# CHECK-SAME: == 0
+c4 e2 e0 f5 10
+0f 94 c2
+
+# CHECK-LABEL: r10d = load(edx) & (1 << (load(ecx) & 255)) - 1
+# CHECK-NOT: written
+62 72 74 0c f5 d2

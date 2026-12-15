@@ -2223,6 +2223,16 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_BLCS:
   case XED_ICLASS_T1MSKC:
     return liftTrailingBits();
+  case XED_ICLASS_BZHI: {
+    auto [carry, resultFlags] = splitCarry(flags);
+    Value input = readOperand(0);
+    Type type = input.getType();
+    Value index = b.bitAnd(readOperand(1), b.constant(type, 255));
+    // At or beyond the word width the shift yields zero. Subtracting
+    // one then preserves the whole input and sets CF through the borrow.
+    Value mask = b.sub(b.shl(b.constant(type, 1), index), 1, carry);
+    return writeOperand(0, b.bitAnd(input, mask, resultFlags));
+  }
   case XED_ICLASS_BEXTR:
   case XED_ICLASS_BEXTR_XOP:
     return liftBitExtract();
