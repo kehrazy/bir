@@ -1,0 +1,27 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# Encodings from Binary Ninja's X86 instruction class manifest.
+
+# The sign of each implicit XMM0 element selects the source.
+# CHECK: select(bitcast(load(xmm0)) : vector<2xi64> s< 0,
+66 0f 38 15 00  # BLENDVPD
+# CHECK-NEXT: select(bitcast(load(xmm0)) : vector<4xi32> s< 0,
+66 0f 38 14 00  # BLENDVPS
+
+# The mask selects elements from two data sources.
+# CHECK: select(bitcast(trunc(load(k1)) : i16) : vector<16xi1>, {{.*}}vector<16xi32>
+62 f2 7d 49 65 c0  # VBLENDMPS
+# CHECK-NEXT: select(bitcast(trunc(load(k1)) : i8) : vector<8xi1>, {{.*}}vector<8xi64>
+62 f2 fd 49 65 c0  # VBLENDMPD
+# CHECK-NEXT: select(bitcast(trunc(load(k1)) : i16) : vector<16xi1>, {{.*}}vector<16xi8>
+62 f2 7d 09 66 c0  # VPBLENDMB
+# CHECK-NEXT: select(bitcast(trunc(load(k1)) : i8) : vector<8xi1>, {{.*}}vector<8xi16>
+62 f2 fd 09 66 c0  # VPBLENDMW
+
+# Index masks span the number of available table elements.
+# CHECK: vector.shuffle({{.*}} & 3) : vector<
+c4 e2 79 0c 00  # VPERMILPS
+# CHECK-NEXT: vector.shuffle({{.*}} & 31) : vector<
+62 f2 7d 09 7d c0  # VPERMT2B
+# CHECK-NEXT: vector.shuffle({{.*}} & 15) : vector<
+62 f2 fd 09 7d c0  # VPERMT2W
