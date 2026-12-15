@@ -1,0 +1,18 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# A[i,k] & B[k,j] reduces over k into the old destination.
+# CHECK: ymm6 = bitcast((vector.multi_reduction<or>(
+# CHECK-SAME: load(ymm5)) : vector<1x16x16x1xi1>
+# CHECK-SAME: & vector.broadcast(bitcast(load(ymm4)) : vector<1x1x16x16xi1>
+# CHECK-SAME: load(ymm6)) : vector<1x16x16xi1>) [2] : vector<1x16x16xi1>
+62 f6 54 28 80 f4
+
+# The two 256-bit blocks in each ZMM stay independent.
+# CHECK-NEXT: zmm6 = bitcast((vector.multi_reduction<xor>(
+# CHECK-SAME: vector<2x16x16x16xi1> & vector.broadcast(
+# CHECK-SAME: [2] : vector<2x16x16xi1>
+62 f6 d4 48 80 f4
+
+# CHECK-NEXT: ymm6 = bitcast((vector.multi_reduction<xor>(
+# CHECK-SAME: load([load(rcx)] : vector<1x1x16x16xi1>)
+62 f6 d4 28 80 31

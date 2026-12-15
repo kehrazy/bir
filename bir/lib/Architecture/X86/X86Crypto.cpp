@@ -586,3 +586,22 @@ Instruction *X86::Lifter::liftSM4Rounds(bool keySchedule) {
   Value high = interleave(state[2], state[3], 1);
   return writeOperand(0, interleave(low, high, 2));
 }
+
+/// Each 256-bit block holds one row-major binary matrix. Keeping the
+/// block as the leading dimension prevents cross-products between halves
+/// of a ZMM register. Dimension 2 is the common index of A[i,k] and B[k,j].
+Instruction *X86::Lifter::liftBitMatrixProduct() {
+  int64_t blocks = operands.vectorLength / 256;
+  auto matrix = b.getVectorType({blocks, 16, 16}, b.getI1Type());
+  auto left = b.getVectorType({blocks, 16, 16, 1}, b.getI1Type());
+  auto right = b.getVectorType({blocks, 1, 16, 16}, b.getI1Type());
+  auto shape = b.getVectorType({blocks, 16, 16, 16}, b.getI1Type());
+  Value lhs = b.create<vector::Broadcast>(shape, readOperand(1, left));
+  Value rhs = b.create<vector::Broadcast>(shape, readOperand(2, right));
+  auto kind = inst.getIClass() == XED_ICLASS_VBMACOR16X16X16
+                  ? vector::CombiningKind::OR
+                  : vector::CombiningKind::XOR;
+  Value result = b.create<vector::MultiDimReduction>(
+      kind, b.bitAnd(lhs, rhs), readOperand(0, matrix), ArrayRef<int64_t>{2});
+  return writeOperand(0, result);
+}

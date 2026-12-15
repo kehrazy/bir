@@ -5434,6 +5434,9 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return liftSM4Rounds(/*keySchedule=*/true);
   case XED_ICLASS_VSM4RNDS4:
     return liftSM4Rounds(/*keySchedule=*/false);
+  case XED_ICLASS_VBMACOR16X16X16:
+  case XED_ICLASS_VBMACXOR16X16X16:
+    return liftBitMatrixProduct();
   case XED_ICLASS_CRC32:
     return liftCRC32();
   case XED_ICLASS_PCLMULQDQ:

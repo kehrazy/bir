@@ -187,6 +187,7 @@ private:
   Instruction *liftSM3Schedule(bool first);
   Instruction *liftSM3Rounds();
   Instruction *liftSM4Rounds(bool keySchedule);
+  Instruction *liftBitMatrixProduct();
   Instruction *liftCRC32();
   std::pair<Value, Value> broadcastRowsAndColumns(Value lhs, Value rhs);
   Instruction *liftConflict();
