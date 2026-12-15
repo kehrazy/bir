@@ -1,0 +1,14 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s --check-prefix=LONG
+# RUN: bir-lift --mode=legacy16 --hex %s | bir-opt --arch=x86 --mode=legacy16 --verify-roundtrip | FileCheck %s --check-prefix=LEGACY
+
+# Zero-extend AL to the effective address width. Address-size wrapping
+# happens before any segment base is added.
+# LONG: al = load([load(rbx) + zext(load(al)) : i64] : i8)
+# LONG-NEXT: al = load([zext(load(ebx) + zext(load(al)) : i32) : i64] : i8)
+# LONG-NEXT: al = load([load(fsbase) + (load(rbx) + zext(load(al)) : i64)] : i8)
+# LEGACY: al = load([load(dsbase) + zext(load(bx) + zext(load(al)) : i16) : i32] : i8)
+# LEGACY-NEXT: al = load([load(dsbase) + (load(ebx) + zext(load(al)) : i32)] : i8)
+# LEGACY-NEXT: al = load([load(fsbase) + zext(load(bx) + zext(load(al)) : i16) : i32] : i8)
+d7
+67 d7
+64 d7

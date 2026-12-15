@@ -557,6 +557,8 @@ static bool isImplicitDataOperand(const xed_decoded_inst_t *inst,
     return kind == XED_OPERAND_MEM0 || kind == XED_OPERAND_MEM1 || isGPR();
   }
   switch (xed_decoded_inst_get_iclass(inst)) {
+  case XED_ICLASS_XLAT:
+    return kind == XED_OPERAND_MEM0 || isGPR();
   case XED_ICLASS_MOVDIR64B:
     return kind == XED_OPERAND_MEM1;
   case XED_ICLASS_CMPXCHG:

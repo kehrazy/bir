@@ -28,6 +28,10 @@ Value X86::Operands::MemoryOperand::getAddress(OpBuilder &b,
     address = b.load(base);
   if (index) {
     Value offset = b.load(index);
+    // Narrow indices such as the AL table index are unsigned. Extend
+    // before scaling and apply address-size wrapping to the sum.
+    if (offset.getType() != offsetType)
+      offset = b.zext(offsetType, offset);
     if (scale > 1)
       offset = b.mul(offset, scale);
     if (address)
@@ -5156,6 +5160,7 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_MOV_CR:
   case XED_ICLASS_MOV_DR:
   case XED_ICLASS_MOV:
+  case XED_ICLASS_XLAT:
   case XED_ICLASS_LDDQU:
   case XED_ICLASS_VLDDQU:
   case XED_ICLASS_MOVAPD:
