@@ -324,3 +324,13 @@ test.format_punctuation { . ? * + - }
 
 // expected-error @+1 {{expected '}'}}
 test.format_punctuation { ... ? * + - } {
+
+// -----
+
+// expected-error @+1 {{expected bare identifier or keyword}}
+test.parse_custom_operation_name_api(@foo) {}
+
+// -----
+
+// expected-error @+1 {{expected bare identifier or keyword}}
+test.parse_custom_operation_name_api(42) {}

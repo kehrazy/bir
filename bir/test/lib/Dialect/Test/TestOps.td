@@ -560,3 +560,9 @@ def TestAttrWithOptionalEnum : AttrDef<Test_Dialect, "TestAttrWithOptionalEnum">
   let assemblyFormat = "`<` $value `>`";
   let mnemonic = "attr_with_optional_enum";
 }
+
+def ParseCustomOperationNameAPI : TEST_Op<"parse_custom_operation_name_api"> {
+  let summary = "noop that exercises the parseCustomOperationName API";
+  let arguments = (ins BIR_StringAttr:$name);
+  let assemblyFormat = "`(` custom<CustomOperationNameEntry>($name) `)` attr-dict";
+}

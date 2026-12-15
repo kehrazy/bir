@@ -20,3 +20,9 @@ test.format_optional_custom bar
 
 // CHECK: test.format_types arg : !test.custom_type<2 0 1 4> to !test.custom_type<-1>
 test.format_types arg : !test.custom_type<2 0 1 4> to !test.custom_type<-1>
+
+// CHECK: test.parse_custom_operation_name_api(scf.if)
+test.parse_custom_operation_name_api(scf.if)
+
+// CHECK: test.parse_custom_operation_name_api(unregistered.operation)
+test.parse_custom_operation_name_api(unregistered.operation)

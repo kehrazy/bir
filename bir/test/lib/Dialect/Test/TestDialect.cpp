@@ -249,6 +249,21 @@ static ParseResult parseCustomFloatAttr(AsmParser &p, StringAttr &typeStrAttr,
   return success();
 }
 
+static ParseResult parseCustomOperationNameEntry(OpAsmParser &p,
+                                                 StringAttr &name) {
+  FailureOr<InstructionName> opName = p.parseCustomOperationName();
+  if (failed(opName))
+    return failure();
+
+  name = p.getBuilder().getStringAttr(opName->getStringRef());
+  return success();
+}
+
+static void printCustomOperationNameEntry(OpAsmPrinter &p, Instruction *,
+                                          StringAttr name) {
+  p << name.getValue();
+}
+
 #include "TestEnums.cpp.inc"
 #define GET_TYPEDEF_CLASSES
 #include "TestTypes.cpp.inc"
