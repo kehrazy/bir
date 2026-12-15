@@ -98,6 +98,9 @@ private:
   Value negateAlternating(Value value, bool even);
   Instruction *liftHorizontal(bool subtract, bool saturate = false);
   Instruction *liftFMA(FMAKind kind, unsigned x, unsigned y, unsigned z);
+  Value loadFourElements();
+  Value splatElement(Value tuple, unsigned index);
+  Instruction *liftFourFMA(bool subtract);
   Instruction *liftGroupBroadcast(unsigned width, unsigned count);
   Instruction *liftPermuteHalves();
   Instruction *liftBroadcast(unsigned sourceWidth = 0);
@@ -1338,6 +1341,41 @@ Instruction *X86::Lifter::liftDotProduct(unsigned width, bool lhsSigned,
     result = b.select(b.ult(max, result), max, result);
   }
   return writeOperand(0, b.trunc(type, result), acc);
+}
+
+/// The four consecutive source registers share a single 128-bit memory
+/// operand. Any live destination lane requires the entire tuple.
+Value X86::Lifter::loadFourElements() {
+  auto tuple = b.getVectorType({4}, operands.vectorType.getElementType());
+  operands.memory.elementType = tuple;
+  Value ref = getStorage(&operands.memory);
+  if (!operands.mask)
+    return b.load(ref);
+  Value active = getMask();
+  Value any = b.create<vector::Reduction>(vector::CombiningKind::OR, active);
+  Value mask = b.create<vector::Broadcast>(getMaskType(tuple), any);
+  return b.create<vector::MaskedLoad>(ref, mask, b.constant(tuple, 0));
+}
+
+Value X86::Lifter::splatElement(Value tuple, unsigned index) {
+  SmallVector<int64_t, 16> indices(operands.vectorType.getShape().front(),
+                                   index);
+  return b.create<vector::Shuffle>(tuple, b.constant(tuple.getType(), 0),
+                                   indices);
+}
+
+Instruction *X86::Lifter::liftFourFMA(bool subtract) {
+  Value acc = readOperand(0);
+  Value tuple = loadFourElements();
+  Value mode = getRoundingMode();
+  Value result = acc;
+  for (unsigned i = 0; i < 4; ++i) {
+    Value lhs = readOperand(i + 1);
+    if (subtract)
+      lhs = negate(lhs);
+    result = b.fma(lhs, splatElement(tuple, i), result, mode);
+  }
+  return writeFloatResult(result, acc);
 }
 
 Instruction *X86::Lifter::liftFloatDotProduct(FloatType element) {
@@ -3361,6 +3399,12 @@ FailureOr<Instruction *> X86::Lifter::lift() {
                                 Conversion::Unsigned);
   case XED_ICLASS_VCVTW2PH:
     return liftPackedConversion(b.getI16Type(), b.getF16Type());
+  case XED_ICLASS_V4FMADDPS:
+  case XED_ICLASS_V4FMADDSS:
+    return liftFourFMA(/*subtract=*/false);
+  case XED_ICLASS_V4FNMADDPS:
+  case XED_ICLASS_V4FNMADDSS:
+    return liftFourFMA(/*subtract=*/true);
   case XED_ICLASS_VFMADD132BF16:
   case XED_ICLASS_VFMADD132SH:
   case XED_ICLASS_VFMADD132PH:
