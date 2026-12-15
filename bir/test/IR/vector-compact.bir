@@ -1,0 +1,7 @@
+// RUN: bir-opt --verify-roundtrip %s | FileCheck %s
+
+// CHECK-LABEL: vector.compress(data : vector<4xi32>, mask : vector<4xi1>, tail : vector<4xi32>)
+vector.compress(data : vector<4xi32>, mask : vector<4xi1>, tail : vector<4xi32>) : vector<4xi32>
+
+// CHECK-LABEL: vector.expand(bits : vector<64xi1>, positions : vector<64xi1>, 0 : vector<64xi1>)
+vector.expand(bits : vector<64xi1>, positions : vector<64xi1>, 0 : vector<64xi1>) : vector<64xi1>

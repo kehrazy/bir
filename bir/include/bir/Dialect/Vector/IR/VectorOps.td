@@ -84,6 +84,46 @@ def Vector_Shuffle : Vector_Op<"shuffle", [NoMemoryEffect]> {
   }];
 }
 
+class Vector_CompactOp<string mnemonic> : Vector_Op<mnemonic, [
+    NoMemoryEffect,
+    PredOpTrait<"expected matching source, pass-through and result types",
+      CPred<"$source.getType() == $result.getType() && "
+            "$passThru.getType() == $result.getType()">>,
+    PredOpTrait<"expected one mask bit per element",
+      CPred<"$mask.getType() == ::bir::getMaskType($result.getType())">>]> {
+  let arguments = (ins BIR_Vector:$source, BIR_Vector:$mask,
+                       BIR_Vector:$passThru);
+  let results = (outs BIR_Vector:$result);
+  let builders = [
+    OpBuilder<(ins "::bir::Value":$source, "::bir::Value":$mask,
+                   "::bir::Value":$passThru), [{
+      build($_builder, $_state, source.getType(), source, mask, passThru);
+    }]>
+  ];
+  let assemblyFormat = [{
+    `(` $source `,` $mask `,` $passThru `)` `:` type($result) attr-dict
+  }];
+}
+
+def Vector_Compress : Vector_CompactOp<"compress"> {
+  let summary = "Pack selected elements into consecutive low lanes";
+  let description = [{
+    For each innermost dimension, copy the elements selected by the mask
+    in source order, starting at lane zero. The remaining high lanes come
+    from the corresponding positions of passThru. This follows the operand
+    order and pass-through semantics of llvm.experimental.vector.compress.
+  }];
+}
+
+def Vector_Expand : Vector_CompactOp<"expand"> {
+  let summary = "Unpack consecutive low lanes into selected positions";
+  let description = [{
+    For each innermost dimension, consume one source element per set mask
+    bit, in increasing lane order. A clear bit copies the corresponding
+    element of passThru without consuming a source element.
+  }];
+}
+
 def Vector_MaskedLoad : Vector_Op<"maskedload", [
     PredOpTrait<"expected the referenced vector type",
       CPred<"::bir::getElementTypeOrSelf($base.getType()) == $result.getType()">>,
