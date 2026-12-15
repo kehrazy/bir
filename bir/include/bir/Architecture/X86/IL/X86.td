@@ -1413,6 +1413,22 @@ def X86_ProgramBoundKey : X86_ProgramKeyOp<"program_bound_key"> {
   let assemblyFormat = "`(` $keyID `,` $algorithm `,` $bound `)` attr-dict";
 }
 
+def X86_PrepareLoader : X86_Op<"prepare_loader", [
+    MemoryEffects<[MemWrite]>]> {
+  let summary = "Initialize the processor and measure a secure loader";
+  let description = [{
+    Intercept the request before changing state if required by the
+    hypervisor. Reset the execution environment as for INIT, enable
+    flat 32-bit protected mode without paging, clear EFER and set the
+    VM_CR launch controls. Protect the entire aligned 64 KiB loader
+    block from DMA and extend the measurement with its first size
+    bytes. The following stores establish the loader's entry state.
+  }];
+  let arguments = (ins Arg<X86_ByteRef, "physical loader block", [MemRead]>:$block,
+                       Bits<16>:$size);
+  let assemblyFormat = "$block `,` $size attr-dict";
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",

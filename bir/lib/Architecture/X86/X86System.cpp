@@ -1519,3 +1519,33 @@ Instruction *X86::Lifter::liftPlatformConfig() {
         [&](OpBuilder &, Location) { program(); });
   });
 }
+
+Instruction *X86::Lifter::liftSecureInit() {
+  const X86 &arch = *inst.arch;
+  Value privileged = b.eq(getPrivilegeLevel(), b.constant(b.getI2Type(), 0));
+  return guardTransfer(privileged, [&] {
+    auto word = b.getI32Type();
+    auto half = b.getI16Type();
+    Value zero = b.constant(word, 0);
+    Value base = b.bitAnd(b.load(arch.eax), b.constant(word, 0xffff0000));
+    // The low two words of the physical block hold the entry offset
+    // and the number of bytes covered by the launch measurement.
+    Value length = b.load(physicalSlot(half, b.add(base, 2)));
+    b.create<x86::PrepareLoader>(physicalSlot(b.getI8Type(), base), length);
+    auto id = b.create<x86::CPUID>(b.constant(word, 1), zero);
+    b.parallelStore(
+        {arch.eax, arch.esp, arch.edx, arch.ecx, arch.ebx, arch.ebp, arch.esi,
+         arch.edi, arch.cs, arch.ss, arch.rflags, arch.gif},
+        {base, b.add(base, 65536), id.getEax(), zero, zero, zero, zero, zero,
+         b.constant(half, 8), b.constant(half, 16),
+         b.constant(b.getI64Type(), 2), b.constant(b.getI1Type(), 0)});
+    if (arch.is64Bit()) {
+      Value cleared = b.constant(b.getI64Type(), 0);
+      b.parallelStore({arch.r8, arch.r9, arch.r10, arch.r11, arch.r12, arch.r13,
+                       arch.r14, arch.r15},
+                      SmallVector<Value, 8>(8, cleared));
+    }
+    Value entry = b.load(physicalSlot(half, b.load(arch.eax)));
+    b.jump(b.add(b.load(arch.eax), b.zext(word, entry)));
+  });
+}

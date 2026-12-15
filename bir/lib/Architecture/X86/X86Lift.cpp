@@ -6675,6 +6675,8 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return liftBindKey();
   case XED_ICLASS_PCONFIG:
     return liftPlatformConfig();
+  case XED_ICLASS_SKINIT:
+    return liftSecureInit();
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));

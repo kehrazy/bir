@@ -1,0 +1,13 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# Round down the physical loader address to a 64 KiB boundary.
+# CHECK: scf.if (trunc(load(cs)) : i2 == 0)
+# CHECK-NEXT: x86.prepare_loader ([load(eax) & -65536] : i8 {x86.access = #x86.physical})
+# CHECK-SAME: (load(eax) & -65536) + 2] : i16
+# CHECK-NEXT: parallel_store(eax, esp, edx,
+# CHECK-SAME: (load(eax) & -65536) + 65536, x86.cpuid(1 : i32, 0 : i32)#0
+# CHECK-SAME: 8 : i16, 16 : i16, 2 : i64, 0 : i1
+# CHECK-NEXT: parallel_store(r8, r9, r10, r11, r12, r13, r14, r15)
+# CHECK-NEXT: jump load(eax) + zext(load(([load(eax)] : i16 {x86.access = #x86.physical}))) : i32
+# CHECK: trap 13
+0f 01 de
