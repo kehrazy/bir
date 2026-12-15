@@ -335,6 +335,14 @@ FPToUI OpBuilder::fptoui(Type type, Value input, Value roundingMode) {
   return FPToUI::create(*this, type, input, roundingMode);
 }
 
+FPToSISat OpBuilder::fptosiSat(Type type, Value input, Value roundingMode) {
+  return FPToSISat::create(*this, type, input, roundingMode);
+}
+
+FPToUISat OpBuilder::fptouiSat(Type type, Value input, Value roundingMode) {
+  return FPToUISat::create(*this, type, input, roundingMode);
+}
+
 CountLeadingZeros OpBuilder::ctlz(Value input, FlagWriteAttrInterface flags) {
   return CountLeadingZeros::create(*this, input, flags);
 }

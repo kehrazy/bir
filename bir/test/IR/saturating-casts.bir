@@ -1,0 +1,10 @@
+// RUN: bir-opt --verify-roundtrip %s | FileCheck %s
+// RUN: bir-opt --bir-print-op-generic %s | FileCheck %s --check-prefix=GENERIC
+
+// CHECK: fptosi_sat(x : f32) : i8
+// GENERIC: "fptosi_sat"(x) : (f32) -> i8
+fptosi_sat(x : f32) : i8
+
+// CHECK: fptoui_sat(y : vector<8xbf16>, mode : i2) : vector<8xi8>
+// GENERIC: "fptoui_sat"(y, mode) : (vector<8xbf16>, i2) -> vector<8xi8>
+fptoui_sat(y : vector<8xbf16>, mode : i2) : vector<8xi8>

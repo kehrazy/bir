@@ -563,6 +563,24 @@ def BIR_FPToUI : BIR_FPToIntOp<"fptoui"> {
   let summary = "Round floating-point elements to unsigned integers";
 }
 
+class BIR_SaturatingFPToIntOp<string mnemonic>
+    : BIR_CastOp<mnemonic, BIR_FloatLike, BitsLike> {
+  let description = [{
+    Round each element toward zero unless an explicit rounding direction
+    is supplied. Clamp the rounded value to the destination range, including
+    for infinities. A NaN converts to zero. With no rounding operand this
+    follows LLVM's saturating floating-point to integer conversions.
+  }];
+}
+
+def BIR_FPToSISat : BIR_SaturatingFPToIntOp<"fptosi_sat"> {
+  let summary = "Convert to signed integers with saturation";
+}
+
+def BIR_FPToUISat : BIR_SaturatingFPToIntOp<"fptoui_sat"> {
+  let summary = "Convert to unsigned integers with saturation";
+}
+
 def BIR_Bitcast : BIR_Op<"bitcast", [NoMemoryEffect,
     PredOpTrait<"input and result must have the same bit width",
       CPred<"::bir::haveSameBitWidth($input.getType(), $result.getType())">>]> {

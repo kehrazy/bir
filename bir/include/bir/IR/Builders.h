@@ -37,7 +37,9 @@ class Exchange;
 class ExtF;
 class FMA;
 class FPToSI;
+class FPToSISat;
 class FPToUI;
+class FPToUISat;
 class FShl;
 class FShr;
 class IsFPClass;
@@ -301,6 +303,8 @@ public:
   UIToFP uitofp(Type type, Value input, Value roundingMode = {});
   FPToSI fptosi(Type type, Value input, Value roundingMode = {});
   FPToUI fptoui(Type type, Value input, Value roundingMode = {});
+  FPToSISat fptosiSat(Type type, Value input, Value roundingMode = {});
+  FPToUISat fptouiSat(Type type, Value input, Value roundingMode = {});
   ZExt zext(Type type, Value input);
   SExt sext(Type type, Value input);
   Trunc trunc(Type type, Value input);
