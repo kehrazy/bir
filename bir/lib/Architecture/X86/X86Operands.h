@@ -32,6 +32,7 @@ struct X86::Operands {
     int64_t displacement;
     Value reference;
     bool masked = false;
+    bool ripRelative = false;
 
     LogicalResult decode(const DecodedInstruction &inst, unsigned number);
     Value getAddress(OpBuilder &b, IntegerType addressType,

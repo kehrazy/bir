@@ -124,6 +124,8 @@ private:
   Instruction *liftMaskMove(unsigned maskIndex);
   Instruction *liftCompact(bool expand);
   Instruction *liftIndexedMemory(bool gather);
+  enum class PrefetchKind { Read, Write, Instruction, ReadShared };
+  Instruction *liftPrefetch(PrefetchKind kind, unsigned locality);
   Instruction *liftInsert(unsigned width, unsigned count = 1);
   Instruction *liftExtract(unsigned width, unsigned count = 1);
   Instruction *liftInsertPS();
@@ -2436,6 +2438,25 @@ Instruction *X86::Lifter::liftLowMove(unsigned width) {
   return b.store(dest, value);
 }
 
+Instruction *X86::Lifter::liftPrefetch(PrefetchKind kind, unsigned locality) {
+  bool code = kind == PrefetchKind::Instruction;
+  // PREFETCHIT0/1 retain their original NOP behavior for all addressing
+  // modes other than RIP-relative addressing in 64-bit mode.
+  if (code && !operands.memory.ripRelative)
+    return b.nop();
+  // The operand identifies a byte in the cache line. XED's nominal
+  // cache-line size does not describe a 512-bit memory transfer.
+  operands.memory.elementType = b.getI8Type();
+  Value base = getStorage(&operands.memory);
+  auto hint = b.create<Prefetch>(
+      base, Value(), Value(),
+      kind == PrefetchKind::Write ? b.getUnitAttr() : UnitAttr(),
+      b.getI32IntegerAttr(locality), code ? UnitAttr() : b.getUnitAttr());
+  if (kind == PrefetchKind::ReadShared)
+    hint->setAttr("x86.cache", b.getAttr<x86::ReadSharedAttr>());
+  return hint;
+}
+
 /// VSIB uses signed indices and byte scales even for floating-point data.
 /// Apply address-size wrapping before adding the segment base. On normal
 /// completion the entire mask register is clear, including unused lanes.
@@ -4374,6 +4395,25 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VPERMT2PS:
   case XED_ICLASS_VPERMT2PD:
     return liftPermute(/*index=*/1);
+  case XED_ICLASS_PREFETCHIT0:
+    return liftPrefetch(PrefetchKind::Instruction, 3);
+  case XED_ICLASS_PREFETCHIT1:
+    return liftPrefetch(PrefetchKind::Instruction, 2);
+  case XED_ICLASS_PREFETCHNTA:
+    return liftPrefetch(PrefetchKind::Read, 0);
+  case XED_ICLASS_PREFETCHRST2:
+    return liftPrefetch(PrefetchKind::ReadShared, 1);
+  case XED_ICLASS_PREFETCHT2:
+    return liftPrefetch(PrefetchKind::Read, 1);
+  case XED_ICLASS_PREFETCHT1:
+    return liftPrefetch(PrefetchKind::Read, 2);
+  case XED_ICLASS_PREFETCH_EXCLUSIVE:
+  case XED_ICLASS_PREFETCHT0:
+    return liftPrefetch(PrefetchKind::Read, 3);
+  case XED_ICLASS_PREFETCHW:
+    return liftPrefetch(PrefetchKind::Write, 3);
+  case XED_ICLASS_PREFETCHWT1:
+    return liftPrefetch(PrefetchKind::Write, 2);
   case XED_ICLASS_VGATHERDPD:
   case XED_ICLASS_VGATHERDPS:
   case XED_ICLASS_VGATHERQPD:

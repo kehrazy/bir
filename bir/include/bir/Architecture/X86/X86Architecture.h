@@ -30,6 +30,8 @@ enum class Mode {
 struct Features {
   bool lzcnt = true;
   bool tzcnt = true;
+  bool prefetchIT = true;
+  bool movrs = true;
 };
 } // namespace x86
 
@@ -42,6 +44,8 @@ public:
     id.AddInteger(static_cast<unsigned>(mode));
     id.AddBoolean(features.lzcnt);
     id.AddBoolean(features.tzcnt);
+    id.AddBoolean(features.prefetchIT);
+    id.AddBoolean(features.movrs);
   }
   x86::Mode getMode() const { return mode; }
   bool is64Bit() const { return mode == x86::Mode::Long64; }

@@ -74,6 +74,8 @@ X86::decode(ArrayRef<uint8_t> bytes, uint64_t address, Attribute view) const {
   xed_decoded_inst_zero_set_mode(&inst, &state);
   xed3_operand_set_lzcnt(&inst, features.lzcnt);
   xed3_operand_set_tzcnt(&inst, features.tzcnt);
+  xed3_operand_set_prefetchit(&inst, features.prefetchIT);
+  xed3_operand_set_prefetchrst(&inst, features.movrs);
   bytes = bytes.take_front(XED_MAX_INSTRUCTION_BYTES);
   auto error = bytes.empty() ? XED_ERROR_BUFFER_TOO_SHORT
                              : xed_decode(&inst, bytes.data(), bytes.size());
@@ -859,6 +861,7 @@ X86::Operands::MemoryOperand::decode(const DecodedInstruction &inst,
   displacement = xed_decoded_inst_get_memory_displacement(xed, number);
   scale = xed_decoded_inst_get_scale(xed, number);
   auto baseReg = xed_decoded_inst_get_base_reg(xed, number);
+  ripRelative = baseReg == XED_REG_RIP;
   if (baseReg == XED_REG_RIP || baseReg == XED_REG_EIP)
     displacement += inst.loc.getOffset() + inst.loc.getLength();
   else if (baseReg != XED_REG_INVALID) {
