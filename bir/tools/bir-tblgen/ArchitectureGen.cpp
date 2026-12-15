@@ -28,6 +28,7 @@ static void emitOption(StringRef arch, PassOption opt, raw_ostream &os) {
       R"(<{0}> {1}{{*this, "{2}-{3}", ::llvm::cl::desc(R"PO({4})PO"))",
       opt.getType(), opt.getCppVariableName(), arch, opt.getArgument(),
       opt.getDescription().trim());
+  os << ", ::llvm::cl::cat(category)";
   os << ", ::llvm::cl::sub(::llvm::cl::SubCommand::getTopLevel())";
   if (auto defaultVal = opt.getDefaultValue())
     os << ", ::llvm::cl::init(" << defaultVal->trim() << ")";
@@ -36,15 +37,53 @@ static void emitOption(StringRef arch, PassOption opt, raw_ostream &os) {
   os << "};\n";
 }
 
+/// Keep the architecture's cache key in lockstep with the constructor
+/// arguments. This section can be included without linking PassOptions.
+static void emitFeatures(const Record &def, ArrayRef<const Record *> features,
+                         raw_ostream &os) {
+  if (def.getValueAsString("cppNamespace").empty())
+    llvm::PrintFatalError(def.getLoc(),
+                          "architecture features require a C++ namespace");
+  std::string guard = "GEN_ARCH_" + def.getName().upper() + "_FEATURES";
+  os << "#ifdef " << guard << "\n#undef " << guard << "\n"
+     << "struct Features {\n";
+  for (const Record *feature : features) {
+    PassOption opt(feature);
+    if (opt.isListOption() || !opt.getDefaultValue() ||
+        (opt.getType() != "bool" && opt.getType() != "unsigned"))
+      llvm::PrintFatalError(
+          feature->getLoc(),
+          "expected a bool or unsigned feature with a default");
+    os << "  /// " << opt.getDescription().trim() << "\n"
+       << "  " << opt.getType() << " " << opt.getCppVariableName() << " = "
+       << opt.getDefaultValue()->trim() << ";\n";
+  }
+  os << "\n  void profile(::llvm::FoldingSetNodeID &id) const {\n";
+  for (const Record *feature : features) {
+    PassOption opt(feature);
+    os << "    id." << (opt.getType() == "bool" ? "AddBoolean" : "AddInteger")
+       << "(" << opt.getCppVariableName() << ");\n";
+  }
+  os << "  }\n};\n#endif\n\n";
+}
+
 static void emitArchitecture(const Record &def, raw_ostream &os,
                              llvm::StringSet<> &flags) {
   StringRef name = def.getName();
   StringRef arg = def.getValueAsString("argument");
   auto options = def.getValueAsListOfDefs("options");
+  auto features = def.getValueAsListOfDefs("features");
+  if (!features.empty()) {
+    emitFeatures(def, features, os);
+    llvm::append_range(options, features);
+  }
   os << "#ifdef GEN_ARCH_" << name.upper() << "\n"
      << "#undef GEN_ARCH_" << name.upper() << "\n"
      << "struct " << name << "Options : ::mlir::PassPipelineOptions<" << name
      << "Options> {\n";
+  if (!options.empty())
+    os << "  ::llvm::cl::OptionCategory category{\""
+       << def.getValueAsString("summary") << " options\"};\n";
   llvm::StringSet<> variables;
   for (const Record *option : options) {
     PassOption opt(option);
@@ -65,6 +104,14 @@ static void emitArchitecture(const Record &def, raw_ostream &os,
        << "\", ::llvm::cl::aliasopt(" << alias << "), ::llvm::cl::Hidden};\n";
   }
   os << "  const auto &getOptions() const { return OptionsMap; }\n";
+  if (!features.empty()) {
+    os << "  " << def.getValueAsString("cppNamespace")
+       << "::Features getFeatures() const {\n    return {";
+    llvm::interleaveComma(features, os, [&](const Record *feature) {
+      os << PassOption(feature).getCppVariableName() << ".getValue()";
+    });
+    os << "};\n  }\n";
+  }
   if (!options.empty())
     os << "  ::bir::LogicalResult addToRegistry(::bir::DialectRegistry &, "
           "::bir::Location) const;\n";

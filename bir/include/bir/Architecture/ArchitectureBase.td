@@ -17,7 +17,13 @@ include "mlir/Pass/PassBase.td"
 class Architecture<string arg> {
   string argument = arg;
   string summary = "";
+  string cppNamespace = "";
   list<Option> options = [];
+
+  // Scalar features belong to the architecture configuration. Emit a plain
+  // Features struct and its FoldingSet profile for use without a CLI.
+  list<Option> features = [];
+
   // Keep old unqualified spellings as hidden aliases during migration.
   list<string> aliases = [];
 }
