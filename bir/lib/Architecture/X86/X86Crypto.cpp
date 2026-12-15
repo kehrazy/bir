@@ -185,3 +185,40 @@ Instruction *X86::Lifter::liftAESKeyGenAssist() {
   auto rcon = b.constant(halves, int64_t(*operands.getControlByte()) << 32);
   return writeOperand(0, b.bitXor(b.bitcast(halves, substituted), rcon));
 }
+
+/// Expand the circulant matrix in FIPS 197 sections 5.1.3 and 5.3.3
+/// into a linear map on the 32 bits of one column. Each input bit selects
+/// the product of a matrix coefficient and a single power of x.
+static APInt getMixColumnsMatrix(bool inverse) {
+  constexpr uint8_t forward[] = {2, 3, 1, 1};
+  constexpr uint8_t backward[] = {14, 11, 13, 9};
+  const auto *coefficients = inverse ? backward : forward;
+  APInt matrix(32 * 32, 0);
+  for (unsigned row = 0; row < 4; ++row) {
+    for (unsigned input = 0; input < 32; ++input) {
+      unsigned coefficient = coefficients[(input / 8 + 4 - row) % 4];
+      unsigned product = reduceGF(coefficient << (input % 8));
+      for (unsigned bit = 0; bit < 8; ++bit)
+        if (product & (1u << bit))
+          matrix.setBit(32 * (8 * row + bit) + input);
+    }
+  }
+  return matrix;
+}
+
+Value X86::Lifter::mixColumns(Value input, bool inverse) {
+  unsigned columns = operands.vectorType.getShape().front() / 4;
+  auto rows = b.getVectorType({32}, b.getI32Type());
+  auto words = b.getVectorType({columns, 1}, b.getI32Type());
+  auto shape = b.getVectorType({columns, 32}, b.getI32Type());
+
+  // Replicate one column across each row and one matrix across all
+  // columns. The parity of each masked column is one result bit.
+  auto matrix =
+      b.getIntegerAttr(b.getIntegerType(1024), getMixColumnsMatrix(inverse));
+  Value masks =
+      b.create<vector::Broadcast>(shape, b.bitcast(rows, b.constant(matrix)));
+  Value data = b.create<vector::Broadcast>(shape, b.bitcast(words, input));
+  Value bits = b.trunc(getMaskType(shape), b.ctpop(b.bitAnd(data, masks)));
+  return b.bitcast(operands.vectorType, bits);
+}

@@ -4675,6 +4675,9 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_AESKEYGENASSIST:
   case XED_ICLASS_VAESKEYGENASSIST:
     return liftAESKeyGenAssist();
+  case XED_ICLASS_AESIMC:
+  case XED_ICLASS_VAESIMC:
+    return writeOperand(0, mixColumns(readOperand(0), /*inverse=*/true));
   case XED_ICLASS_PMULLW:
   case XED_ICLASS_PMULLD:
   case XED_ICLASS_VPMULLW:
