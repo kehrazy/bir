@@ -122,19 +122,22 @@ Instruction *X86::Lifter::liftGFMultiply() {
   return writeOperand(0, b.bitXor(low, lookupBytes(b, high, table)));
 }
 
-/// Three generates the multiplicative group. Pair each power with its
-/// reciprocal, leaving zero mapped to zero as required by GFNI and AES.
-static constexpr auto gfInverses = [] {
+/// Pair each power of a generator of GF(256) with its reciprocal. The
+/// substitution tables define the inverse of zero to be zero.
+template <typename NextPower>
+static constexpr auto getFieldInverses(NextPower next) {
   std::array<uint8_t, 256> powers = {1};
-  for (unsigned i = 1; i < 256; ++i) {
-    unsigned x = powers[i - 1];
-    powers[i] = reduceGF(x ^ (x << 1));
-  }
+  for (unsigned i = 1; i < 256; ++i)
+    powers[i] = next(powers[i - 1]);
   std::array<uint8_t, 256> inverse = {};
   for (unsigned i = 0; i < 255; ++i)
     inverse[powers[i]] = powers[255 - i];
   return inverse;
-}();
+}
+
+// Three generates the multiplicative group in the AES polynomial basis.
+static constexpr auto gfInverses =
+    getFieldInverses([](unsigned x) { return reduceGF(x ^ (x << 1)); });
 
 static APInt packBytes(ArrayRef<uint8_t> bytes) {
   APInt result(8 * bytes.size(), 0);
@@ -206,21 +209,27 @@ static APInt getMixColumnsMatrix(bool inverse) {
   return matrix;
 }
 
-Value X86::Lifter::mixColumns(Value input, bool inverse) {
-  unsigned columns = operands.vectorType.getShape().front() / 4;
+/// Apply a linear transformation over GF(2) to each four-byte column.
+static Value transformColumns(ImplicitLocOpBuilder &b, Value input,
+                              const APInt &coefficients) {
+  auto type = cast<VectorType>(input.getType());
+  unsigned columns = type.getShape().front() / 4;
   auto rows = b.getVectorType({32}, b.getI32Type());
   auto words = b.getVectorType({columns, 1}, b.getI32Type());
   auto shape = b.getVectorType({columns, 32}, b.getI32Type());
 
   // Replicate one column across each row and one matrix across all
   // columns. The parity of each masked column is one result bit.
-  auto matrix =
-      b.getIntegerAttr(b.getIntegerType(1024), getMixColumnsMatrix(inverse));
+  auto matrix = b.getIntegerAttr(b.getIntegerType(1024), coefficients);
   Value masks =
       b.create<vector::Broadcast>(shape, b.bitcast(rows, b.constant(matrix)));
   Value data = b.create<vector::Broadcast>(shape, b.bitcast(words, input));
   Value bits = b.trunc(getMaskType(shape), b.ctpop(b.bitAnd(data, masks)));
-  return b.bitcast(operands.vectorType, bits);
+  return b.bitcast(type, bits);
+}
+
+Value X86::Lifter::mixColumns(Value input, bool inverse) {
+  return transformColumns(b, input, getMixColumnsMatrix(inverse));
 }
 
 Instruction *X86::Lifter::liftAESRound(bool inverse, bool last) {
