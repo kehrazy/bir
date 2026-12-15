@@ -513,6 +513,10 @@ string_list_flag(
 )
 
 RISCV_OP_GROUPS = [
+    "Packed",
+    "PackedPair",
+    "PackedWide",
+    "PackedWord",
     "System",
     "Float",
     "FloatConvert",

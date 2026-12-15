@@ -15,7 +15,7 @@ file(GLOB_RECURSE opcode_inputs CONFIGURE_DEPENDS
   "${opcodes_dir}/extensions/*"
   "${opcodes_dir}/src/riscv_opcodes/*.py")
 set(generator "${BIR_SOURCE_DIR}/utils/gen-riscv.py")
-set(BIR_RISCV_OP_GROUPS System Float FloatConvert ScalarCrypto Atomic VectorInteger VectorFP VectorMemory VectorCrypto VectorFixed)
+set(BIR_RISCV_OP_GROUPS Packed PackedPair PackedWide PackedWord System Float FloatConvert ScalarCrypto Atomic VectorInteger VectorFP VectorMemory VectorCrypto VectorFixed)
 set(riscv_outputs RISCVDecoder.inc)
 foreach(group IN LISTS BIR_RISCV_OP_GROUPS)
   list(APPEND riscv_outputs "IL/${group}.td")

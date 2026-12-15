@@ -87,6 +87,10 @@ VECTOR_SOURCES = (
     "zvksh",
 )
 GROUPS = [
+    "Packed",
+    "PackedPair",
+    "PackedWide",
+    "PackedWord",
     "System",
     "Float",
     "FloatConvert",
@@ -103,6 +107,10 @@ EXTENSIONS = (
     *VECTOR_SOURCES,
     *ATOMIC_SOURCES,
     *BIT_SOURCES,
+    "p",
+    "zibi",
+    "zbp",
+    "zabhlrsc",
     *SYSTEM_SOURCES,
     "zicbom",
     "zicboz",
@@ -312,6 +320,74 @@ def float_op(name, record):
     return op
 
 
+def packed_op(name, record, source):
+    """Expand P register fields, including pair fields sharing a bit with funct."""
+    fields = record["variable_fields"]
+    pair = "p_rd_p" in fields
+    group = {
+        "rv_p": "Packed",
+        "rv64_p": "PackedWord",
+        "rv32_p": "PackedPair" if "p_rs1_p" in fields else "PackedWide",
+    }[source]
+    if name in ("rev", "sati", "usati", "srari"):
+        group = "Packed"
+    op = Operation(
+        group,
+        name,
+        "Operate on the packed lanes of the input registers. Preserve the sticky saturation flag on non-saturating results.",
+    )
+    base = name.split("_")[0]
+    kind = "Bits<64>" if pair else X
+    # Ternary P encodings tie the accumulator input to the destination.
+    if (
+        "acc" in base
+        or base.endswith(("adda", "addau", "addasu", "suba", "subau"))
+        or base in ("mvm", "mvmn", "merge", "slx", "srx", "pabdsumau")
+    ):
+        op.arg("old", kind, "readPair(rd & 30)" if pair else "x(rd)")
+    for reg in ("rs1", "rs2"):
+        if reg in fields:
+            op.arg(reg, X, f"x({reg})")
+        elif f"p_{reg}_p" in fields:
+            op.arg(reg, "Bits<64>", f"readPair({reg} & 30)")
+    for operand in fields:
+        if not operand.startswith(("p_w_uimm", "p_imm")):
+            continue
+        hi, lo = arg_lut[operand]
+        if name in ("sati", "usati", "srari"):
+            expr = "field(word.getWidth() == 32 ? 24 : 25, 20)"
+        else:
+            expr = f"field({hi}, {lo})"
+        if operand.startswith("p_imm"):
+            expr = f"llvm::SignExtend32<{hi - lo + 1}>({expr})"
+        op.arg("immediate", X, f"imm({expr})")
+    if (
+        base.removeprefix("p").startswith(
+            (
+                "mulq",
+                "nclip",
+                "sabs",
+                "sadd",
+                "sas",
+                "sati",
+                "ssa",
+                "ssh",
+                "sslai",
+                "ssub",
+                "usati",
+            )
+        )
+        or base == "pm2sadd"
+    ):
+        op.control("saturation", 9, UPDATE)
+    op.returns(
+        kind,
+        "pairType()" if pair else "word",
+        "writePair({})" if pair else "writeX({})",
+    )
+    return op
+
+
 def system_op(name, record):
     fields = record["variable_fields"]
     if name.startswith("ssamoswap"):
@@ -416,6 +492,10 @@ def scalar_crypto_op(name, record):
             "sm4",
             "clmul",
             "xperm",
+            "grevi",
+            "gorci",
+            "shfli",
+            "unshfli",
             "zip",
             "unzip",
             "orc_b",
@@ -434,6 +514,10 @@ def scalar_crypto_op(name, record):
     op.arg("lhs", X, "x(rs1)")
     if "rs2" in fields:
         op.arg("rhs", X, "x(rs2)")
+    for operand in ("shamtd", "shamtw"):
+        if operand in fields:
+            hi, lo = arg_lut[operand]
+            op.arg("amount", X, f"imm(field({hi},{lo}))")
     for field_name in ("bs", "rnum"):
         if field_name in fields:
             hi, lo = arg_lut[field_name]
@@ -708,7 +792,9 @@ def generate(output, directory, bases, extensions):
             fields = [f for f in fields if f not in ("rs1", "rd")]
         callback = ""
         if op:
-            operations[op.group][op.name] = op
+            previous = operations[op.group].setdefault(op.name, op)
+            if previous != op:
+                raise ValueError(f"inconsistent operand definitions for {op.name}")
             callback = f", &riscv::lift{op.group}"
         groups[width, features].append(
             (name, mask, match, register_mask(fields), callback, identifier)
@@ -733,6 +819,38 @@ def generate(output, directory, bases, extensions):
                 elif source == "m" and name.startswith("mul"):
                     feature = "zmmul"
                 add(width, () if feature == "i" else (feature,), name, record)
+
+    opcodes.update(("BEQI", "BNEI"))
+    for width in widths:
+        for source in ("zibi", "zbp", "zabhlrsc", "p"):
+            if source not in extensions:
+                continue
+            for file in ("rv_" + source, f"rv{width}_{source}"):
+                for name, record in create_inst_dict(["unratified/" + file]).items():
+                    name = name.removesuffix("_rv32")
+                    if source == "zibi":
+                        op = None
+                    elif source == "zabhlrsc":
+                        op = atomic_op(name, width)
+                    elif source == "zbp":
+                        op = scalar_crypto_op(name, record)
+                        assert op is not None, name
+                    elif name in (
+                        "clz",
+                        "clzw",
+                        "sext_b",
+                        "sext_h",
+                        "sh1add",
+                        "min",
+                        "minu",
+                        "max",
+                        "maxu",
+                        "pack",
+                    ):
+                        op = scalar_crypto_op(name, record)
+                    else:
+                        op = packed_op(name, record, file)
+                    add(width, (source,), name, record, op)
 
     for width in widths:
         for source in SYSTEM_SOURCES:
@@ -971,6 +1089,8 @@ def main():
         else parse_set(parser, args.extensions, EXTENSIONS)
     )
     for umbrella, subsets in {
+        "p": ("zba", "zbb", "zicsr", "m"),
+        "zabhlrsc": ("zalrsc",),
         "q": ("d",),
         "d": ("f",),
         "zfh": ("zfhmin",),

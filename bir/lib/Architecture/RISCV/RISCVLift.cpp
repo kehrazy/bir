@@ -346,6 +346,13 @@ Instruction *Lifter::lift() {
   case Opcode::JAL:
   case Opcode::JALR:
     return jump();
+  case Opcode::BEQI:
+  case Opcode::BNEI: {
+    // Zibi assigns the otherwise redundant zero encoding to -1.
+    Value value = b.constant(word, inst.rs2 ? static_cast<int>(inst.rs2) : -1);
+    Value equal = b.eq(lhs(), value);
+    return branch(inst.opcode == Opcode::BEQI ? equal : notBit(equal));
+  }
   case Opcode::BEQ:
     return branch(b.eq(lhs(), rhs()));
   case Opcode::BNE:

@@ -62,6 +62,8 @@ riscv::decodeOperands(const RISCV &arch, ByteRangeLoc loc, Opcode opcode,
     case Opcode::JAL:
       imm = f.jump();
       break;
+    case Opcode::BEQI:
+    case Opcode::BNEI:
     case Opcode::BEQ:
     case Opcode::BNE:
     case Opcode::BLT:

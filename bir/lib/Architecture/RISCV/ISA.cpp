@@ -115,7 +115,7 @@ FailureOr<ISA> ISA::parse(Location loc, StringRef name,
              << "requires '--riscv-experimental-extensions' for extension '"
              << spelling << "'";
     if (input.empty() || !llvm::isDigit(input.front())) {
-      if (info.experimental)
+      if (info.experimental && info.version.minor != 0)
         return error()
                << "experimental extension requires explicit version for '"
                << spelling << "'";
@@ -125,6 +125,8 @@ FailureOr<ISA> ISA::parse(Location loc, StringRef name,
     if (input.consumeInteger(10, major) ||
         (input.consume_front("p") && input.consumeInteger(10, minor)))
       return error() << "malformed version for extension '" << spelling << "'";
+    if (info.experimental && info.version.minor == 0)
+      return error() << "no published version for '" << spelling << "'";
     if (major != info.version.major || minor != info.version.minor)
       return error() << "unsupported version number " << major << "." << minor
                      << " for extension '" << spelling << "'";

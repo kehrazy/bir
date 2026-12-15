@@ -24,7 +24,7 @@ def RISCV : Architecture<"riscv"> {
         clEnumValN(::bir::riscv::Privilege::Machine, "m", "Machine")
       )}]>,
     Option<"experimentalExtensions", "experimental-extensions", "bool", "false",
-           "Accept experimental extensions with explicit versions">
+           "Accept draft extensions (require a version when specified by the draft)">
   ];
   let features = [
     Option<"abiNames", "abi-names", "bool", "false",

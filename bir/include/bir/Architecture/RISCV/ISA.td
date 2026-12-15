@@ -25,6 +25,13 @@ class RISCVVectorLength<int id, int vectorLength, list<I32EnumCase> deps = []>
   let minVLen = vectorLength;
 }
 
+// Versionless drafts follow the pinned opcode snapshot. A zero revision
+// does not imply a published 0.0 specification.
+class RISCVDraft<int id, list<I32EnumCase> deps = [], int minor = 0>
+    : RISCVExtension<id, 0, minor, deps> {
+  let experimental = true;
+}
+
 defset list<I32EnumCase> extensions = {
   def RV_I : RISCVExtension<0, 2, 1>;
   def RV_E : RISCVExtension<1, 2, 0>;
@@ -150,6 +157,10 @@ defset list<I32EnumCase> extensions = {
   def RV_Sscofpmf : RISCVExtension<110>;
   def RV_Sdext : RISCVExtension<112>;
   def RV_Ssctr : RISCVExtension<113, 1, 0, [RV_S]>;
+  def RV_P : RISCVDraft<114, [RV_Zmmul, RV_Zba, RV_Zbb, RV_Zicsr], 21>;
+  def RV_Zibi : RISCVExtension<115>;
+  def RV_Zabhlrsc : RISCVDraft<116, [RV_Zalrsc]>;
+  def RV_Zbp : RISCVDraft<117>;
 }
 
 def Extension : I32Enum<"Extension", "RISC-V ISA extension", extensions> {

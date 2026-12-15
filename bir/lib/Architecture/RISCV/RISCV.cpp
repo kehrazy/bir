@@ -180,9 +180,12 @@ RISCV::RISCV(BIRContext *context, riscv::ISA isa, riscv::Features features,
       fpRegisters.push_back(addValue(("f" + Twine(index)).str(),
                                      IntegerType::get(context, flen)));
 
+  if (this->isa.hasExtension(Extension::P) ||
+      this->isa.hasExtension(Extension::Zve32x))
+    addCSR(0x009, "vxsat");
   if (unsigned minimum = this->isa.getMinVLen()) {
     addCSR(0x008, "vstart");
-    addCSR(0x009, "vxsat");
+
     addCSR(0x00a, "vxrm");
     addCSR(0xc20, "vl");
     addCSR(0xc21, "vtype");

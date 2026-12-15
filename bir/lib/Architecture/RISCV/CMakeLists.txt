@@ -1,5 +1,9 @@
 llvm_add_library(BIRRISCV
   IL/RISCV.cpp
+  IL/Packed.cpp
+  IL/PackedPair.cpp
+  IL/PackedWide.cpp
+  IL/PackedWord.cpp
   IL/System.cpp
   IL/Float.cpp
   IL/FloatConvert.cpp

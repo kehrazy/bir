@@ -47,9 +47,10 @@ public:
     return b.load(pair(index));
   }
   Instruction *writePair(Value value) {
-    if (!rd)
+    unsigned first = rd & ~1u;
+    if (!first)
       return value.getOwner();
-    return b.store(pair(rd), value);
+    return b.store(pair(first), value);
   }
 
   /// Narrow floating-point writes fill the unused high bits with ones.
