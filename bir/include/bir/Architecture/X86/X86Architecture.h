@@ -45,6 +45,8 @@ struct Features {
   bool cet = true;
   /// Decode the indirect branch history fence in its reserved NOP slot.
   bool ibhf = true;
+  /// CPUID.80000008H:EAX[7:0], including any memory encryption bit.
+  unsigned physicalAddressBits = 52;
 };
 } // namespace x86
 
@@ -67,6 +69,7 @@ public:
     id.AddInteger(features.mawau);
     id.AddBoolean(features.cet);
     id.AddBoolean(features.ibhf);
+    id.AddInteger(features.physicalAddressBits);
   }
   x86::Mode getMode() const { return mode; }
   bool is64Bit() const { return mode == x86::Mode::Long64; }
@@ -82,6 +85,9 @@ public:
   /// VEX encodings can address the low bank even on machines with EVEX.
   unsigned getNumVEXRegisters() const { return is64Bit() ? 16 : 8; }
   unsigned getCacheLineSize() const { return features.cacheLineBytes; }
+  unsigned getPhysicalAddressWidth() const {
+    return features.physicalAddressBits;
+  }
   unsigned getUserBoundsAddressWidth() const {
     return features.mawau < 16 ? 48 + features.mawau : 64;
   }
@@ -134,6 +140,10 @@ public:
   Value pkru;
   /// Current VMCS physical address, or all ones when none is current.
   Value vmcs;
+  /// VMCB views of the complete segment state, aliasing the selector
+  /// and hidden cache. Low to high, each view holds the selector,
+  /// attributes, expanded limit and 64-bit base.
+  Value fsState, gsState, ldtrState, trState;
   /// Set while executing in an RTM or HLE transaction.
   Value transactional;
   /// Cached local descriptor table entry. A null selector invalidates it.

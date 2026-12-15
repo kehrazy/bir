@@ -6614,6 +6614,9 @@ FailureOr<Instruction *> X86::Lifter::lift() {
                                b.trunc(b.getIntegerType(9), index), eligible);
     });
   }
+  case XED_ICLASS_VMLOAD:
+  case XED_ICLASS_VMSAVE:
+    return liftVMCB();
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));

@@ -201,6 +201,8 @@ ControlFlow X86::DecodedInstruction::getControlFlow() const {
       return ControlFlow::getTrap();
     return ControlFlow::getFallThrough();
   case XED_ICLASS_BOUND:
+  case XED_ICLASS_VMLOAD:
+  case XED_ICLASS_VMSAVE:
   case XED_ICLASS_VMFUNC:
   case XED_ICLASS_VMREAD:
   case XED_ICLASS_SENDUIPI:
@@ -1008,6 +1010,14 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
       outputs.push_back(storage);
   }
   switch (inst.getIClass()) {
+  case XED_ICLASS_VMSAVE: {
+    // Unlike VMLOAD, XED omits the implicit address-size register.
+    unsigned width = xed_operand_values_get_effective_address_width(xed);
+    inputs.emplace_back(width == 64   ? inst.arch->rax
+                        : width == 32 ? inst.arch->eax
+                                      : inst.arch->ax);
+    break;
+  }
   case XED_ICLASS_MONITOR:
   case XED_ICLASS_MONITORX:
   case XED_ICLASS_UMONITOR:

@@ -1,0 +1,28 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s --check-prefix=LONG
+# RUN: bir-lift --mode=legacy32 --hex %s | bir-opt --arch=x86 --mode=legacy32 --verify-roundtrip | FileCheck %s --check-prefix=LEGACY
+
+# Check EFER.SVME, CPL, alignment and the physical address width.
+# The transfer skips the GDTR and IDTR slots in the save area.
+# LONG: scf.if (trunc(load(x86.msr(-1073741696 : i32) : ref<i64>) u>> 12)
+# LONG-NEXT: if (trunc(load(cs)) : i2 == 0 & (load(rax) & -4503599627366401) == 0)
+# LONG-NEXT: parallel_store(fs_state, gs_state, ldtr_state, tr_state,
+# LONG-SAME: x86.msr(-1073741695 : i32)
+# LONG-SAME: x86.msr(374 : i32)
+# LONG-SAME: [load(rax) + 1088] : i128 {x86.access = #x86.physical}
+# LONG-SAME: [load(rax) + 1104] : i128
+# LONG-SAME: [load(rax) + 1136] : i128
+# LONG-SAME: [load(rax) + 1168] : i128
+# LONG-SAME: [load(rax) + 1536] : i64
+# LONG-SAME: [load(rax) + 1592] : i64
+# LONG: trap 13 : i8
+# LONG: trap 6 : i8
+# LEGACY: parallel_store(fs_state, gs_state, ldtr_state, tr_state,
+# LEGACY-SAME: [zext(load(eax)) : i64 + 1088] : i128 {x86.access = #x86.physical}
+0f 01 da
+
+# The address override selects EAX or AX. Slot widths stay fixed.
+# LONG: parallel_store(([zext(load(eax)) : i64 + 1088] : i128 {x86.access = #x86.physical})
+# LONG-SAME: = (load(fs_state), load(gs_state), load(ldtr_state), load(tr_state),
+# LONG-SAME: load(x86.msr(374 : i32) : ref<i64>))
+# LEGACY: parallel_store(([zext(load(ax)) : i64 + 1088] : i128 {x86.access = #x86.physical})
+67 0f 01 db

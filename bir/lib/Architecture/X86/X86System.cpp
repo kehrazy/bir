@@ -1319,3 +1319,57 @@ Instruction *X86::Lifter::liftVMXInvalidation() {
   return b.create<x86::InvalidateVPID>(b.getI2Type(), current, scope, enabled,
                                        descriptor);
 }
+
+Value X86::Lifter::physicalSlot(Type type, Value address) {
+  auto slot = b.deref(type, address);
+  slot->setAttr("x86.access", b.getAttr<x86::PhysicalAttr>());
+  return slot;
+}
+
+/// VMLOAD and VMSAVE transfer the state omitted by the VMRUN world
+/// switch. The VMCB layout is fixed even for a 32-bit physical address.
+FailureOr<Instruction *> X86::Lifter::liftVMCB() {
+  const X86 &arch = *inst.arch;
+  if (arch.getPhysicalAddressWidth() < 12 ||
+      arch.getPhysicalAddressWidth() > 64)
+    return b.emitError("invalid X86 physical address width");
+  auto word = b.getI64Type();
+  Value address = readOperand(0);
+  if (address.getType() != word)
+    address = b.zext(word, address);
+  Value efer = loadMSR(0xc0000080);
+  Value enabled = b.trunc(b.getI1Type(), b.lshr(efer, b.constant(word, 12)));
+  return guardFeature(enabled, [&] {
+    Value privileged = b.eq(getPrivilegeLevel(), b.constant(b.getI2Type(), 0));
+    uint64_t mask =
+        llvm::maskTrailingOnes<uint64_t>(arch.getPhysicalAddressWidth());
+    Value invalid = b.bitAnd(address, b.constant(word, ~mask | 4095));
+    Value valid = b.eq(invalid, b.constant(word, 0));
+    guardTransfer(b.bitAnd(privileged, valid), [&] {
+      SmallVector<Value, 12> destinations, sources;
+      auto transfer = [&](unsigned offset, Value state) {
+        Type type = getElementTypeOrSelf(state.getType());
+        Value slot = physicalSlot(type, b.add(address, offset));
+        if (inst.getIClass() == XED_ICLASS_VMLOAD)
+          std::swap(slot, state);
+        destinations.push_back(slot);
+        sources.push_back(b.load(state));
+      };
+      transfer(0x440, arch.fsState);
+      transfer(0x450, arch.gsState);
+      transfer(0x470, arch.ldtrState);
+      transfer(0x490, arch.trState);
+
+      // STAR, LSTAR, CSTAR, SFMASK, KERNEL_GS_BASE, SYSENTER_CS,
+      // SYSENTER_ESP and SYSENTER_EIP occupy eight consecutive qwords.
+      unsigned offset = 0x600;
+      for (uint32_t index : {0xc0000081u, 0xc0000082u, 0xc0000083u, 0xc0000084u,
+                             0xc0000102u, 0x174u, 0x175u, 0x176u}) {
+        transfer(offset, b.create<x86::MSR>(RefType::get(word),
+                                            b.constant(b.getI32Type(), index)));
+        offset += 8;
+      }
+      b.parallelStore(destinations, sources);
+    });
+  });
+}

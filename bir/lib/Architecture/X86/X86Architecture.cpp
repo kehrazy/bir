@@ -25,6 +25,11 @@ X86::X86(BIRContext *context, x86::Mode mode, x86::Features features)
   xinuse = addValue("xinuse", IntegerType::get(context, 64));
   pkru = addValue("pkru", IntegerType::get(context, 32));
   vmcs = addValue("vmcs", IntegerType::get(context, 64));
+  auto segment = IntegerType::get(context, 128);
+  fsState = addValue("fs_state", segment);
+  gsState = addValue("gs_state", segment);
+  ldtrState = addValue("ldtr_state", segment);
+  trState = addValue("tr_state", segment);
   transactional = addValue("transactional", IntegerType::get(context, 1));
   ldtDescriptor = addValue("ldt_descriptor", IntegerType::get(context, 128));
   taskDescriptor = addValue("task_descriptor", IntegerType::get(context, 128));
@@ -88,6 +93,10 @@ Value X86::lookupInput(StringRef name) {
       .Case("xinuse", xinuse)
       .Case("pkru", pkru)
       .Case("vmcs", vmcs)
+      .Case("fs_state", fsState)
+      .Case("gs_state", gsState)
+      .Case("ldtr_state", ldtrState)
+      .Case("tr_state", trState)
       .Case("transactional", transactional)
       .Case("ldt_descriptor", ldtDescriptor)
       .Case("task_descriptor", taskDescriptor)

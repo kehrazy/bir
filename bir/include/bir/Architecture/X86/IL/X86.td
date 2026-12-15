@@ -1152,6 +1152,15 @@ def X86_SwitchEPT : X86_Op<"switch_ept", [
   let assemblyFormat = "`(` $current `,` $index `,` $eligible `)` attr-dict";
 }
 
+def X86_Physical : AttrDef<X86, "Physical"> {
+  let mnemonic = "physical";
+  let summary = "Access a physical address without linear page translation";
+  let description = [{
+    A physical reference bypasses the current address space. In a guest,
+    nested translation can still apply to guest physical addresses.
+  }];
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",
