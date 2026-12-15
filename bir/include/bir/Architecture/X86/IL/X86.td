@@ -1758,6 +1758,40 @@ def X86_TDCall : X86_Op<"td_call", [
   let assemblyFormat = "`(` $current `,` $function `,` $argument `)` attr-dict";
 }
 
+def X86_CallSEAM : X86_VMXOp<"call_seam", [
+    DeclareOpInterfaceMethods<ControlFlowInterface>]> {
+  let summary = "Enter the TDX module or its loader through the SEAM-transfer VMCS";
+  let description = [{
+    The top bit of the service number selects the loader. If disabled,
+    unavailable or contended, return VMfailInvalid. Otherwise save the
+    caller's state with exit reason 76, link its VMCS into the transfer
+    VMCS and enter the requested sub-mode with NMIs and SMIs blocked.
+  }];
+  let arguments = (ins Bits<64>:$current, Bits<64>:$service);
+  let assemblyFormat = "`(` $current `,` $service `)` attr-dict";
+}
+
+def X86_InterceptSEAMCall : X86_Op<"intercept_seam_call", [
+    MemoryEffects<[MemRead, MemWrite]>,
+    DeclareOpInterfaceMethods<ControlFlowInterface>]> {
+  let summary = "Exit a VMX guest with SEAMCALL reason 76 and zero qualification";
+  let arguments = (ins Bits<64>:$current);
+  let assemblyFormat = "`(` $current `)` attr-dict";
+}
+
+def X86_ReturnFromSEAM : X86_VMXOp<"return_from_seam", [
+    DeclareOpInterfaceMethods<ControlFlowInterface>]> {
+  let summary = "Restore the caller of the TDX module or its loader";
+  let description = [{
+    Validate the transfer VMCS and perform the return as a VM entry.
+    Restore the linked VMCS on a module return. A loader return leaves
+    no current VMCS and invalidates all translations. Only a failed
+    entry returns VMX status to the current instruction stream.
+  }];
+  let arguments = (ins Bits<64>:$current, Bits<1>:$loader);
+  let assemblyFormat = "`(` $current `,` $loader `)` attr-dict";
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",

@@ -1,0 +1,17 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# A guest exits before IA32_SEAMRR_MASK and the stack shadow are read.
+# CHECK: scf.if (load(vmx) & (load(smm) | load(seam)) == 0)
+# CHECK: if (load(vmx_nonroot))
+# CHECK-NEXT: x86.intercept_seam_call(load(vmcs))
+# CHECK: if (trunc(load(x86.msr(5121 : i32) : ref<i64>) u>> 11) : i1 & load(mov_ss_shadow) == 0)
+# CHECK-NEXT: x86.call_seam(load(vmcs), load(rax))
+# CHECK: trap 13
+# CHECK: trap 6
+66 0f 01 cf
+
+# A return from loader mode also invalidates cached translations.
+# CHECK: scf.if (load(seam) & load(vmx_nonroot) == 0)
+# CHECK-NEXT: if (trunc(load(cs)) : i2 == 0)
+# CHECK-NEXT: x86.return_from_seam(load(vmcs), load(seam_loader))
+66 0f 01 cd

@@ -147,6 +147,12 @@ public:
   Value xinuse;
   /// User protection key rights, two bits for each of the 16 keys.
   Value pkru;
+  /// Set during secure arbitration mode operation.
+  Value seam;
+  /// Set during the loader sub-mode of SEAM root operation.
+  Value seam_loader;
+  /// Interruptibility state after loading the stack segment.
+  Value mov_ss_shadow;
   /// Set during execution inside an SGX enclave.
   Value enclave;
   /// Whether the processor is in system management mode.

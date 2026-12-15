@@ -59,6 +59,8 @@ private:
   Value getCacheLineAddress();
   Instruction *writeEDXEAX(Value value, Value auxiliary = {});
   Instruction *liftMSR(bool write, bool user);
+  Instruction *guardSEAMRoot(llvm::function_ref<void()> body);
+  Instruction *liftSEAMCall();
   Instruction *liftTDCall();
   Instruction *liftEnclaveSupervisor();
   void liftEnclaveSupervisorLeaf(int64_t leaf);

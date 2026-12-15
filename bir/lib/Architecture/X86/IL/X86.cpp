@@ -70,6 +70,18 @@ ControlFlow x86::ExitEnclave::getControlFlow() {
   return ControlFlow::getJump(getConstantBits(getTarget()));
 }
 
+ControlFlow x86::CallSEAM::getControlFlow() {
+  return ControlFlow::getCall(std::nullopt);
+}
+
+ControlFlow x86::InterceptSEAMCall::getControlFlow() {
+  return ControlFlow::getCall(std::nullopt);
+}
+
+ControlFlow x86::ReturnFromSEAM::getControlFlow() {
+  return ControlFlow::getReturn();
+}
+
 ControlFlow x86::TDCall::getControlFlow() {
   return ControlFlow::getCall(std::nullopt);
 }

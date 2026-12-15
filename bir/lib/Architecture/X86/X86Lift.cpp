@@ -6687,6 +6687,13 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return liftEnclaveSupervisor();
   case XED_ICLASS_TDCALL:
     return liftTDCall();
+  case XED_ICLASS_SEAMCALL:
+    return liftSEAMCall();
+  case XED_ICLASS_SEAMRET:
+    return guardSEAMRoot([&] {
+      b.create<x86::ReturnFromSEAM>(b.getI2Type(), b.load(inst.arch->vmcs),
+                                    b.load(inst.arch->seam_loader));
+    });
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));

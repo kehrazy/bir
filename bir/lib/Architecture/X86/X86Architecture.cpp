@@ -24,6 +24,9 @@ X86::X86(BIRContext *context, x86::Mode mode, x86::Features features)
 
   xinuse = addValue("xinuse", IntegerType::get(context, 64));
   pkru = addValue("pkru", IntegerType::get(context, 32));
+  seam = addValue("seam", IntegerType::get(context, 1));
+  seam_loader = addValue("seam_loader", IntegerType::get(context, 1));
+  mov_ss_shadow = addValue("mov_ss_shadow", IntegerType::get(context, 1));
   enclave = addValue("enclave", IntegerType::get(context, 1));
   smm = addValue("smm", IntegerType::get(context, 1));
   vmx = addValue("vmx", IntegerType::get(context, 1));
@@ -97,6 +100,9 @@ Value X86::lookupInput(StringRef name) {
 #include "bir/Architecture/X86/X86Values.def"
       .Case("xinuse", xinuse)
       .Case("pkru", pkru)
+      .Case("seam", seam)
+      .Case("seam_loader", seam_loader)
+      .Case("mov_ss_shadow", mov_ss_shadow)
       .Case("enclave", enclave)
       .Case("smm", smm)
       .Case("vmx", vmx)

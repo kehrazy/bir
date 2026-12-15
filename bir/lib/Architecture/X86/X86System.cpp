@@ -1635,3 +1635,39 @@ Instruction *X86::Lifter::liftTDCall() {
     });
   });
 }
+
+Instruction *X86::Lifter::guardSEAMRoot(llvm::function_ref<void()> body) {
+  const X86 &arch = *inst.arch;
+  Value root = b.eq(b.load(arch.vmx_nonroot), b.constant(b.getI1Type(), 0));
+  return guardFeature(b.bitAnd(b.load(arch.seam), root), [&] {
+    guardTransfer(b.eq(getPrivilegeLevel(), b.constant(b.getI2Type(), 0)),
+                  body);
+  });
+}
+
+Instruction *X86::Lifter::liftSEAMCall() {
+  const X86 &arch = *inst.arch;
+  Value zero = b.constant(b.getI1Type(), 0);
+  Value outside = b.eq(b.bitOr(b.load(arch.smm), b.load(arch.seam)), zero);
+  return guardFeature(b.bitAnd(b.load(arch.vmx), outside), [&] {
+    Value privileged = b.eq(getPrivilegeLevel(), b.constant(b.getI2Type(), 0));
+    guardTransfer(privileged, [&] {
+      // A guest exits before the processor examines the SEAM range.
+      b.create<scf::If>(
+          b.load(arch.vmx_nonroot),
+          [&](OpBuilder &, Location) {
+            b.create<x86::InterceptSEAMCall>(b.load(arch.vmcs));
+          },
+          [&](OpBuilder &, Location) {
+            Value mask = loadMSR(0x1401);
+            Value valid = b.trunc(b.getI1Type(),
+                                  b.lshr(mask, b.constant(b.getI64Type(), 11)));
+            Value ready = b.eq(b.load(arch.mov_ss_shadow), zero);
+            guardTransfer(b.bitAnd(valid, ready), [&] {
+              b.create<x86::CallSEAM>(b.getI2Type(), b.load(arch.vmcs),
+                                      b.load(arch.rax));
+            });
+          });
+    });
+  });
+}

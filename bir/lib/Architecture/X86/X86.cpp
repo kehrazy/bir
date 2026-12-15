@@ -183,6 +183,7 @@ ControlFlow X86::DecodedInstruction::getControlFlow() const {
   case XED_ICLASS_VMMCALL:
   case XED_ICLASS_VMCALL:
   case XED_ICLASS_TDCALL:
+  case XED_ICLASS_SEAMCALL:
     return ControlFlow::getCall(std::nullopt);
   case XED_ICLASS_VMLAUNCH:
   case XED_ICLASS_VMRESUME:
@@ -191,6 +192,7 @@ ControlFlow X86::DecodedInstruction::getControlFlow() const {
   case XED_ICLASS_XRESLDTRK:
     return ControlFlow::getConditionalJump(std::nullopt);
   case XED_ICLASS_ERETS:
+  case XED_ICLASS_SEAMRET:
   case XED_ICLASS_ERETU:
   case XED_ICLASS_RSM:
   case XED_ICLASS_UIRET:
