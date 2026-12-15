@@ -346,6 +346,12 @@ void CustomPropertiesPrinterOp::printProperties(BIRContext *ctx,
   p << ">";
 }
 
+LogicalResult checkCodeCompletion(Instruction *op, StringRef source);
+
+LogicalResult CompleteOp::verify() {
+  return checkCodeCompletion(getInstruction(), getSource());
+}
+
 LogicalResult DiagnosticOp::verify() {
   switch (getSeverity()) {
   case Severity::Error:

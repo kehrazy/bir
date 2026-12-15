@@ -60,11 +60,15 @@ gentbl_cc_library(
 
 cc_library(
     name = "TestDialect",
-    srcs = ["lib/Dialect/Test/TestDialect.cpp"],
+    srcs = [
+        "lib/Dialect/Test/TestCodeCompletion.cpp",
+        "lib/Dialect/Test/TestDialect.cpp",
+    ],
     includes = ["lib/Dialect/Test"],
     deps = [
         ":TestOpsIncGen",
         "//bir:IR",
+        "//bir:Parser",
         "//llvm:Support",
     ],
 )

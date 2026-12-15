@@ -10,6 +10,7 @@ bir_tablegen(TestTypes.cpp.inc -gen-typedef-defs)
 add_private_tablegen_target(BIRTestDialectIncGen)
 
 llvm_add_library(BIRTestDialect
+  TestCodeCompletion.cpp
   TestDialect.cpp
 
   LINK_COMPONENTS
@@ -20,5 +21,6 @@ llvm_add_library(BIRTestDialect
 
   LINK_LIBS PUBLIC
   BIRIR
+  BIRParser
   )
 target_include_directories(BIRTestDialect PRIVATE ${CMAKE_CURRENT_BINARY_DIR})

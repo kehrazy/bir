@@ -590,3 +590,10 @@ def DeclarationOp : TEST_Op<"declaration"> {
                        BIR_IntegerAttr:$value);
   let hasCustomAssemblyFormat = 1;
 }
+
+def CompleteOp : TEST_Op<"complete"> {
+  let summary = "Report parser completions at the end of a source fragment";
+  let arguments = (ins BIR_StringAttr:$source);
+  let assemblyFormat = "$source attr-dict";
+  let hasVerifier = 1;
+}
