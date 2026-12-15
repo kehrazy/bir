@@ -1,0 +1,11 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s --check-prefix=LONG
+# RUN: bir-lift --mode=legacy32 --hex %s | bir-opt --arch=x86 --mode=legacy32 --verify-roundtrip | FileCheck %s --check-prefix=LEGACY
+
+# The narrow pointer layout includes selectors in both modes.
+# LONG: parallel_store(fcw, fsw, fop, fip, fcs, fdp, fds, mxcsr, xmm0,
+# LONG-SAME: xmm15) =
+# LONG-SAME: zext(load([load(rax) + 8] : i32)) : i64
+# LEGACY: parallel_store(fcw, fsw, fop, fip, fcs, fdp, fds, mxcsr, xmm0,
+# LEGACY-SAME: xmm7) =
+# LEGACY-SAME: load([load(dsbase) + load(eax) + 272] : i128))
+0f ae 08

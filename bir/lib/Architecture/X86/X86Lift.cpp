@@ -6256,6 +6256,13 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return b.store(reg, b.bitOr(preserved, bit, b.getAttr<x86::CarryBitAttr>()))
         .getInstruction();
   }
+  case XED_ICLASS_FXSAVE:
+  case XED_ICLASS_FXSAVE64:
+    return liftFXState(/*save=*/true, inst.getIClass() == XED_ICLASS_FXSAVE64);
+  case XED_ICLASS_FXRSTOR:
+  case XED_ICLASS_FXRSTOR64:
+    return liftFXState(/*save=*/false,
+                       inst.getIClass() == XED_ICLASS_FXRSTOR64);
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));

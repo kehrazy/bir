@@ -910,6 +910,21 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
     // Stores still transfer all 32 base bits outside long mode.
     shortDescriptorBase = xed_decoded_inst_get_operand_width(xed) == 16;
     break;
+  case XED_ICLASS_FXSAVE:
+  case XED_ICLASS_FXSAVE64:
+  case XED_ICLASS_FXRSTOR:
+  case XED_ICLASS_FXRSTOR64: {
+    bool save = xed_decoded_inst_mem_written(xed, 0);
+    for (unsigned i = 0; i < inst.arch->getNumVEXRegisters(); ++i) {
+      auto reg = static_cast<xed_reg_enum_t>(XED_REG_XMM0 + i);
+      Value slot = getInput(inst.arch, reg);
+      if (save)
+        inputs.emplace_back(Operands::Storage(slot));
+      else
+        outputs.push_back(slot);
+    }
+    break;
+  }
   case XED_ICLASS_VZEROALL:
   case XED_ICLASS_VZEROUPPER:
     // XED lists no operands. Use the full register for writeback so that

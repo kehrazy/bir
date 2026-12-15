@@ -25,6 +25,7 @@ X86::X86(BIRContext *context, x86::Mode mode, x86::Features features)
   xinuse = addValue("xinuse", IntegerType::get(context, 64));
   pkru = addValue("pkru", IntegerType::get(context, 32));
   gif = addValue("gif", IntegerType::get(context, 1));
+  mxcsrMask = addValue("mxcsr_mask", IntegerType::get(context, 32));
   ftop = addValue("ftop", IntegerType::get(context, 3));
   fc0 = addValue("fc0", IntegerType::get(context, 1));
   fc1 = addValue("fc1", IntegerType::get(context, 1));
@@ -78,6 +79,7 @@ Value X86::lookupInput(StringRef name) {
       .Case("xinuse", xinuse)
       .Case("pkru", pkru)
       .Case("gif", gif)
+      .Case("mxcsr_mask", mxcsrMask)
       .Case("ftop", ftop)
       .Case("fc0", fc0)
       .Case("fc1", fc1)

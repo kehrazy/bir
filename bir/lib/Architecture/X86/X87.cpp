@@ -37,13 +37,15 @@ public:
   }
 
   /// New values use tag 00 for normal, 01 for zero and 10 for special.
-  void write(Value slot, Value value) {
+  void write(Value slot, Value value, Value present = {}) {
     set(slot, value);
     auto code = [&](unsigned bits) { return b.constant(b.getI2Type(), bits); };
     Value special =
         b.select(b.isFPClass(value, llvm::fcZero), code(1), code(2));
-    set(tag(slot),
-        b.select(b.isFPClass(value, llvm::fcNormal), code(0), special));
+    Value kind = b.select(b.isFPClass(value, llvm::fcNormal), code(0), special);
+    if (present)
+      kind = b.select(present, kind, code(3));
+    set(tag(slot), kind);
   }
 
   void push(Value value, Value knownTag = {}) {
@@ -454,6 +456,96 @@ Instruction *X86::Lifter::liftX87Environment(bool save, bool includeStack) {
       slots.set(arch.st[i],
                 b.bitcast(b.getF80Type(), extract(header + 80 * i, 80)));
     slots.commit();
+  });
+}
+
+/// Transfer just the defined fields of the 512-byte FX image. The extended
+/// pointer format changes FIP and FDP, independently of the XMM bank size.
+/// The software area at bytes 464 through 511 is never touched.
+Instruction *X86::Lifter::liftFXState(bool save, bool widePointers) {
+  const X86 &arch = *inst.arch;
+  Value base = operands.memory.getAddress(b, arch.getLinearAddressType());
+  auto field = [&](unsigned offset, Type type) {
+    Value address = offset ? Value(b.add(base, offset)) : base;
+    return b.deref(type, address);
+  };
+  auto transfer = [&](Value mxcsr) {
+    StackUpdate update(b, arch);
+    auto move = [&](unsigned offset, Value reg, IntegerType storage = {}) {
+      Value slot = field(offset, storage ? Type(storage) : reg.getType());
+      Value value = b.load(save ? reg : slot);
+      if (storage && storage != reg.getType()) {
+        auto source = cast<IntegerType>(value.getType());
+        auto dest = save ? storage : cast<IntegerType>(reg.getType());
+        if (source.getWidth() < dest.getWidth())
+          value = b.zext(dest, value);
+        else
+          value = b.trunc(dest, value);
+      }
+      update.set(save ? slot : reg, value);
+    };
+    move(0, arch.fcw);
+    move(2, arch.fsw);
+    move(6, arch.fop, b.getI16Type());
+    if (widePointers) {
+      move(8, arch.fip);
+      move(16, arch.fdp);
+    } else {
+      move(8, arch.fip, b.getI32Type());
+      move(12, arch.fcs);
+      move(16, arch.fdp, b.getI32Type());
+      move(20, arch.fds);
+    }
+    Value tags = field(4, b.getI8Type());
+    if (save) {
+      // Abridged FTW has one bit per physical register, set for all
+      // nonempty tags. The data slots themselves are in logical order.
+      auto pairs = b.getVectorType({8}, b.getI2Type());
+      Value empty =
+          b.eq(b.bitcast(pairs, b.load(arch.ftw)), b.constant(pairs, 3));
+      Value bits = b.bitcast(b.getI8Type(), empty);
+      update.set(tags, b.bitXor(bits, b.constant(b.getI8Type(), -1)));
+      move(24, arch.mxcsr);
+      move(28, arch.mxcsrMask);
+      for (unsigned i = 0; i < 8; ++i)
+        move(32 + 16 * i, arch.st[i]);
+    } else {
+      update.set(arch.mxcsr, mxcsr);
+    }
+    for (unsigned i = 0; i < arch.getNumVEXRegisters(); ++i) {
+      auto reg = save ? std::get<Operands::Storage>(operands.inputs[i])
+                      : operands.outputs[i];
+      move(160 + 16 * i, getStorage(reg));
+    }
+    update.commit();
+    if (save)
+      return;
+
+    // FSW has restored TOP. Rotate physical occupancy into logical order
+    // and reconstruct each nonempty tag from the restored value.
+    Value occupancy = b.load(tags);
+    Value top = b.zext(b.getI8Type(), b.load(arch.ftop));
+    Value present = b.fshr(occupancy, occupancy, top);
+    StackUpdate slots(b, arch);
+    for (unsigned i = 0; i < 8; ++i) {
+      Value bit = present;
+      if (i)
+        bit = b.lshr(present, b.constant(b.getI8Type(), i));
+      Value value = b.load(field(32 + 16 * i, b.getF80Type()));
+      slots.write(arch.st[i], value, b.trunc(b.getI1Type(), bit));
+    }
+    slots.commit();
+  };
+
+  Value low = b.bitAnd(base, b.constant(base.getType(), 15));
+  return guardTransfer(b.eq(low, b.constant(base.getType(), 0)), [&] {
+    if (save)
+      return transfer({});
+    // Validate the image against the executing processor's mask. The
+    // mask in the image describes the processor that saved it.
+    Value mxcsr = b.load(field(24, b.getI32Type()));
+    Value allowed = b.bitAnd(mxcsr, b.load(arch.mxcsrMask));
+    guardTransfer(b.eq(mxcsr, allowed), [&] { transfer(mxcsr); });
   });
 }
 

@@ -1,0 +1,37 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# FXSAVE checks alignment and writes only the defined fields. The last
+# XMM slot ends at byte 415, before the software area at byte 464.
+# CHECK: scf.if ((load(rax) & 15) == 0) {
+# CHECK-NEXT: parallel_store(
+# CHECK-SAME: [load(rax) + 8] : i32, [load(rax) + 12] : i16
+# CHECK-SAME: [load(rax) + 4] : i8
+# CHECK-SAME: [load(rax) + 144] : f80, [load(rax) + 160] : i128
+# CHECK-SAME: [load(rax) + 400] : i128) = (
+# CHECK-SAME: trunc(load(fip)) : i32, load(fcs)
+# CHECK-SAME: bitcast(bitcast(load(ftw)) : vector<8xi2> == -1) : i8 ^ -1
+# CHECK-SAME: load(mxcsr), load(mxcsr_mask), load(st0)
+# CHECK-SAME: load(xmm15))
+# CHECK: } else {
+# CHECK-NEXT: trap 13 : i8
+0f ae 00
+
+# FXRSTOR64 validates MXCSR before restoring TOP. Rotate physical FTW
+# occupancy by the restored TOP to select the logical register tags.
+# CHECK: if (load([load(rax) + 24] : i32) == (load([load(rax) + 24] : i32) & load(mxcsr_mask)))
+# CHECK-NEXT: parallel_store(fcw, fsw, fop, fip, fdp, mxcsr, xmm0,
+# CHECK-SAME: load([load(rax) + 8] : i64), load([load(rax) + 16] : i64)
+# CHECK-NEXT: parallel_store(st0, ftag0,
+# CHECK-SAME: fshr(load([load(rax) + 4] : i8), load([load(rax) + 4] : i8), zext(load(ftop)) : i8)
+# CHECK-SAME: is_fpclass(load([load(rax) + 32] : f80), 264 : i32)
+# CHECK-SAME: u>> 7) : i1
+# CHECK-SAME: is_fpclass(load([load(rax) + 144] : f80), 96 : i32)
+# CHECK: } else {
+# CHECK-NEXT: trap 13 : i8
+48 0f ae 08
+
+# REX.W selects full pointers independently of the size of the XMM bank.
+# CHECK: [load(rax) + 8] : i64, [load(rax) + 16] : i64
+# CHECK-SAME: load(fip), load(fdp)
+# CHECK-SAME: load(xmm15))
+48 0f ae 00
