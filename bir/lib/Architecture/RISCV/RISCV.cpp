@@ -35,6 +35,7 @@ struct RISCV::Decoder {
     DecodedInstruction::LiftFn lift;
   };
   std::array<SmallVector<Pattern, 0>, 32 + 3 * 8> groups;
+  const bool embedded;
   bool available = false;
 
   static unsigned getGroup(uint32_t bits) {
@@ -44,8 +45,7 @@ struct RISCV::Decoder {
     return 32 + 8 * quadrant + ((bits >> 13) & 7);
   }
 
-  static bool validOperands(riscv::Opcode opcode, uint32_t bits,
-                            bool embedded) {
+  bool validOperands(riscv::Opcode opcode, uint32_t bits) const {
     using riscv::Opcode;
     [[maybe_unused]] unsigned list = (bits >> 4) & 15;
     [[maybe_unused]] unsigned firstReg = (bits >> 7) & 31;
@@ -58,10 +58,10 @@ struct RISCV::Decoder {
     }
   }
 
-  explicit Decoder(const riscv::ISA &isa) {
+  explicit Decoder(const riscv::ISA &isa)
+      : embedded(isa.hasExtension(riscv::Extension::E)) {
     using riscv::Extension;
     using riscv::Opcode;
-    bool embedded = isa.hasExtension(Extension::E);
     auto add = [&](Opcode opcode, StringRef mnemonic, uint32_t mask,
                    uint32_t match, uint32_t registerMask,
                    DecodedInstruction::LiftFn lift = nullptr) {
@@ -110,8 +110,7 @@ RISCV::decode(ArrayRef<uint8_t> bytes, uint64_t address, Attribute view) const {
   for (const auto &pattern : decoder->groups[Decoder::getGroup(bits)]) {
     if ((bits & pattern.mask) != pattern.match)
       continue;
-    if (!Decoder::validOperands(pattern.opcode, bits,
-                                isa.getNumRegisters() == 16))
+    if (!decoder->validOperands(pattern.opcode, bits))
       continue;
     if (pattern.lift)
       return DecodedInstruction{this,
