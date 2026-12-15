@@ -42,8 +42,8 @@ ParseResult Parser::parseLocationInstance(LocationAttr &loc) {
     if (!locAttr)
       return failure();
     if (!(loc = dyn_cast<LocationAttr>(locAttr)))
-      return emitError(start) << "expected location, but found '" << locAttr
-                              << "'";
+      return emitError(start)
+             << "expected location, but found '" << locAttr << "'";
     return success();
   }
 
