@@ -535,6 +535,18 @@ cc_library(
     ],
 )
 
+cc_library(
+    name = "ArchitectureRegistry",
+    srcs = ["lib/Tools/ArchitectureRegistry.cpp"],
+    hdrs = ["include/bir/Tools/ArchitectureRegistry.h"],
+    includes = ["include"],
+    deps = [
+        ":IR",
+        "//llvm:Support",
+        "//mlir:PassOptions",
+    ],
+)
+
 cc_binary(
     name = "bir-lift",
     srcs = ["tools/bir-lift/bir-lift.cpp"],
