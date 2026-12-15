@@ -22,3 +22,28 @@ riscv.pair(x10, x11) : ref<i64>
 
 // expected-error @+1 {{result must match the destination register}}
 riscv.vadd_vv(load(v4), load(v2), load(v3), vl, vtype, vstart) : vector<8xi8>
+
+// -----
+
+// expected-error @+1 {{register widths must match}}
+riscv.vadd_vv(load(v4), short : vector<8xi8>, load(v3), vl, vtype, vstart) : vector<16xi8>
+
+// -----
+
+// expected-error @+1 {{reference to a control register of type i32 or i64}}
+riscv.vadd_vv(load(v4), load(v2), load(v3), bad : ref<i8>, vtype, vstart) : vector<16xi8>
+
+// -----
+
+// expected-error @+1 {{attribute 'segments' must be i8 field between 1 and 8}}
+riscv.vle32_v(load(v4), [load(x10)] : i32, 9 : i8, vl, vtype, vstart) : vector<16xi8>
+
+// -----
+
+// expected-error @+1 {{reference to i32}}
+riscv.vle32_v(load(v4), [load(x10)] : i16, 1 : i8, vl, vtype, vstart) : vector<16xi8>
+
+// -----
+
+// expected-error @+1 {{result must have XLEN bits}}
+riscv.vsetvl(load(vl), load(x10), vl, vtype, vstart) : i32

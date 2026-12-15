@@ -21,6 +21,18 @@ def RISCV : Dialect {
 def RISCV_XLen : Type<Or<[Bits<32>.predicate, Bits<64>.predicate]>,
                          "i32 or i64", "::bir::IntegerType">;
 
+def RISCV_ControlRef : Type<And<[BIR_Ref.predicate,
+    SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($_self)", RISCV_XLen.predicate>]>,
+    "reference to a control register of type i32 or i64", "::bir::RefType">;
+
+class RISCV_Field<int lo, int hi> : BIR_Attr<"::bir::IntegerAttr",
+    "i8 field between " # lo # " and " # hi> {
+  let predicate = And<[BIR_IntegerAttr.predicate,
+    CPred<"::llvm::cast<::bir::IntegerAttr>($_self).getType().getWidth() == 8">,
+    CPred<"::llvm::cast<::bir::IntegerAttr>($_self).getValue().uge(" # lo # ")">,
+    CPred<"::llvm::cast<::bir::IntegerAttr>($_self).getValue().ule(" # hi # ")">]>;
+}
+
 class RISCV_Memory<int size> : Type<And<[BIR_Ref.predicate,
     SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($_self)", Bits<size>.predicate>]>,
     "reference to i" # size, "::bir::RefType">;

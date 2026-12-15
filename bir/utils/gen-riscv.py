@@ -5,6 +5,8 @@
 
 """Build the selected RV32/RV64 decoders from the pinned riscv-opcodes."""
 
+from __future__ import annotations
+
 import argparse
 import re
 import sys
@@ -137,6 +139,20 @@ WRITE = "MemWrite"
 UPDATE = "MemRead, MemWrite"
 
 
+@dataclass(frozen=True)
+class Operand:
+    name: str
+    kind: str
+    value: str
+    effects: str
+
+    def declaration(self):
+        kind = self.kind
+        if self.effects:
+            kind = f'Arg<{kind}, "{self.name}", [{self.effects}]>'
+        return f"{kind}:${self.name}"
+
+
 @dataclass
 class Operation:
     """One named ODS operation and the expressions supplying its arguments."""
@@ -144,22 +160,20 @@ class Operation:
     group: str
     name: str
     description: str
-    operands: list = field(default_factory=list)
+    operands: list[Operand] = field(default_factory=list)
     result: str = ""
     result_type: str = ""
     destination: str = ""
-    traits: list = field(default_factory=list)
+    memory_effects: str = ""
     optional_mask: bool = False
     returns_control: bool = False
     setup: str = ""
 
     def arg(self, name, kind, value, effects=""):
-        if effects:
-            kind = f'Arg<{kind}, "{name}", [{effects}]>'
-        self.operands.append((name, kind, value))
+        self.operands.append(Operand(name, kind, value, effects))
 
     def control(self, name, number, effects=READ):
-        self.arg(name, REF, f"csr({number:#x})", effects)
+        self.arg(name, "RISCV_ControlRef", f"csr({number:#x})", effects)
 
     def returns(self, kind, ty, dest):
         self.result = kind
@@ -171,20 +185,34 @@ class Operation:
         return "".join(part.capitalize() for part in self.name.split("_"))
 
     def emit_ods(self, out):
-        args = [f"{kind}:${name}" for name, kind, _ in self.operands]
-        syntax = " `,` ".join(f"${name}" for name, _, _ in self.operands)
+        args = [arg.declaration() for arg in self.operands]
+        syntax = " `,` ".join(f"${arg.name}" for arg in self.operands)
         if self.optional_mask:
             args.append("Optional<RISCV_VReg>:$mask")
             syntax += " (`mask` $mask^)?"
         syntax = f"`(` {syntax} `)`" if syntax else ""
         if self.result:
             syntax += " `:` type($result)"
-        traits = self.traits.copy()
+        traits = []
+        # XLEN and VLEN vary across configurations, but not within an op.
+        first = {}
+        for arg in self.operands:
+            if arg.kind not in (V, X, "RISCV_ControlRef"):
+                continue
+            other = first.setdefault(arg.kind, arg.name)
+            if arg.name != other:
+                traits.append(
+                    f'TypesMatchWith<"register widths must match", "{other}", "{arg.name}", "$_self">'
+                )
+        if self.result == X and X in first:
+            traits.append(
+                f'TypesMatchWith<"result must have XLEN bits", "{first[X]}", "result", "$_self">'
+            )
         if self.returns_control:
             traits.append("DeclareOpInterfaceMethods<ControlFlowInterface>")
-        if not any("Mem" in kind for _, kind, _ in self.operands) and not any(
-            "Memory" in t for t in traits
-        ):
+        if self.memory_effects:
+            traits.append(f"MemoryEffects<[{self.memory_effects}]>")
+        elif not any(arg.effects for arg in self.operands):
             traits.append("NoMemoryEffect")
         if self.result == V:
             traits.append(
@@ -204,7 +232,7 @@ class Operation:
         print(f'  let assemblyFormat = "{syntax} attr-dict";\n}}\n', file=out)
 
     def build(self):
-        args = [value for _, _, value in self.operands]
+        args = [arg.value for arg in self.operands]
         if self.result:
             args.insert(0, self.result_type)
         if self.optional_mask:
@@ -288,7 +316,7 @@ def float_op(name, record):
             if field_name in fields:
                 op.arg(field_name, f"Bits<{size}>", f"readFP({index}, {size}{options})")
     if name.startswith("fli_"):
-        op.arg("index", "BIR_IntegerAttr", "b.getI8IntegerAttr(rs1)")
+        op.arg("index", "RISCV_Field<0, 31>", "b.getI8IntegerAttr(rs1)")
     elif "rs1" in fields:
         op.arg("input", X, "x(rs1)")
     if "rs2" in fields:
@@ -412,7 +440,7 @@ def system_op(name, record):
         else:
             op.arg("data", X, "x(rs2)")
     elif name.startswith(("sfence", "hfence", "sinval", "hinval")):
-        op.traits.append("MemoryEffects<[MemRead, MemWrite]>")
+        op.memory_effects = UPDATE
         if "rs1" in fields:
             op.arg("address", X, "x(rs1)")
             op.arg("addressSpace", X, "x(rs2)")
@@ -437,7 +465,7 @@ def system_op(name, record):
         op.control("pointer", 0x011, UPDATE)
         op.arg("link", X, "x(1)" if name.endswith("_x1") else "x(5)")
         effect = WRITE if "push" in name else READ
-        op.traits.append(f"MemoryEffects<[{effect}]>")
+        op.memory_effects = effect
     elif name.startswith(("cm_push", "cm_pop")):
         push = name == "cm_push"
         op.arg("sp", X, "arch.getX(2)", UPDATE)
@@ -450,9 +478,7 @@ def system_op(name, record):
             "savedRegisters()",
             READ if push else WRITE,
         )
-        op.traits.append(
-            "MemoryEffects<[MemWrite]>" if push else "MemoryEffects<[MemRead]>"
-        )
+        op.memory_effects = WRITE if push else READ
         op.returns_control = name.startswith("cm_popret")
     elif name.startswith("cm_mv"):
         to_saved = name == "cm_mvsa01"
@@ -461,7 +487,7 @@ def system_op(name, record):
         op.arg("first", X, "saved(field(9,7))", WRITE if to_saved else READ)
         op.arg("second", X, "saved(field(4,2))", WRITE if to_saved else READ)
     elif name == "sctrclr":
-        op.traits.append("MemoryEffects<[MemWrite]>")
+        op.memory_effects = WRITE
     elif name not in ("wfi", "pause") and not name.startswith(("ntl_", "c_ntl_")):
         raise ValueError(f"unhandled system operation: {name}")
     return op
@@ -508,7 +534,7 @@ def scalar_crypto_op(name, record):
             hi, lo = arg_lut[field_name]
             op.arg(
                 "byteIndex" if field_name == "bs" else "round",
-                "BIR_IntegerAttr",
+                "RISCV_Field<0, 3>" if field_name == "bs" else "RISCV_Field<0, 10>",
                 f"b.getI8IntegerAttr(field({hi},{lo}))",
             )
     op.returns(X, "word", "writeX({})")
@@ -615,7 +641,9 @@ def tile_op(name, record):
         if operand.startswith("zvt_"):
             hi, lo = arg_lut[operand]
             op.arg(
-                operand[4:], "BIR_IntegerAttr", f"b.getI8IntegerAttr(field({hi},{lo}))"
+                operand[4:],
+                f"RISCV_Field<0, {(1 << (hi - lo + 1)) - 1}>",
+                f"b.getI8IntegerAttr(field({hi},{lo}))",
             )
     if name.startswith("vtfmm"):
         op.control("rounding", 2)
@@ -699,7 +727,7 @@ def vector_op(name, record):
         )
         if "nf" in fields:
             op.arg(
-                "segments", "BIR_IntegerAttr", "b.getI8IntegerAttr(1 + field(31,29))"
+                "segments", "RISCV_Field<1, 8>", "b.getI8IntegerAttr(1 + field(31,29))"
             )
         if "rs2" in fields:
             op.arg("stride", X, "x(rs2)")
@@ -709,7 +737,7 @@ def vector_op(name, record):
         )
     if "vs2x8" in fields:
         op.arg("vs2", V, "v(rs2 & 24)")
-        op.arg("column", "BIR_IntegerAttr", "b.getI8IntegerAttr(field(22,20))")
+        op.arg("column", "RISCV_Field<0, 7>", "b.getI8IntegerAttr(field(22,20))")
     if "vs1" in fields:
         op.arg("vs1", V, "v(rs1)")
     if "fs1" in fields or (not mem and "rs1" in fields and fp):
