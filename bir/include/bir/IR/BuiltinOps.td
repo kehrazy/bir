@@ -62,13 +62,16 @@ def BIR_Deref : BIR_Expression<"deref", [MemoryReferenceOpInterface, NoMemoryEff
   let description = [{
     A dereference identifies a typed location without accessing its contents.
     A read-modify-write expression can share the same reference between its
-    load and its store.
+    load and its store. Vector accesses use consecutive elements, a byte
+    stride or one address per lane.
   }];
-  let arguments = (ins AnyBits:$address);
+  let arguments = (ins BitsLike:$address, Optional<AnyBits>:$stride);
   let results = (outs BIR_Ref:$result);
+  let hasVerifier = 1;
 }
 
 def BIR_Load : BIR_Op<"load", [LoadOpInterface,
+    DeclareOpInterfaceMethods<OpAsmOpInterface, ["printPretty"]>,
     PredOpTrait<"result must have the source element type",
       CPred<"::bir::getElementTypeOrSelf($source.getType()) == $result.getType()">>]> {
   let hasCustomAssemblyFormat = 1;
@@ -84,12 +87,19 @@ def BIR_Load : BIR_Op<"load", [LoadOpInterface,
 }
 
 def BIR_Store : BIR_Expression<"store", [StoreOpInterface,
+    DeclareOpInterfaceMethods<OpAsmOpInterface, ["printPretty"]>,
     PredOpTrait<"source must have the destination element type",
       CPred<"::bir::getElementTypeOrSelf($destination.getType()) == "
             "$source.getType()">>]> {
   let summary = "Write the source expression to the destination";
+  let description = [{
+    A typed mask names a predicate in the surrounding scope. Each bit
+    enables one outer element, including all its fields for a segmented
+    access. A disabled memory lane performs no access.
+  }];
   let arguments = (ins Arg<AnyValue, "destination", [MemWrite]>:$destination,
-                       AnyValue:$source);
+                       AnyValue:$source, OptionalAttr<BIR_StringAttr>:$mask);
+  let hasVerifier = 1;
 }
 
 def BIR_Prefetch : BIR_Op<"prefetch", [AttrSizedOperandSegments]> {

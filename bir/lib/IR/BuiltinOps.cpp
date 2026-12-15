@@ -91,15 +91,58 @@ ParseResult Deref::parse(OpAsmParser &parser, InstructionState &result) {
   Type element;
   if (parser.parseLSquare() ||
       parser.parseOperand(result.operands.emplace_back()) ||
+      (succeeded(parser.parseOptionalComma()) &&
+       parser.parseOperand(result.operands.emplace_back())) ||
       parser.parseRSquare() || parser.parseColon() || parser.parseType(element))
     return failure();
   result.addTypes(RefType::get(element));
-  return success();
+  return parser.parseOptionalAttrDict(result.attributes);
 }
 
 void Deref::print(OpAsmPrinter &printer) {
-  printer << '[' << getAddress() << "] : " << getType().getElementType();
+  printer << '[' << getAddress();
+  if (getStride())
+    printer << ", " << getStride();
+  printer << "] : " << getType().getElementType();
   printer.printOptionalAttrDict(getInstruction()->getAttrs());
+}
+
+LogicalResult Deref::verify() {
+  Type element = getType().getElementType();
+  auto indices = dyn_cast<VectorType>(getAddress().getType());
+  if (!indices && !getStride())
+    return success();
+  auto vector = dyn_cast<VectorType>(element);
+  if (!vector ||
+      (indices && indices.getShape() != vector.getShape().take_front()) ||
+      (getStride() && getStride().getType() != getAddress().getType()))
+    return emitOpError("incompatible vector addressing mode");
+  return success();
+}
+
+static void printDereference(OpAsmPrinter &p, Deref ref) {
+  p << '*';
+  if (auto base = ref.getAddress().getOwner<Load>())
+    p << base.getSource();
+  else
+    p << '(' << ref.getAddress() << ')';
+  if (auto stride = ref.getStride()) {
+    auto load = stride.getOwner<Load>();
+    p << " {stride = " << (load ? Value(load.getSource()) : Value(stride))
+      << '}';
+  }
+  p.printOptionalAttrDict(ref->getAttrs());
+}
+
+static bool isInputView(Value value) {
+  return !value.getOwner() && value.getStorage() != value;
+}
+
+bool Load::printPretty(OpAsmPrinter &p) {
+  if (!isInputView(getSource()))
+    return false;
+  p << getSource();
+  return true;
 }
 
 ParseResult Load::parse(OpAsmParser &parser, InstructionState &result) {
@@ -133,6 +176,37 @@ void Store::print(OpAsmPrinter &printer) {
   printer.printOperand(getSource(),
                        getElementTypeOrSelf(getDestination().getType()));
   printer.printOptionalAttrDict(getInstruction()->getAttrs());
+}
+
+LogicalResult Store::verify() {
+  if (auto mask = getMaskAttr()) {
+    auto vector = dyn_cast<VectorType>(getSource().getType());
+    if (!vector || mask.empty() ||
+        mask.getType() != VectorType::get(vector.getShape().take_front(),
+                                          IntegerType::get(getContext(), 1)))
+      return emitOpError("expected one mask bit per lane");
+  }
+  return success();
+}
+
+bool Store::printPretty(OpAsmPrinter &p) {
+  auto load = getSource().getOwner<Load>();
+  if (!getMask() && !isInputView(getDestination()) &&
+      !(load && isInputView(load.getSource())))
+    return false;
+  if (auto memory = getDestination().getOwner<Deref>())
+    printDereference(p, memory);
+  else
+    p << getDestination();
+  p << " = ";
+  if (auto memory = load ? load.getSource().getOwner<Deref>() : Deref())
+    printDereference(p, memory);
+  else
+    p.printOperand(getSource(), getSource().getType());
+  if (auto mask = getMask())
+    p << " {mask = " << *mask << '}';
+  p.printOptionalAttrDict(getInstruction()->getAttrs(), {"mask"});
+  return true;
 }
 
 LogicalResult Prefetch::verify() {

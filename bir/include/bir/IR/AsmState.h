@@ -443,6 +443,7 @@ public:
   bool hasInputResolver() const { return !architectures.empty(); }
   const DialectRegistry::FlagAssembly *getFlagAssembly() const;
   Value lookupInput(StringRef name) const;
+  Value getInputView(Value input, Type type) const;
 
   void allowUnregisteredDialects(bool allow = true) {
     allowUnregistered = allow;

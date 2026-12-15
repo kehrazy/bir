@@ -35,6 +35,11 @@ public:
     printGeneric = enable;
     return *this;
   }
+  /// Allow compact expression syntax that omits type and layout information.
+  OpPrintingFlags &printPretty(bool enable = true) {
+    pretty = enable;
+    return *this;
+  }
   OpPrintingFlags &assumeVerified(bool enable = true) {
     verified = enable;
     return *this;
@@ -49,12 +54,14 @@ public:
   }
 
   bool shouldPrintGenericOpForm() const { return printGeneric; }
+  bool shouldPrintPretty() const { return pretty; }
   bool shouldAssumeVerified() const { return verified; }
   bool shouldPrintInputTypes() const { return inputTypes; }
   bool shouldPrintDebugInfo() const { return debugInfo; }
 
 private:
   bool printGeneric = false;
+  bool pretty = false;
   bool verified = false;
   bool debugInfo = false;
   bool inputTypes = false;

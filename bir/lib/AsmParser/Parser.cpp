@@ -71,6 +71,13 @@ Value ParserConfig::lookupInput(StringRef name) const {
   return {};
 }
 
+Value ParserConfig::getInputView(Value input, Type type) const {
+  for (auto *arch : architectures)
+    if (Value view = arch->getInputView(input, type))
+      return view;
+  return {};
+}
+
 void ParserConfig::addOperation(InstructionName name) {
   if (auto *syntax = name.getInterface<OpAsmOpInterface>())
     if (!syntax->getAsmOperator().empty())
@@ -685,6 +692,9 @@ OperationParser::resolveOperand(const Operand &operand, Type type,
       return emitError(operand.start)
              << "unknown input '" << operand.name << "'";
     value = input;
+    if (type && type != input.getType())
+      if (Value view = config.getInputView(input, type))
+        value = view;
   }
   if (type && value.getType() != type)
     return bir::emitError(getEncodedSourceLocation(operand.start))
@@ -1411,10 +1421,13 @@ ParseResult OperationParser::parsePrimary(Block &block, Value &value,
   if (!binding)
     return bir::emitError(getEncodedSourceLocation(start))
            << "unknown input '" << operand.name << "'";
-  if (type && type != binding.getType())
+  if (type && type != binding.getType()) {
+    if ((value = config.getInputView(binding, type)))
+      return success();
     return bir::emitError(getEncodedSourceLocation(start))
            << "input '" << operand.name << "' has type " << binding.getType()
            << ", expected " << type;
+  }
   value = binding;
   return success();
 }

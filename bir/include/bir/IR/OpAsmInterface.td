@@ -16,6 +16,11 @@ def OpAsmOpInterface : OpInterface<"OpAsmOpInterface"> {
   let cppIncludes = ["bir/IR/OpImplementation.h"];
   let methods = [
     InterfaceMethod<[{
+      Print a compact expression for display. Return false to use the
+      operation's assembly format. Serialization always uses assembly.
+    }], "bool", "printPretty", (ins "::bir::OpAsmPrinter &":$printer),
+      "", "return false;">,
+    InterfaceMethod<[{
       Provide names for the blocks in the regions of this operation.
     }], "void", "getAsmBlockNames",
       (ins "::bir::OpAsmSetBlockNameFn":$setNameFn), "", ";">,

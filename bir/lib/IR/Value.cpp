@@ -15,18 +15,33 @@ using namespace bir::detail;
 
 namespace bir::detail {
 struct ArgumentImpl final : ValueImpl {
-  ArgumentImpl(Type type, StringAttr name)
-      : ValueImpl(type, Kind::Argument), name(name) {}
+  ArgumentImpl(Type type, StringAttr name, Value storage = {})
+      : ValueImpl(type, Kind::Argument), name(name), storage(storage) {}
 
   ~ArgumentImpl() { dropAllUses(); }
 
   StringAttr name;
+  Value storage;
 };
 } // namespace bir::detail
 
 Value Value::createInput(StringRef name, Type type) {
   BIRContext *context = type.getContext();
   return context->create<ArgumentImpl>(type, StringAttr::get(context, name));
+}
+
+Value Value::createInputView(Value input, Type type) {
+  assert(!input.getOwner() && type.getContext() == input.getContext());
+  auto *arg = static_cast<ArgumentImpl *>(input.impl);
+  return type.getContext()->create<ArgumentImpl>(type, arg->name,
+                                                 input.getStorage());
+}
+
+Value Value::getStorage() const {
+  if (getOwner())
+    return {};
+  Value storage = static_cast<ArgumentImpl *>(impl)->storage;
+  return storage ? storage : *this;
 }
 
 StringRef Value::getName() const {

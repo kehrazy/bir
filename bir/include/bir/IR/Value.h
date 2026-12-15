@@ -156,6 +156,11 @@ public:
   /// Create a distinct named input in the type's context.
   static Value createInput(StringRef name, Type type);
 
+  /// A typed view of an input shares its identity for storage dependencies.
+  /// The view has its own uses and never changes the original input's type.
+  static Value createInputView(Value input, Type type);
+  Value getStorage() const;
+
   explicit operator bool() const { return impl; }
   bool operator==(const Value &other) const { return impl == other.impl; }
   bool operator!=(const Value &other) const { return !(*this == other); }

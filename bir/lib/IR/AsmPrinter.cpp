@@ -481,7 +481,7 @@ void OpAsmPrinter::printBinaryOp(Value lhs, StringRef symbol, Value rhs,
   auto printChild = [&](Value child, bool right) {
     auto syntax = dyn_cast_if_present<OpAsmOpInterface>(child.getOwner());
     bool group = false;
-    if (syntax) {
+    if (syntax && !syntax.getAsmOperator().empty()) {
       unsigned binding = syntax.getAsmPrecedence();
       group = binding < precedence || (right && binding == precedence);
     }
@@ -640,8 +640,9 @@ public:
       printString(value.getName());
     else
       printKeywordOrString(value.getName());
-    if (printType && flags.shouldPrintInputTypes() &&
-        !flags.shouldPrintGenericOpForm())
+    if (printType && !flags.shouldPrintGenericOpForm() &&
+        (flags.shouldPrintInputTypes() ||
+         (!flags.shouldPrintPretty() && value.getStorage() != value)))
       os << " : " << value.getType();
   }
 
@@ -654,6 +655,13 @@ public:
     if (print && !flags.shouldPrintGenericOpForm()) {
       if (op->getNumRegions() && numbered.insert(op).second)
         numberBlocks(*op, /*printGenericOpForm=*/false);
+      if (flags.shouldPrintPretty())
+        if (auto iface = dyn_cast<OpAsmOpInterface>(op);
+            iface && iface.printPretty(*this)) {
+          printOptionalLocationSpecifier(op->getLoc());
+          active.erase(op);
+          return;
+        }
       bool grouped =
           op->getNumResults() == 1 &&
           (!op->getAttrs().empty() ||
@@ -738,7 +746,7 @@ void Instruction::dump() {
 }
 
 void Instruction::dumpPretty() {
-  print(llvm::errs());
+  print(llvm::errs(), OpPrintingFlags().printPretty());
   llvm::errs() << '\n';
 }
 
@@ -758,7 +766,7 @@ void Value::dump() const {
 }
 
 void Value::dumpPretty() const {
-  print(llvm::errs());
+  print(llvm::errs(), OpPrintingFlags().printPretty());
   llvm::errs() << '\n';
 }
 

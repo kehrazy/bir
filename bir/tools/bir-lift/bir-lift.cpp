@@ -202,6 +202,7 @@ static LogicalResult lift(Architecture *arch, ArrayRef<uint8_t> bytes) {
   OpBuilder builder(arch->getContext());
   OpPrintingFlags flags;
   flags.assumeVerified()
+      .printPretty()
       .printGenericOpForm(printGeneric)
       .enableDebugInfo(printGeneric);
   SmallVector<Instruction *> instructions;

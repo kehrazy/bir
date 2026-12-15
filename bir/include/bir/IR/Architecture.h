@@ -46,6 +46,8 @@ public:
   StringRef getName() const { return name; }
   /// Resolve an implicit input in this architecture's assembly scope.
   virtual Value lookupInput(StringRef name) { return {}; }
+  /// Resolve an alternate typed view when explicitly requested by assembly.
+  virtual Value getInputView(Value input, Type type) const { return {}; }
 
   TypeID getTypeID() const { return typeID; }
 
