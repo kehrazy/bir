@@ -64,5 +64,8 @@ filegroup(
         "riscv-opcodes/extensions/**",
         "riscv-opcodes/src/riscv_opcodes/*.py",
     ]),
-    visibility = ["//bir:__pkg__"],
+    visibility = [
+        "//bir:__pkg__",
+        "//bir/test/Architecture/RISCV:__pkg__",
+    ],
 )

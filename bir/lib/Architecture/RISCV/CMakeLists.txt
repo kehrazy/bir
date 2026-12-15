@@ -1,5 +1,10 @@
 llvm_add_library(BIRRISCV
   IL/RISCV.cpp
+  IL/VectorInteger.cpp
+  IL/VectorFP.cpp
+  IL/VectorMemory.cpp
+  IL/VectorCrypto.cpp
+  IL/VectorFixed.cpp
   ISA.cpp
   RISCV.cpp
   RISCVLift.cpp

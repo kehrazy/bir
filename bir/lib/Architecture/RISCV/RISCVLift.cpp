@@ -107,8 +107,10 @@ private:
 
 Instruction *Lifter::accessCSR() {
   Opcode op = inst.opcode;
-  auto csr = b.create<CSR>(RefType::get(word),
-                           b.getI16IntegerAttr(inst.immediate & 0xfff));
+  unsigned index = inst.immediate & 0xfff;
+  Value csr = inst.arch->getCSR(index);
+  if (!csr)
+    csr = b.create<CSR>(RefType::get(word), b.getI16IntegerAttr(index));
   bool swap = op == Opcode::CSRRW || op == Opcode::CSRRWI;
   // CSRRS/CSRRC suppress the write only for an encoded zero source.
   // A nonzero source register whose contents happen to be zero still writes.
@@ -451,5 +453,7 @@ FailureOr<Instruction *>
 RISCV::DecodedInstruction::lift(OpBuilder &builder) const {
   if (builder.getContext() != arch->getContext())
     return emitError(loc, "cannot lift into a different context");
+  if (liftExtension)
+    return liftExtension(*this, builder);
   return Lifter(*this, builder).lift();
 }

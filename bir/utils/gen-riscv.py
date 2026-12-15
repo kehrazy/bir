@@ -6,7 +6,10 @@
 """Build the selected RV32/RV64 decoders from the pinned riscv-opcodes."""
 
 import argparse
+import re
 import sys
+from collections import defaultdict
+from dataclasses import dataclass, field
 from pathlib import Path
 
 # Use the upstream parser directly, including its import and pseudo-op rules.
@@ -15,7 +18,221 @@ from riscv_opcodes.constants import arg_lut, causes
 from riscv_opcodes.shared_utils import create_inst_dict
 
 BASES = ("rv32i", "rv32e", "rv64i", "rv64e")
-EXTENSIONS = ("m", "c", "zicond", "zifencei", "zilx", "zicsr")
+BASE_SOURCES = ("i", "m", "c", "zicond", "zifencei", "zilx", "zicsr")
+VECTOR_SOURCES = (
+    "v",
+    "zvbb",
+    "zvbc",
+    "zvfbfmin",
+    "zvfbfwma",
+    "zvkg",
+    "zvkned",
+    "zvknha",
+    "zvksed",
+    "zvksh",
+)
+GROUPS = ["VectorInteger", "VectorFP", "VectorMemory", "VectorCrypto", "VectorFixed"]
+EXTENSIONS = (
+    *BASE_SOURCES[1:],
+    *VECTOR_SOURCES,
+    "zve32x",
+    "zve64x",
+    "zve32f",
+    "zvkb",
+    "zvknhb",
+)
+HEADER = "// Generated from riscv-opcodes by gen-riscv.py. Do not edit."
+X = "RISCV_XLen"
+V = "RISCV_VReg"
+F = "RISCV_FLen"
+REF = "BIR_Ref"
+READ = "MemRead"
+WRITE = "MemWrite"
+UPDATE = "MemRead, MemWrite"
+
+
+@dataclass
+class Operation:
+    """One named ODS operation and the expressions supplying its arguments."""
+
+    group: str
+    name: str
+    description: str
+    operands: list = field(default_factory=list)
+    result: str = ""
+    result_type: str = ""
+    destination: str = ""
+    traits: list = field(default_factory=list)
+    optional_mask: bool = False
+
+    def arg(self, name, kind, value, effects=""):
+        if effects:
+            kind = f'Arg<{kind}, "{name}", [{effects}]>'
+        self.operands.append((name, kind, value))
+
+    def control(self, name, number, effects=READ):
+        self.arg(name, REF, f"csr({number:#x})", effects)
+
+    def returns(self, kind, ty, dest):
+        self.result = kind
+        self.result_type = ty
+        self.destination = dest
+
+    @property
+    def cpp_name(self):
+        return "".join(part.capitalize() for part in self.name.split("_"))
+
+    def emit_ods(self, out):
+        args = [f"{kind}:${name}" for name, kind, _ in self.operands]
+        syntax = " `,` ".join(f"${name}" for name, _, _ in self.operands)
+        if self.optional_mask:
+            args.append("Optional<RISCV_VReg>:$mask")
+            syntax += " (`mask` $mask^)?"
+        syntax = f"`(` {syntax} `)`" if syntax else ""
+        if self.result:
+            syntax += " `:` type($result)"
+        traits = self.traits.copy()
+        if not any("Mem" in kind for _, kind, _ in self.operands) and not any(
+            "Memory" in t for t in traits
+        ):
+            traits.append("NoMemoryEffect")
+        if self.result == V:
+            traits.append(
+                'TypesMatchWith<"result must match the destination register", "old", "result", "$_self">'
+            )
+        print(
+            f'def RISCV_{self.cpp_name} : Op<RISCV, "{self.name}", [{", ".join(traits)}]> {{',
+            file=out,
+        )
+        print(
+            f'  let summary = "RISC-V {self.name.replace("_", ".").upper()}";', file=out
+        )
+        print(f"  let description = [{{ {self.description} }}];", file=out)
+        print(f"  let arguments = (ins {', '.join(args)});", file=out)
+        if self.result:
+            print(f"  let results = (outs {self.result}:$result);", file=out)
+        print(f'  let assemblyFormat = "{syntax} attr-dict";\n}}\n', file=out)
+
+    def build(self):
+        args = [value for _, _, value in self.operands]
+        if self.result:
+            args.insert(0, self.result_type)
+        if self.optional_mask:
+            args.append("mask()")
+        expr = f"b.create<riscv::{self.cpp_name}>({', '.join(args)})"
+        if self.destination:
+            return self.destination.replace("{}", expr + ".getResult()")
+        return expr
+
+
+def vector_op(name, record):
+    """Describe register, CSR and memory dependencies without assuming a SEW."""
+    fields = record["variable_fields"]
+    opcode = int(record["match"], 0) & 127
+    mem = opcode in (7, 39)
+    fp = name.startswith(("vf", "vmf")) and not name.startswith("vfirst")
+    if name.startswith("vset"):
+        op = Operation(
+            "VectorMemory",
+            name,
+            "Select VL from AVL and the requested VTYPE. Reset VSTART.",
+        )
+        op.arg("avl", X, "imm(rs1)" if "zimm5" in fields else "avl()")
+        vtype = (
+            "x(rs2)"
+            if "rs2" in fields
+            else "imm(field(29,20))"
+            if "zimm10" in fields
+            else "imm(field(30,20))"
+        )
+        op.arg("config", X, vtype)
+        op.control("length", 0xC20, WRITE)
+        op.control("vtype", 0xC21, WRITE)
+        op.control("start", 8, WRITE)
+        op.returns(X, "word", "writeX({})")
+        return op
+
+    description = (
+        "VTYPE determines element widths and grouping. VSTART is cleared on completion. "
+        "A destination input supplies undisturbed lanes and accumulator elements."
+    )
+    if mem:
+        group = "VectorMemory"
+        description = "Access vector elements from the base reference according to VTYPE and VSTART. Inactive lanes do not access memory."
+    elif opcode == 0x77 or name.startswith(
+        ("vclmul", "vbrev", "vrev", "vrol", "vror", "vandn", "vclz", "vctz", "vwsll")
+    ):
+        group = "VectorCrypto"
+    elif fp:
+        group = "VectorFP"
+    elif (int(record["match"], 0) >> 12) & 7 in (2, 6) or name.startswith(
+        ("vsadd", "vssub", "vssr", "vnclip")
+    ):
+        group = "VectorFixed"
+    else:
+        group = "VectorInteger"
+    op = Operation(group, name, description)
+    if "vd" in fields:
+        op.arg("old", V, "v(rd)")
+        op.returns(V, "arch.getV(rd).getType()", "b.store(arch.getV(rd), {})")
+    elif name == "vfmv_f_s":
+        op.returns(F, "arch.getF(rd).getType()", "b.store(arch.getF(rd), {})")
+    elif "rd" in fields:
+        op.returns(X, "word", "writeX({})")
+    if "vs3" in fields:
+        op.arg("data", V, "v(rd)")
+    if mem:
+        # Indexed forms encode the index width. SEW determines the data width.
+        width = re.search(r"e(8|16|32|64)", name)
+        size = width[1] if width else 8
+        op.arg(
+            "base",
+            REF,
+            f"b.deref(b.getIntegerType({size}), x(rs1))",
+            READ if opcode == 7 else WRITE,
+        )
+        if "nf" in fields:
+            op.arg(
+                "segments", "BIR_IntegerAttr", "b.getI8IntegerAttr(1 + field(31,29))"
+            )
+        if "rs2" in fields:
+            op.arg("stride", X, "x(rs2)")
+    if "vs2" in fields:
+        op.arg("vs2", V, "v(rs2)")
+    if "vs2x8" in fields:
+        op.arg("vs2", V, "v(rs2 & 24)")
+    if "vs1" in fields:
+        op.arg("vs1", V, "v(rs1)")
+    if "fs1" in fields or (not mem and "rs1" in fields and fp):
+        op.arg("scalar", F, "f(rs1)")
+    elif "rs1" in fields and not mem:
+        op.arg("scalar", X, "x(rs1)")
+    if "simm5" in fields:
+        op.arg("immediate", X, "imm(llvm::SignExtend32<5>(rs1))")
+    if "zimm5" in fields:
+        op.arg("immediate", X, "imm(rs1)")
+    if "zimm6lo" in fields:
+        op.arg("immediate", X, "imm((field(26,26) << 5) | rs1)")
+    if name.endswith(("_vvm", "_vxm", "_vim", "_vfm")):
+        op.arg("carry" if "merge" not in name else "selector", V, "v(0)")
+    if not re.match(r"v(mv|l|s)[1248]r", name):
+        op.control("length", 0xC20, UPDATE if "ff_v" in name else READ)
+        op.control("vtype", 0xC21)
+    op.control("start", 8, UPDATE)
+    if fp and not name.startswith(("vfmv", "vfmerge", "vfslide", "vfsgnj", "vfclass")):
+        if (
+            not name.startswith(("vmf", "vfmin", "vfmax", "vfredmin", "vfredmax"))
+            and "_rtz_" not in name
+            and "_rod_" not in name
+        ):
+            op.control("rounding", 2)
+        op.control("exceptions", 1, UPDATE)
+    if name.startswith(("vsadd", "vssub", "vsmul", "vnclip")):
+        op.control("saturation", 9, UPDATE)
+    if name.startswith(("vaadd", "vasub", "vsmul", "vssrl", "vssra", "vnclip")):
+        op.control("rounding", 10)
+    op.optional_mask = "vm" in fields
+    return op
 
 
 def parse_set(parser, value, choices):
@@ -26,27 +243,99 @@ def parse_set(parser, value, choices):
 
 
 def register_mask(fields):
-    """RV32E and RV64E reserve the high bit of each full register field."""
+    """RV32E and RV64E reserve the high bit of each full integer register."""
     mask = 0
-    for field in fields:
-        if not field.startswith(("rd", "rs1", "rs2", "c_rs1", "c_rs2")):
+    for operand in fields:
+        if not operand.startswith(("rd", "rs1", "rs2", "c_rs1", "c_rs2")):
             continue
-        high, low = arg_lut[field]
+        high, low = arg_lut[operand]
         if high - low == 4:
             mask |= 1 << high
     return mask
 
 
-def generate(output, bases, extensions):
-    # Keep opcode identifiers stable for the lifter even in a reduced build.
-    # Only emit matching code for XLENs and extensions requested by the build.
+def emit_group(group, operations, out, directory):
+    with (directory / f"{group}.td").open("w", encoding="utf-8") as td:
+        print(HEADER, file=td)
+        print('include "bir/Architecture/RISCV/IL/RISCVBase.td"', file=td)
+        for op in operations.values():
+            op.emit_ods(td)
+    print(
+        f"#ifdef GET_RISCV_{group.upper()}\n#undef GET_RISCV_{group.upper()}", file=out
+    )
+    if operations:
+        prefix = "bir/Architecture/RISCV/IL/" + group + "Ops"
+        for suffix in ("h", "cpp"):
+            print(f'#define GET_OP_CLASSES\n#include "{prefix}.{suffix}.inc"', file=out)
+        print(
+            f"""
+namespace bir::riscv {{
+void register{group}(DialectRegistry &registry) {{
+  registry.addOperations<
+#define GET_OP_LIST
+#include "{prefix}.cpp.inc"
+      >();
+}}
+namespace {{
+struct {group}Lifter : ExtensionLifter {{
+  using ExtensionLifter::ExtensionLifter;
+  Instruction *lift() {{
+    switch (inst.opcode) {{""",
+            file=out,
+        )
+        for name, op in operations.items():
+            print(
+                f"    case Opcode::{name.upper()}:\n      return {op.build()};",
+                file=out,
+            )
+        print(
+            f"""    default:
+      llvm_unreachable("unexpected instruction in {group}");
+    }}
+  }}
+}};
+}} // namespace
+
+Instruction *lift{group}(const RISCV::DecodedInstruction &inst, OpBuilder &b) {{
+  return {group}Lifter(inst, b).lift();
+}}
+}} // namespace bir::riscv""",
+            file=out,
+        )
+    print("#endif", file=out)
+
+
+def generate(output, directory, bases, extensions):
+    # Keep identifiers for the handwritten base lifter stable in reduced builds.
     opcodes = set()
-    groups = {}
+    groups = defaultdict(list)
+    operations = defaultdict(dict)
+    widths = {int(base[2:4]) for base in bases}
+
+    def add(width, features, name, record, op=None):
+        opcodes.add(name.upper())
+        if width not in widths:
+            return
+        mask = int(record["mask"], 0)
+        match = int(record["match"], 0)
+        fields = record["variable_fields"]
+        if name.startswith("fence"):
+            fields = []
+        if name.startswith("vf"):
+            fields = [f for f in fields if f not in ("rs1", "rd")]
+        callback = ""
+        if op:
+            operations[op.group][name] = op
+            callback = f", &riscv::lift{op.group}"
+        groups[width, features].append(
+            (name, mask, match, register_mask(fields), callback)
+        )
+
     for width in (32, 64):
-        for source in ("i", *EXTENSIONS):
-            directory = "unratified/" if source == "zilx" else ""
+        for source in BASE_SOURCES:
+            prefix = "unratified/" if source == "zilx" else ""
             records = create_inst_dict(
-                [f"{directory}rv_{source}", f"{directory}rv{width}_{source}"]
+                [f"{prefix}rv_{source}", f"{prefix}rv{width}_{source}"]
             )
             if not records:
                 raise ValueError(f"missing RV{width} {source} definitions")
@@ -55,25 +344,34 @@ def generate(output, bases, extensions):
                 opcodes.add(name.upper())
                 if source != "i" and source not in extensions:
                     continue
-                # Zmmul and Zca share their encodings with M and C.
-                feature = source.capitalize()
+                feature = source
                 if source == "c":
-                    feature = "Zca"
+                    feature = "zca"
                 elif source == "m" and name.startswith("mul"):
-                    feature = "Zmmul"
-                mask = int(record["mask"], 0)
-                match = int(record["match"], 0)
-                # FENCE ignores its reserved rd and rs1 fields.
-                reserved = (
-                    0
-                    if name.startswith("fence")
-                    else register_mask(record["variable_fields"])
-                )
-                groups.setdefault((width, feature), []).append(
-                    (name, mask, match, reserved)
-                )
+                    feature = "zmmul"
+                add(width, () if feature == "i" else (feature,), name, record)
 
-    print("// Generated from riscv-opcodes by gen-riscv.py. Do not edit.", file=output)
+    zvkb = create_inst_dict(["rv_zvkn"]).keys()
+    for source in VECTOR_SOURCES:
+        for name, record in create_inst_dict(["rv_" + source]).items():
+            feature = source
+            if source == "v":
+                feature = "zve32x"
+                if name.startswith(("vf", "vmf")) and not name.startswith("vfirst"):
+                    feature = "zve32f"
+                if re.match(r"v[ls].*e(i)?64", name) or name.endswith("_vf8"):
+                    feature = "zve64x"
+            if source == "zvbb" and name in zvkb:
+                feature = "zvkb"
+            if source not in extensions and feature not in extensions:
+                continue
+            op = vector_op(name, record)
+            for width in widths:
+                if width == 32 and "ei64" in name:
+                    continue
+                add(width, (feature,), name, record, op)
+
+    print(HEADER, file=output)
     print("#ifdef GET_RISCV_OPCODES\n#undef GET_RISCV_OPCODES", file=output)
     print("enum class ExceptionCode : uint8_t {", file=output)
     for code, name in causes:
@@ -82,35 +380,50 @@ def generate(output, bases, extensions):
     print("enum class Opcode : uint16_t {", file=output)
     for opcode in sorted(opcodes):
         print(f"  {opcode},", file=output)
-    print("};\n#endif", file=output)
+    print("};", file=output)
+    for group in sorted(operations):
+        print(f"void register{group}(DialectRegistry &);", file=output)
+        print(
+            f"Instruction *lift{group}(const RISCV::DecodedInstruction &, OpBuilder &);",
+            file=output,
+        )
+    print(
+        "#endif\n#ifdef GET_RISCV_REGISTRATIONS\n#undef GET_RISCV_REGISTRATIONS",
+        file=output,
+    )
+    for group in sorted(operations):
+        print(f"riscv::register{group}(registry);", file=output)
+    print("#endif", file=output)
     print("#ifdef GET_RISCV_DECODER\n#undef GET_RISCV_DECODER", file=output)
-    for width in (32, 64):
+    for width in sorted(widths):
         selected = [base for base in sorted(bases) if base.startswith(f"rv{width}")]
-        if not selected:
-            continue
         test = f"isa.getXLen() == {width}"
         if len(selected) == 1:
             test += f" && isa.hasExtension(Extension::{selected[0][-1].upper()})"
         print(f"if ({test}) {{", file=output)
         print("  available = true;", file=output)
-        for (xlen, feature), entries in sorted(groups.items()):
+        for (xlen, features), entries in sorted(groups.items()):
             if xlen != width:
                 continue
-            if feature != "I":
-                print(f"  if (isa.hasExtension(Extension::{feature}))", file=output)
+            if features:
+                test = " && ".join(
+                    f"isa.hasExtension(Extension::{f.capitalize()})" for f in features
+                )
+                print(f"  if ({test})", file=output)
             print("  {", file=output)
-            # Match C.ADDI16SP before C.LUI and C.EBREAK before C.JALR.
-            for name, mask, match, reserved in sorted(
-                entries, key=lambda entry: (-bin(entry[1]).count("1"), entry[0])
-            ):
+            for name, mask, match, reserved, callback in sorted(entries):
                 print(
                     f'    add(Opcode::{name.upper()}, "{name.replace("_", ".")}", '
-                    f"{mask:#010x}, {match:#010x}, {reserved:#010x});",
+                    f"{mask:#010x}, {match:#010x}, {reserved:#010x}{callback});",
                     file=output,
                 )
             print("  }", file=output)
         print("}", file=output)
     print("#endif", file=output)
+    directory.mkdir(parents=True, exist_ok=True)
+    for group in GROUPS:
+        emit_group(group, operations[group], output, directory)
+    assert not set(operations).difference(GROUPS)
 
 
 def main():
@@ -126,9 +439,13 @@ def main():
     bases = parse_set(parser, args.bases, BASES)
     if not bases:
         parser.error("select at least one base ISA")
-    extensions = parse_set(parser, args.extensions, EXTENSIONS)
+    extensions = (
+        set(EXTENSIONS)
+        if args.extensions == "all"
+        else parse_set(parser, args.extensions, EXTENSIONS)
+    )
     with args.o.open("w", encoding="utf-8") as output:
-        generate(output, bases, extensions)
+        generate(output, args.o.parent / "IL", bases, extensions)
 
 
 if __name__ == "__main__":

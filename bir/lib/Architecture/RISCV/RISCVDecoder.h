@@ -11,6 +11,9 @@
 
 #include "bir/Architecture/RISCV/RISCV.h"
 
+namespace bir {
+class DialectRegistry;
+}
 namespace bir::riscv {
 #define GET_RISCV_OPCODES
 #include "bir/Architecture/RISCV/RISCVDecoder.inc"

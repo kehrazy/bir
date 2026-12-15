@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/Architecture/RISCV/IL/RISCV.h"
+#include "../RISCVDecoder.h"
 #include "bir/IR/DialectRegistry.h"
 #include "bir/IR/OpImplementation.h"
 
@@ -34,4 +35,6 @@ void bir::registerRISCVDialect(DialectRegistry &registry) {
 #define GET_OP_LIST
 #include "bir/Architecture/RISCV/IL/RISCVOps.cpp.inc"
       >();
+#define GET_RISCV_REGISTRATIONS
+#include "bir/Architecture/RISCV/RISCVDecoder.inc"
 }

@@ -1,0 +1,6 @@
+# RUN: %python -B %S/Inputs/encodings.py rv_v rv_zvbb rv_zvbc rv_zvfbfmin rv_zvfbfwma rv_zvkg rv_zvkned rv_zvknha rv_zvknhb rv_zvksed rv_zvksh > %t.hex
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64gcv_zvbb_zvbc_zvfbfwma_zvkg_zvkn_zvks --show-inst --hex %t.hex > %t.bir
+# RUN: %python -B %S/Inputs/encodings.py --check rv_v rv_zvbb rv_zvbc rv_zvfbfmin rv_zvfbfwma rv_zvkg rv_zvkned rv_zvknha rv_zvknhb rv_zvksed rv_zvksh < %t.bir | FileCheck %s --check-prefix=COUNT423
+# RUN: bir-opt --arch=riscv --riscv-isa=rv64gcv_zvbb_zvbc_zvfbfwma_zvkg_zvkn_zvks --verify-roundtrip %t.bir -o /dev/null
+
+# COUNT423: verified 423 instructions

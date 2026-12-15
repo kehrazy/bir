@@ -17,7 +17,10 @@ licenses(["notice"])
             "//bir:bir-lift",
             "//bir:bir-opt",
             "//bir/test:lit_data",
-        ],
+        ] + ([
+            "Inputs/encodings.py",
+            "//bir/third-party:riscv_opcodes",
+        ] if src.endswith("-encodings.hex") else []),
     )
     for src in glob(["*.hex"])
 ]

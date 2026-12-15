@@ -9,7 +9,7 @@ load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 def _riscv_decoder_impl(ctx):
     ctx.actions.run_shell(
         inputs = [ctx.file.generator] + ctx.files.opcodes,
-        outputs = [ctx.outputs.out],
+        outputs = [ctx.outputs.out] + ctx.outputs.operations,
         arguments = [
             ctx.file.generator.path,
             ",".join(ctx.attr.bases[BuildSettingInfo].value),
@@ -28,6 +28,7 @@ riscv_decoder = rule(
         "extensions": attr.label(providers = [BuildSettingInfo], mandatory = True),
         "generator": attr.label(allow_single_file = True, mandatory = True),
         "opcodes": attr.label(mandatory = True),
+        "operations": attr.output_list(mandatory = True),
         "out": attr.output(mandatory = True),
     },
 )

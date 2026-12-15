@@ -44,6 +44,8 @@ public:
   /// Vector registers have a fixed storage size. VTYPE selects the element
   /// interpretation and register grouping at run time.
   Value getV(unsigned index) const { return vectorRegisters[index]; }
+  /// Named control registers used by instruction semantics and Zicsr alike.
+  Value getCSR(unsigned number) const;
   Value lookupInput(StringRef name) override;
 
   struct DecodedInstruction {
@@ -54,6 +56,10 @@ public:
     /// Compressed instructions use the operands of their base expansion.
     unsigned rd, rs1, rs2;
     int32_t immediate;
+
+    using LiftFn = Instruction *(*)(const DecodedInstruction &, OpBuilder &);
+    LiftFn liftExtension = nullptr;
+    uint32_t bits = 0;
 
     StringRef getMnemonic() const { return mnemonic; }
     FailureOr<Instruction *> lift(OpBuilder &builder) const;
@@ -71,6 +77,7 @@ private:
   std::unique_ptr<Decoder> decoder;
   SmallVector<Value, 31> registers;
   SmallVector<Value, 0> fpRegisters, vectorRegisters;
+  SmallVector<std::pair<unsigned, Value>, 0> csrs;
 };
 } // namespace bir
 

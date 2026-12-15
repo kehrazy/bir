@@ -32,6 +32,7 @@ struct RISCV::Decoder {
     riscv::Opcode opcode;
     StringRef mnemonic;
     uint32_t mask, match;
+    DecodedInstruction::LiftFn lift;
   };
   std::array<SmallVector<Pattern, 0>, 32 + 3 * 8> groups;
   bool available = false;
@@ -48,13 +49,20 @@ struct RISCV::Decoder {
     using riscv::Opcode;
     bool embedded = isa.hasExtension(Extension::E);
     auto add = [&](Opcode opcode, StringRef mnemonic, uint32_t mask,
-                   uint32_t match, uint32_t registerMask) {
+                   uint32_t match, uint32_t registerMask,
+                   DecodedInstruction::LiftFn lift = nullptr) {
       if (embedded)
         mask |= registerMask;
-      groups[getGroup(match)].push_back({opcode, mnemonic, mask, match});
+      groups[getGroup(match)].push_back({opcode, mnemonic, mask, match, lift});
     };
 #define GET_RISCV_DECODER
 #include "bir/Architecture/RISCV/RISCVDecoder.inc"
+    // Extension encodings may refine a base instruction (e.g. PAUSE
+    // within FENCE). Prefer the most specific enabled match.
+    for (auto &group : groups)
+      llvm::stable_sort(group, [](const Pattern &a, const Pattern &b) {
+        return llvm::popcount(a.mask) > llvm::popcount(b.mask);
+      });
   }
 };
 
@@ -85,10 +93,23 @@ RISCV::decode(ArrayRef<uint8_t> bytes, uint64_t address, Attribute view) const {
     size = 4;
   }
   ByteRangeLoc loc = location(size);
-  for (const auto &pattern : decoder->groups[Decoder::getGroup(bits)])
-    if ((bits & pattern.mask) == pattern.match)
-      return riscv::decodeOperands(*this, loc, pattern.opcode, pattern.mnemonic,
-                                   bits);
+  for (const auto &pattern : decoder->groups[Decoder::getGroup(bits)]) {
+    if ((bits & pattern.mask) != pattern.match)
+      continue;
+    if (pattern.lift)
+      return DecodedInstruction{this,
+                                loc,
+                                pattern.opcode,
+                                pattern.mnemonic,
+                                (bits >> 7) & 31,
+                                (bits >> 15) & 31,
+                                (bits >> 20) & 31,
+                                0,
+                                pattern.lift,
+                                bits};
+    return riscv::decodeOperands(*this, loc, pattern.opcode, pattern.mnemonic,
+                                 bits);
+  }
   return emitError(loc, "invalid instruction for the selected RISC-V ISA");
 }
 
@@ -107,12 +128,26 @@ RISCV::RISCV(BIRContext *context, riscv::ISA isa, riscv::Features features,
     reg = features.abiNames ? addValue(abiNames[index + 1], type)
                             : addValue(("x" + Twine(index + 1)).str(), type);
 
+  auto addCSR = [&](unsigned number, StringRef name) {
+    csrs.emplace_back(number, addValue(name, RefType::get(type)));
+  };
+  if (this->isa.getFLen() || this->isa.hasExtension(riscv::Extension::Zfinx)) {
+    addCSR(0x001, "fflags");
+    addCSR(0x002, "frm");
+  }
+
   if (unsigned flen = this->isa.getFLen())
     for (unsigned index = 0; index != 32; ++index)
       fpRegisters.push_back(addValue(("f" + Twine(index)).str(),
                                      IntegerType::get(context, flen)));
 
   if (unsigned minimum = this->isa.getMinVLen()) {
+    addCSR(0x008, "vstart");
+    addCSR(0x009, "vxsat");
+    addCSR(0x00a, "vxrm");
+    addCSR(0xc20, "vl");
+    addCSR(0xc21, "vtype");
+    addCSR(0xc22, "vlenb");
     unsigned vlen = features.vlen ? features.vlen : minimum;
     assert(llvm::isPowerOf2_32(vlen) && vlen >= minimum && vlen <= 65536 &&
            "invalid vector register width");
@@ -131,7 +166,17 @@ Value RISCV::getX(unsigned index) const {
   return builder.constant(builder.getIntegerType(isa.getXLen()), 0);
 }
 
+Value RISCV::getCSR(unsigned number) const {
+  for (auto [id, value] : csrs)
+    if (number == id)
+      return value;
+  return {};
+}
+
 Value RISCV::lookupInput(StringRef name) {
+  for (auto [id, value] : csrs)
+    if (name == value.getName())
+      return value;
   unsigned index;
   if (name.starts_with("v") || (name.starts_with("f") && name != "fp")) {
     const auto &file = name.front() == 'v' ? vectorRegisters : fpRegisters;

@@ -9,16 +9,7 @@
 #ifndef BIR_ARCHITECTURE_RISCV_IL_RISCV_TD
 #define BIR_ARCHITECTURE_RISCV_IL_RISCV_TD
 
-include "bir/IR/BuiltinTypes.td"
-include "bir/Interfaces/SideEffectInterfaces.td"
-
-def RISCV : Dialect {
-  let name = "riscv";
-  let cppNamespace = "::bir::riscv";
-}
-
-def RISCV_XLen : Type<Or<[Bits<32>.predicate, Bits<64>.predicate]>,
-                         "i32 or i64", "::bir::IntegerType">;
+include "bir/Architecture/RISCV/IL/RISCVBase.td"
 
 def RISCV_CSR : Op<RISCV, "csr", [NoMemoryEffect,
     PredOpTrait<"expected a reference to i32 or i64",
