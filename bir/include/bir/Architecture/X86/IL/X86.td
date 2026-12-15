@@ -1440,6 +1440,30 @@ def X86_RDSEED : X86_RandomOp<"rdseed"> {
   let summary = "Obtain seed material from the hardware entropy source";
 }
 
+//===----------------------------------------------------------------------===//
+// Key Locker
+//===----------------------------------------------------------------------===//
+
+def X86_WrappingKey : Resource<"::bir::x86::WrappingKeyResource">;
+
+def X86_InstallWrappingKey : X86_Op<"install_wrapping_key", [
+    MemoryEffects<[MemWrite<X86_WrappingKey>]>]> {
+  let summary = "Install the processor's internal wrapping key";
+  let description = [{
+    Install the integrity and encryption keys together with the backup
+    restriction. The randomized form mixes 384 bits from the hardware
+    random source into the supplied material. If entropy is unavailable
+    the operation returns true and keeps the previous key and controls.
+    No instruction can read the installed key as plaintext.
+  }];
+  let arguments = (ins Bits<128>:$integrity, Bits<256>:$encryption,
+                       Bits<1>:$noBackup, Bits<1>:$randomize);
+  let results = (outs Bits<1>:$failed);
+  let assemblyFormat = [{
+    `(` $integrity `,` $encryption `,` $noBackup `,` $randomize `)` attr-dict
+  }];
+}
+
 def X86_CPUID : X86_Op<"cpuid", [NoMemoryEffect]> {
   let summary = "Query processor identification and feature information";
   let description = [{

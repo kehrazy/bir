@@ -206,6 +206,7 @@ ControlFlow X86::DecodedInstruction::getControlFlow() const {
   case XED_ICLASS_VMLOAD:
   case XED_ICLASS_VMSAVE:
   case XED_ICLASS_VMFUNC:
+  case XED_ICLASS_LOADIWKEY:
   case XED_ICLASS_VMREAD:
   case XED_ICLASS_SENDUIPI:
   case XED_ICLASS_ENQCMD:
@@ -680,6 +681,9 @@ static bool isImplicitDataOperand(const xed_decoded_inst_t *inst,
     return kind == XED_OPERAND_MEM0 || kind == XED_OPERAND_MEM1 || isGPR();
   }
   switch (xed_decoded_inst_get_iclass(inst)) {
+  case XED_ICLASS_LOADIWKEY:
+    // Both EAX and the integrity key in XMM0 are inputs.
+    return xed_operand_is_register(kind);
   case XED_ICLASS_SHA256RNDS2:
     // The two W + K words come from the low half of XMM0.
     return xed_operand_is_register(kind);
@@ -937,9 +941,11 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
       case XED_REG_CLASS_XMM:
       case XED_REG_CLASS_YMM:
       case XED_REG_CLASS_ZMM: {
-        // Tile instructions can mix a full ZMM, tile storage, block
-        // scales and a scalar index. Each has its own element layout.
-        if (category == XED_CATEGORY_AMX_TILE)
+        // Tile and Key Locker operands carry independent block layouts.
+        // Neither uses the SIMD element type of the first register.
+        if (category == XED_CATEGORY_AMX_TILE ||
+            category == XED_CATEGORY_KEYLOCKER ||
+            category == XED_CATEGORY_KEYLOCKER_WIDE)
           break;
         // Widening instructions and broadcasts read a narrower source.
         // The first vector operand determines the result shape.

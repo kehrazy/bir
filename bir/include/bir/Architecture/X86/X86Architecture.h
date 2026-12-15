@@ -47,6 +47,9 @@ struct Features {
   bool ibhf = true;
   /// CPUID.80000008H:EAX[7:0], including any memory encryption bit.
   unsigned physicalAddressBits = 52;
+  /// Supported restriction and key-source bits from CPUID leaf 19H.
+  unsigned keyRestrictions = 7;
+  unsigned wrappingKeyControls = 3;
 };
 } // namespace x86
 
@@ -70,6 +73,8 @@ public:
     id.AddBoolean(features.cet);
     id.AddBoolean(features.ibhf);
     id.AddInteger(features.physicalAddressBits);
+    id.AddInteger(features.keyRestrictions);
+    id.AddInteger(features.wrappingKeyControls);
   }
   x86::Mode getMode() const { return mode; }
   bool is64Bit() const { return mode == x86::Mode::Long64; }
@@ -85,6 +90,10 @@ public:
   /// VEX encodings can address the low bank even on machines with EVEX.
   unsigned getNumVEXRegisters() const { return is64Bit() ? 16 : 8; }
   unsigned getCacheLineSize() const { return features.cacheLineBytes; }
+  unsigned getKeyRestrictions() const { return features.keyRestrictions & 7; }
+  unsigned getWrappingKeyControls() const {
+    return features.wrappingKeyControls & 3;
+  }
   unsigned getPhysicalAddressWidth() const {
     return features.physicalAddressBits;
   }

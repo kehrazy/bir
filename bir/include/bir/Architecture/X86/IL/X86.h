@@ -9,6 +9,15 @@
 #ifndef BIR_ARCHITECTURE_X86_IL_X86_H
 #define BIR_ARCHITECTURE_X86_IL_X86_H
 
+#include "bir/Interfaces/SideEffectInterfaces.h"
+
+namespace bir::x86 {
+/// The processor's internal wrapping key has no addressable storage.
+struct WrappingKeyResource : SideEffects::Resource::Base<WrappingKeyResource> {
+  StringRef getName() const final { return "X86::WrappingKey"; }
+};
+} // namespace bir::x86
+
 #define GET_ATTRDEF_CLASSES
 #include "bir/Architecture/X86/IL/X86Attributes.h.inc"
 

@@ -1181,9 +1181,7 @@ Instruction *X86::Lifter::liftEnqueue() {
       }
       Value destination = b.deref(command.getType(), address);
       Value retry = b.create<x86::Enqueue>(b.getI1Type(), destination, command);
-      auto flags = arch.rflags.getType();
-      Value bits = b.shl(b.zext(flags, retry), b.constant(flags, 6));
-      b.store(arch.rflags, mergeArithmeticFlags(bits));
+      b.store(arch.rflags, getFailureFlags(retry));
     });
   });
 }

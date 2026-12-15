@@ -665,3 +665,23 @@ Instruction *X86::Lifter::liftMLDSAButterfly() {
   Value high = b.ashr(pairs, b.constant(full, 23));
   return writeOperand(0, b.add(low, b.mul(high, 8191)));
 }
+
+Instruction *X86::Lifter::liftLoadWrappingKey() {
+  const X86 &arch = *inst.arch;
+  Value control = readOperand(2);
+  Value reserved = b.bitAnd(
+      control, b.constant(b.getI32Type(), ~arch.getWrappingKeyControls()));
+  Value valid = b.eq(reserved, b.constant(b.getI32Type(), 0));
+  Value privileged = b.eq(getPrivilegeLevel(), b.constant(b.getI2Type(), 0));
+  return guardTransfer(b.bitAnd(privileged, valid), [&] {
+    Value noBackup = b.trunc(b.getI1Type(), control);
+    Value randomize =
+        b.trunc(b.getI1Type(), b.lshr(control, b.constant(b.getI32Type(), 1)));
+    // ModRM.reg holds the high half. XMM0 supplies the integrity key
+    // independently, even when it is also one of the explicit inputs.
+    Value encryption = join(readOperand(0), readOperand(1));
+    Value failed = b.create<x86::InstallWrappingKey>(
+        b.getI1Type(), readOperand(3), encryption, noBackup, randomize);
+    b.store(arch.rflags, getFailureFlags(failed));
+  });
+}

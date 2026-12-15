@@ -139,6 +139,7 @@ private:
   Instruction *liftCompareExchange(bool pair);
   FailureOr<Instruction *> liftConditionalCompare(bool test);
   Value mergeArithmeticFlags(Value bits);
+  Value getFailureFlags(Value failed);
   Instruction *writeCarry(Value carry);
   Value getLowDigitAdjust(Value input, FlagWriteAttrInterface flags = {});
   FailureOr<Instruction *> liftCompareAdd(FlagConditionAttrInterface predicate);
@@ -223,6 +224,7 @@ private:
   Instruction *liftSM4Rounds(bool keySchedule);
   Instruction *liftBitMatrixProduct();
   Instruction *liftMLDSAButterfly();
+  Instruction *liftLoadWrappingKey();
   Instruction *liftCRC32();
   std::pair<Value, Value> broadcastRowsAndColumns(Value lhs, Value rhs);
   Instruction *liftConflict();

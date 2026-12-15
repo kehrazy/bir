@@ -3025,6 +3025,14 @@ Value X86::Lifter::mergeArithmeticFlags(Value bits) {
   return b.bitOr(other, bits, effects);
 }
 
+/// Enqueue and Key Locker requests set ZF on failure and clear the
+/// other arithmetic flags.
+Value X86::Lifter::getFailureFlags(Value failed) {
+  auto type = inst.arch->rflags.getType();
+  Value bit = b.constant(type, x86::ZFAttr::getBitPosition());
+  return mergeArithmeticFlags(b.shl(b.zext(type, failed), bit));
+}
+
 Instruction *X86::Lifter::writeCarry(Value carry) {
   Value reg = inst.arch->rflags;
   Value preserved = b.bitAnd(b.load(reg), b.constant(reg.getType(), -2));
@@ -5446,6 +5454,8 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return liftBitMatrixProduct();
   case XED_ICLASS_VPMLDSABFLYDQ:
     return liftMLDSAButterfly();
+  case XED_ICLASS_LOADIWKEY:
+    return liftLoadWrappingKey();
   case XED_ICLASS_CRC32:
     return liftCRC32();
   case XED_ICLASS_PCLMULQDQ:
