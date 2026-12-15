@@ -1,0 +1,43 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# Both NaN classes map to LLVM mask 3. Inactive bits are cleared.
+# CHECK: k1 = zext(bitcast((is_fpclass(bitcast(load(xmm0)) : vector<4xf32>, 3 : i32) : vector<4xi1>) & bitcast(trunc(load(k1)) : i4)
+62 f3 7d 09 66 c8 81
+
+# Negative finite numbers include negative subnormals only with DAZ clear.
+# CHECK: select(vector.broadcast(trunc(load(mxcsr) u>> 6) : i1)
+# CHECK-SAME: vector<2xf64>, 8 : i32
+# CHECK-SAME: vector<2xf64>, 24 : i32
+62 f3 fd 09 66 c8 40
+
+# Half precision tests both signs of subnormal regardless of MXCSR.
+# CHECK: k1 = zext(bitcast((is_fpclass(bitcast(load(xmm0)) : vector<8xf16>, 144 : i32)
+62 f3 7c 09 66 c8 20
+
+# DAZ extends each signed zero class to include subnormals of that sign.
+# CHECK: vector<1xf32>, 192 : i32
+# CHECK-SAME: vector<1xf32>, 64 : i32
+# CHECK: vector<1xf64>, 48 : i32
+# CHECK-SAME: vector<1xf64>, 32 : i32
+62 f3 7d 09 67 c8 02
+62 f3 fd 09 67 c8 04
+
+# The scalar infinity test produces only one bit.
+# CHECK: vector<1xf16>, 516 : i32) : vector<1xi1>
+62 f3 7c 09 67 c8 18
+
+# BF16 always treats subnormals as zeros.
+# CHECK: k5 = zext(bitcast((is_fpclass(bitcast(load(zmm23)) : vector<32xbf16>, 240 : i32)
+62 b3 7f 48 66 ef 06
+
+# The memory access uses the input shape even when no vector register
+# occurs in the instruction. A broadcast reads at most one element.
+# CHECK: is_fpclass(vector.maskedload([load(rax)] : vector<16xf32>
+# CHECK-SAME: 2 : i32) : vector<16xi1>
+62 f3 7d 49 66 08 01
+# CHECK: is_fpclass(vector.broadcast(vector.maskedload([load(rax)] : vector<1xf32>, bitcast(0 : i16 u< trunc(load(k1))
+# CHECK-SAME: 2 : i32) : vector<16xi1>
+62 f3 7d 59 66 08 01
+# CHECK: is_fpclass(vector.maskedload([load(rax)] : vector<1xf16>
+# CHECK-SAME: 24 : i32) : vector<1xi1>
+62 f3 7c 09 67 08 40

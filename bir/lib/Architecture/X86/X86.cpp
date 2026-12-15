@@ -547,6 +547,32 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
       continue;
     }
 
+    // A classification can write a mask and read only memory. In that case
+    // the encoded vector length, not a physical register or broadcast size,
+    // determines the number of result bits.
+    if (maskDestination && !vectorType && vectorLength) {
+      FloatType element;
+      switch (xed_decoded_inst_operand_element_type(xed, i)) {
+      case XED_OPERAND_ELEMENT_TYPE_SINGLE:
+        element = b.getF32Type();
+        break;
+      case XED_OPERAND_ELEMENT_TYPE_DOUBLE:
+        element = b.getF64Type();
+        break;
+      case XED_OPERAND_ELEMENT_TYPE_FLOAT16:
+        element = b.getF16Type();
+        break;
+      case XED_OPERAND_ELEMENT_TYPE_BFLOAT16:
+        element = b.getBF16Type();
+        break;
+      default:
+        break;
+      }
+      if (element)
+        vectorType = b.getVectorType(
+            {scalar ? 1u : vectorLength / element.getWidth()}, element);
+    }
+
     Storage storage;
     if (xed_operand_is_register(kind)) {
       auto reg = xed_decoded_inst_get_reg(xed, kind);

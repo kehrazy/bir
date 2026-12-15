@@ -91,6 +91,7 @@ private:
   Instruction *writeMask(Value predicate);
   Instruction *liftVectorTest(unsigned signWidth);
   Instruction *liftFloatCompare(unsigned predicate);
+  Instruction *liftFloatClass();
   Value prepareCompareOperand(Value value);
   Instruction *liftScalarCompare(FloatType type, bool quiet, bool enhanced);
   Instruction *liftPackedCompare(bool isSigned, bool xop = false);
@@ -1201,6 +1202,41 @@ Instruction *X86::Lifter::liftScalarCompare(FloatType type, bool quiet,
   if (operands.suppressExceptions || isBFloat(type))
     compare->setAttr("x86.sae", b.getUnitAttr());
   return compare;
+}
+
+Instruction *X86::Lifter::liftFloatClass() {
+  static constexpr llvm::FPClassTest classes[] = {llvm::fcQNan,
+                                                  llvm::fcPosZero,
+                                                  llvm::fcNegZero,
+                                                  llvm::fcPosInf,
+                                                  llvm::fcNegInf,
+                                                  llvm::fcSubnormal,
+                                                  llvm::fcNegNormal |
+                                                      llvm::fcNegSubnormal,
+                                                  llvm::fcSNan};
+  unsigned imm = *operands.getControlByte();
+  auto test = llvm::fcNone;
+  for (auto [i, bits] : llvm::enumerate(classes))
+    if (imm & (1u << i))
+      test |= bits;
+
+  Value input = readOperand(0);
+  // Under DAZ the subnormal bit patterns belong to the zero class of
+  // matching sign. Translate the test so the input remains unmodified.
+  auto flushed = test & ~llvm::fcSubnormal;
+  if (test & llvm::fcPosZero)
+    flushed |= llvm::fcPosSubnormal;
+  if (test & llvm::fcNegZero)
+    flushed |= llvm::fcNegSubnormal;
+  if (isBFloat(input.getType()))
+    return writeMask(b.isFPClass(input, flushed));
+  Value result = b.isFPClass(input, test);
+  if (flushed == test || operands.vectorType.getElementType() == b.getF16Type())
+    return writeMask(result);
+  Value daz = b.trunc(b.getI1Type(), b.lshr(b.load(inst.arch->mxcsr),
+                                            b.constant(b.getI32Type(), 6)));
+  Value mask = b.create<vector::Broadcast>(result.getType(), daz);
+  return writeMask(b.select(mask, b.isFPClass(input, flushed), result));
 }
 
 Instruction *X86::Lifter::liftFloatCompare(unsigned predicate) {
@@ -2888,6 +2924,14 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_CMPSS:
   case XED_ICLASS_CMPSD_XMM:
     return liftFloatCompare(*operands.getControlByte() & 7);
+  case XED_ICLASS_VFPCLASSBF16:
+  case XED_ICLASS_VFPCLASSPH:
+  case XED_ICLASS_VFPCLASSPS:
+  case XED_ICLASS_VFPCLASSPD:
+  case XED_ICLASS_VFPCLASSSH:
+  case XED_ICLASS_VFPCLASSSS:
+  case XED_ICLASS_VFPCLASSSD:
+    return liftFloatClass();
   case XED_ICLASS_VCMPBF16:
   case XED_ICLASS_VCMPPH:
   case XED_ICLASS_VCMPPS:
