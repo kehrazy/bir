@@ -1,0 +1,32 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# The output length determines how many packed bytes are consumed.
+# CHECK-LABEL: xmm0 = bitcast(extf(bitcast(trunc(load(xmm2)) : i64)
+# CHECK-SAME: vector<8xf8E4M3FN>) : vector<8xf16>
+62 f5 7f 08 1e c2
+
+# BF8 and HF8 differ in both the exponent and significand widths.
+# CHECK-LABEL: ymm0 = bitcast(select(bitcast(trunc(load(k2)) : i16)
+# CHECK-SAME: extf(vector.maskedload([load(rax)] : vector<16xf8E5M2>
+# CHECK-SAME: vector<16xbf16>, bitcast(load(ymm0))
+62 f5 ff 2a 1f 00
+# CHECK-LABEL: zmm0 = bitcast(select(bitcast(trunc(load(k3)) : i32)
+# CHECK-SAME: extf(bitcast(load(ymm2)) : vector<32xf8E4M3FN>) : vector<32xbf16>, 0.0
+62 f5 7f cb 1f c2
+
+# CHECK-LABEL: xmm0 = bitcast(select(bitcast(trunc(load(k1)) : i4)
+# CHECK-SAME: extf(bitcast(trunc(load(xmm2)) : i32) : vector<4xf8E5M2>) : vector<4xf32>
+62 f5 fc 09 36 c2
+# CHECK-LABEL: zmm0 = bitcast(select(bitcast(trunc(load(k4)) : i16)
+# CHECK-SAME: extf(vector.maskedload([load(rax)] : vector<16xf8E4M3FN>
+# CHECK-SAME: vector<16xf32>, 0.0
+62 f5 7c cc 36 00
+
+# The packed FP4 source occupies half a register. FP6 occupies the low
+# three quarters, with no padding between adjacent elements.
+# CHECK: extf(load([load(rax)] : vector<16xf4E2M1FN>)) : vector<16xf8E4M3FN>
+62 f5 7c 08 37 00
+# CHECK-NEXT: extf(bitcast(trunc(load(ymm2)) : i192) : vector<32xf6E3M2FN>) : vector<32xf8E4M3FN>
+62 f5 fd 29 37 c2
+# CHECK-NEXT: extf(bitcast(trunc(load(zmm2)) : i384) : vector<64xf6E2M3FN>) : vector<64xf8E4M3FN>
+62 f5 7d ca 37 c2
