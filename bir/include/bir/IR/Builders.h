@@ -37,6 +37,8 @@ class ExtF;
 class FMA;
 class FPToSI;
 class FPToUI;
+class FShl;
+class FShr;
 class Jump;
 class LShr;
 class Load;
@@ -304,6 +306,10 @@ public:
   Or bitOr(Value lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
   Xor bitXor(Value lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
 
+  FShl fshl(Value high, Value low, Value count,
+            FlagWriteAttrInterface flags = nullptr);
+  FShr fshr(Value high, Value low, Value count,
+            FlagWriteAttrInterface flags = nullptr);
   Shl shl(Value lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
   LShr lshr(Value lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
   AShr ashr(Value lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);

@@ -228,6 +228,16 @@ Xor OpBuilder::bitXor(Value lhs, Value rhs, FlagWriteAttrInterface flags) {
   return Xor::create(*this, lhs, rhs, flags);
 }
 
+FShl OpBuilder::fshl(Value high, Value low, Value count,
+                     FlagWriteAttrInterface flags) {
+  return FShl::create(*this, high, low, count, flags);
+}
+
+FShr OpBuilder::fshr(Value high, Value low, Value count,
+                     FlagWriteAttrInterface flags) {
+  return FShr::create(*this, high, low, count, flags);
+}
+
 Shl OpBuilder::shl(Value lhs, Value rhs, FlagWriteAttrInterface flags) {
   return Shl::create(*this, lhs, rhs, flags);
 }

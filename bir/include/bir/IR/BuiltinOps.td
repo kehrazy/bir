@@ -300,6 +300,29 @@ def BIR_CtPop : BIR_CountOp<"ctpop"> {
   let summary = "Count set bits in each integer";
 }
 
+class BIR_FunnelShift<string mnemonic> : BIR_Op<mnemonic, [
+    NoMemoryEffect, SameOperandsAndResultType, FlagsInterface,
+    SupportedFlagWrite]> {
+  let description = [{
+    Concatenate high and low in that order. Shift by the unsigned count
+    modulo the element width, independently for each vector lane. A left
+    shift returns the high half, a right shift returns the low half.
+    Passing the same value twice rotates it, as in llvm.fshl and llvm.fshr.
+  }];
+  let arguments = (ins BitsLike:$high, BitsLike:$low, BitsLike:$count,
+                       OptionalAttr<FlagWriteAttrInterface>:$flags);
+  let results = (outs BitsLike:$result);
+  let assemblyFormat = "`(` $high `,` $low `,` $count `)` attr-dict";
+}
+
+def BIR_FShl : BIR_FunnelShift<"fshl"> {
+  let summary = "Funnel shift left";
+}
+
+def BIR_FShr : BIR_FunnelShift<"fshr"> {
+  let summary = "Funnel shift right";
+}
+
 def BIR_Shl : BIR_BinaryOp<"shl", "<<", 4> {
   let summary = "Shift left, filling vacated bits with zeros";
   let description = [{
