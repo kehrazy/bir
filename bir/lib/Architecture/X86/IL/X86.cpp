@@ -384,6 +384,15 @@ FailureOr<Value> x86::DecimalAdjustAttr::materializeCondition(
   });
 }
 
+bool x86::ZeroBitAttr::supportsProducer(Instruction *producer) const {
+  return isFlagWord(producer) && isa<And, Or>(producer);
+}
+
+FailureOr<Value> x86::ZeroBitAttr::materializeCondition(
+    OpBuilder &builder, Instruction *producer, Attribute condition) const {
+  return materializeFlagBits(*this, builder, producer, condition);
+}
+
 bool x86::CarryBitAttr::supportsProducer(Instruction *producer) const {
   return isFlagWord(producer) && isa<And, Or>(producer);
 }

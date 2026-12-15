@@ -35,6 +35,8 @@ private:
   Value getCacheLineAddress();
   Instruction *writeEDXEAX(Value value, Value auxiliary = {});
   Instruction *liftMSR(bool write, bool user);
+  Instruction *writeIfZeroFlag(Value condition, Value value);
+  Instruction *liftAdjustPrivilege();
   Instruction *liftReturn();
   std::pair<Value, Value> readFarPointer();
   Instruction *liftFarTransfer();

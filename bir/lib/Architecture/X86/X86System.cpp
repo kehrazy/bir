@@ -470,3 +470,32 @@ Instruction *X86::Lifter::liftReturn() {
   ret->setAttr("x86.linkage", linkage);
   return ret;
 }
+
+/// On a failed selector check even the high half of a 32-bit register
+/// destination survives. A select followed by an unconditional store would
+/// clear it, and would also write to memory when ARPL makes no adjustment.
+Instruction *X86::Lifter::writeIfZeroFlag(Value condition, Value value) {
+  Value flags = inst.arch->rflags;
+  auto effects = b.getAttr<x86::ZeroBitAttr>();
+  int64_t bit = 1LL << x86::ZFAttr::getBitPosition();
+  return b.create<scf::If>(
+      condition,
+      [&](OpBuilder &, Location) {
+        Value set =
+            b.bitOr(b.load(flags), b.constant(flags.getType(), bit), effects);
+        b.parallelStore({getStorage(operands.outputs.front()), flags},
+                        {value, set});
+      },
+      [&](OpBuilder &, Location) {
+        b.store(flags, b.bitAnd(b.load(flags),
+                                b.constant(flags.getType(), ~bit), effects));
+      });
+}
+
+Instruction *X86::Lifter::liftAdjustPrivilege() {
+  Value dest = readOperand(0);
+  Value rpl = b.trunc(b.getI2Type(), readOperand(1));
+  Value adjust = b.ult(b.trunc(b.getI2Type(), dest), rpl);
+  Value index = b.bitAnd(dest, b.constant(b.getI16Type(), -4));
+  return writeIfZeroFlag(adjust, b.bitOr(index, b.zext(b.getI16Type(), rpl)));
+}

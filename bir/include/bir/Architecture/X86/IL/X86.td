@@ -198,6 +198,10 @@ def X86_EnhancedCompareFlags
   }];
 }
 
+def X86_ZeroBit : FlagWriteAttr<X86, "ZeroBit", "zero_bit", [X86_ZF]> {
+  let summary = "Take ZF from bit six of the new RFLAGS value";
+}
+
 def X86_CarryBit : FlagWriteAttr<X86, "CarryBit", "carry_bit", [X86_CF]> {
   let summary = "Take CF from bit zero of the new RFLAGS value";
 }

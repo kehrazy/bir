@@ -6300,6 +6300,8 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_XRSTORS64:
     return liftRestoreState(/*supervisor=*/true,
                             inst.getIClass() == XED_ICLASS_XRSTORS64);
+  case XED_ICLASS_ARPL:
+    return liftAdjustPrivilege();
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));
