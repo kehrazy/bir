@@ -387,6 +387,31 @@ static Value extendTileFloats(OpBuilder &b, Value input,
 }
 
 Instruction *X86::Lifter::liftTileHalfProduct(FloatType element) {
+  auto pairs = b.getVectorType({16, 16, 2}, b.getF32Type());
+  auto accumulate = [&](Value acc, Value sums) {
+    // Negative zero is the additive identity for both signs of zero.
+    auto type = b.getVectorType({16, 16}, b.getF32Type());
+    Value dot = b.create<vector::MultiDimReduction>(
+        vector::CombiningKind::ADD, sums, b.constant(type, -0.0),
+        ArrayRef<int64_t>{2});
+    setFlushToZeroEnvironment(dot);
+    Value result = b.add(b.bitcast(type, acc), dot);
+    setFlushToZeroEnvironment(result);
+    return result;
+  };
+  if (!isa<VectorType>(getInputStorage(1).getType())) {
+    // Rank-two outer products use just one pair of ZMM inputs. No
+    // intermediate accumulator precedes the horizontal sum.
+    Value lhs = extendTileFloats(b, readOperand(1), {16, 1, 2}, element);
+    Value rhs = extendTileFloats(b, readOperand(2), {16, 2}, element);
+    Value products = b.mul(b.create<vector::Broadcast>(pairs, lhs),
+                           b.create<vector::Broadcast>(pairs, rhs));
+    setFlushToZeroEnvironment(products);
+    Value result = accumulate(readOperand(0), products);
+    Value tile = getStorage(operands.outputs.front());
+    return b.store(tile, b.bitcast(tile.getType(), result));
+  }
+
   return liftTileMultiply([&](Value x, Value y, Value acc) -> Value {
     // Each dword holds the real part below the imaginary part. Compute
     // ar*br - ai*bi by negating ai, or ar*bi + ai*br by swapping br and bi.
@@ -397,7 +422,6 @@ Instruction *X86::Lifter::liftTileHalfProduct(FloatType element) {
 
     // The two products in each dword accumulate in independent FMA
     // chains. Only combine the lanes after the last column of A.
-    auto pairs = b.getVectorType({16, 16, 2}, b.getF32Type());
     Value sums = b.constant(pairs, 0.0);
     Value flat = b.bitcast(b.getVectorType({256}, b.getI32Type()), x);
     for (int64_t k = 0; k < 16; ++k) {
@@ -414,15 +438,7 @@ Instruction *X86::Lifter::liftTileHalfProduct(FloatType element) {
                    b.create<vector::Broadcast>(pairs, rhs), sums);
       setFlushToZeroEnvironment(sums);
     }
-    // Negative zero is the additive identity for both signs of zero.
-    auto type = b.getVectorType({16, 16}, b.getF32Type());
-    Value dot = b.create<vector::MultiDimReduction>(
-        vector::CombiningKind::ADD, sums, b.constant(type, -0.0),
-        ArrayRef<int64_t>{2});
-    setFlushToZeroEnvironment(dot);
-    Value result = b.add(b.bitcast(type, acc), dot);
-    setFlushToZeroEnvironment(result);
-    return result;
+    return accumulate(acc, sums);
   });
 }
 

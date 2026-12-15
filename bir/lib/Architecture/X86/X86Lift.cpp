@@ -3476,7 +3476,9 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_TOP4BUUD:
     return liftTileIntegerProduct(/*lhsSigned=*/false, /*rhsSigned=*/false);
   case XED_ICLASS_TDPBF16PS:
+  case XED_ICLASS_TOP2BF16PS:
     return liftTileHalfProduct(b.getBF16Type());
+  case XED_ICLASS_TOP2PHPS:
   case XED_ICLASS_TDPFP16PS:
   case XED_ICLASS_TCMMIMFP16PS:
   case XED_ICLASS_TCMMRLFP16PS:

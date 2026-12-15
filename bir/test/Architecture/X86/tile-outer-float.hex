@@ -17,3 +17,16 @@
 # CHECK-NEXT: tmm1 =
 # CHECK-SAME: -1 : i2) : vector<16x16xf32> {x86.sae}
 62 f2 64 78 48 ca
+
+# Add the two products before accumulating them in the tile.
+# CHECK-NEXT: tmm1 = bitcast((bitcast(load(tmm1)) : vector<16x16xf32> + (vector.multi_reduction<add>(
+# CHECK-SAME: extf(bitcast(load(zmm2)) : vector<16x1x2xbf16>)
+# CHECK-SAME: * vector.broadcast((extf(bitcast(load(zmm3)) : vector<16x2xbf16>)
+# CHECK-SAME: [2] : vector<16x16xf32> {x86.denormals = #x86.preserve_sign, x86.sae}
+62 f2 66 48 5c ca
+
+# CHECK-NEXT: tmm1 =
+# CHECK-SAME: extf(bitcast(load(zmm2)) : vector<16x1x2xf16>)
+# CHECK-SAME: * vector.broadcast((extf(bitcast(load(zmm3)) : vector<16x2xf16>)
+# CHECK-SAME: [2] : vector<16x16xf32>
+62 f2 67 48 5c ca
