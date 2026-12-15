@@ -407,69 +407,6 @@ def X86_Pause : X86_Op<"pause", [NoMemoryEffect]> {
   let assemblyFormat = "attr-dict";
 }
 
-class X86_CacheLineOp<string name, list<MemoryEffect> effects>
-    : X86_Op<name, [PredOpTrait<"expected a reference to i8",
-       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($address.getType())",
-                   Bits<8>.predicate>>]> {
-  let arguments = (ins Arg<BIR_Ref, "a byte in the selected line", effects>:$address);
-  let assemblyFormat = "`(` $address `)` attr-dict";
-}
-
-def X86_CLFlush : X86_CacheLineOp<"clflush", [MemRead, MemWrite]> {
-  let summary = "Write back and invalidate a cache line";
-  let description = [{
-    Write back modified data before invalidating the line throughout
-    the coherence domain. Flushes are ordered with each other and writes.
-  }];
-}
-
-def X86_CLFlushOpt : X86_CacheLineOp<"clflushopt", [MemRead, MemWrite]> {
-  let summary = "Write back and invalidate a cache line with relaxed ordering";
-  let description = [{
-    A flush can overlap writebacks and other flushes to different lines.
-    A store fence orders these requests.
-  }];
-}
-
-def X86_CLWB : X86_CacheLineOp<"clwb", [MemRead, MemWrite]> {
-  let summary = "Write back a modified cache line";
-  let description = [{
-    The processor may retain a clean copy. As with CLFLUSHOPT, a store
-    fence orders outstanding requests.
-  }];
-}
-
-def X86_CLDemote : X86_CacheLineOp<"cldemote", [MemRead]> {
-  let summary = "Hint that a line can move away from the core";
-  let description = [{
-    The processor may move the line to a more distant cache or ignore
-    the hint. The request does not guarantee a writeback.
-  }];
-}
-
-def X86_INVD : X86_Barrier<"invd"> {
-  let summary = "Invalidate internal caches without writing back dirty lines";
-  let description = [{
-    Modified data in invalidated lines can be lost. The operation also
-    signals external caches to invalidate their contents.
-  }];
-}
-
-def X86_WBINVD : X86_Barrier<"wbinvd"> {
-  let summary = "Write back modified cache lines and invalidate caches";
-  let description = [{
-    Write back modified data before invalidating internal caches and
-    signaling external caches to write back and invalidate their lines.
-  }];
-}
-
-def X86_WBNOINVD : X86_Barrier<"wbnoinvd"> {
-  let summary = "Write back modified cache lines without requiring invalidation";
-  let description = [{
-    Complete a cache-wide writeback. Clean copies may remain cached.
-  }];
-}
-
 // The processor enumerates state component sizes and offsets through
 // CPUID leaf 0xD. The masks and XSAVE header remain ordinary BIR values.
 class X86_ComponentOp<string name> : X86_Op<name, [

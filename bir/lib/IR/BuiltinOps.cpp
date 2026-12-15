@@ -209,6 +209,35 @@ bool Store::printPretty(OpAsmPrinter &p) {
   return true;
 }
 
+LogicalResult Cache::verify() {
+  if (getAddress()) {
+    auto byte = dyn_cast<IntegerType>(getAddress().getType().getElementType());
+    if (!byte || byte.getWidth() != 8)
+      return emitOpError("expected a byte reference to identify the line");
+  }
+  if (getDemote()) {
+    if (!getAddress() || getInvalidate() || getWriteback() || getRelaxed())
+      return emitOpError("demotion requires a single line and no other action");
+  } else if (!getInvalidate() && !getWriteback())
+    return emitOpError("expected writeback, invalidation or demotion");
+  if (getRelaxed() && !getAddress())
+    return emitOpError("relaxed ordering requires a single line");
+  return success();
+}
+
+void Cache::getEffects(
+    llvm::SmallVectorImpl<MemoryEffects::EffectInstance> &effects) {
+  auto add = [&](MemoryEffects::Effect *effect) {
+    if (getAddress())
+      effects.emplace_back(effect, &getInstruction()->getOpOperand(0));
+    else
+      effects.emplace_back(effect);
+  };
+  add(MemoryEffects::Read::get());
+  if (!getDemote())
+    add(MemoryEffects::Write::get());
+}
+
 LogicalResult Prefetch::verify() {
   const APInt &hint = getLocalityHint().getValue();
   if (hint.getBitWidth() != 32 || hint.ugt(3))

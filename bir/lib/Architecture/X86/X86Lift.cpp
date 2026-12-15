@@ -5697,13 +5697,22 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return b.store(b.deref(line, base), b.constant(line, 0)).getInstruction();
   }
   case XED_ICLASS_CLFLUSH:
-    return b.create<x86::CLFlush>(getCacheLineAddress()).getInstruction();
   case XED_ICLASS_CLFLUSHOPT:
-    return b.create<x86::CLFlushOpt>(getCacheLineAddress()).getInstruction();
   case XED_ICLASS_CLWB:
-    return b.create<x86::CLWB>(getCacheLineAddress()).getInstruction();
-  case XED_ICLASS_CLDEMOTE:
-    return b.create<x86::CLDemote>(getCacheLineAddress()).getInstruction();
+  case XED_ICLASS_CLDEMOTE: {
+    auto cache = b.create<Cache>(getCacheLineAddress());
+    auto kind = inst.getIClass();
+    if (kind == XED_ICLASS_CLDEMOTE)
+      cache.setDemoteAttr(b.getUnitAttr());
+    else {
+      cache.setWritebackAttr(b.getUnitAttr());
+      if (kind != XED_ICLASS_CLWB)
+        cache.setInvalidateAttr(b.getUnitAttr());
+      if (kind != XED_ICLASS_CLFLUSH)
+        cache.setRelaxedAttr(b.getUnitAttr());
+    }
+    return cache.getInstruction();
+  }
   case XED_ICLASS_PREFETCHIT0:
     return liftPrefetch(PrefetchKind::Instruction, 3);
   case XED_ICLASS_PREFETCHIT1:
@@ -6433,11 +6442,15 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_PAUSE:
     return b.create<x86::Pause>().getInstruction();
   case XED_ICLASS_INVD:
-    return b.create<x86::INVD>().getInstruction();
   case XED_ICLASS_WBINVD:
-    return b.create<x86::WBINVD>().getInstruction();
-  case XED_ICLASS_WBNOINVD:
-    return b.create<x86::WBNOINVD>().getInstruction();
+  case XED_ICLASS_WBNOINVD: {
+    auto cache = b.create<Cache>();
+    if (inst.getIClass() != XED_ICLASS_INVD)
+      cache.setWritebackAttr(b.getUnitAttr());
+    if (inst.getIClass() != XED_ICLASS_WBNOINVD)
+      cache.setInvalidateAttr(b.getUnitAttr());
+    return cache.getInstruction();
+  }
   case XED_ICLASS_CLI:
   case XED_ICLASS_STI:
     return liftInterruptFlag(inst.getIClass() == XED_ICLASS_STI);

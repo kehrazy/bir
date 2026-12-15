@@ -102,6 +102,22 @@ def BIR_Store : BIR_Expression<"store", [StoreOpInterface,
   let hasVerifier = 1;
 }
 
+def BIR_Cache : BIR_Op<"cache", [
+    DeclareOpInterfaceMethods<MemoryEffectsOpInterface>]> {
+  let summary = "Write back, invalidate or demote cached data";
+  let description = [{
+    A byte reference identifies the containing line. An absent reference
+    selects the entire cache. Writeback precedes invalidation when both are
+    requested. A relaxed request can overlap requests for other lines.
+    Demotion is a hint to move a line further from the processor.
+  }];
+  let arguments = (ins Optional<BIR_Ref>:$address, BIR_UnitAttr:$writeback,
+                       BIR_UnitAttr:$invalidate, BIR_UnitAttr:$relaxed,
+                       BIR_UnitAttr:$demote);
+  let assemblyFormat = "`(` ($address^)? `)` attr-dict";
+  let hasVerifier = 1;
+}
+
 def BIR_Prefetch : BIR_Op<"prefetch", [AttrSizedOperandSegments]> {
   let summary = "Hint that the selected addresses will be used soon";
   let description = [{

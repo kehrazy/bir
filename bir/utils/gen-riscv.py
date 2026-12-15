@@ -411,12 +411,14 @@ def system_op(name, record):
         if "rs1" in fields:
             op.arg("address", X, "x(rs1)")
             op.arg("addressSpace", X, "x(rs2)")
-    elif name.startswith("cbo_"):
-        op.arg(
-            "block",
-            REF,
-            "b.deref(b.getI8Type(),x(rs1))",
-            WRITE if name == "cbo_zero" else UPDATE,
+    elif name == "cbo_zero":
+        op.arg("block", REF, "b.deref(b.getI8Type(),x(rs1))", WRITE)
+    elif name in ("cbo_clean", "cbo_flush", "cbo_inval"):
+        writeback = "UnitAttr()" if name == "cbo_inval" else "b.getUnitAttr()"
+        invalidate = "UnitAttr()" if name == "cbo_clean" else "b.getUnitAttr()"
+        return Expansion(
+            name,
+            f"b.create<Cache>(b.deref(b.getI8Type(), x(rs1)), {writeback}, {invalidate})",
         )
     elif name.startswith("prefetch_"):
         op.arg(
