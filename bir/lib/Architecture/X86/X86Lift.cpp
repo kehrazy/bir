@@ -3078,6 +3078,21 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_FEMMS:
     return b.store(inst.arch->ftw, b.constant(b.getI16Type(), 0xffff))
         .getInstruction();
+  case XED_ICLASS_AAD: {
+    // Both operations set SF, ZF and PF from AL alone.
+    Value scaled = b.mul(b.load(inst.arch->ah), readOperand(0));
+    Value digit = b.add(b.load(inst.arch->al), scaled, flags);
+    return b.store(inst.arch->ax, b.zext(b.getI16Type(), digit))
+        .getInstruction();
+  }
+  case XED_ICLASS_AAM: {
+    if (*operands.getControlByte() == 0)
+      return b.trap(b.constant(b.getI8Type(), 0)).getInstruction();
+    Value input = b.load(inst.arch->al), base = readOperand(0);
+    Value high = b.divui(input, base);
+    Value low = b.sub(input, b.mul(high, base), flags);
+    return b.store(inst.arch->ax, join(high, low)).getInstruction();
+  }
   case XED_ICLASS_CMC: {
     Value reg = inst.arch->rflags;
     Value complement = b.bitXor(b.load(reg), b.constant(reg.getType(), 1),

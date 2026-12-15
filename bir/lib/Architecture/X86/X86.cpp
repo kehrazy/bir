@@ -160,6 +160,10 @@ ControlFlow X86::DecodedInstruction::getControlFlow() const {
   case XED_ICLASS_UD2:
   case XED_ICLASS_UDB:
     return ControlFlow::getTrap();
+  case XED_ICLASS_AAM:
+    if (!xed_decoded_inst_get_unsigned_immediate(&xed))
+      return ControlFlow::getTrap();
+    return ControlFlow::getFallThrough();
   case XED_ICLASS_BOUND:
   case XED_ICLASS_INTO:
     return ControlFlow::getStructured();
@@ -659,7 +663,9 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
     }
     if (kind == XED_OPERAND_IMM0) {
       auto type = b.getIntegerType(xed_decoded_inst_get_operand_width(xed));
-      if (inst.getIClass() == XED_ICLASS_INT)
+      if (inst.getIClass() == XED_ICLASS_INT ||
+          inst.getIClass() == XED_ICLASS_AAD ||
+          inst.getIClass() == XED_ICLASS_AAM)
         type = b.getI8Type();
       else if (inst.getIClass() == XED_ICLASS_RDMSR ||
                inst.getIClass() == XED_ICLASS_WRMSRNS ||
