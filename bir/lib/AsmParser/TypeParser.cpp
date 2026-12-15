@@ -22,6 +22,7 @@ OptionalParseResult Parser::parseOptionalType(Type &type) {
   case Token::kw_vector:
   case Token::kw_ref:
   case Token::inttype:
+  case Token::kw_bf16:
   case Token::kw_f16:
   case Token::kw_f32:
   case Token::kw_f64:
@@ -245,6 +246,8 @@ ParseResult Parser::parseType(Type &type) {
     if (*width >= 1u << 24)
       return emitError("integer width exceeds 16777215 bits");
     type = IntegerType::get(context, *width);
+  } else if (getToken().is(Token::kw_bf16)) {
+    type = FloatType::getBF16(context);
   } else if (getToken().isAny(Token::kw_f16, Token::kw_f32, Token::kw_f64)) {
     unsigned width = getToken().is(Token::kw_f16)   ? 16
                      : getToken().is(Token::kw_f32) ? 32

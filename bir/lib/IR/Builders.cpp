@@ -11,6 +11,8 @@
 
 using namespace bir;
 
+FloatType Builder::getBF16Type() { return FloatType::getBF16(context); }
+
 FloatType Builder::getF16Type() { return FloatType::get(context, 16); }
 
 FloatType Builder::getF32Type() { return FloatType::get(context, 32); }

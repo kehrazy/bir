@@ -10,6 +10,7 @@
 #define BIR_IR_BUILTINTYPES_H
 
 #include "bir/IR/Types.h"
+#include "llvm/ADT/APFloat.h"
 
 #define GET_TYPEDEF_CLASSES
 #include "bir/IR/BuiltinTypes.h.inc"

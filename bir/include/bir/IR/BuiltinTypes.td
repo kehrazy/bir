@@ -45,19 +45,29 @@ def BIR_Function : TypeDef<BIR, "Function"> {
 }
 
 def BIR_Float : TypeDef<BIR, "Float"> {
-  let summary = "An IEEE binary floating-point type";
+  let summary = "A binary floating-point type with LLVM APFloat semantics";
+  let description = [{
+    The format determines both the width and the representation of constants.
+    In particular, bf16 has the exponent range of f32 and is distinct from
+    IEEE binary16 even though both occupy 16 bits.
+  }];
   let mnemonic = "f";
   let typeName = "float";
   let extraClassDeclaration = [{
+    static FloatType getBF16(::bir::BIRContext *context);
+    unsigned getWidth() const;
     const ::llvm::fltSemantics &getFloatSemantics() const;
   }];
-  let parameters = (ins "unsigned":$width);
+  let parameters = (ins "::llvm::APFloat::Semantics":$format);
   let skipDefaultBuilders = 1;
   let builders = [
     TypeBuilder<(ins "unsigned":$width), [{
-      assert((width == 16 || width == 32 || width == 64) &&
-             "expected binary16, binary32 or binary64");
-      return $_get($_ctxt, width);
+      switch (width) {
+      case 16: return $_get($_ctxt, ::llvm::APFloat::S_IEEEhalf);
+      case 32: return $_get($_ctxt, ::llvm::APFloat::S_IEEEsingle);
+      case 64: return $_get($_ctxt, ::llvm::APFloat::S_IEEEdouble);
+      default: llvm_unreachable("expected binary16, binary32 or binary64");
+      }
     }]>
   ];
   let hasCustomAssemblyFormat = 1;

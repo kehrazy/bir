@@ -52,20 +52,23 @@ void RefType::print(AsmPrinter &printer) const {
   printer << getMnemonic() << '<' << getElementType() << '>';
 }
 
+FloatType FloatType::getBF16(BIRContext *context) {
+  return Base::get(context, APFloat::S_BFloat);
+}
+
+unsigned FloatType::getWidth() const {
+  return APFloat::semanticsSizeInBits(getFloatSemantics());
+}
+
 const llvm::fltSemantics &FloatType::getFloatSemantics() const {
-  switch (getWidth()) {
-  case 16:
-    return APFloat::IEEEhalf();
-  case 32:
-    return APFloat::IEEEsingle();
-  case 64:
-    return APFloat::IEEEdouble();
-  default:
-    llvm_unreachable("unknown floating-point format");
-  }
+  return APFloat::EnumToSemantics(getFormat());
 }
 
 void FloatType::print(AsmPrinter &printer) const {
+  if (getFormat() == APFloat::S_BFloat) {
+    printer << "bf16";
+    return;
+  }
   printer << getMnemonic() << getWidth();
 }
 
