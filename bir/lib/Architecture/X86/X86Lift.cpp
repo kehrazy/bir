@@ -99,6 +99,8 @@ private:
   Instruction *liftHighMultiply(bool isSigned, unsigned roundBits = 0);
   Instruction *liftEvenMultiply(bool isSigned);
   Instruction *liftCarrylessMultiply();
+  std::pair<Value, Value> broadcastRowsAndColumns(Value input);
+  Instruction *liftConflict();
   Instruction *liftSaturating(bool isSigned, bool subtract) {
     return writeSaturated(readOperand(0), readOperand(1), isSigned, subtract);
   }
@@ -1017,6 +1019,28 @@ Instruction *X86::Lifter::liftPackedConversion(Type from, Type to,
     result = b.zext(operands.vectorType, result);
   }
   return writeOperand(0, result);
+}
+
+/// At position (i, j), the two matrices hold input[i] and input[j].
+std::pair<Value, Value> X86::Lifter::broadcastRowsAndColumns(Value input) {
+  auto type = cast<VectorType>(input.getType());
+  int64_t n = type.getShape().front();
+  auto matrix = b.getVectorType({n, n}, type.getElementType());
+  auto column = b.getVectorType({n, 1}, type.getElementType());
+  return {b.create<vector::Broadcast>(matrix, b.bitcast(column, input)),
+          b.create<vector::Broadcast>(matrix, input)};
+}
+
+Instruction *X86::Lifter::liftConflict() {
+  auto type = operands.vectorType;
+  auto [lhs, rhs] = broadcastRowsAndColumns(readOperand(0));
+  auto [i, j] = broadcastRowsAndColumns(b.create<vector::Step>(type));
+  // Only earlier equal elements contribute to a row's conflict mask.
+  // Masked-off destination lanes still participate as source elements.
+  Value conflicts = b.bitAnd(b.eq(lhs, rhs), b.ult(j, i));
+  int64_t n = type.getShape().front();
+  auto rows = b.getVectorType({n}, b.getIntegerType(n));
+  return writeOperand(0, b.zext(type, b.bitcast(rows, conflicts)));
 }
 
 /// Form all 64 partial products of each polynomial pair in parallel. Each
@@ -3806,6 +3830,9 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VPCMPUD:
   case XED_ICLASS_VPCMPUQ:
     return liftPackedCompare(/*isSigned=*/false);
+  case XED_ICLASS_VPCONFLICTD:
+  case XED_ICLASS_VPCONFLICTQ:
+    return liftConflict();
   case XED_ICLASS_VPTESTMB:
   case XED_ICLASS_VPTESTMW:
   case XED_ICLASS_VPTESTMD:

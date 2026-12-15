@@ -1,0 +1,21 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# Each result row packs the matching columns strictly below the diagonal.
+# CHECK-LABEL: zmm0 = bitcast(select(
+# CHECK-SAME: trunc(load(k1)) : i16
+# CHECK-SAME: vector<16x1xi32>) : vector<16x16xi32> == vector.broadcast(bitcast(load(zmm1))
+# CHECK-SAME: & vector.broadcast(vector.step() : vector<16xi32>)
+# CHECK-SAME: u< vector.broadcast(bitcast(vector.step() : vector<16xi32>) : vector<16x1xi32>)
+# CHECK-SAME: vector<16xi16>) : vector<16xi32>, bitcast(load(zmm0))
+62 f2 7d 49 c4 c1
+
+# Zero masking affects the destination only. Earlier elements are still read.
+# CHECK-LABEL: xmm0 = bitcast(select(
+# CHECK-SAME: load([load(rax)] : vector<2xi64>)
+# CHECK-SAME: vector<2xi2>) : vector<2xi64>, 0 : vector<2xi64>
+62 f2 fd 89 c4 00
+
+# CHECK-LABEL: ymm0 = bitcast(zext(
+# CHECK-SAME: vector.broadcast(load([load(rax)] : i64)) : vector<4xi64>
+# CHECK-SAME: vector<4xi4>) : vector<4xi64>
+62 f2 fd 38 c4 00
