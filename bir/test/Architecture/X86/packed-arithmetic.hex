@@ -1,0 +1,87 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# Encodings from Binary Ninja's X86 instruction class manifest.
+
+# Wrap each element at its own width.
+# CHECK: xi8> + {{.*}}xi8>
+0f fc 00  # PADDB
+# CHECK-NEXT: xi32> + {{.*}}xi32>
+0f fe 00  # PADDD
+# CHECK-NEXT: xi64> + {{.*}}xi64>
+0f d4 00  # PADDQ
+# CHECK-NEXT: xi16> + {{.*}}xi16>
+0f fd 00  # PADDW
+# CHECK-NEXT: xi8> - {{.*}}xi8>
+0f f8 00  # PSUBB
+# CHECK-NEXT: xi32> - {{.*}}xi32>
+0f fa 00  # PSUBD
+# CHECK-NEXT: xi64> - {{.*}}xi64>
+0f fb 00  # PSUBQ
+# CHECK-NEXT: xi16> - {{.*}}xi16>
+0f f9 00  # PSUBW
+# CHECK-NEXT: xi8> + {{.*}}xi8>
+c5 f9 fc 00  # VPADDB
+# CHECK-NEXT: xi32> + {{.*}}xi32>
+c5 f9 fe 00  # VPADDD
+# CHECK-NEXT: xi64> + {{.*}}xi64>
+c5 f9 d4 00  # VPADDQ
+# CHECK-NEXT: xi16> + {{.*}}xi16>
+c5 f9 fd 00  # VPADDW
+# CHECK-NEXT: xi8> - {{.*}}xi8>
+c5 f9 f8 00  # VPSUBB
+# CHECK-NEXT: xi32> - {{.*}}xi32>
+c5 f9 fa 00  # VPSUBD
+# CHECK-NEXT: xi64> - {{.*}}xi64>
+c5 f9 fb 00  # VPSUBQ
+# CHECK-NEXT: xi16> - {{.*}}xi16>
+c5 f9 f9 00  # VPSUBW
+
+# Signed saturation tests the signs of the inputs and the wrapped result.
+# CHECK: select({{.*}}xi8> + {{.*}} ^ {{.*}} s< 0
+0f ec 00  # PADDSB
+# CHECK-NEXT: select({{.*}}xi16> + {{.*}} ^ {{.*}} s< 0
+0f ed 00  # PADDSW
+# CHECK-NEXT: select({{.*}}xi8> - {{.*}} ^ {{.*}} s< 0
+0f e8 00  # PSUBSB
+# CHECK-NEXT: select({{.*}}xi16> - {{.*}} ^ {{.*}} s< 0
+0f e9 00  # PSUBSW
+# CHECK-NEXT: select({{.*}}xi8> + {{.*}} ^ {{.*}} s< 0
+c5 f9 ec 00  # VPADDSB
+# CHECK-NEXT: select({{.*}}xi16> + {{.*}} ^ {{.*}} s< 0
+c5 f9 ed 00  # VPADDSW
+# CHECK-NEXT: select({{.*}}xi8> - {{.*}} ^ {{.*}} s< 0
+c5 f9 e8 00  # VPSUBSB
+# CHECK-NEXT: select({{.*}}xi16> - {{.*}} ^ {{.*}} s< 0
+c5 f9 e9 00  # VPSUBSW
+
+# Unsigned addition saturates on carry. Subtraction clamps at zero on borrow.
+# CHECK: xi8> + {{.*}} u< {{.*}}, -1 : vector<
+0f dc 00  # PADDUSB
+# CHECK-NEXT: xi16> + {{.*}} u< {{.*}}, -1 : vector<
+0f dd 00  # PADDUSW
+# CHECK-NEXT: xi8> u< {{.*}}, 0 : vector<{{.*}}xi8>, {{.*}} - 
+0f d8 00  # PSUBUSB
+# CHECK-NEXT: xi16> u< {{.*}}, 0 : vector<{{.*}}xi16>, {{.*}} - 
+0f d9 00  # PSUBUSW
+# CHECK-NEXT: xi8> + {{.*}} u< {{.*}}, -1 : vector<
+c5 f9 dc 00  # VPADDUSB
+# CHECK-NEXT: xi16> + {{.*}} u< {{.*}}, -1 : vector<
+c5 f9 dd 00  # VPADDUSW
+# CHECK-NEXT: xi8> u< {{.*}}, 0 : vector<{{.*}}xi8>, {{.*}} - 
+c5 f9 d8 00  # VPSUBUSB
+# CHECK-NEXT: xi16> u< {{.*}}, 0 : vector<{{.*}}xi16>, {{.*}} - 
+c5 f9 d9 00  # VPSUBUSW
+
+# A zero control clears the lane. A negative control negates it.
+# CHECK: xi8>) == 0, 0 : vector<{{.*}}xi8>, select({{.*}} s< 0, 0 : vector<{{.*}}xi8> - 
+0f 38 08 00  # PSIGNB
+# CHECK-NEXT: xi32>) == 0, 0 : vector<{{.*}}xi32>, select({{.*}} s< 0, 0 : vector<{{.*}}xi32> - 
+0f 38 0a 00  # PSIGND
+# CHECK-NEXT: xi16>) == 0, 0 : vector<{{.*}}xi16>, select({{.*}} s< 0, 0 : vector<{{.*}}xi16> - 
+0f 38 09 00  # PSIGNW
+# CHECK-NEXT: xi8>) == 0, 0 : vector<{{.*}}xi8>, select({{.*}} s< 0, 0 : vector<{{.*}}xi8> - 
+c4 e2 79 08 00  # VPSIGNB
+# CHECK-NEXT: xi32>) == 0, 0 : vector<{{.*}}xi32>, select({{.*}} s< 0, 0 : vector<{{.*}}xi32> - 
+c4 e2 79 0a 00  # VPSIGND
+# CHECK-NEXT: xi16>) == 0, 0 : vector<{{.*}}xi16>, select({{.*}} s< 0, 0 : vector<{{.*}}xi16> - 
+c4 e2 79 09 00  # VPSIGNW

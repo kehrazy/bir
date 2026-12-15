@@ -1,0 +1,63 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# Encodings from Binary Ninja's X86 instruction class manifest.
+
+# MIN compares lanes with the signedness of the instruction.
+# CHECK: select(bitcast({{.*}}xi8> s< {{.*}}xi8>), bitcast(
+66 0f 38 38 00  # PMINSB
+# CHECK-NEXT: select(bitcast({{.*}}xi32> s< {{.*}}xi32>), bitcast(
+66 0f 38 39 00  # PMINSD
+# CHECK-NEXT: select(bitcast({{.*}}xi16> s< {{.*}}xi16>), bitcast(
+0f ea 00  # PMINSW
+# CHECK-NEXT: select(bitcast({{.*}}xi8> u< {{.*}}xi8>), bitcast(
+0f da 00  # PMINUB
+# CHECK-NEXT: select(bitcast({{.*}}xi32> u< {{.*}}xi32>), bitcast(
+66 0f 38 3b 00  # PMINUD
+# CHECK-NEXT: select(bitcast({{.*}}xi16> u< {{.*}}xi16>), bitcast(
+66 0f 38 3a 00  # PMINUW
+# CHECK-NEXT: select(bitcast({{.*}}xi8> s< {{.*}}xi8>), bitcast(
+c4 e2 79 38 00  # VPMINSB
+# CHECK-NEXT: select(bitcast({{.*}}xi32> s< {{.*}}xi32>), bitcast(
+c4 e2 79 39 00  # VPMINSD
+# CHECK-NEXT: select(bitcast({{.*}}xi64> s< {{.*}}xi64>
+62 f2 fd 49 39 c0  # VPMINSQ
+# CHECK-NEXT: select(bitcast({{.*}}xi16> s< {{.*}}xi16>), bitcast(
+c5 f9 ea 00  # VPMINSW
+# CHECK-NEXT: select(bitcast({{.*}}xi8> u< {{.*}}xi8>), bitcast(
+c5 f9 da 00  # VPMINUB
+# CHECK-NEXT: select(bitcast({{.*}}xi32> u< {{.*}}xi32>), bitcast(
+c4 e2 79 3b 00  # VPMINUD
+# CHECK-NEXT: select(bitcast({{.*}}xi64> u< {{.*}}xi64>
+62 f2 fd 49 3b c0  # VPMINUQ
+# CHECK-NEXT: select(bitcast({{.*}}xi16> u< {{.*}}xi16>), bitcast(
+c4 e2 79 3a 00  # VPMINUW
+
+# MAX compares lanes with the signedness of the instruction.
+# CHECK: select(bitcast({{.*}}xi8> s< {{.*}}xi8>), load([
+66 0f 38 3c 00  # PMAXSB
+# CHECK-NEXT: select(bitcast({{.*}}xi32> s< {{.*}}xi32>), load([
+66 0f 38 3d 00  # PMAXSD
+# CHECK-NEXT: select(bitcast({{.*}}xi16> s< {{.*}}xi16>), load([
+0f ee 00  # PMAXSW
+# CHECK-NEXT: select(bitcast({{.*}}xi8> u< {{.*}}xi8>), load([
+0f de 00  # PMAXUB
+# CHECK-NEXT: select(bitcast({{.*}}xi32> u< {{.*}}xi32>), load([
+66 0f 38 3f 00  # PMAXUD
+# CHECK-NEXT: select(bitcast({{.*}}xi16> u< {{.*}}xi16>), load([
+66 0f 38 3e 00  # PMAXUW
+# CHECK-NEXT: select(bitcast({{.*}}xi8> s< {{.*}}xi8>), load([
+c4 e2 79 3c 00  # VPMAXSB
+# CHECK-NEXT: select(bitcast({{.*}}xi32> s< {{.*}}xi32>), load([
+c4 e2 79 3d 00  # VPMAXSD
+# CHECK-NEXT: select(bitcast({{.*}}xi64> s< {{.*}}xi64>
+62 f2 fd 49 3d c0  # VPMAXSQ
+# CHECK-NEXT: select(bitcast({{.*}}xi16> s< {{.*}}xi16>), load([
+c5 f9 ee 00  # VPMAXSW
+# CHECK-NEXT: select(bitcast({{.*}}xi8> u< {{.*}}xi8>), load([
+c5 f9 de 00  # VPMAXUB
+# CHECK-NEXT: select(bitcast({{.*}}xi32> u< {{.*}}xi32>), load([
+c4 e2 79 3f 00  # VPMAXUD
+# CHECK-NEXT: select(bitcast({{.*}}xi64> u< {{.*}}xi64>
+62 f2 fd 49 3f c0  # VPMAXUQ
+# CHECK-NEXT: select(bitcast({{.*}}xi16> u< {{.*}}xi16>), load([
+c4 e2 79 3e 00  # VPMAXUW
