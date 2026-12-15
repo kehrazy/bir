@@ -7,9 +7,9 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/Analysis/SSA.h"
+#include "bir/Interfaces/ControlFlowInterfaces.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/MapVector.h"
-#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/Support/GenericIteratedDominanceFrontier.h"
 
 using namespace bir;
@@ -232,10 +232,16 @@ void SSAInfo::rename(DominatorTree &tree) {
     for (auto arg : to->getArguments()) {
       auto def = current.lookup(arg.getStorage());
       operands[{from, to}].push_back(def);
-      auto *terminator = from && !from->getInstructions().empty()
-                             ? from->getInstructions().back()
-                             : nullptr;
-      new (edgeUses.Allocate()) SSAOperand(terminator, def, from, arg);
+      // A fallthrough can leave a block immediately after a write. The
+      // write does not use its own result just because the edge does.
+      Instruction *owner = nullptr;
+      if (from && !from->getInstructions().empty()) {
+        auto *last = from->getInstructions().back();
+        if (isa<ControlFlowInterface, RegionBranchOpInterface>(last) ||
+            last->hasTrait<OpTrait::IsTerminator>())
+          owner = last;
+      }
+      new (edgeUses.Allocate()) SSAOperand(owner, def, from, arg);
     }
   };
   passArguments(nullptr, &getGraph().front());
