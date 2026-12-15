@@ -1,0 +1,10 @@
+// RUN: bir-opt --verify-roundtrip %s | FileCheck %s
+// RUN: bir-opt --bir-print-op-generic --verify-roundtrip %s | FileCheck %s --check-prefix=GENERIC
+
+// Preserve both signs of zero and the NaN payload.
+// CHECK: minimumf(-0.0 : f64, 0.0 : f64)
+// CHECK: maximumf(x : vector<8xf16>, 0x7E01 : vector<8xf16>)
+// GENERIC: "minimumf"({{.*}}) : (f64, f64) -> f64
+// GENERIC: "maximumf"({{.*}}) : (vector<8xf16>, vector<8xf16>) -> vector<8xf16>
+minimumf(-0.0 : f64, 0.0 : f64)
+maximumf(x : vector<8xf16>, 0x7E01 : vector<8xf16>)

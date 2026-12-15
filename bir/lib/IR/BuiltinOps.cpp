@@ -243,6 +243,14 @@ IPowI OpBuilder::ipowi(Value base, Value exponent) {
   return IPowI::create(*this, base, exponent);
 }
 
+MaximumF OpBuilder::maximumf(Value lhs, Value rhs) {
+  return MaximumF::create(*this, lhs, rhs);
+}
+
+MinimumF OpBuilder::minimumf(Value lhs, Value rhs) {
+  return MinimumF::create(*this, lhs, rhs);
+}
+
 MaxSI OpBuilder::maxsi(Value lhs, Value rhs) {
   return MaxSI::create(*this, lhs, rhs);
 }

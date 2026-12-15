@@ -363,6 +363,25 @@ def BIR_IPowI : BIR_Op<"ipowi", [NoMemoryEffect, SameOperandsAndResultType]> {
   let assemblyFormat = "`(` $base `,` $exponent `)` attr-dict";
 }
 
+class BIR_FloatMinMax<string mnemonic> : BIR_Op<mnemonic, [
+    NoMemoryEffect, SameOperandsAndResultType, Commutative]> {
+  let description = [{
+    As in arith.minimumf and arith.maximumf, negative zero compares less
+    than positive zero. A NaN in either operand produces a NaN.
+  }];
+  let arguments = (ins BIR_FloatLike:$lhs, BIR_FloatLike:$rhs);
+  let results = (outs BIR_FloatLike:$result);
+  let assemblyFormat = "`(` $lhs `,` $rhs `)` attr-dict";
+}
+
+def BIR_MaximumF : BIR_FloatMinMax<"maximumf"> {
+  let summary = "Compute the floating-point maximum elementwise";
+}
+
+def BIR_MinimumF : BIR_FloatMinMax<"minimumf"> {
+  let summary = "Compute the floating-point minimum elementwise";
+}
+
 class BIR_IntegerMinMax<string mnemonic> : BIR_Op<mnemonic, [
     NoMemoryEffect, SameOperandsAndResultType, Commutative]> {
   let arguments = (ins BitsLike:$lhs, BitsLike:$rhs);
