@@ -6428,19 +6428,30 @@ FailureOr<Instruction *> X86::Lifter::lift() {
                         b.create<x86::RDSEED>(type, b.getI1Type()).getWord());
   }
   case XED_ICLASS_LFENCE:
-    return b.create<x86::LFence>().getInstruction();
   case XED_ICLASS_SFENCE:
-    return b.create<x86::SFence>().getInstruction();
   case XED_ICLASS_MFENCE:
-    return b.create<x86::MFence>().getInstruction();
+  case XED_ICLASS_SERIALIZE: {
+    auto barrier = b.create<Barrier>();
+    auto kind = inst.getIClass();
+    if (kind != XED_ICLASS_SFENCE)
+      barrier.setLoadsAttr(b.getUnitAttr());
+    if (kind != XED_ICLASS_LFENCE)
+      barrier.setStoresAttr(b.getUnitAttr());
+    if (kind == XED_ICLASS_LFENCE || kind == XED_ICLASS_SERIALIZE)
+      barrier.setExecutionAttr(b.getUnitAttr());
+    if (kind == XED_ICLASS_SERIALIZE)
+      barrier.setFetchAttr(b.getUnitAttr());
+    return barrier.getInstruction();
+  }
   case XED_ICLASS_IBHF:
     return b.create<x86::IBHF>().getInstruction();
-  case XED_ICLASS_SERIALIZE:
-    return b.create<x86::Serialize>().getInstruction();
-  case XED_ICLASS_MCOMMIT:
-    return b.create<x86::MCommit>().getInstruction();
+  case XED_ICLASS_MCOMMIT: {
+    auto barrier = b.create<Barrier>();
+    barrier.setPersistenceAttr(b.getUnitAttr());
+    return barrier.getInstruction();
+  }
   case XED_ICLASS_PAUSE:
-    return b.create<x86::Pause>().getInstruction();
+    return b.create<Nop>(b.getUnitAttr()).getInstruction();
   case XED_ICLASS_INVD:
   case XED_ICLASS_WBINVD:
   case XED_ICLASS_WBNOINVD: {

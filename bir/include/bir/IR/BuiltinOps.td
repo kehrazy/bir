@@ -870,8 +870,25 @@ def BIR_Select : BIR_Op<"select", [NoMemoryEffect,
   }];
 }
 
+def BIR_Barrier : BIR_Op<"barrier", [MemoryEffects<[MemRead, MemWrite]>]> {
+  let summary = "Order memory accesses or instruction execution";
+  let description = [{
+    Loads and stores select the accesses ordered across this point.
+    Execution waits for prior local instructions to complete. Fetch
+    synchronizes subsequent instruction fetches with earlier writes.
+    Persistence waits for outstanding commits and reports their failures.
+    Conservatively order memory until an analysis uses the finer scope.
+  }];
+  let arguments = (ins BIR_UnitAttr:$loads, BIR_UnitAttr:$stores,
+                       BIR_UnitAttr:$execution, BIR_UnitAttr:$fetch,
+                       BIR_UnitAttr:$persistence);
+  let assemblyFormat = "attr-dict";
+  let hasVerifier = 1;
+}
+
 def BIR_Nop : BIR_Op<"nop", [NoMemoryEffect]> {
   let summary = "Preserve an instruction location without changing state";
+  let arguments = (ins BIR_UnitAttr:$spin);
   let assemblyFormat = "attr-dict";
 }
 

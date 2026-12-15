@@ -17,7 +17,7 @@
 # CHECK-NEXT: riscv.sret(sepc, sstatus)
 # CHECK-NEXT: x8 = riscv.hlv_b([load(x16)] : i8) : i64
 # CHECK-NEXT: riscv.c_sspush_x1(ssp, load(x1))
-# CHECK-NEXT: riscv.pause
+# CHECK-NEXT: nop {spin}
 73 00 20 30  # mret
 73 00 20 10  # sret
 73 44 08 60  # hlv.b s0, (a6)

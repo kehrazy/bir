@@ -375,6 +375,8 @@ def system_op(name, record):
         return atomic_op(name, 64)
     if name.startswith("mop_"):
         return Expansion(name, "writeX(imm(0))")
+    if name == "pause":
+        return Expansion(name, "b.create<Nop>(b.getUnitAttr())")
     if name == "c_mop_N":
         return Expansion(name, "b.nop()")
     if name == "cm_jalt":
@@ -458,7 +460,7 @@ def system_op(name, record):
         op.arg("second", X, "saved(field(4,2))", WRITE if to_saved else READ)
     elif name == "sctrclr":
         op.memory_effects = WRITE
-    elif name not in ("wfi", "pause") and not name.startswith(("ntl_", "c_ntl_")):
+    elif name != "wfi" and not name.startswith(("ntl_", "c_ntl_")):
         raise ValueError(f"unhandled system operation: {name}")
     return op
 

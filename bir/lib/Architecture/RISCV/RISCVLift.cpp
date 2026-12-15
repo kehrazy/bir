@@ -523,8 +523,11 @@ Instruction *Lifter::lift() {
                            b.getI8IntegerAttr((fields >> 4) & 15),
                            b.getI8IntegerAttr(fields & 15));
   }
-  case Opcode::FENCE_I:
-    return b.create<FenceI>();
+  case Opcode::FENCE_I: {
+    auto barrier = b.create<Barrier>();
+    barrier.setFetchAttr(b.getUnitAttr());
+    return barrier;
+  }
   default:
     llvm_unreachable("unexpected RISC-V base opcode");
   }

@@ -209,6 +209,13 @@ bool Store::printPretty(OpAsmPrinter &p) {
   return true;
 }
 
+LogicalResult Barrier::verify() {
+  if (!getLoads() && !getStores() && !getExecution() && !getFetch() &&
+      !getPersistence())
+    return emitOpError("expected an ordering scope");
+  return success();
+}
+
 LogicalResult Cache::verify() {
   if (getAddress()) {
     auto byte = dyn_cast<IntegerType>(getAddress().getType().getElementType());

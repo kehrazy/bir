@@ -115,10 +115,4 @@ def RISCV_Fence : Op<RISCV, "fence", [
   let hasVerifier = 1;
 }
 
-def RISCV_FenceI : Op<RISCV, "fence_i", [
-    DefaultFallThrough, MemoryEffects<[MemRead, MemWrite]>]> {
-  let summary = "Synchronize instruction fetch with prior stores on this hart";
-  let assemblyFormat = "attr-dict";
-}
-
 #endif // BIR_ARCHITECTURE_RISCV_IL_RISCV_TD
