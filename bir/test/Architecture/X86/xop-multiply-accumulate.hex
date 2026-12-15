@@ -1,0 +1,47 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# Same-width products wrap or saturate after adding the fourth operand.
+# CHECK: vector<8xi16> * load([load(rax)] : vector<8xi16>) + bitcast(load(xmm3)) : vector<8xi16>
+# CHECK-NEXT: trunc(select(32767 : vector<8xi32>
+# CHECK-SAME: + sext(bitcast(load(xmm3)) : vector<8xi16>) : vector<8xi32> s< -32768
+# CHECK-NEXT: vector<4xi32> * load([load(rax)] : vector<4xi32>) + bitcast(load(xmm3)) : vector<4xi32>
+# CHECK-NEXT: trunc(select(2147483647 : vector<4xi64>
+# CHECK-SAME: + sext(bitcast(load(xmm3)) : vector<4xi32>) : vector<4xi64> s< -2147483648
+8f e8 70 95 00 30
+8f e8 70 85 00 30
+8f e8 70 9e 00 30
+8f e8 70 8e 00 30
+
+# VPMACSWD selects the odd word of each pair.
+# CHECK: mask = array<i64: 1, 3, 5, 7>
+# CHECK-SAME: vector<4xi32> * sext(
+# CHECK-SAME: mask = array<i64: 1, 3, 5, 7>
+# CHECK-NEXT: trunc(select(2147483647 : vector<4xi33>
+# CHECK-SAME: mask = array<i64: 1, 3, 5, 7>
+8f e8 70 96 00 30
+8f e8 70 86 00 30
+
+# The low and high doubleword forms choose opposite halves. Both saturation
+# bounds must be sign extended to the full 65-bit accumulator.
+# CHECK: mask = array<i64: 0, 2>
+# CHECK-SAME: vector<2xi64> * sext(
+# CHECK-NEXT: trunc(select(9223372036854775807 : vector<2xi65>
+# CHECK-SAME: mask = array<i64: 0, 2>
+# CHECK-SAME: s< -9223372036854775808
+# CHECK-NEXT: mask = array<i64: 1, 3>
+# CHECK-SAME: vector<2xi64> * sext(
+# CHECK-NEXT: trunc(select(9223372036854775807 : vector<2xi65>
+# CHECK-SAME: mask = array<i64: 1, 3>
+# CHECK-SAME: s< -9223372036854775808
+8f e8 70 97 00 30
+8f e8 70 87 00 30
+8f e8 70 9f 00 30
+8f e8 70 8f 00 30
+
+# VPMADCSWD accumulates both adjacent products per doubleword.
+# CHECK: mask = array<i64: 0, 2, 4, 6>}) + (vector.shuffle(
+# CHECK-SAME: mask = array<i64: 1, 3, 5, 7>}) + bitcast(load(xmm3))
+# CHECK-NEXT: trunc(select(2147483647 : vector<4xi33>
+# CHECK-SAME: mask = array<i64: 1, 3, 5, 7>}) + sext(bitcast(load(xmm3))
+8f e8 70 b6 00 30
+8f e8 70 a6 00 30

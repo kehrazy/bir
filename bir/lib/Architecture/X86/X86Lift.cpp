@@ -63,6 +63,10 @@ private:
   Instruction *liftWideningReduction(unsigned from, unsigned to, bool isSigned,
                                      bool subtract);
   Instruction *liftMultiplyAdd(bool bytes);
+  enum class MACLanes { All, Even, Odd, Pairs };
+  Instruction *liftMultiplyAccumulate(unsigned width, MACLanes lanes,
+                                      bool saturate);
+  Value clampSigned(Value value, unsigned width);
   Instruction *liftDotProduct(unsigned width, bool lhsSigned, bool rhsSigned,
                               bool saturate);
   Value negateAlternating(Value value, bool even);
@@ -804,6 +808,49 @@ Instruction *X86::Lifter::liftMultiplyAdd(bool bytes) {
   return writeOperand(0, b.add(even, odd));
 }
 
+Value X86::Lifter::clampSigned(Value value, unsigned width) {
+  auto element = cast<IntegerType>(getLiteralType(value.getType()));
+  auto limit = [&](APInt bits) -> Value {
+    auto wide = b.getIntegerAttr(element, bits.sext(element.getWidth()));
+    return b.create<Constant>(value.getType(), wide);
+  };
+  Value min = limit(APInt::getSignedMinValue(width));
+  Value max = limit(APInt::getSignedMaxValue(width));
+  value = b.select(b.slt(value, min), min, value);
+  return b.select(b.slt(max, value), max, value);
+}
+
+Instruction *X86::Lifter::liftMultiplyAccumulate(unsigned width, MACLanes lanes,
+                                                 bool saturate) {
+  unsigned resultWidth = lanes == MACLanes::All ? width : width * 2;
+  auto input = b.getVectorType({128 / width}, b.getIntegerType(width));
+  auto type =
+      b.getVectorType({128 / resultWidth}, b.getIntegerType(resultWidth));
+  // Wrapping arithmetic can discard high product bits immediately.
+  // For saturation retain the full product and a carry bit for a wide
+  // accumulator, then clamp once after adding the third source.
+  unsigned bits = saturate ? std::max(2 * width, resultWidth + 1) : resultWidth;
+  auto read = [&](unsigned index) -> Value {
+    Value value = readOperand(index, input);
+    if (lanes == MACLanes::Even || lanes == MACLanes::Odd)
+      value = selectFromPairs(value, lanes == MACLanes::Odd);
+    if (bits == width)
+      return value;
+    auto shape = cast<VectorType>(value.getType()).getShape();
+    return b.sext(b.getVectorType(shape, b.getIntegerType(bits)), value);
+  };
+  Value product = b.mul(read(0), read(1));
+  if (lanes == MACLanes::Pairs) {
+    auto [even, odd] = splitPairs(product);
+    product = b.add(even, odd);
+  }
+  Value acc = readOperand(2, type);
+  if (!saturate)
+    return writeOperand(0, b.add(product, acc));
+  Value sum = b.add(product, b.sext(product.getType(), acc));
+  return writeOperand(0, b.trunc(type, clampSigned(sum, resultWidth)));
+}
+
 Instruction *X86::Lifter::liftDotProduct(unsigned width, bool lhsSigned,
                                          bool rhsSigned, bool saturate) {
   VectorType type = operands.vectorType;
@@ -831,11 +878,7 @@ Instruction *X86::Lifter::liftDotProduct(unsigned width, bool lhsSigned,
   Type wide = products.getType();
   Value result;
   if (lhsSigned || rhsSigned) {
-    result = b.add(b.sext(wide, acc), products);
-    Value min = b.constant(wide, INT32_MIN);
-    Value max = b.constant(wide, INT32_MAX);
-    result = b.select(b.slt(result, min), min, result);
-    result = b.select(b.slt(max, result), max, result);
+    result = clampSigned(b.add(b.sext(wide, acc), products), 32);
   } else {
     result = b.add(b.zext(wide, acc), products);
     Value max = b.constant(wide, UINT32_MAX);
@@ -3074,6 +3117,30 @@ FailureOr<Instruction *> X86::Lifter::lift() {
                                  /*subtract=*/false);
   case XED_ICLASS_VPHSUBDQ:
     return liftWideningReduction(32, 64, /*isSigned=*/true, /*subtract=*/true);
+  case XED_ICLASS_VPMACSWW:
+    return liftMultiplyAccumulate(16, MACLanes::All, /*saturate=*/false);
+  case XED_ICLASS_VPMACSSWW:
+    return liftMultiplyAccumulate(16, MACLanes::All, /*saturate=*/true);
+  case XED_ICLASS_VPMACSDD:
+    return liftMultiplyAccumulate(32, MACLanes::All, /*saturate=*/false);
+  case XED_ICLASS_VPMACSSDD:
+    return liftMultiplyAccumulate(32, MACLanes::All, /*saturate=*/true);
+  case XED_ICLASS_VPMACSWD:
+    return liftMultiplyAccumulate(16, MACLanes::Odd, /*saturate=*/false);
+  case XED_ICLASS_VPMACSSWD:
+    return liftMultiplyAccumulate(16, MACLanes::Odd, /*saturate=*/true);
+  case XED_ICLASS_VPMACSDQL:
+    return liftMultiplyAccumulate(32, MACLanes::Even, /*saturate=*/false);
+  case XED_ICLASS_VPMACSSDQL:
+    return liftMultiplyAccumulate(32, MACLanes::Even, /*saturate=*/true);
+  case XED_ICLASS_VPMACSDQH:
+    return liftMultiplyAccumulate(32, MACLanes::Odd, /*saturate=*/false);
+  case XED_ICLASS_VPMACSSDQH:
+    return liftMultiplyAccumulate(32, MACLanes::Odd, /*saturate=*/true);
+  case XED_ICLASS_VPMADCSWD:
+    return liftMultiplyAccumulate(16, MACLanes::Pairs, /*saturate=*/false);
+  case XED_ICLASS_VPMADCSSWD:
+    return liftMultiplyAccumulate(16, MACLanes::Pairs, /*saturate=*/true);
   case XED_ICLASS_VPMADD52HUQ:
     return liftMultiplyAdd52(/*high=*/true);
   case XED_ICLASS_VPMADD52LUQ:
