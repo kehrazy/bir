@@ -331,6 +331,18 @@ Instruction *X86::Lifter::liftMultiply() {
   });
 }
 
+/// Both halves must come from the same observation of a changing counter.
+Instruction *X86::Lifter::writeEDXEAX(Value value, Value auxiliary) {
+  const X86 &arch = *inst.arch;
+  Value low = b.trunc(b.getI32Type(), value);
+  Value high =
+      b.trunc(b.getI32Type(), b.lshr(value, b.constant(b.getI64Type(), 32)));
+  if (auxiliary)
+    return b.parallelStore({arch.eax, arch.edx, arch.ecx},
+                           {low, high, auxiliary});
+  return b.parallelStore({arch.eax, arch.edx}, {low, high});
+}
+
 Value X86::Lifter::join(Value high, Value low) {
   unsigned width = cast<IntegerType>(low.getType()).getWidth();
   auto pair = b.getIntegerType(2 * width);
@@ -5329,6 +5341,21 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_JMPABS:
   case XED_ICLASS_JMP:
     return b.jump(readOperand(0)).getInstruction();
+  case XED_ICLASS_RDTSC:
+    return writeEDXEAX(b.load(inst.arch->tsc));
+  case XED_ICLASS_RDTSCP: {
+    Instruction *read =
+        writeEDXEAX(b.load(inst.arch->tsc), b.load(inst.arch->tsc_aux));
+    read->setAttr("x86.ordering", b.getAttr<x86::AfterLoadsAttr>());
+    return read;
+  }
+  case XED_ICLASS_RDPID: {
+    Type type = getStorage(operands.outputs[0]).getType();
+    Value id = b.load(inst.arch->tsc_aux);
+    if (type != id.getType())
+      id = b.zext(type, id);
+    return writeOperand(0, id);
+  }
   case XED_ICLASS_CPUID: {
     auto leaf = b.load(inst.arch->eax);
     auto subleaf = b.load(inst.arch->ecx);

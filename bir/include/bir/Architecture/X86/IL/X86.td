@@ -38,6 +38,16 @@ def X86_Locked : AttrDef<X86, "Locked"> {
   }];
 }
 
+def X86_AfterLoads : AttrDef<X86, "AfterLoads"> {
+  let mnemonic = "after_loads";
+  let summary = "Wait for preceding instructions and loads before sampling";
+  let description = [{
+    The time stamp and auxiliary ID are sampled after preceding instructions
+    have executed and preceding loads are globally visible. Preceding stores
+    need not be globally visible, and later instructions may begin early.
+  }];
+}
+
 def X86_RemoteAtomic : AttrDef<X86, "RemoteAtomic"> {
   let mnemonic = "remote_atomic";
   let summary = "A weakly ordered atomic update eligible for remote execution";

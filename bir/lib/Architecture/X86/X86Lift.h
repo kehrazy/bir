@@ -31,6 +31,7 @@ private:
   Instruction *liftX87Environment(bool save, bool includeStack);
   Instruction *liftX87Constant(StringRef spelling, bool nearestIsUpper = true);
   Value getStorage(Operands::Storage storage);
+  Instruction *writeEDXEAX(Value value, Value auxiliary = {});
   Value getRoundingMode();
   void setFloatEnvironment(Value result);
   enum class RoundKind { Integral, Scaled, Reduce };
