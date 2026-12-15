@@ -124,19 +124,13 @@ def Vector_Expand : Vector_CompactOp<"expand"> {
   }];
 }
 
-def Vector_MaskedLoad : Vector_Op<"maskedload", [
+class Vector_MaskedLoadOp<string mnemonic> : Vector_Op<mnemonic, [
     PredOpTrait<"expected the referenced vector type",
       CPred<"::bir::getElementTypeOrSelf($base.getType()) == $result.getType()">>,
     PredOpTrait<"expected one mask bit per element",
       CPred<"$mask.getType() == ::bir::getMaskType($result.getType())">>,
     PredOpTrait<"pass-through and result types must match",
       CPred<"$passThru.getType() == $result.getType()">>]> {
-  let summary = "Load active vector elements";
-  let description = [{
-    A set mask bit reads the corresponding element of the referenced vector.
-    A clear bit takes the element from passThru without accessing memory.
-    The reference includes the starting address of the access.
-  }];
   let arguments = (ins Arg<BIR_Ref, "base", [MemRead]>:$base,
                        BIR_Vector:$mask, BIR_Vector:$passThru);
   let results = (outs BIR_Vector:$result);
@@ -151,20 +145,50 @@ def Vector_MaskedLoad : Vector_Op<"maskedload", [
   }];
 }
 
-def Vector_MaskedStore : Vector_Op<"maskedstore", [
+def Vector_MaskedLoad : Vector_MaskedLoadOp<"maskedload"> {
+  let summary = "Load active vector elements";
+  let description = [{
+    A set mask bit reads the corresponding element of the referenced vector.
+    A clear bit takes the element from passThru without accessing memory.
+    The reference includes the starting address of the access.
+  }];
+}
+
+def Vector_ExpandLoad : Vector_MaskedLoadOp<"expandload"> {
+  let summary = "Load consecutive elements into selected vector lanes";
+  let description = [{
+    Advance the memory position once for each set mask bit, consuming
+    elements in order along the innermost dimension. A clear bit uses the
+    corresponding passThru element and performs no access.
+  }];
+}
+
+class Vector_MaskedStoreOp<string mnemonic> : Vector_Op<mnemonic, [
     PredOpTrait<"expected the referenced vector type",
       CPred<"::bir::getElementTypeOrSelf($base.getType()) == $valueToStore.getType()">>,
     PredOpTrait<"expected one mask bit per element",
       CPred<"$mask.getType() == ::bir::getMaskType($valueToStore.getType())">>]> {
+  let arguments = (ins Arg<BIR_Ref, "base", [MemWrite]>:$base,
+                       BIR_Vector:$mask, BIR_Vector:$valueToStore);
+  let assemblyFormat = [{
+    `(` $base `,` $mask `,` $valueToStore `)` attr-dict
+  }];
+}
+
+def Vector_MaskedStore : Vector_MaskedStoreOp<"maskedstore"> {
   let summary = "Store active vector elements";
   let description = [{
     Only the elements selected by the mask are written. No read or write
     occurs at inactive addresses.
   }];
-  let arguments = (ins Arg<BIR_Ref, "base", [MemWrite]>:$base,
-                       BIR_Vector:$mask, BIR_Vector:$valueToStore);
-  let assemblyFormat = [{
-    `(` $base `,` $mask `,` $valueToStore `)` attr-dict
+}
+
+def Vector_CompressStore : Vector_MaskedStoreOp<"compressstore"> {
+  let summary = "Store selected vector elements at consecutive addresses";
+  let description = [{
+    Write the selected elements in order along the innermost dimension.
+    A clear mask bit neither writes memory nor advances the destination.
+    The number of elements written equals the population count of the mask.
   }];
 }
 
