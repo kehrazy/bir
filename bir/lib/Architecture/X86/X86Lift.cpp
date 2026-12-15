@@ -38,7 +38,7 @@ private:
   Instruction *writeFloatResult(Value result, Value previous = {});
   Value getStackSlot(Value offset);
   void push(Value value);
-  Value pop(Value offset);
+  Instruction *liftPop(bool leave);
   Instruction *liftStackTransfer();
   Instruction *liftPortTransfer(bool input);
   enum class StringKind { Transfer, Compare, RepeatEqual, RepeatNotEqual };
@@ -336,11 +336,24 @@ void X86::Lifter::push(Value value) {
   b.store(sp, next);
 }
 
-Value X86::Lifter::pop(Value offset) {
+/// The load observes the incoming stack pointer. Evaluate both sources
+/// before updating SP so that re-parsing the tree cannot move the load
+/// to the next stack slot. POP SP gives the popped value precedence.
+Instruction *X86::Lifter::liftPop(bool leave) {
+  Value sp = inst.arch->getStackPointer();
+  Value offset = b.load(leave ? inst.arch->getFramePointer() : sp);
   Value value = b.load(getStackSlot(offset));
+  Value dest;
+  if (leave)
+    dest = operands.stackType == b.getI16Type()   ? inst.arch->bp
+           : operands.stackType == b.getI32Type() ? inst.arch->ebp
+                                                  : inst.arch->rbp;
+  else
+    dest = getStorage(operands.outputs.front());
+  if (dest == sp)
+    return b.store(dest, value);
   Value next = b.add(offset, operands.stackType.getWidth() / 8);
-  b.store(inst.arch->getStackPointer(), next);
-  return value;
+  return b.parallelStore({sp, dest}, {next, value});
 }
 
 Instruction *X86::Lifter::liftStackTransfer() {
@@ -386,19 +399,8 @@ Instruction *X86::Lifter::liftStackTransfer() {
       }
       return;
     }
-    case XED_ICLASS_LEAVE: {
-      Value base = inst.arch->getFramePointer();
-      Value saved = pop(b.load(base));
-      Value dest = operands.stackType == b.getI16Type()   ? inst.arch->bp
-                   : operands.stackType == b.getI32Type() ? inst.arch->ebp
-                                                          : inst.arch->rbp;
-      b.store(dest, saved);
-      return;
-    }
     default:
-      // A POP memory destination based on SP uses the incremented pointer.
-      Value value = pop(b.load(inst.arch->getStackPointer()));
-      writeOperand(0, value);
+      llvm_unreachable("unexpected stack transfer");
     }
   });
 }
@@ -4741,12 +4743,14 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_PUSHAD:
   case XED_ICLASS_POPA:
   case XED_ICLASS_POPAD:
-  case XED_ICLASS_POP:
-  case XED_ICLASS_POPP:
   case XED_ICLASS_POP2:
   case XED_ICLASS_POP2P:
-  case XED_ICLASS_LEAVE:
     return liftStackTransfer();
+  case XED_ICLASS_POP:
+  case XED_ICLASS_POPP:
+    return liftPop(/*leave=*/false);
+  case XED_ICLASS_LEAVE:
+    return liftPop(/*leave=*/true);
   case XED_ICLASS_LEA: {
     auto type = cast<IntegerType>(getStorage(operands.outputs[0]).getType());
     return writeOperand(0, operands.memory.getAddress(b, type));

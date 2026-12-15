@@ -1,0 +1,23 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# Capture the old top before either register changes.
+# CHECK: parallel_store(rsp, rax) = (load(rsp) + 8, load([load(rsp)] : i64))
+# CHECK-NEXT: rsp = load([load(rsp)] : i64)
+58
+5c
+
+# Only the destination uses the incremented stack pointer.
+# CHECK: parallel_store(rsp, [load(rsp) + 8] : i64) = (load(rsp) + 8, load([load(rsp)] : i64))
+8f 04 24
+
+# Operand size selects the increment, address size selects where it wraps.
+# CHECK: parallel_store(rsp, [load(rsp) + 10] : i16) = (load(rsp) + 2, load([load(rsp)] : i16))
+# CHECK: parallel_store(rsp, [zext(load(esp) + 16) : i64] : i64) = (load(rsp) + 8, load([load(rsp)] : i64))
+66 8f 44 24 08
+67 8f 44 24 08
+
+# LEAVE pops through the old frame pointer at the selected operand width.
+# CHECK: parallel_store(rsp, rbp) = (load(rbp) + 8, load([load(rbp)] : i64))
+# CHECK: parallel_store(rsp, bp) = (load(rbp) + 2, load([load(rbp)] : i16))
+c9
+66 c9

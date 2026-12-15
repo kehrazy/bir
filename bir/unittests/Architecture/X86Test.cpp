@@ -418,42 +418,6 @@ TEST(X86Test, PushImmediate) {
   }
 }
 
-TEST(X86Test, PopAndLeave) {
-  BIRContext ctx;
-  OpBuilder b(&ctx);
-  auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
-  auto check = [&](ArrayRef<uint8_t> bytes, Value base, Value dest) {
-    auto inst = target->decode(bytes, 0);
-    ASSERT_TRUE(succeeded(inst));
-    auto root = inst->lift(b);
-    ASSERT_TRUE(succeeded(root));
-    ASSERT_TRUE(succeeded(verify(*root)));
-    SmallVector<Store> writes;
-    for (Instruction &op : cast<scf::ExecuteRegion>(*root).getRegion().front())
-      if (auto store = dyn_cast<Store>(&op))
-        writes.push_back(store);
-    ASSERT_EQ(writes.size(), 2u);
-    EXPECT_EQ(writes.front().getDestination(), target->rsp);
-    auto slot = writes.back()
-                    .getSource()
-                    .getOwner<Load>()
-                    .getSource()
-                    .getOwner<Deref>();
-    EXPECT_EQ(slot.getAddress().getOwner<Load>().getSource(), base);
-    if (dest)
-      EXPECT_EQ(writes.back().getDestination(), dest);
-    else {
-      auto ref = writes.back().getDestination().getOwner<Deref>();
-      EXPECT_NE(ref.getAddress(), slot.getAddress());
-      EXPECT_EQ(ref.getAddress().getOwner<Load>().getSource(), target->rsp);
-    }
-  };
-  check({0x58}, target->rsp, target->rax);
-  check({0x8f, 0x04, 0x24}, target->rsp, {});
-  check({0xc9}, target->rbp, target->rbp);
-  check({0x66, 0xc9}, target->rbp, target->bp);
-}
-
 TEST(X86Test, NearCall) {
   BIRContext ctx;
   OpBuilder b(&ctx);

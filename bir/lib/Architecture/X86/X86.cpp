@@ -877,6 +877,12 @@ X86::Operands::MemoryOperand::decode(const DecodedInstruction &inst,
   displacement = xed_decoded_inst_get_memory_displacement(xed, number);
   scale = xed_decoded_inst_get_scale(xed, number);
   auto baseReg = xed_decoded_inst_get_base_reg(xed, number);
+  // POP computes an SP-relative destination after increasing SP. Fold
+  // the adjustment into the offset before address-size wrapping.
+  if ((inst.getIClass() == XED_ICLASS_POP ||
+       inst.getIClass() == XED_ICLASS_POPP) &&
+      (baseReg == XED_REG_RSP || baseReg == XED_REG_ESP))
+    displacement += xed_decoded_inst_get_operand_width(xed) / 8;
   ripRelative = baseReg == XED_REG_RIP;
   if (baseReg == XED_REG_RIP || baseReg == XED_REG_EIP)
     displacement += inst.loc.getOffset() + inst.loc.getLength();

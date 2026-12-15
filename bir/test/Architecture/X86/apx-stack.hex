@@ -3,7 +3,7 @@
 # The requested push/pop hints preserve the data semantics.
 # CHECK: [load(rsp) - 8] : i64 = load(rax)
 # CHECK: rsp = load(rsp) - 8
-# CHECK: rcx = load([load(rsp)] : i64)
+# CHECK: parallel_store(rsp, rcx) = (load(rsp) + 8, load([load(rsp)] : i64))
 d5 08 50
 d5 08 59
 
