@@ -58,6 +58,11 @@ public:
   }
   x86::Mode getMode() const { return mode; }
   bool is64Bit() const { return mode == x86::Mode::Long64; }
+  /// Compatibility mode uses the same system descriptors as 64-bit code.
+  bool isIA32e() const {
+    return is64Bit() || mode == x86::Mode::Compat16 ||
+           mode == x86::Mode::Compat32;
+  }
   bool isRealMode() const {
     return mode == x86::Mode::Real16 || mode == x86::Mode::Real32;
   }

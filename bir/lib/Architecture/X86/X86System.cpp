@@ -499,3 +499,75 @@ Instruction *X86::Lifter::liftAdjustPrivilege() {
   Value index = b.bitAnd(dest, b.constant(b.getI16Type(), -4));
   return writeIfZeroFlag(adjust, b.bitOr(index, b.zext(b.getI16Type(), rpl)));
 }
+
+/// Index the accepted types by S:TYPE. Entries 0..15 are system
+/// descriptors, 16..23 data and 24..31 code. The accessed bit is immaterial.
+static uint32_t getDescriptorTypes(xed_iclass_enum_t kind, bool ia32e) {
+  constexpr uint32_t segments = 0xffff0000;
+  constexpr uint32_t ldt = 1 << 2;
+  constexpr uint32_t taskState = (1 << 9) | (1 << 11);
+  constexpr uint32_t taskState16 = (1 << 1) | (1 << 3);
+  constexpr uint32_t callGate = 1 << 12;
+  constexpr uint32_t legacyGates = (1 << 4) | (1 << 5);
+  switch (kind) {
+  case XED_ICLASS_VERR:
+    // All data segments and readable code.
+    return 0xccff0000;
+  case XED_ICLASS_VERW:
+    return 0x00cc0000;
+  case XED_ICLASS_LAR:
+    return segments | ldt | taskState | callGate |
+           (ia32e ? 0 : taskState16 | legacyGates);
+  case XED_ICLASS_LSL:
+    return segments | ldt | taskState | (ia32e ? 0 : taskState16);
+  default:
+    llvm_unreachable("unexpected descriptor query");
+  }
+}
+
+Instruction *X86::Lifter::liftDescriptorQuery() {
+  // LSL also lists the old destination, which survives a failed lookup.
+  Value selector = readOperand(operands.inputs.size() - 1);
+  if (selector.getType() != b.getI16Type())
+    selector = b.trunc(b.getI16Type(), selector);
+  bool ia32e = inst.arch->isIA32e();
+  auto query = b.create<x86::QueryDescriptor>(
+      b.getI64Type(), b.getI1Type(), selector, getPrivilegeLevel(),
+      ia32e ? b.getUnitAttr() : UnitAttr());
+  Value entry = query.getDescriptor();
+  auto type = b.getI32Type();
+  Value high = b.trunc(type, b.lshr(entry, b.constant(b.getI64Type(), 32)));
+  Value kind =
+      b.bitAnd(b.lshr(high, b.constant(type, 8)), b.constant(type, 31));
+  Value types = b.constant(type, getDescriptorTypes(inst.getIClass(), ia32e));
+  Value accepted = b.trunc(b.getI1Type(), b.lshr(types, kind));
+  Value success = b.bitAnd(query.getVisible(), accepted);
+  if (operands.outputs.empty()) {
+    Value flags = inst.arch->rflags;
+    Type word = flags.getType();
+    unsigned shift = x86::ZFAttr::getBitPosition();
+    Value other = b.bitAnd(b.load(flags), b.constant(word, ~(1LL << shift)));
+    Value bit = b.shl(b.zext(word, success), b.constant(word, shift));
+    return b.store(flags, b.bitOr(other, bit, b.getAttr<x86::ZeroBitAttr>()));
+  }
+
+  Value result;
+  if (inst.getIClass() == XED_ICLASS_LSL) {
+    // Limit[19:16] already occupies the right position in the high dword.
+    Value low = b.zext(type, b.trunc(b.getI16Type(), entry));
+    Value limit = b.bitOr(low, b.bitAnd(high, b.constant(type, 0xf0000)));
+    Value pages = b.trunc(b.getI1Type(), b.lshr(high, b.constant(type, 23)));
+    Value scaled =
+        b.bitOr(b.shl(limit, b.constant(type, 12)), b.constant(type, 4095));
+    result = b.select(pages, scaled, limit);
+  } else {
+    // Choose zero for the undefined bits at 19:16.
+    result = b.bitAnd(high, b.constant(type, 0xf0ff00));
+  }
+  Type dest = getStorage(operands.outputs.front()).getType();
+  if (dest == b.getI16Type())
+    result = b.trunc(dest, result);
+  else if (dest == b.getI64Type())
+    result = b.zext(dest, result);
+  return writeIfZeroFlag(success, result);
+}

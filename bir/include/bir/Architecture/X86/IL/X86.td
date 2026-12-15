@@ -542,6 +542,25 @@ def X86_StackShadow : AttrDef<X86, "StackShadow"> {
   }];
 }
 
+def X86_QueryDescriptor : X86_Op<"query_descriptor", [MemoryEffects<[MemRead]>]> {
+  let summary = "Query a protected-mode descriptor without loading a segment";
+  let description = [{
+    Read the GDT or LDT entry selected by the index and TI bit. The second
+    result is false for null selectors, invalid tables, out-of-bounds entries
+    and descriptors hidden by CPL or RPL. Conforming code bypasses the
+    privilege test. IA-32e system entries use the extended table bounds.
+
+    The first result holds the low 64 bits of a visible descriptor, or zero
+    on failure. The caller tests its type. The query ignores the present bit
+    and leaves the accessed bit unchanged.
+  }];
+  let arguments = (ins Bits<16>:$selector, Bits<2>:$privilege, BIR_UnitAttr:$ia32e);
+  let results = (outs Bits<64>:$descriptor, Bits<1>:$visible);
+  let assemblyFormat = [{
+    `(` $selector `,` $privilege `)` (`ia32e` $ia32e^)? attr-dict
+  }];
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",
