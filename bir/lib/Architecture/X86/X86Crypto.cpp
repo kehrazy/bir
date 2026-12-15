@@ -433,3 +433,32 @@ Instruction *X86::Lifter::liftSHA2Rounds() {
   // The old ABEF register already holds the new CDGH.
   return writeOperand(0, packWords(b, stateF, stateE, stateB, stateA));
 }
+
+//===----------------------------------------------------------------------===//
+// SM3
+//===----------------------------------------------------------------------===//
+
+static Value permuteSM3(OpBuilder &b, Value x, unsigned shift) {
+  return xorThree(b, x, rotateLeft(b, x, shift), rotateLeft(b, x, shift + 8));
+}
+
+Instruction *X86::Lifter::liftSM3Schedule(bool first) {
+  Value lhs = readOperand(0);
+  Value rhs = readOperand(1);
+  Value message = readOperand(2);
+  Value zero = b.constant(lhs.getType(), 0);
+  if (first) {
+    // Defer W16's contribution to W19 until W16 is available.
+    Value w13 =
+        b.create<vector::Shuffle>(rhs, zero, ArrayRef<int64_t>{0, 1, 2, 4});
+    Value tmp = xorThree(b, lhs, message, rotateLeft(b, w13, 15));
+    return writeOperand(0, permuteSM3(b, tmp, 15));
+  }
+  Value words = xorThree(b, lhs, message, rotateLeft(b, rhs, 7));
+  Value w16 =
+      b.create<vector::Shuffle>(words, zero, ArrayRef<int64_t>{4, 4, 4, 0});
+  // P1(ROL(W16, 15)) contributes rotations by 15, 30 and 6.
+  Value carry = xorThree(b, rotateLeft(b, w16, 15), rotateLeft(b, w16, 30),
+                         rotateLeft(b, w16, 6));
+  return writeOperand(0, b.bitXor(words, carry));
+}

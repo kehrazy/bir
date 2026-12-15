@@ -5339,6 +5339,10 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_SHA256RNDS2:
   case XED_ICLASS_VSHA512RNDS2:
     return liftSHA2Rounds();
+  case XED_ICLASS_VSM3MSG1:
+    return liftSM3Schedule(/*first=*/true);
+  case XED_ICLASS_VSM3MSG2:
+    return liftSM3Schedule(/*first=*/false);
   case XED_ICLASS_CRC32:
     return liftCRC32();
   case XED_ICLASS_PCLMULQDQ:

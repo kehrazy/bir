@@ -1,0 +1,19 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# P1 sees only the three available words from the middle operand.
+# CHECK: xmm0 =
+# CHECK-SAME: load(xmm2)
+# CHECK-SAME: vector.shuffle(bitcast(load(xmm1))
+# CHECK-SAME: mask = array<i64: 0, 1, 2, 4>
+# CHECK-SAME: 15 : vector<4xi32>
+# CHECK-SAME: 23 : vector<4xi32>
+c4 e2 70 da c2
+
+# W16 (lane zero) supplies the remaining term for W19 (lane three).
+# CHECK-NEXT: xmm0 =
+# CHECK-SAME: 7 : vector<4xi32>
+# CHECK-SAME: mask = array<i64: 4, 4, 4, 0>
+# CHECK-SAME: 15 : vector<4xi32>
+# CHECK-SAME: 30 : vector<4xi32>
+# CHECK-SAME: 6 : vector<4xi32>
+c4 e2 71 da c2
