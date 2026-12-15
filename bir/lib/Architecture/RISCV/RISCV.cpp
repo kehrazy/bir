@@ -8,40 +8,17 @@
 
 #include "bir/Architecture/RISCV/RISCV.h"
 #include "bir/IR/BuiltinOps.h"
-#include "llvm/TargetParser/RISCVISAInfo.h"
 
 using namespace bir;
 
 MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::RISCV)
 
-FailureOr<riscv::ISA> riscv::ISA::parse(Location loc, StringRef march,
-                                        bool enableExperimentalExtensions) {
-  auto info =
-      llvm::RISCVISAInfo::parseArchString(march, enableExperimentalExtensions);
-  if (!info) {
-    std::string message = llvm::toString(info.takeError());
-    // LLVM names the compiler option in the diagnostic.
-    StringRef flag = "-menable-experimental-extensions";
-    if (size_t pos = message.find(flag); pos != std::string::npos)
-      message.replace(pos, flag.size(), "--riscv-experimental-extensions");
-    return emitError(loc) << "invalid RISC-V ISA '" << march
-                          << "': " << message;
-  }
-  ISA isa;
-  isa.xlen = (*info)->getXLen();
-  isa.extensions = (*info)->getExtensions();
-  return isa;
-}
-
 void RISCV::profile(llvm::FoldingSetNodeID &id, const riscv::ISA &isa,
                     riscv::Features features) {
   features.profile(id);
   id.AddInteger(isa.getXLen());
-  for (const auto &[name, version] : isa.getExtensions()) {
-    id.AddString(name);
-    id.AddInteger(version.Major);
-    id.AddInteger(version.Minor);
-  }
+  for (riscv::Extension ext : isa.getExtensions())
+    id.AddInteger(static_cast<unsigned>(ext));
 }
 
 static constexpr llvm::StringLiteral abiNames[] = {

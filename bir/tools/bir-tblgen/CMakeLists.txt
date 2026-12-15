@@ -16,6 +16,7 @@ add_tablegen(bir-tblgen BIR
   OpDefinitionsGen.cpp
   OpFormatGen.cpp
   OpInterfacesGen.cpp
+  RISCVGen.cpp
   bir-tblgen.cpp
   )
 

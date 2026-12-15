@@ -1,4 +1,5 @@
 llvm_add_library(BIRRISCV
+  ISA.cpp
   RISCV.cpp
 
   ADDITIONAL_HEADER_DIRS
@@ -7,9 +8,7 @@ llvm_add_library(BIRRISCV
   DEPENDS
   BIRArchitectureIncGen
   BIRBuiltinOpsIncGen
-
-  LINK_COMPONENTS
-  TargetParser
+  BIRRISCVEnumsIncGen
 
   LINK_LIBS PUBLIC
   BIRIR

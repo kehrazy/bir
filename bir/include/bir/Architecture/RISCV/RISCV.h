@@ -9,35 +9,14 @@
 #ifndef BIR_ARCHITECTURE_RISCV_RISCV_H
 #define BIR_ARCHITECTURE_RISCV_RISCV_H
 
+#include "bir/Architecture/RISCV/ISA.h"
 #include "bir/IR/Architecture.h"
 #include "bir/IR/Location.h"
-#include "llvm/Support/RISCVISAUtils.h"
 
 namespace bir {
 namespace riscv {
 #define GEN_ARCH_RISCV_FEATURES
 #include "bir/Architecture/Architectures.h.inc"
-
-/// A normalized ISA, including versions and implied extensions. The default
-/// is RV64I. Parse the ISA once, before looking up the architecture.
-class ISA {
-public:
-  static FailureOr<ISA> parse(Location loc, StringRef march,
-                              bool enableExperimentalExtensions = false);
-
-  unsigned getXLen() const { return xlen; }
-  unsigned getNumRegisters() const { return hasExtension("e") ? 16 : 32; }
-  bool hasExtension(StringRef name) const {
-    return extensions.find(name) != extensions.end();
-  }
-  const llvm::RISCVISAUtils::OrderedExtensionMap &getExtensions() const {
-    return extensions;
-  }
-
-private:
-  unsigned xlen = 64;
-  llvm::RISCVISAUtils::OrderedExtensionMap extensions = {{"i", {2, 1}}};
-};
 } // namespace riscv
 
 class RISCV final : public Architecture {

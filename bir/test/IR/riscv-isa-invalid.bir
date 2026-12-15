@@ -1,0 +1,17 @@
+// RUN: not bir-opt --arch=riscv --riscv-isa=rv128i %s 2>&1 | FileCheck %s --check-prefix=PREFIX
+// RUN: not bir-opt --arch=riscv --riscv-isa=rv32m %s 2>&1 | FileCheck %s --check-prefix=BASE
+// RUN: not bir-opt --arch=riscv --riscv-isa=rv64ie %s 2>&1 | FileCheck %s --check-prefix=SECOND
+// RUN: not bir-opt --arch=riscv --riscv-isa=rv64i2p %s 2>&1 | FileCheck %s --check-prefix=VERSION
+// RUN: not bir-opt --arch=riscv --riscv-isa=rv64im_m %s 2>&1 | FileCheck %s --check-prefix=DUP
+// RUN: not bir-opt --arch=riscv --riscv-isa=rv32i__zicsr %s 2>&1 | FileCheck %s --check-prefix=EMPTY
+// RUN: not bir-opt --arch=riscv --riscv-isa=rv32i_zicsr_m %s 2>&1 | FileCheck %s --check-prefix=ORDER
+// RUN: not bir-opt --arch=riscv --riscv-isa=rv64i_zunknown %s 2>&1 | FileCheck %s --check-prefix=UNKNOWN
+
+// PREFIX: error: invalid RISC-V ISA 'rv128i': expected 'rv32' or 'rv64'
+// BASE: error: invalid RISC-V ISA 'rv32m': expected base 'i', 'e' or 'g'
+// SECOND: base 'e' must appear only at the start
+// VERSION: malformed version for extension 'i'
+// DUP: duplicate extension 'm'
+// EMPTY: expected extension after '_'
+// ORDER: single-letter extension 'm' follows a multi-letter extension
+// UNKNOWN: unknown extension 'zunknown'

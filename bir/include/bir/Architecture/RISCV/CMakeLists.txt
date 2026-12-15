@@ -1,0 +1,5 @@
+set(LLVM_TARGET_DEFINITIONS ISA.td)
+bir_tablegen(RISCVEnums.h.inc -gen-enum-decls)
+bir_tablegen(RISCVEnums.cpp.inc -gen-enum-defs)
+bir_tablegen(RISCVExtensionInfo.cpp.inc -gen-riscv-isa)
+add_public_tablegen_target(BIRRISCVEnumsIncGen)

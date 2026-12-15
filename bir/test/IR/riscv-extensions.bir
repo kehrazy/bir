@@ -1,0 +1,18 @@
+// RUN: bir-opt --arch=riscv --riscv-isa=RV32E2p0_M2p0_C2p0 --bir-print-op-generic --verify-roundtrip %s | FileCheck %s --check-prefix=RV32
+// RUN: bir-opt --arch=riscv --riscv-isa=rv64gc --bir-print-op-generic --verify-roundtrip %s | FileCheck %s --check-prefix=RV64
+// RUN: bir-opt --arch=riscv --riscv-isa=rv64i_zve32x1p0_zvl128b1p0 --verify-roundtrip %s | FileCheck %s
+// RUN: bir-opt --arch=riscv --riscv-isa=rv32if_zce --verify-roundtrip %s | FileCheck %s
+// RUN: not bir-opt --arch=riscv --riscv-isa=rv64i_zve32f_zfinx %s 2>&1 | FileCheck %s --check-prefix=IMPLIED
+// RUN: not bir-opt --arch=riscv --riscv-isa=rv64gc_zcmp %s 2>&1 | FileCheck %s --check-prefix=OVERLAP
+// RUN: not bir-opt --arch=riscv --riscv-isa=rv64i_zcf %s 2>&1 | FileCheck %s --check-prefix=XLEN
+// RUN: not bir-opt --arch=riscv --riscv-isa=rv32i_zvl64b %s 2>&1 | FileCheck %s --check-prefix=VLEN
+
+// IMPLIED: 'f' and 'zfinx' extensions are incompatible
+// OVERLAP: 'zcd' and 'zcmp' use overlapping encodings
+// XLEN: 'zcf' requires RV32
+// VLEN: a minimum vector length requires a vector extension
+
+// RV32: "add"{{.*}}(i32, i32) -> i32
+// RV64: "add"{{.*}}(i64, i64) -> i64
+// CHECK: x2 = x1 + 1
+x2 = x1 + 1

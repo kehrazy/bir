@@ -113,6 +113,7 @@ cc_binary(
         "tools/bir-tblgen/OpFormatGen.cpp",
         "tools/bir-tblgen/OpFormatGen.h",
         "tools/bir-tblgen/OpInterfacesGen.cpp",
+        "tools/bir-tblgen/RISCVGen.cpp",
         "tools/bir-tblgen/bir-tblgen.cpp",
     ],
     deps = [
@@ -494,15 +495,33 @@ cc_library(
     ],
 )
 
+gentbl_cc_library(
+    name = "RISCVEnumsIncGen",
+    tbl_outs = {
+        "include/bir/Architecture/RISCV/RISCVExtensionInfo.cpp.inc": ["-gen-riscv-isa"],
+        "include/bir/Architecture/RISCV/RISCVEnums.h.inc": ["-gen-enum-decls"],
+        "include/bir/Architecture/RISCV/RISCVEnums.cpp.inc": ["-gen-enum-defs"],
+    },
+    tblgen = ":bir-tblgen",
+    td_file = "include/bir/Architecture/RISCV/ISA.td",
+    deps = ["//mlir:OpBaseTdFiles"],
+)
+
 cc_library(
     name = "RISCV",
-    srcs = ["lib/Architecture/RISCV/RISCV.cpp"],
-    hdrs = ["include/bir/Architecture/RISCV/RISCV.h"],
+    srcs = [
+        "lib/Architecture/RISCV/ISA.cpp",
+        "lib/Architecture/RISCV/RISCV.cpp",
+    ],
+    hdrs = [
+        "include/bir/Architecture/RISCV/ISA.h",
+        "include/bir/Architecture/RISCV/RISCV.h",
+    ],
     includes = ["include"],
     deps = [
         ":ArchitectureIncGen",
         ":IR",
-        "//llvm:RISCVISAInfo",
+        ":RISCVEnumsIncGen",
         "//llvm:Support",
     ],
 )

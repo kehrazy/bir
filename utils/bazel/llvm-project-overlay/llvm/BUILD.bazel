@@ -1963,23 +1963,12 @@ cc_library(
 )
 
 cc_library(
-    name = "RISCVISAInfo",
-    srcs = ["lib/TargetParser/RISCVISAInfo.cpp"],
-    hdrs = ["include/llvm/TargetParser/RISCVISAInfo.h"],
-    copts = llvm_copts,
-    includes = ["include"],
-    textual_hdrs = ["include/llvm/TargetParser/RISCVTargetParserDef.inc"],
-    deps = [":Support"],
-)
-
-cc_library(
     name = "TargetParser",
     srcs = glob(
         include = ["lib/TargetParser/*.cpp"],
         exclude = [
             "lib/TargetParser/PISATargetParser.cpp",
             "lib/TargetParser/PPCTargetParser.cpp",
-            "lib/TargetParser/RISCVISAInfo.cpp",
             "lib/TargetParser/SparcTargetParser.cpp",
         ],
     ) + select({
@@ -2009,7 +1998,6 @@ cc_library(
     ]),
     deps = [
         ":BinaryFormatELF",
-        ":RISCVISAInfo",
         ":Support",
         ":config",
     ],
