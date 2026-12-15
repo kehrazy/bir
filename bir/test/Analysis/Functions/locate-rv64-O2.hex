@@ -1,0 +1,51 @@
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64i --base-address=4096 --hex --view=cfg %s | %python %S/Inputs/check-cfg.py %s
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64i --base-address=4096 --hex --view=mil %s | FileCheck %s --implicit-check-not=local
+
+# 1000 -> 1044 1004
+# 1010 -> 102c 1014
+# 1014 -> 1048 1018
+# 1024 -> 1014 1028
+# 1028 -> 1030
+# 1038 -> 100c 103c
+# 1040 ->
+# 1048 ->
+
+# Inputs/locate.c, Clang -O2. An empty row bypasses the inner loop.
+# A match exits both loops while a sentinel advances to the next row.
+# CHECK: 0x1000 scf.if(arg1 == 0)
+# CHECK: 0x1004 [[BASE:t[0-9]+]] = arg0
+# CHECK-NEXT: 0x1008 [[ZERO:t[0-9]+]] = 0 : i64
+# CHECK-NEXT: -> ^[[OUTER:bb[0-9]+]]([[ZERO]], [[BASE]])
+# CHECK-NEXT: ^[[OUTER]]([[ROW:t[0-9]+]] : i64, [[START:t[0-9]+]] : i64):
+# CHECK-NEXT: 0x100c [[FIRST:t[0-9]+]] = load(mem.0, {{\[}}[[START]]{{\]}} : i64)
+# CHECK-NEXT: 0x1010 scf.if([[FIRST]] == 0)
+# CHECK-NEXT: -> ^{{bb[0-9]+}}, ^[[INNER:bb[0-9]+]]([[START]], [[FIRST]])
+# CHECK: ^[[INNER]]([[POS:t[0-9]+]] : i64, [[ITEM:t[0-9]+]] : i64):
+# CHECK-NEXT: 0x1014 scf.if([[ITEM]] == arg2)
+# CHECK: 0x1018 [[NEXT:t[0-9]+]] = load(mem.0, {{\[}}[[POS]] + 8] : i64)
+# CHECK: -> ^[[INNER]]({{t[0-9]+}}, [[NEXT]])
+# CHECK: 0x1030 [[INC:t[0-9]+]] = [[ROW]] + 1
+# CHECK-NEXT: 0x1034 [[PTR:t[0-9]+]] = {{t[0-9]+}} + 8
+# CHECK: -> ^[[OUTER]]([[INC]], [[PTR]])
+# CHECK: 0x1040 return
+# CHECK: 0x1048 return
+
+63 82 05 04             # 1000: beqz a1, 0x1044
+93 06 05 00             # 1004: mv a3, a0
+13 05 00 00             # 1008: li a0, 0x0
+03 b7 06 00             # 100c: ld a4, 0x0(a3)
+63 0e 07 00             # 1010: beqz a4, 0x102c
+63 0a c7 02             # 1014: beq a4, a2, 0x1048
+03 b7 86 00             # 1018: ld a4, 0x8(a3)
+93 87 86 00             # 101c: addi a5, a3, 0x8
+93 86 07 00             # 1020: mv a3, a5
+e3 18 07 fe             # 1024: bnez a4, 0x1014
+6f 00 80 00             # 1028: j 0x1030
+93 87 06 00             # 102c: mv a5, a3
+13 05 15 00             # 1030: addi a0, a0, 0x1
+93 86 87 00             # 1034: addi a3, a5, 0x8
+e3 1a b5 fc             # 1038: bne a0, a1, 0x100c
+13 85 05 00             # 103c: mv a0, a1
+67 80 00 00             # 1040: ret
+13 05 00 00             # 1044: li a0, 0x0
+67 80 00 00             # 1048: ret

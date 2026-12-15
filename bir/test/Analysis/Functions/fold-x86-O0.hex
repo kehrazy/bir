@@ -1,0 +1,73 @@
+# RUN: bir-lift --arch=x86 --x86-mode=long64 --x86-abi=sysv --base-address=4096 --hex --view=cfg %s | %python %S/Inputs/check-cfg.py %s
+# RUN: bir-lift --arch=x86 --x86-mode=long64 --x86-abi=sysv --base-address=4096 --hex --view=stack %s | FileCheck %s --check-prefix=STACK
+# RUN: bir-lift --arch=x86 --x86-mode=long64 --x86-abi=sysv --base-address=4096 --hex --view=mil %s | FileCheck %s --check-prefix=MIL
+
+# 1028 -> 1076 102a
+# 1046 -> 1057 1048
+# 1055 -> 1066
+# 1066 -> 1068
+# 1074 -> 1020
+# 107b ->
+
+# Inputs/fold.c, Clang -O0. Both loop arms and the initial spill reach
+# the accumulator reload. The index has a different set of reaching stores.
+# STACK: stack[-40, -32) : i64
+# STACK-NEXT: 0x1014 write
+# STACK-NEXT: 0x1048 read from mem.5, mem.9, mem.10{{$}}
+# STACK-NEXT: 0x1051 write
+# STACK-NEXT: 0x105e read from mem.5, mem.9, mem.10{{$}}
+# STACK-NEXT: 0x1062 write
+# STACK-NEXT: 0x1076 read from mem.5, mem.9, mem.10{{$}}
+# STACK-NEXT: stack[-48, -40) : i64
+# STACK-NEXT: 0x1018 write
+# STACK-NEXT: 0x1020 read from mem.6, mem.12{{$}}
+# STACK-NEXT: 0x102e read from mem.6, mem.12{{$}}
+# STACK-NEXT: 0x1068 read from mem.6, mem.12{{$}}
+# STACK-NEXT: 0x1070 write
+
+# MIL: 0x1004 [[BASE:local[0-9]+]] = arg0
+# MIL-NEXT: 0x1008 [[COUNT:local[0-9]+]] = arg1
+# MIL-NEXT: 0x100c [[SEED:local[0-9]+]] = arg2
+# MIL-NEXT: 0x1010 [[INIT:t[0-9]+]] = [[SEED]]
+# MIL-NEXT: 0x1014 [[STATE:local[0-9]+]] = [[INIT]]
+# MIL: 0x102a [[PTR:t[0-9]+]] = [[BASE]]
+# MIL: 0x1032 {{.*}} = load({{.*}}, {{\[}}[[PTR]] +
+# MIL: 0x1051 [[STATE]] =
+# MIL: 0x1062 [[STATE]] =
+# MIL: 0x1076 {{.*}} = [[STATE]]
+
+55                      # 1000: pushq %rbp
+48 89 e5                # 1001: movq %rsp, %rbp
+48 89 7d f8             # 1004: movq %rdi, -0x8(%rbp)
+48 89 75 f0             # 1008: movq %rsi, -0x10(%rbp)
+48 89 55 e8             # 100c: movq %rdx, -0x18(%rbp)
+48 8b 45 e8             # 1010: movq -0x18(%rbp), %rax
+48 89 45 e0             # 1014: movq %rax, -0x20(%rbp)
+48 c7 45 d8 00 00 00 00 # 1018: movq $0x0, -0x28(%rbp)
+48 8b 45 d8             # 1020: movq -0x28(%rbp), %rax
+48 3b 45 f0             # 1024: cmpq -0x10(%rbp), %rax
+73 4c                   # 1028: jae 0x1076
+48 8b 45 f8             # 102a: movq -0x8(%rbp), %rax
+48 8b 4d d8             # 102e: movq -0x28(%rbp), %rcx
+48 8b 04 c8             # 1032: movq (%rax,%rcx,8), %rax
+48 89 45 d0             # 1036: movq %rax, -0x30(%rbp)
+48 8b 45 d0             # 103a: movq -0x30(%rbp), %rax
+48 83 e0 01             # 103e: andq $0x1, %rax
+48 83 f8 00             # 1042: cmpq $0x0, %rax
+74 0f                   # 1046: je 0x1057
+48 6b 45 e0 21          # 1048: imulq $0x21, -0x20(%rbp), %rax
+48 33 45 d0             # 104d: xorq -0x30(%rbp), %rax
+48 89 45 e0             # 1051: movq %rax, -0x20(%rbp)
+eb 0f                   # 1055: jmp 0x1066
+48 8b 45 d0             # 1057: movq -0x30(%rbp), %rax
+48 d1 e8                # 105b: shrq %rax
+48 03 45 e0             # 105e: addq -0x20(%rbp), %rax
+48 89 45 e0             # 1062: movq %rax, -0x20(%rbp)
+eb 00                   # 1066: jmp 0x1068
+48 8b 45 d8             # 1068: movq -0x28(%rbp), %rax
+48 83 c0 01             # 106c: addq $0x1, %rax
+48 89 45 d8             # 1070: movq %rax, -0x28(%rbp)
+eb aa                   # 1074: jmp 0x1020
+48 8b 45 e0             # 1076: movq -0x20(%rbp), %rax
+5d                      # 107a: popq %rbp
+c3                      # 107b: retq

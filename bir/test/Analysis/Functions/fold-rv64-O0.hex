@@ -1,0 +1,85 @@
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64i --base-address=4096 --hex --view=cfg %s | %python %S/Inputs/check-cfg.py %s
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64i --base-address=4096 --hex --view=stack %s | FileCheck %s --check-prefix=STACK
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64i --base-address=4096 --hex --view=mil %s | FileCheck %s --check-prefix=MIL
+
+# 102c -> 1030
+# 1038 -> 10b0 103c
+# 103c -> 1040
+# 1060 -> 1084 1064
+# 1064 -> 1068
+# 1080 -> 109c
+# 1098 -> 109c
+# 109c -> 10a0
+# 10ac -> 1030
+# 10c0 ->
+
+# Inputs/fold.c, Clang -O0. The byte parity test aliases the word spill.
+# Neither access can be recovered as an independent typed local.
+# STACK: stack[-48, -40) : i64
+# STACK-NEXT: 0x1020 write
+# STACK-NEXT: 0x1068 read from mem.6, mem.10, mem.11{{$}}
+# STACK: 0x10b0 read from mem.6, mem.10, mem.11{{$}}
+# STACK: stack[-64, -56) : i64 overlapping
+# STACK-NEXT: 0x1054 write
+# STACK-NEXT: 0x1074 read{{$}}
+# STACK-NEXT: 0x1084 read{{$}}
+# STACK-NEXT: stack[-64, -63) : i8 overlapping
+# STACK-NEXT: 0x1058 read{{$}}
+
+# MIL: 0x1010 {{local[0-9]+}} = arg0
+# MIL-NEXT: 0x1014 {{local[0-9]+}} = arg1
+# MIL-NEXT: 0x1018 {{local[0-9]+}} = arg2
+# MIL: 0x1054 [[MEM:mem\.[0-9]+]] = store({{.*}}, [[REF:\[t[0-9]+ \+ -64\]]] : i64,
+# MIL-NEXT: 0x1058 [[BYTE:t[0-9]+]] = zext(load([[MEM]], [[REF]] : i8)) : i64
+# MIL-NEXT: 0x105c [[PARITY:t[0-9]+]] = [[BYTE]] & 1
+# MIL-NEXT: 0x1060 scf.if([[PARITY]] == 0)
+
+13 01 01 fc             # 1000: addi sp, sp, -0x40
+23 3c 11 02             # 1004: sd ra, 0x38(sp)
+23 38 81 02             # 1008: sd s0, 0x30(sp)
+13 04 01 04             # 100c: addi s0, sp, 0x40
+23 34 a4 fe             # 1010: sd a0, -0x18(s0)
+23 30 b4 fe             # 1014: sd a1, -0x20(s0)
+23 3c c4 fc             # 1018: sd a2, -0x28(s0)
+03 35 84 fd             # 101c: ld a0, -0x28(s0)
+23 38 a4 fc             # 1020: sd a0, -0x30(s0)
+13 05 00 00             # 1024: li a0, 0x0
+23 34 a4 fc             # 1028: sd a0, -0x38(s0)
+6f 00 40 00             # 102c: j 0x1030
+03 35 84 fc             # 1030: ld a0, -0x38(s0)
+83 35 04 fe             # 1034: ld a1, -0x20(s0)
+63 7c b5 06             # 1038: bgeu a0, a1, 0x10b0
+6f 00 40 00             # 103c: j 0x1040
+03 35 84 fe             # 1040: ld a0, -0x18(s0)
+83 35 84 fc             # 1044: ld a1, -0x38(s0)
+93 95 35 00             # 1048: slli a1, a1, 0x3
+33 05 b5 00             # 104c: add a0, a0, a1
+03 35 05 00             # 1050: ld a0, 0x0(a0)
+23 30 a4 fc             # 1054: sd a0, -0x40(s0)
+03 45 04 fc             # 1058: lbu a0, -0x40(s0)
+13 75 15 00             # 105c: andi a0, a0, 0x1
+63 02 05 02             # 1060: beqz a0, 0x1084
+6f 00 40 00             # 1064: j 0x1068
+83 35 04 fd             # 1068: ld a1, -0x30(s0)
+13 95 55 00             # 106c: slli a0, a1, 0x5
+33 05 b5 00             # 1070: add a0, a0, a1
+83 35 04 fc             # 1074: ld a1, -0x40(s0)
+33 45 b5 00             # 1078: xor a0, a0, a1
+23 38 a4 fc             # 107c: sd a0, -0x30(s0)
+6f 00 c0 01             # 1080: j 0x109c
+03 35 04 fc             # 1084: ld a0, -0x40(s0)
+93 55 15 00             # 1088: srli a1, a0, 0x1
+03 35 04 fd             # 108c: ld a0, -0x30(s0)
+33 05 b5 00             # 1090: add a0, a0, a1
+23 38 a4 fc             # 1094: sd a0, -0x30(s0)
+6f 00 40 00             # 1098: j 0x109c
+6f 00 40 00             # 109c: j 0x10a0
+03 35 84 fc             # 10a0: ld a0, -0x38(s0)
+13 05 15 00             # 10a4: addi a0, a0, 0x1
+23 34 a4 fc             # 10a8: sd a0, -0x38(s0)
+6f f0 5f f8             # 10ac: j 0x1030
+03 35 04 fd             # 10b0: ld a0, -0x30(s0)
+83 30 81 03             # 10b4: ld ra, 0x38(sp)
+03 34 01 03             # 10b8: ld s0, 0x30(sp)
+13 01 01 04             # 10bc: addi sp, sp, 0x40
+67 80 00 00             # 10c0: ret

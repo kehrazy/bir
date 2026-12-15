@@ -60,7 +60,9 @@ def build(test, temp):
     )
     offsets = {
         int(pc, 16) - 0x1000: " ".join(asm.split()).split(" <")[0]
-        for pc, asm in re.findall(r"^\s*([0-9a-f]+):\s+([^\n]+)", disassembly, re.M)
+        for pc, asm in re.findall(
+            r"^\s*([0-9a-f]+):\s+([^\n]+)", disassembly, re.MULTILINE
+        )
     }
     if not code or min(offsets) != 0 or max(offsets) >= len(code):
         raise ValueError(f"{test}: unexpected .text layout")
