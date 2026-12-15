@@ -34,3 +34,10 @@ db e4
 # CHECK-NEXT: parallel_store(ftop, fc1) = (load(ftop) + 1, 0 : i1)
 d9 f6
 d9 f7
+
+# WAIT checks the exception summary before FNSTCW reads the control word.
+# CHECK-LABEL: scf.if (trunc(load(fsw) u>> 7) : i1)
+# CHECK-NEXT: trap 16 : i8
+# CHECK-NEXT: }
+# CHECK-NEXT: [load(rax)] : i16 = load(fcw)
+9b d9 38

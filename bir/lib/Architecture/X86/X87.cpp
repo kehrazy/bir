@@ -416,6 +416,18 @@ FailureOr<Instruction *> X86::Lifter::liftX87() {
     update.write(arch.st[1], b.atan2(readX87Operand(1), readX87Operand(0),
                                      getRoundingMode()));
     return update.commit(operands.x87Pops);
+  case XED_ICLASS_FWAIT: {
+    // ES is set when an unmasked x87 exception is pending. WAIT delivers
+    // the deferred floating-point error before the next instruction.
+    Value pending = b.trunc(
+        b.getI1Type(), b.lshr(b.load(arch.fsw), b.constant(b.getI16Type(), 7)));
+    return b
+        .create<scf::If>(pending,
+                         [&](OpBuilder &, Location) {
+                           b.trap(b.constant(b.getI8Type(), 16));
+                         })
+        .getInstruction();
+  }
   case XED_ICLASS_FFREE:
   case XED_ICLASS_FFREEP:
     update.free(getStorage(std::get<Operands::Storage>(operands.inputs[0])));
