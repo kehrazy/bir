@@ -35,6 +35,12 @@ private:
   Value getCacheLineAddress();
   Instruction *writeEDXEAX(Value value, Value auxiliary = {});
   Instruction *liftMSR(bool write, bool user);
+  enum class SaveKind { Standard, Optimized, Compact, Supervisor };
+  Value getEnabledComponents(bool supervisor);
+  Value getStateAreaAddress();
+  Value checkStateArea(Value base, bool supervisor);
+  Instruction *liftSaveState(SaveKind kind, bool widePointers);
+  Instruction *liftRestoreState(bool supervisor, bool widePointers);
   Instruction *guardTransfer(Value valid, llvm::function_ref<void()> transfer);
   Instruction *liftInterruptFlag(bool enable);
   Value getPrivilegeLevel();

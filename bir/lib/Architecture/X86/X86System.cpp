@@ -205,3 +205,78 @@ Instruction *X86::Lifter::liftInterruptFlag(bool enable) {
       },
       [&](OpBuilder &, Location) { update(interrupt); });
 }
+
+Value X86::Lifter::getEnabledComponents(bool supervisor) {
+  Value enabled = b.load(inst.arch->xcr0);
+  if (!supervisor)
+    return enabled;
+  // IA32_XSS selects supervisor components independently of XCR0.
+  Value xss = b.create<x86::MSR>(RefType::get(b.getI64Type()),
+                                 b.constant(b.getI32Type(), 0xda0));
+  return b.bitOr(enabled, b.load(xss));
+}
+
+Value X86::Lifter::getStateAreaAddress() {
+  return operands.memory.getAddress(b, inst.arch->getLinearAddressType());
+}
+
+Value X86::Lifter::checkStateArea(Value base, bool supervisor) {
+  Type type = base.getType();
+  Value low = b.bitAnd(base, b.constant(type, 63));
+  Value aligned = b.eq(low, b.constant(type, 0));
+  if (!supervisor)
+    return aligned;
+  return b.bitAnd(aligned,
+                  b.eq(getPrivilegeLevel(), b.constant(b.getI2Type(), 0)));
+}
+
+/// The request mask selects the layout even when initial or unmodified
+/// state needs no payload. Standard images retain unrequested header bits.
+Instruction *X86::Lifter::liftSaveState(SaveKind kind, bool widePointers) {
+  const X86 &arch = *inst.arch;
+  bool supervisor = kind == SaveKind::Supervisor;
+  bool compact = supervisor || kind == SaveKind::Compact;
+  bool modified = supervisor || kind == SaveKind::Optimized;
+  Value base = getStateAreaAddress();
+  return guardTransfer(checkStateArea(base, supervisor), [&] {
+    auto type = b.getI64Type();
+    Value pair = join(b.load(arch.edx), b.load(arch.eax));
+    Value requested = b.bitAnd(pair, getEnabledComponents(supervisor));
+    Value area = b.deref(b.getI8Type(), base);
+    Value state = b.deref(type, b.add(base, 512));
+    Value active = b.load(arch.xinuse);
+    Value layout;
+    if (compact) {
+      // A non-default MXCSR forces the SSE payload even when the XMM
+      // registers are all at their initial values.
+      Value initial =
+          b.eq(b.load(arch.mxcsr), b.constant(b.getI32Type(), 0x1f80));
+      Value sse = b.select(initial, b.constant(type, 0), b.constant(type, 2));
+      active = b.bitOr(active, sse);
+      layout = b.bitOr(requested, b.constant(type, INT64_MIN));
+    } else {
+      layout = b.constant(type, 0);
+      // Standard format always saves the MXCSR pair when SSE or AVX
+      // was requested. This includes XSAVEOPT with an empty payload mask.
+      Value mask = b.bitAnd(requested, b.constant(type, 6));
+      b.create<scf::If>(
+          b.ult(b.constant(type, 0), mask), [&](OpBuilder &, Location) {
+            b.parallelStore({b.deref(b.getI32Type(), b.add(base, 24)),
+                             b.deref(b.getI32Type(), b.add(base, 28))},
+                            {b.load(arch.mxcsr), b.load(arch.mxcsrMask)});
+          });
+    }
+    Value present = b.bitAnd(requested, active);
+    Value selected = kind == SaveKind::Standard ? requested : present;
+    b.create<x86::SaveComponents>(area, selected, layout,
+                                  modified ? b.getUnitAttr() : UnitAttr(),
+                                  widePointers ? b.getUnitAttr() : UnitAttr());
+    if (compact) {
+      Value format = b.deref(type, b.add(base, 520));
+      b.parallelStore({state, format}, {present, layout});
+    } else {
+      Value keep = b.bitXor(requested, b.constant(type, -1));
+      b.store(state, b.bitOr(b.bitAnd(b.load(state), keep), present));
+    }
+  });
+}
