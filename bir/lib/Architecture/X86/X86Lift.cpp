@@ -99,6 +99,7 @@ private:
   Value getMaskedCount(unsigned index, Type type, unsigned width);
   Instruction *liftBitTest();
   Instruction *liftBitExtract();
+  Instruction *liftTrailingBits();
   Instruction *liftFunnelShift(bool left, bool rotate);
   Instruction *liftUnpack(bool high);
   Instruction *liftBlockShuffle();
@@ -1207,6 +1208,57 @@ Instruction *X86::Lifter::liftShuffle(unsigned groupSize, unsigned start) {
   return writeOperand(0, b.create<vector::Shuffle>(lhs, rhs, indices));
 }
 
+/// BMI and TBM combine a carry-producing arithmetic expression with a
+/// logical expression that sets SF and ZF. Keep the writes on their
+/// respective producers so rewriting either updates the next condition.
+static std::pair<x86::FlagsAttr, x86::FlagsAttr>
+splitCarry(x86::FlagsAttr flags) {
+  if (!flags)
+    return {};
+  auto *ctx = flags.getContext();
+  auto cf = x86::CFAttr::get(ctx);
+  auto rest = llvm::to_vector(flags.getWrittenFlags());
+  llvm::erase(rest, cf);
+  return {x86::FlagsAttr::get(ctx, {}, {cf}, {}, false),
+          x86::FlagsAttr::get(ctx, {}, rest, flags.getUndefinedFlags(), false)};
+}
+
+Instruction *X86::Lifter::liftTrailingBits() {
+  auto [carry, flags] = splitCarry(inst.getFlags());
+  Value x = readOperand(0);
+  auto invert = [&](Value value) -> Value {
+    return b.bitXor(value, b.constant(value.getType(), -1));
+  };
+  switch (inst.getIClass()) {
+  case XED_ICLASS_BLSI:
+    return writeOperand(0, b.bitAnd(x, b.sub(0, x, carry), flags));
+  case XED_ICLASS_BLSR:
+    return writeOperand(0, b.bitAnd(x, b.sub(x, 1, carry), flags));
+  case XED_ICLASS_BLSMSK:
+    return writeOperand(0, b.bitXor(x, b.sub(x, 1, carry), flags));
+  case XED_ICLASS_BLSFILL:
+    return writeOperand(0, b.bitOr(x, b.sub(x, 1, carry), flags));
+  case XED_ICLASS_BLSIC:
+    return writeOperand(0, b.bitOr(invert(x), b.sub(x, 1, carry), flags));
+  case XED_ICLASS_TZMSK:
+    return writeOperand(0, b.bitAnd(invert(x), b.sub(x, 1, carry), flags));
+  case XED_ICLASS_BLCFILL:
+    return writeOperand(0, b.bitAnd(x, b.add(x, 1, carry), flags));
+  case XED_ICLASS_BLCI:
+    return writeOperand(0, b.bitOr(x, invert(b.add(x, 1, carry)), flags));
+  case XED_ICLASS_BLCIC:
+    return writeOperand(0, b.bitAnd(invert(x), b.add(x, 1, carry), flags));
+  case XED_ICLASS_BLCMSK:
+    return writeOperand(0, b.bitXor(x, b.add(x, 1, carry), flags));
+  case XED_ICLASS_BLCS:
+    return writeOperand(0, b.bitOr(x, b.add(x, 1, carry), flags));
+  case XED_ICLASS_T1MSKC:
+    return writeOperand(0, b.bitOr(invert(x), b.add(x, 1, carry), flags));
+  default:
+    llvm_unreachable("expected a trailing bit operation");
+  }
+}
+
 /// BEXTR uses the low two bytes of a register or immediate. Shifts past
 /// the end yield zero, so a length at least as large as the word produces
 /// an all-ones mask and a start beyond the last bit produces zero.
@@ -2158,6 +2210,19 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_NEG_LOCK:
   case XED_ICLASS_NEG:
     return writeOperand(0, b.sub(0, readOperand(0), flags));
+  case XED_ICLASS_BLSI:
+  case XED_ICLASS_BLSR:
+  case XED_ICLASS_BLSMSK:
+  case XED_ICLASS_BLSFILL:
+  case XED_ICLASS_BLSIC:
+  case XED_ICLASS_TZMSK:
+  case XED_ICLASS_BLCFILL:
+  case XED_ICLASS_BLCI:
+  case XED_ICLASS_BLCIC:
+  case XED_ICLASS_BLCMSK:
+  case XED_ICLASS_BLCS:
+  case XED_ICLASS_T1MSKC:
+    return liftTrailingBits();
   case XED_ICLASS_BEXTR:
   case XED_ICLASS_BEXTR_XOP:
     return liftBitExtract();
