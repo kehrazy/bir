@@ -1,0 +1,47 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# The sixteen response rows share the input, its quieted payload and
+# signed infinity. The low nibble selects the quiet NaN response.
+# CHECK-LABEL: xmm0 = bitcast(vector.shuffle(
+# CHECK-SAME: load(xmm0)
+# CHECK-SAME: load(mxcsr) u>> 6
+# CHECK-SAME: load(xmm1)
+# CHECK-SAME: | 2143289344
+# CHECK-SAME: & -2147483648 | 2139095040
+# CHECK-SAME: vector<12x4xi32>
+# CHECK-SAME: array<i64: 0, 1, 2, 4, 5, 6, 3, 7, 8, 9, 10, 11, 12, 13, 14, 15>
+# CHECK-SAME: load(xmm2)
+# CHECK-SAME: u>> select((is_fpclass(bitcast(load(xmm1)) : vector<4xf32>, 2 : i32)
+# CHECK-SAME: 0 : vector<4xi32>
+# CHECK-SAME: == bitcast(1.0 : vector<4xf32>)
+# CHECK-SAME: * 4 & 15) * 4 + vector.step()
+62 f3 75 08 54 c2 00
+
+# Broadcast one table from memory. Disabled lanes contribute neither
+# a value nor an exception to the OR reduction into MXCSR.
+# CHECK-LABEL: parallel_store(zmm3, mxcsr) = (bitcast(select(bitcast(trunc(load(k2))
+# CHECK-SAME: vector.broadcast(vector.maskedload([load(rcx)] : vector<1xf64>
+# CHECK-SAME: * 4 & 15) * 8 + vector.step()
+# CHECK-SAME: 0.0 : vector<8xf64>
+# CHECK-SAME: vector.reduction<or>(select(bitcast(trunc(load(k2))
+# CHECK-SAME: 0 : vector<8xi32>) : vector<8xi32>, load(mxcsr)
+62 f3 dd da 54 19 ff
+
+# Preserve xmm5's low lane under the mask, copy upper lanes from xmm6
+# and set both sticky bits for zero (5 in dword 2).
+# CHECK-LABEL: parallel_store(xmm5, mxcsr)
+# CHECK-SAME: trunc(load(xmm7))
+# CHECK-SAME: bitcast(trunc(load(xmm5)) : i32)
+# CHECK-SAME: bitcast(load(xmm6)) : vector<4xf32>
+# CHECK-SAME: array<i64: 0, 2, 3, 4>
+# CHECK-SAME: vector.reduction<or>(select(bitcast(trunc(load(k1))
+# CHECK-SAME: vector.shuffle(bitcast(92233720368547758080 : i256)
+62 f3 4d 09 55 ef 03
+
+# SAE suppresses the MXCSR update even with every report enabled.
+# CHECK-LABEL: xmm1 = bitcast((vector.shuffle(
+# CHECK-SAME: & -9223372036854775808 | 9218868437227405312
+# CHECK-SAME: bitcast(load(xmm2)) : vector<2xf64>
+# CHECK-SAME: array<i64: 0, 2>
+# CHECK-NOT: vector.reduction
+62 f3 ed 18 55 cb ff

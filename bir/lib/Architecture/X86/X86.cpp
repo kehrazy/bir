@@ -895,9 +895,14 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
   // Scalar VEX and EVEX operations copy the high XMM lanes from the first
   // source. In legacy arithmetic and FMA3 this is the old destination.
   if (scalar && vectorType && inputs.size() >= 2 &&
-      xed_decoded_inst_get_category(xed) != XED_CATEGORY_FMA4)
-    if (auto *source = std::get_if<Storage>(&inputs.front()))
+      xed_decoded_inst_get_category(xed) != XED_CATEGORY_FMA4) {
+    // FIXUP also reads its destination for response zero, but copies
+    // upper lanes from the first source encoded in EVEX.vvvv.
+    bool fixup = inst.getIClass() == XED_ICLASS_VFIXUPIMMSS ||
+                 inst.getIClass() == XED_ICLASS_VFIXUPIMMSD;
+    if (auto *source = std::get_if<Storage>(&inputs[fixup ? 1 : 0]))
       upperSource = dyn_cast<Value>(*source);
+  }
   if (memory.elementType && indexed) {
     // Both vectors have the same number of active lanes. The wider of
     // an index and a data element determines how many fit in VL bits.

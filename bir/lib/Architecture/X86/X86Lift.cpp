@@ -1959,6 +1959,129 @@ Value X86::Lifter::testFloatClass(Value input, llvm::FPClassTest test) {
   return b.select(mask, b.isFPClass(input, flushed), result);
 }
 
+/// Build the sixteen possible responses as rows, one column per lane.
+/// Only the old destination, input, quieted input and signed infinity
+/// vary by lane. Broadcast all other responses from a single constant.
+Value X86::Lifter::getFixupResponses(Value previous, Value input) {
+  auto type = operands.vectorType;
+  auto fp = cast<FloatType>(type.getElementType());
+  auto &semantics = fp.getFloatSemantics();
+  unsigned width = fp.getWidth();
+  int64_t n = type.getShape().front();
+  auto bits = getIntSameWidth(type);
+  auto row = b.getVectorType({1, n}, b.getIntegerType(width));
+
+  Value src = b.bitcast(bits, input);
+  auto pattern = [&](const APFloat &value) {
+    return b.constant(bits, value.bitcastToAPInt().getSExtValue());
+  };
+  Value quiet = b.bitOr(src, pattern(APFloat::getQNaN(semantics)));
+  Value sign =
+      b.bitAnd(src, b.constant(bits, APInt::getSignMask(width).getSExtValue()));
+  Value infinity = b.bitOr(sign, pattern(APFloat::getInf(semantics)));
+  auto pair = [&](Value x, Value y) -> Value {
+    return b.create<vector::Shuffle>(b.bitcast(row, x), b.bitcast(row, y),
+                                     ArrayRef<int64_t>{0, 1});
+  };
+  Value dynamic =
+      b.create<vector::Shuffle>(pair(previous, src), pair(quiet, infinity),
+                                ArrayRef<int64_t>{0, 1, 2, 3});
+
+  APInt constants(12 * width, 0);
+  unsigned offset = 0;
+  auto append = [&](const APFloat &value) {
+    constants.insertBits(value.bitcastToAPInt(), offset);
+    offset += width;
+  };
+  append(APFloat::getQNaN(semantics, /*Negative=*/true));
+  append(APFloat::getInf(semantics, /*Negative=*/true));
+  append(APFloat::getInf(semantics));
+  append(APFloat::getZero(semantics, /*Negative=*/true));
+  append(APFloat::getZero(semantics));
+  for (double value : {-1., 1., 0.5, 90., llvm::numbers::pi_v<double> / 2})
+    append(b.getFloatAttr(fp, value).getValue());
+  append(APFloat::getLargest(semantics));
+  append(APFloat::getLargest(semantics, /*Negative=*/true));
+  Value packed = b.constant(
+      b.getIntegerAttr(b.getIntegerType(constants.getBitWidth()), constants));
+  auto element = row.getElementType();
+  Value column = b.bitcast(b.getVectorType({12, 1}, element), packed);
+  Value fixed =
+      b.create<vector::Broadcast>(b.getVectorType({12, n}, element), column);
+  // Move signed infinity to response six, after the three fixed specials.
+  static constexpr int64_t order[] = {0, 1, 2,  4,  5,  6,  3,  7,
+                                      8, 9, 10, 11, 12, 13, 14, 15};
+  Value responses = b.create<vector::Shuffle>(dynamic, fixed, order);
+  return b.bitcast(b.getVectorType({16 * n}, fp), responses);
+}
+
+Instruction *X86::Lifter::liftFixup() {
+  auto type = operands.vectorType;
+  auto bits = getIntSameWidth(type);
+  unsigned n = type.getShape().front();
+  Value old = readOperand(0), source = readOperand(1);
+  Value table = b.bitcast(bits, readOperand(2));
+
+  // Classify before performing any floating-point arithmetic. A signaling
+  // NaN must select a different nibble from a quiet NaN. DAZ applies only
+  // to the source under test, never to the saved destination.
+  Value daz = b.trunc(b.getI1Type(), b.lshr(b.load(inst.arch->mxcsr),
+                                            b.constant(b.getI32Type(), 6)));
+  Value flush = b.bitAnd(b.create<vector::Broadcast>(getMaskType(type), daz),
+                         b.isFPClass(source, llvm::fcSubnormal | llvm::fcZero));
+  Value input = b.select(flush, b.constant(type, 0.0), source);
+  auto choose = [&](Value condition, unsigned index, Value other) -> Value {
+    return b.select(condition, b.constant(bits, index), other);
+  };
+  Value token =
+      choose(b.isFPClass(source, llvm::fcNegative), 6, b.constant(bits, 7));
+  token = choose(b.isFPClass(source, llvm::fcPosInf), 5, token);
+  token = choose(b.isFPClass(source, llvm::fcNegInf), 4, token);
+  Value one = b.bitcast(bits, b.constant(type, 1.0));
+  token = choose(b.eq(b.bitcast(bits, source), one), 3, token);
+  token = choose(b.bitOr(flush, b.isFPClass(source, llvm::fcZero)), 2, token);
+  token = choose(b.isFPClass(source, llvm::fcSNan), 1, token);
+  token = choose(b.isFPClass(source, llvm::fcQNan), 0, token);
+
+  Value action = b.bitAnd(b.lshr(table, b.mul(token, 4)), b.constant(bits, 15));
+  Value indices = action;
+  if (n > 1)
+    indices =
+        b.add(b.mul(action, n), b.create<vector::Step>(cast<VectorType>(bits)));
+  Value responses = getFixupResponses(old, input);
+  Value result =
+      b.create<vector::Shuffle>(responses, b.constant(type, 0.0), indices);
+  unsigned report = *operands.getControlByte();
+  if (!report || operands.suppressExceptions)
+    return writeOperand(0, result, old);
+
+  // The immediate selects sticky invalid (bit 0) and divide-by-zero
+  // (bit 2) reports. Disabled lanes contribute neither exception.
+  APInt reports(256, 0);
+  auto set = [&](unsigned index, unsigned invalid, unsigned divide = 0) {
+    unsigned status = (report & invalid ? 1 : 0) | (report & divide ? 4 : 0);
+    reports.insertBits(status, 32 * index, 32);
+  };
+  set(1, 16);
+  set(2, 2, 1);
+  set(3, 8, 4);
+  set(4, 32);
+  set(5, 128);
+  set(6, 64);
+  auto entries = b.getVectorType({8}, b.getI32Type());
+  Value packed = b.constant(b.getIntegerAttr(b.getIntegerType(256), reports));
+  Value exceptions = b.create<vector::Shuffle>(b.bitcast(entries, packed),
+                                               b.constant(entries, 0), token);
+  if (operands.mask)
+    exceptions =
+        b.select(getMask(), exceptions, b.constant(exceptions.getType(), 0));
+  Value dest = getStorage(operands.outputs.front()), mxcsr = inst.arch->mxcsr;
+  Value status = b.create<vector::Reduction>(vector::CombiningKind::OR,
+                                             exceptions, b.load(mxcsr));
+  return b.parallelStore({dest, mxcsr},
+                         {getVectorWriteback(dest, result, old), status});
+}
+
 Instruction *X86::Lifter::liftGetExponent() {
   Value input = readOperand(operands.inputs.size() - 1);
   auto parts = b.frexp(input);
@@ -4463,6 +4586,11 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VGETMANTSS:
   case XED_ICLASS_VGETMANTSD:
     return liftGetMantissa();
+  case XED_ICLASS_VFIXUPIMMPS:
+  case XED_ICLASS_VFIXUPIMMPD:
+  case XED_ICLASS_VFIXUPIMMSS:
+  case XED_ICLASS_VFIXUPIMMSD:
+    return liftFixup();
   case XED_ICLASS_VGETEXPBF16:
   case XED_ICLASS_VGETEXPPH:
   case XED_ICLASS_VGETEXPPS:

@@ -148,6 +148,8 @@ private:
   Instruction *liftGetExponent();
   Value getUnbiasedExponent(Value input, Value exponent);
   Instruction *liftGetMantissa();
+  Instruction *liftFixup();
+  Value getFixupResponses(Value previous, Value input);
   Instruction *liftScale();
   Value scaleByPowerOfTwo(Value input, Value power);
   Value propagateNaN(Value input, Value result);
