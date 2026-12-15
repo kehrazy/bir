@@ -3025,6 +3025,13 @@ Value X86::Lifter::mergeArithmeticFlags(Value bits) {
   return b.bitOr(other, bits, effects);
 }
 
+Instruction *X86::Lifter::writeCarry(Value carry) {
+  Value reg = inst.arch->rflags;
+  Value preserved = b.bitAnd(b.load(reg), b.constant(reg.getType(), -2));
+  Value bit = b.zext(reg.getType(), carry);
+  return b.store(reg, b.bitOr(preserved, bit, b.getAttr<x86::CarryBitAttr>()));
+}
+
 FailureOr<Instruction *> X86::Lifter::liftConditionalCompare(bool test) {
   // Both paths access a memory operand. Share its address expression,
   // but keep each load in the block in which it executes.
@@ -6390,13 +6397,8 @@ FailureOr<Instruction *> X86::Lifter::lift() {
         .store(inst.arch->uif,
                b.constant(b.getI1Type(), inst.getIClass() == XED_ICLASS_STUI))
         .getInstruction();
-  case XED_ICLASS_TESTUI: {
-    Value reg = inst.arch->rflags;
-    Value preserved = b.bitAnd(b.load(reg), b.constant(reg.getType(), -2));
-    Value bit = b.zext(reg.getType(), b.load(inst.arch->uif));
-    return b.store(reg, b.bitOr(preserved, bit, b.getAttr<x86::CarryBitAttr>()))
-        .getInstruction();
-  }
+  case XED_ICLASS_TESTUI:
+    return writeCarry(b.load(inst.arch->uif));
   case XED_ICLASS_FXSAVE:
   case XED_ICLASS_FXSAVE64:
     return liftFXState(/*save=*/true, inst.getIClass() == XED_ICLASS_FXSAVE64);
@@ -6529,6 +6531,24 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return liftEnqueue();
   case XED_ICLASS_SENDUIPI:
     return liftSendUserInterrupt();
+  case XED_ICLASS_LWPINS:
+  case XED_ICLASS_LWPVAL: {
+    // Both records contain the instruction address and the low half
+    // of the immediate. The first GPR fills a full qword in the record.
+    Value value = readOperand(0);
+    if (value.getType() != b.getI64Type())
+      value = b.zext(b.getI64Type(), value);
+    Value data = readOperand(1);
+    Value address = b.constant(b.getI64Type(), inst.loc.getOffset());
+    auto tag =
+        std::get<IntegerAttr>(operands.inputs[2]).getValue().getZExtValue();
+    Value id = b.constant(b.getI16Type(), tag & 0xffff);
+    if (inst.getIClass() == XED_ICLASS_LWPVAL)
+      return b.create<x86::SampleProfileValue>(id, data, address, value)
+          .getInstruction();
+    return writeCarry(b.create<x86::InsertProfileEvent>(b.getI1Type(), id, data,
+                                                        address, value));
+  }
   case XED_ICLASS_LLWPCB:
   case XED_ICLASS_SLWPCB: {
     Value base = inst.arch->dsbase

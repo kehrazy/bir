@@ -948,6 +948,37 @@ def X86_FlushProfile : X86_Op<"flush_profile", [
   let assemblyFormat = "`(` $segmentBase `)` `:` type($offset) attr-dict";
 }
 
+class X86_ProfileEvent<string name> : X86_Op<name, [
+    MemoryEffects<[MemRead, MemWrite]>]> {
+  let arguments = (ins Bits<16>:$tag, Bits<32>:$data, Bits<64>:$address,
+                       Bits<64>:$value);
+  let assemblyFormat = "`(` $tag `,` $data `,` $address `,` $value `)` attr-dict";
+}
+
+def X86_InsertProfileEvent : X86_ProfileEvent<"insert_profile_event"> {
+  let summary = "Append a software event to the lightweight profiling buffer";
+  let description = [{
+    While profiling is active, record event 255 with the executing
+    processor's core ID and optional timestamp. Return true when a full
+    synchronized buffer prevents the producer offset from advancing.
+    Continuous mode wraps instead. Disabled profiling returns false.
+  }];
+  let results = (outs Bits<1>:$full);
+  let assemblyFormat = [{
+    `(` $tag `,` $data `,` $address `,` $value `)` `:` type($full) attr-dict
+  }];
+}
+
+def X86_SampleProfileValue : X86_ProfileEvent<"sample_profile_value"> {
+  let summary = "Count a programmed value sample";
+  let description = [{
+    If event 1 is enabled, decrement its counter. On underflow append
+    a record containing the tag, data, instruction address and value,
+    then reload the programmed interval. Buffer overflow updates the
+    missed-event count without changing flags.
+  }];
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",
