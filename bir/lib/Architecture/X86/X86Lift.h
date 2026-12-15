@@ -30,6 +30,7 @@ private:
   Value getTileIndex();
   Instruction *liftTileInsert(bool column);
   Instruction *liftTileExtract();
+  Instruction *liftTileIntegerProduct(bool lhsSigned, bool rhsSigned);
   Instruction *liftTileZero();
   Value getTileField(Value config, unsigned byte, unsigned width);
   std::pair<Value, Value> getTileShape(Value config, Value tile);

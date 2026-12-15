@@ -1,0 +1,21 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# A group of four bytes from each ZMM contributes to every output dword.
+# CHECK: tmm1 = bitcast((vector.multi_reduction<add>(vector.broadcast(sext(bitcast(load(zmm2)) : vector<16x1x4xi8>
+# CHECK-SAME: vector<16x16x4xi32> * vector.broadcast(sext(bitcast(load(zmm3)) : vector<16x4xi8>
+# CHECK-SAME: bitcast(load(tmm1)) : vector<16x16xi32>) [2] : vector<16x16xi32>
+62 f2 67 48 5e ca
+
+# Signedness is independent on each side.
+# CHECK-NEXT: tmm1 =
+# CHECK-SAME: sext(bitcast(load(zmm2))
+# CHECK-SAME: zext(bitcast(load(zmm3))
+# CHECK-NEXT: tmm1 =
+# CHECK-SAME: zext(bitcast(load(zmm2))
+# CHECK-SAME: sext(bitcast(load(zmm3))
+# CHECK-NEXT: tmm7 =
+# CHECK-SAME: zext(bitcast(load(zmm30))
+# CHECK-SAME: zext(bitcast(load(zmm31))
+62 f2 66 48 5e ca
+62 f2 65 48 5e ca
+62 92 04 40 5e fe

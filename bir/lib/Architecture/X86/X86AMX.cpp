@@ -277,3 +277,32 @@ Instruction *X86::Lifter::liftTileExtract() {
       {dest, inst.arch->tilecfg},
       {b.bitcast(dest.getType(), data), clearTileStart(config)});
 }
+
+/// Interpret one packed byte group per row or column and extend it
+/// before multiplication. The two inputs have independent signedness.
+static Value extendBytes(OpBuilder &b, Value input, ArrayRef<int64_t> shape,
+                         bool isSigned) {
+  Value bytes = b.bitcast(b.getVectorType(shape, b.getI8Type()), input);
+  auto type = b.getVectorType(shape, b.getI32Type());
+  if (isSigned)
+    return b.sext(type, bytes);
+  return b.zext(type, bytes);
+}
+
+Instruction *X86::Lifter::liftTileIntegerProduct(bool lhsSigned,
+                                                 bool rhsSigned) {
+  Value tile = getStorage(operands.outputs.front());
+  auto words = b.getVectorType({16, 16}, b.getI32Type());
+  Value acc = b.bitcast(words, readOperand(0));
+
+  // ACE forms an outer product of sixteen groups of four bytes. Keep
+  // the byte position as the innermost reduction dimension.
+  Value lhs = extendBytes(b, readOperand(1), {16, 1, 4}, lhsSigned);
+  Value rhs = extendBytes(b, readOperand(2), {16, 4}, rhsSigned);
+  auto shape = b.getVectorType({16, 16, 4}, b.getI32Type());
+  Value product = b.mul(b.create<vector::Broadcast>(shape, lhs),
+                        b.create<vector::Broadcast>(shape, rhs));
+  Value sum = b.create<vector::MultiDimReduction>(
+      vector::CombiningKind::ADD, product, acc, ArrayRef<int64_t>{2});
+  return b.store(tile, b.bitcast(tile.getType(), sum));
+}

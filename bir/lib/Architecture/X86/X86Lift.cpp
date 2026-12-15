@@ -3463,6 +3463,14 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_TCVTROWPS2PHH:
   case XED_ICLASS_TCVTROWPS2PHL:
     return liftTileExtract();
+  case XED_ICLASS_TOP4BSSD:
+    return liftTileIntegerProduct(/*lhsSigned=*/true, /*rhsSigned=*/true);
+  case XED_ICLASS_TOP4BSUD:
+    return liftTileIntegerProduct(/*lhsSigned=*/true, /*rhsSigned=*/false);
+  case XED_ICLASS_TOP4BUSD:
+    return liftTileIntegerProduct(/*lhsSigned=*/false, /*rhsSigned=*/true);
+  case XED_ICLASS_TOP4BUUD:
+    return liftTileIntegerProduct(/*lhsSigned=*/false, /*rhsSigned=*/false);
   case XED_ICLASS_TILEZERO:
     return liftTileZero();
   case XED_ICLASS_TILELOADD:
