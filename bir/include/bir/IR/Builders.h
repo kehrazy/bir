@@ -23,6 +23,7 @@ class Add;
 class AddCarry;
 class And;
 class Bitcast;
+class BitReverse;
 class Call;
 class Constant;
 class CountLeadingZeros;
@@ -336,6 +337,7 @@ public:
   Trap trap(Value code);
 
   CountLeadingZeros ctlz(Value input, FlagWriteAttrInterface flags = nullptr);
+  BitReverse bitReverse(Value input);
   CountTrailingZeros cttz(Value input, FlagWriteAttrInterface flags = nullptr);
   CtPop ctpop(Value input, FlagWriteAttrInterface flags = nullptr);
 

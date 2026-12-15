@@ -347,6 +347,10 @@ CountLeadingZeros OpBuilder::ctlz(Value input, FlagWriteAttrInterface flags) {
   return CountLeadingZeros::create(*this, input, flags);
 }
 
+BitReverse OpBuilder::bitReverse(Value input) {
+  return BitReverse::create(*this, input);
+}
+
 CountTrailingZeros OpBuilder::cttz(Value input, FlagWriteAttrInterface flags) {
   return CountTrailingZeros::create(*this, input, flags);
 }

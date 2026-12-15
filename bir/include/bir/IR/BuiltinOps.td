@@ -303,6 +303,18 @@ class BIR_CountOp<string mnemonic> : BIR_Op<mnemonic, [
   let assemblyFormat = "`(` $input `)` attr-dict";
 }
 
+def BIR_BitReverse : BIR_Op<"bitreverse", [
+    NoMemoryEffect, SameOperandsAndResultType]> {
+  let summary = "Reverse the order of the bits in each integer";
+  let description = [{
+    Bit i of an N-bit element becomes bit N-1-i of that element. As with
+    llvm.bitreverse, the order of the vector elements is unchanged.
+  }];
+  let arguments = (ins BitsLike:$input);
+  let results = (outs BitsLike:$result);
+  let assemblyFormat = "`(` $input `)` attr-dict";
+}
+
 def BIR_CountLeadingZeros : BIR_CountOp<"ctlz"> {
   let summary = "Count leading zero bits in each integer";
   let description = [{ A zero input yields the element width. }];

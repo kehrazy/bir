@@ -25,3 +25,11 @@ fshl(a : i32, b : i32, n : i32)
 
 // CHECK: fshr(x : vector<4xi16>, y : vector<4xi16>, counts : vector<4xi16>)
 fshr(x : vector<4xi16>, y : vector<4xi16>, counts : vector<4xi16>)
+
+// CHECK: bitreverse(word : i13)
+// GENERIC: "bitreverse"(word) : (i13) -> i13
+bitreverse(word : i13)
+
+// CHECK: bitreverse(bytes : vector<16xi8>)
+// GENERIC: "bitreverse"(bytes) : (vector<16xi8>) -> vector<16xi8>
+bitreverse(bytes : vector<16xi8>)
