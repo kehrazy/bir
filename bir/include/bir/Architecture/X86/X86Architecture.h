@@ -32,6 +32,8 @@ struct Features {
   bool tzcnt = true;
   bool prefetchIT = true;
   bool movrs = true;
+  bool cldemote = true;
+  bool wbnoinvd = true;
   bool pause = true;
 };
 } // namespace x86
@@ -47,6 +49,8 @@ public:
     id.AddBoolean(features.tzcnt);
     id.AddBoolean(features.prefetchIT);
     id.AddBoolean(features.movrs);
+    id.AddBoolean(features.cldemote);
+    id.AddBoolean(features.wbnoinvd);
     id.AddBoolean(features.pause);
   }
   x86::Mode getMode() const { return mode; }

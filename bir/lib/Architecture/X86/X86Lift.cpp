@@ -3235,6 +3235,13 @@ Instruction *X86::Lifter::liftLowMove(unsigned width) {
   return b.store(dest, value);
 }
 
+/// Cache operations identify a line by any one of its bytes. XED's
+/// nominal line size does not describe a 512-bit memory transfer.
+Value X86::Lifter::getCacheLineAddress() {
+  operands.memory.elementType = b.getI8Type();
+  return getStorage(&operands.memory);
+}
+
 Instruction *X86::Lifter::liftPrefetch(PrefetchKind kind, unsigned locality) {
   bool code = kind == PrefetchKind::Instruction;
   // PREFETCHIT0/1 retain their original NOP behavior for all addressing
@@ -3247,10 +3254,7 @@ Instruction *X86::Lifter::liftPrefetch(PrefetchKind kind, unsigned locality) {
     std::tie(base, indices) = getIndexedAddress();
     active = getMask();
   } else {
-    // The operand identifies a byte in the cache line. XED's nominal
-    // cache-line size does not describe a 512-bit memory transfer.
-    operands.memory.elementType = b.getI8Type();
-    base = getStorage(&operands.memory);
+    base = getCacheLineAddress();
   }
   auto hint = b.create<Prefetch>(
       base, indices, active,
@@ -5486,6 +5490,14 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VPERMT2PS:
   case XED_ICLASS_VPERMT2PD:
     return liftPermute(/*index=*/1);
+  case XED_ICLASS_CLFLUSH:
+    return b.create<x86::CLFlush>(getCacheLineAddress()).getInstruction();
+  case XED_ICLASS_CLFLUSHOPT:
+    return b.create<x86::CLFlushOpt>(getCacheLineAddress()).getInstruction();
+  case XED_ICLASS_CLWB:
+    return b.create<x86::CLWB>(getCacheLineAddress()).getInstruction();
+  case XED_ICLASS_CLDEMOTE:
+    return b.create<x86::CLDemote>(getCacheLineAddress()).getInstruction();
   case XED_ICLASS_PREFETCHIT0:
     return liftPrefetch(PrefetchKind::Instruction, 3);
   case XED_ICLASS_PREFETCHIT1:
@@ -6181,6 +6193,12 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return b.create<x86::MCommit>().getInstruction();
   case XED_ICLASS_PAUSE:
     return b.create<x86::Pause>().getInstruction();
+  case XED_ICLASS_INVD:
+    return b.create<x86::INVD>().getInstruction();
+  case XED_ICLASS_WBINVD:
+    return b.create<x86::WBINVD>().getInstruction();
+  case XED_ICLASS_WBNOINVD:
+    return b.create<x86::WBNOINVD>().getInstruction();
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));

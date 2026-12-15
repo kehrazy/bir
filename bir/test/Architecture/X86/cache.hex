@@ -1,0 +1,19 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# Any byte identifies the line. No instruction reads a 512-bit value.
+# CHECK: x86.clflush([load(rax) + 3] : i8)
+# CHECK-NEXT: x86.clflushopt([load(rax)] : i8)
+# CHECK-NEXT: x86.clwb([load(rax)] : i8)
+# CHECK-NEXT: x86.cldemote([load(rax)] : i8)
+0f ae 78 03
+66 0f ae 38
+66 0f ae 30
+0f 1c 00
+
+# Invalidation and writeback can also apply to the entire cache.
+# CHECK-LABEL: x86.invd
+# CHECK-NEXT: x86.wbinvd
+# CHECK-NEXT: x86.wbnoinvd
+0f 08
+0f 09
+f3 0f 09
