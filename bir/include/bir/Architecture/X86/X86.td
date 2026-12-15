@@ -14,7 +14,15 @@ def X86 : Architecture<"x86"> {
   let aliases = ["mode"];
   let options = [
     Option<"mode", "mode", "::bir::x86::Mode", "", "Machine mode",
-           "::bir::x86::getModeValues()">
+      [{::llvm::cl::values(
+        clEnumValN(::bir::x86::Mode::Long64, "long64", "64-bit"),
+        clEnumValN(::bir::x86::Mode::Compat32, "compat32", "32-bit compatibility"),
+        clEnumValN(::bir::x86::Mode::Compat16, "compat16", "16-bit compatibility"),
+        clEnumValN(::bir::x86::Mode::Legacy32, "legacy32", "32-bit protected"),
+        clEnumValN(::bir::x86::Mode::Legacy16, "legacy16", "16-bit protected"),
+        clEnumValN(::bir::x86::Mode::Real32, "real32", "32-bit real"),
+        clEnumValN(::bir::x86::Mode::Real16, "real16", "16-bit real")
+      )}]>
   ];
   let features = [
     Option<"lzcnt", "lzcnt", "bool", "true", "Decode F3 BSR as LZCNT">,

@@ -15,19 +15,6 @@
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/MathExtras.h"
 
-namespace bir::x86 {
-inline llvm::cl::ValuesClass getModeValues() {
-  return llvm::cl::values(
-      clEnumValN(Mode::Long64, "long64", "64-bit"),
-      clEnumValN(Mode::Compat32, "compat32", "32-bit compatibility"),
-      clEnumValN(Mode::Compat16, "compat16", "16-bit compatibility"),
-      clEnumValN(Mode::Legacy32, "legacy32", "32-bit protected"),
-      clEnumValN(Mode::Legacy16, "legacy16", "16-bit protected"),
-      clEnumValN(Mode::Real32, "real32", "32-bit real"),
-      clEnumValN(Mode::Real16, "real16", "16-bit real"));
-}
-} // namespace bir::x86
-
 namespace bir {
 #define GEN_ARCH_X86
 #include "bir/Architecture/Architectures.h.inc"
