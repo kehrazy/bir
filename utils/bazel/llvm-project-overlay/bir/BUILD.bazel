@@ -2,8 +2,10 @@
 # See https://llvm.org/LICENSE.txt for license information.
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
+load("@bazel_skylib//rules:common_settings.bzl", "string_list_flag")
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
 load("//mlir:tblgen.bzl", "gentbl_cc_library", "td_library")
+load(":riscv.bzl", "riscv_decoder")
 
 package(
     default_visibility = ["//visibility:public"],
@@ -493,6 +495,35 @@ cc_library(
         "//bir/third-party:XED",
         "//llvm:Support",
     ],
+)
+
+string_list_flag(
+    name = "riscv_bases",
+    build_setting_default = [
+        "rv32i",
+        "rv32e",
+        "rv64i",
+        "rv64e",
+    ],
+)
+
+string_list_flag(
+    name = "riscv_extensions",
+    build_setting_default = [
+        "m",
+        "c",
+        "zicond",
+        "zifencei",
+    ],
+)
+
+riscv_decoder(
+    name = "RISCVDecoderGen",
+    out = "include/bir/Architecture/RISCV/RISCVDecoder.inc",
+    bases = ":riscv_bases",
+    extensions = ":riscv_extensions",
+    generator = "utils/gen-riscv.py",
+    opcodes = "//bir/third-party:riscv_opcodes",
 )
 
 gentbl_cc_library(

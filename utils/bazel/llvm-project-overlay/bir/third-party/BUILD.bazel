@@ -56,3 +56,13 @@ cc_library(
     ],
     visibility = ["//bir:__pkg__"],
 )
+
+filegroup(
+    name = "riscv_opcodes",
+    srcs = glob([
+        "riscv-opcodes/*.csv",
+        "riscv-opcodes/extensions/**",
+        "riscv-opcodes/src/riscv_opcodes/*.py",
+    ]),
+    visibility = ["//bir:__pkg__"],
+)
