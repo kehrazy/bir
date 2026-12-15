@@ -280,3 +280,53 @@ Instruction *X86::Lifter::liftSaveState(SaveKind kind, bool widePointers) {
     }
   });
 }
+
+/// Validate the header before touching the payloads. Compacted images
+/// reserve all 48 bytes after XCOMP_BV. Standard images check only the
+/// first eight of those bytes and require XCOMP_BV itself to be zero.
+Instruction *X86::Lifter::liftRestoreState(bool supervisor, bool widePointers) {
+  const X86 &arch = *inst.arch;
+  Value base = getStateAreaAddress();
+  return guardTransfer(checkStateArea(base, supervisor), [&] {
+    auto field = [&](unsigned offset, unsigned width = 64) -> Value {
+      return b.load(b.deref(b.getIntegerType(width), b.add(base, offset)));
+    };
+    auto subset = [&](Value a, Value mask) -> Value {
+      return b.eq(b.bitAnd(a, mask), a);
+    };
+    Value zero = b.constant(b.getI64Type(), 0);
+    Value enabled = getEnabledComponents(supervisor);
+    Value present = field(512), layout = field(520);
+    Value compact = b.slt(layout, zero);
+    auto checkCompact = [&]() -> Value {
+      Value format = b.bitAnd(layout, b.constant(b.getI64Type(), INT64_MAX));
+      Value masks = b.bitAnd(subset(format, enabled), subset(present, format));
+      Value reserved = field(528, 384);
+      return b.bitAnd(masks, b.eq(reserved, b.constant(reserved.getType(), 0)));
+    };
+    Value valid;
+    if (supervisor) {
+      valid = b.bitAnd(compact, checkCompact());
+    } else {
+      auto check = b.create<scf::If>(
+          compact,
+          [&](OpBuilder &, Location) { b.create<scf::Yield>(checkCompact()); },
+          [&](OpBuilder &, Location) {
+            Value reserved = b.bitOr(layout, field(528));
+            Value ok = b.bitAnd(b.eq(reserved, zero), subset(present, enabled));
+            b.create<scf::Yield>(ok);
+          });
+      valid = check.getResult(0);
+    }
+    guardTransfer(valid, [&] {
+      Value pair = join(b.load(arch.edx), b.load(arch.eax));
+      Value requested = b.bitAnd(pair, enabled);
+      Value loaded = b.bitAnd(requested, present);
+      Value initialized = b.bitXor(requested, loaded);
+      Value area = b.deref(b.getI8Type(), base);
+      b.create<x86::RestoreComponents>(area, loaded, initialized, layout,
+                                       widePointers ? b.getUnitAttr()
+                                                    : UnitAttr());
+    });
+  });
+}

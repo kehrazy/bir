@@ -6279,6 +6279,14 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_XSAVES64:
     return liftSaveState(SaveKind::Supervisor,
                          inst.getIClass() == XED_ICLASS_XSAVES64);
+  case XED_ICLASS_XRSTOR:
+  case XED_ICLASS_XRSTOR64:
+    return liftRestoreState(/*supervisor=*/false,
+                            inst.getIClass() == XED_ICLASS_XRSTOR64);
+  case XED_ICLASS_XRSTORS:
+  case XED_ICLASS_XRSTORS64:
+    return liftRestoreState(/*supervisor=*/true,
+                            inst.getIClass() == XED_ICLASS_XRSTORS64);
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));
