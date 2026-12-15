@@ -154,12 +154,17 @@ static LogicalResult liftStream(Arch *arch, ArrayRef<uint8_t> bytes,
         TypeInference(ssa).print(llvm::outs());
         return success();
       }
-      Value sp = stackPointer.empty() ? arch->getStackPointer()
+      auto model = dyn_cast<HasStackInterface>(arch->getAsObject());
+      if (!model)
+        return emitError(UnknownLoc::get(arch->getContext()))
+               << "architecture '" << arch->getName()
+               << "' does not implement HasStackInterface";
+      Value sp = stackPointer.empty() ? model.getStackPointer()
                                       : arch->lookupInput(stackPointer);
       if (!sp || sp.getOwner() || !isa<IntegerType>(sp.getType()))
         return emitError(UnknownLoc::get(arch->getContext()))
                << "invalid stack pointer '" << stackPointer.getValue() << "'";
-      StackAnalysis stack(ssa, sp);
+      StackAnalysis stack(ssa, model, sp);
       stack.print(llvm::outs());
     }
   }

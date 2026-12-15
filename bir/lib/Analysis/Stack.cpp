@@ -59,8 +59,9 @@ static std::optional<int64_t> adjust(std::optional<int64_t> base, int64_t delta,
   return result;
 }
 
-StackAnalysis::StackAnalysis(const SSAInfo &ssa, Value stackPointer)
-    : stackPointer(stackPointer) {
+StackAnalysis::StackAnalysis(const SSAInfo &ssa, HasStackInterface arch,
+                             Value entry)
+    : stackPointer(entry ? entry : arch.getStackPointer()) {
   if (!stackPointer || !ssa.getLiveIn(stackPointer))
     return;
   auto bits = dyn_cast<IntegerType>(stackPointer.getType());

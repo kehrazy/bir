@@ -10,6 +10,7 @@
 #define BIR_ANALYSIS_STACK_H
 
 #include "bir/Analysis/SSA.h"
+#include "bir/Interfaces/ArchitectureInterfaces.h"
 
 namespace bir {
 /// A range of bytes relative to the stack pointer on entry. Equal ranges
@@ -26,11 +27,11 @@ struct StackObject {
   bool hasUniqueType() const { return type && !overlaps; }
 };
 
-/// Derive stack-relative addresses using a caller-supplied entry value.
+/// Derive stack-relative addresses for an architecture with a native stack.
 /// The SSA information must outlive the objects and their access lists.
 class StackAnalysis {
 public:
-  StackAnalysis(const SSAInfo &ssa, Value stackPointer);
+  StackAnalysis(const SSAInfo &ssa, HasStackInterface arch, Value entry = {});
   Value getStackPointer() const { return stackPointer; }
   std::optional<int64_t> getOffset(SSAValue def) const {
     return offsets.lookup(def);
