@@ -1,4 +1,5 @@
 add_subdirectory(IR)
+add_subdirectory(Analysis)
 add_subdirectory(AsmParser)
 add_subdirectory(Rewrite)
 add_subdirectory(Dialect)

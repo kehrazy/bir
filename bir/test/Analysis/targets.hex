@@ -1,0 +1,23 @@
+# RUN: bir-lift --arch=x86 --x86-mode=long64 --base-address=4096 --hex --view=cfg %s | FileCheck %s
+# RUN: bir-lift --arch=x86 --x86-mode=long64 --base-address=4096 --hex --view=il %s | FileCheck %s --check-prefix=IL
+# RUN: echo 'e8 04 00 00 00 90 ff e0' | bir-lift --arch=x86 --x86-mode=long64 --hex --view=cfg | FileCheck %s --check-prefix=INDIRECT
+
+# CHECK: ^bb0 -> ^bb2
+# CHECK-NEXT: 0x1000 jump
+# CHECK-NEXT: ^bb1 unreachable -> ^bb2
+# CHECK-NEXT: 0x1002 nop
+# CHECK-NEXT: ^bb2 idom ^bb0 ->
+# CHECK-NEXT: 0x1003 return
+# CHECK-NEXT: ^bb3 unreachable -> external 0x1085
+# IL: 0x1000 jump 4099
+# IL-NEXT: 0x1002 nop
+# IL-NEXT: 0x1003 return
+eb 01 90 c3 eb 7f
+
+# Calls resume at the next instruction. An unresolved jump may reach any
+# instruction boundary, including the entry.
+# INDIRECT: ^bb0 {{.*}} -> ^bb1
+# INDIRECT-NEXT: 0x0 call
+# INDIRECT: ^bb2 {{.*}} -> ^bb3 ?
+# INDIRECT-NEXT: 0x6 jump
+# INDIRECT: ^bb3 {{.*}} -> ^bb0 ^bb1 ^bb2

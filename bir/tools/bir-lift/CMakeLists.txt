@@ -10,6 +10,7 @@ add_bir_tool(bir-lift
   )
 
 target_link_libraries(bir-lift PRIVATE
+  BIRAnalysis
   BIRArchitectureRegistry
   BIRIR
   BIRRISCV

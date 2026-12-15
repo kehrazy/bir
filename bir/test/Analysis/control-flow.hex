@@ -1,0 +1,19 @@
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64i --base-address=4096 --hex --view=cfg %s | FileCheck %s
+
+# The conditional transfer reaches the loop header through a nested jump.
+# CHECK: ^bb0 -> ^bb1
+# CHECK-NEXT: 0x1000 store
+# CHECK-NEXT: ^bb1 idom ^bb0 loop ^bb1 depth 1 -> ^bb2 ^bb3
+# CHECK-NEXT: 0x1004 store
+# CHECK-NEXT: 0x1008 scf.if
+# CHECK-NEXT: ^bb2 idom ^bb1 loop ^bb1 depth 1 -> ^bb1
+# CHECK-NEXT: 0x1008 jump
+# CHECK-NEXT: ^bb3 idom ^bb1 ->
+# CHECK-NEXT: 0x100c return
+# CHECK-NEXT: ^bb4 unreachable ->
+# CHECK-NEXT: 0x1010 store
+13 05 00 00  # li a0, 0
+13 05 15 00  # addi a0, a0, 1
+e3 1e b5 fe  # bne a0, a1, -4
+67 80 00 00  # ret
+13 06 10 00  # li a2, 1

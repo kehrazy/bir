@@ -6,6 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "bir/Analysis/Dominance.h"
 #include "bir/Architecture/RISCV/RISCVOptions.h"
 #include "bir/Architecture/X86/X86.h"
 #include "bir/Architecture/X86/X86Options.h"
@@ -14,6 +15,7 @@
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/TypeSwitch.h"
 #include "llvm/Support/CommandLine.h"
+#include "llvm/Support/Format.h"
 #include "llvm/Support/InitLLVM.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/SourceMgr.h"
@@ -22,6 +24,12 @@ using namespace bir;
 namespace cl = llvm::cl;
 
 namespace {
+enum class View { IL, CFG };
+cl::opt<View>
+    view("view", cl::desc("Display an analysis view"),
+         cl::values(clEnumValN(View::IL, "il", "Addressed instructions"),
+                    clEnumValN(View::CFG, "cfg",
+                               "Control flow, dominance and loops")));
 cl::opt<std::string> inputFilename(cl::Positional, cl::desc("<input file>"),
                                    cl::init("-"));
 cl::opt<bool>
@@ -57,6 +65,39 @@ static LogicalResult readHex(llvm::SourceMgr &mgr, StringRef input,
   return success();
 }
 
+static void printCFG(ControlFlowGraph &graph, raw_ostream &os) {
+  DominatorTree tree(graph);
+  CFGLoopInfo loops(tree);
+  for (CFGBlock &block : graph) {
+    block.printAsOperand(os);
+    if (auto *node = tree.getNode(&block)) {
+      if (auto *idom = node->getIDom())
+        idom->getBlock()->printAsOperand(os << " idom ");
+      if (auto *loop = loops.getLoopFor(&block)) {
+        loop->getHeader()->printAsOperand(os << (graph.hasIndirectControlFlow()
+                                                     ? " possible-loop "
+                                                     : " loop "));
+        os << " depth " << loop->getLoopDepth();
+      }
+    } else {
+      os << " unreachable";
+    }
+    os << " ->";
+    for (auto *succ : block.getSuccessors())
+      succ->printAsOperand(os << ' ');
+    if (block.hasUnknownSuccessor())
+      os << " ?";
+    if (auto external = block.getExternalTarget())
+      os << " external " << llvm::format_hex(*external, 0);
+    os << '\n';
+    for (Instruction *op : block.getInstructions()) {
+      if (auto loc = dyn_cast<ByteRangeLoc>(op->getLoc()))
+        os << "  " << llvm::format_hex(loc.getOffset(), 0) << ' ';
+      os << op->getName().getStringRef() << '\n';
+    }
+  }
+}
+
 /// Keep one stream across instruction boundaries so that conditional effects
 /// see preceding flag writes. A decode failure has no reliable next address.
 template <typename Arch, typename Lift>
@@ -67,6 +108,7 @@ static LogicalResult liftStream(Arch *arch, ArrayRef<uint8_t> bytes,
   flags.assumeVerified()
       .printGenericOpForm(printGeneric)
       .enableDebugInfo(printGeneric);
+  SmallVector<Instruction *> instructions;
   for (size_t offset = 0; offset < bytes.size();) {
     auto inst = arch->decode(bytes.drop_front(offset), baseAddress + offset);
     if (failed(inst))
@@ -74,15 +116,25 @@ static LogicalResult liftStream(Arch *arch, ArrayRef<uint8_t> bytes,
     auto root = lift(*inst, builder);
     if (failed(root) || failed(verify(*root)))
       return failure();
+    offset += inst->loc.getLength();
+    if (view != View::IL) {
+      instructions.push_back(*root);
+      continue;
+    }
     if (showInst) {
       llvm::outs() << "// " << inst->getMnemonic();
       if constexpr (std::is_same_v<Arch, X86>)
         llvm::outs() << ' ' << inst->getIFormName();
       llvm::outs() << '\n';
     }
+    if (view.getNumOccurrences())
+      llvm::outs() << llvm::format_hex(inst->loc.getOffset(), 0) << ' ';
     (*root)->print(llvm::outs(), flags);
     llvm::outs() << '\n';
-    offset += inst->loc.getLength();
+  }
+  if (view == View::CFG && !instructions.empty()) {
+    ControlFlowGraph graph(instructions);
+    printCFG(graph, llvm::outs());
   }
   return success();
 }

@@ -312,6 +312,23 @@ cc_library(
 )
 
 cc_library(
+    name = "Analysis",
+    srcs = [
+        "lib/Analysis/ControlFlowGraph.cpp",
+        "lib/Analysis/Dominance.cpp",
+    ],
+    hdrs = [
+        "include/bir/Analysis/ControlFlowGraph.h",
+        "include/bir/Analysis/Dominance.h",
+    ],
+    includes = ["include"],
+    deps = [
+        ":IR",
+        "//llvm:Support",
+    ],
+)
+
+cc_library(
     name = "Rewrite",
     srcs = [
         "lib/Rewrite/FrozenRewritePatternSet.cpp",
@@ -702,6 +719,7 @@ cc_binary(
     name = "bir-lift",
     srcs = ["tools/bir-lift/bir-lift.cpp"],
     deps = [
+        ":Analysis",
         ":ArchitectureRegistry",
         ":IR",
         ":RISCV",
