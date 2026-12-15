@@ -21,6 +21,7 @@ namespace cl = llvm::cl;
 
 namespace test {
 void registerTestDialect(DialectRegistry &);
+LogicalResult runTestPasses(Block &, BIRContext &);
 } // namespace test
 
 namespace {
@@ -68,5 +69,10 @@ static LogicalResult configure(DialectRegistry &registry) {
 }
 
 int main(int argc, char **argv) {
-  return failed(BirOptMain(argc, argv, "BIR optimizer driver\n", configure));
+  llvm::function_ref<LogicalResult(Block &, BIRContext &)> process;
+#ifdef BIR_INCLUDE_TESTS
+  process = test::runTestPasses;
+#endif
+  return failed(
+      BirOptMain(argc, argv, "BIR optimizer driver\n", configure, process));
 }

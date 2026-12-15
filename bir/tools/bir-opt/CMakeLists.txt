@@ -21,5 +21,5 @@ target_link_libraries(bir-opt PRIVATE
 
 if(LLVM_INCLUDE_TESTS)
   target_compile_definitions(bir-opt PRIVATE BIR_INCLUDE_TESTS)
-  target_link_libraries(bir-opt PRIVATE BIRTestDialect)
+  target_link_libraries(bir-opt PRIVATE BIRTestDialect BIRTestIR)
 endif()

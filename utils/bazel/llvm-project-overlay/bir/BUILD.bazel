@@ -551,6 +551,7 @@ cc_binary(
         ":X86Architecture",
         ":X86IL",
         "//bir/test:TestDialect",
+        "//bir/test:TestIR",
         "//llvm:Support",
     ],
 )
