@@ -104,7 +104,7 @@ StackAnalysis::StackAnalysis(const SSAInfo &ssa, HasStackInterface arch,
   for (auto &block : ssa.getGraph()) {
     for (auto *statement : block.getInstructions()) {
       for (auto &entry : ssa.getAccesses(statement)) {
-        Value ref = entry.access.reference;
+        Value ref = entry.access.getReference();
         if (!ref)
           continue;
         auto deref = ref.getOwner<MemoryReferenceOpInterface>();
@@ -166,7 +166,7 @@ void StackAnalysis::print(raw_ostream &os) const {
       os << " overlapping";
     os << '\n';
     for (auto *entry : object.accesses) {
-      auto *op = entry->access.operation;
+      auto *op = entry->access.getOwner();
       os << "  ";
       if (auto loc = dyn_cast<ByteRangeLoc>(op->getLoc()))
         os << llvm::format_hex(loc.getOffset(), 0) << ' ';

@@ -52,7 +52,7 @@ struct SSAOpStorage final
     for (auto &effect : effects)
       if (effect.input)
         new (data->getTrailingObjects<SSAOperand>() + data->numOperands++)
-            SSAOperand(effect.access.operation, effect.input);
+            SSAOperand(effect.access.getOwner(), effect.input);
     for (auto &effect : effects)
       if (effect.output)
         new (data->getTrailingObjects<SSAOpResult>() + data->numResults++)
@@ -90,20 +90,21 @@ SSAInfo::SSAInfo(ControlFlowGraph &graph, DominatorTree &tree)
       auto record = [&](StorageAccess access) {
         Value key = access.getStorage();
         Liveness &state = locations[key];
-        if ((access.kind != StorageAccess::Write || !key) &&
+        if ((access.getKind() != StorageAccess::Write || !key) &&
             !state.definitions.contains(&block))
           state.liveIn.insert(&block);
-        if (access.kind != StorageAccess::Read)
+        if (access.getKind() != StorageAccess::Read)
           state.definitions.insert(&block);
         entries.push_back({access, {}, {}});
       };
       for (const StorageAccess &access : storage.getAccesses(statement)) {
-        if (access.kind != StorageAccess::Unknown) {
+        if (access.getKind() != StorageAccess::Unknown) {
           record(access);
           continue;
         }
         for (auto &entry : locations)
-          record({StorageAccess::Unknown, access.operation, entry.first});
+          record({StorageAccess::Unknown, access.getOwner(), entry.first,
+                  allocator});
       }
       if (!entries.empty()) {
         auto *data = allocator.Allocate<SSAAccess>(entries.size());
@@ -162,15 +163,15 @@ SSAInfo::SSAInfo(ControlFlowGraph &graph, DominatorTree &tree)
       unsigned number = 0;
       for (auto &entry : it->second) {
         auto access = entry.access;
-        if (access.kind == StorageAccess::Read)
+        if (access.getKind() == StorageAccess::Read)
           continue;
         Value key = access.getStorage();
-        if (owner != access.operation) {
-          owner = access.operation;
+        if (owner != access.getOwner()) {
+          owner = access.getOwner();
           number = 0;
         }
-        auto kind =
-            access.kind == StorageAccess::Write ? Impl::Result : Impl::Clobber;
+        auto kind = access.getKind() == StorageAccess::Write ? Impl::Result
+                                                             : Impl::Clobber;
         entry.output =
             create(kind, key, owner, number++, ++locations[key].version);
       }
@@ -189,7 +190,7 @@ void SSAInfo::attach(Instruction *statement) {
   auto effects = getAccesses(statement);
   for (auto *op : storage.getExpressions(statement)) {
     auto group = effects.take_while(
-        [&](auto &entry) { return entry.access.operation == op; });
+        [&](auto &entry) { return entry.access.getOwner() == op; });
     effects = effects.drop_front(group.size());
     if (!storage.getStatement(op))
       continue;
@@ -262,7 +263,7 @@ void SSAInfo::rename(DominatorTree &tree) {
         continue;
       for (SSAAccess &entry : it->second) {
         Value key = entry.access.getStorage();
-        if (entry.access.kind != StorageAccess::Write || !key) {
+        if (entry.access.getKind() != StorageAccess::Write || !key) {
           entry.input = current.lookup(key);
         }
         if (entry.output)

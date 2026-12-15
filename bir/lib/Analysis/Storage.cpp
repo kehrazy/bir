@@ -13,15 +13,16 @@
 
 using namespace bir;
 
-static void collectEffects(Instruction *op, Instruction *statement,
-                           llvm::SmallVectorImpl<StorageAccess> &accesses) {
+void StorageAnalysis::collectEffects(
+    Instruction *op, Instruction *statement,
+    llvm::SmallVectorImpl<StorageAccess> &accesses) {
   // A region on a CFG statement has its own execution path. A region
   // nested in an operand is opaque until its paths are represented too.
   bool expanded = op == statement && isa<RegionBranchOpInterface>(op);
   auto iface = dyn_cast<MemoryEffectOpInterface>(op);
   if (!iface || (op->getNumRegions() && !expanded)) {
     if (!expanded || !op->hasTrait<OpTrait::HasRecursiveMemoryEffects>())
-      accesses.push_back({StorageAccess::Unknown, op, {}});
+      accesses.push_back({StorageAccess::Unknown, op, {}, allocator});
     return;
   }
   SmallVector<MemoryEffects::EffectInstance> effects;
@@ -35,10 +36,14 @@ static void collectEffects(Instruction *op, Instruction *statement,
       return lhs.getStage() < rhs.getStage();
     return isRead(lhs) && !isRead(rhs);
   });
-  for (auto &effect : effects)
-    accesses.push_back(
-        {isRead(effect) ? StorageAccess::Read : StorageAccess::Write, op,
-         effect.getValue()});
+  for (auto &effect : effects) {
+    auto kind = isRead(effect) ? StorageAccess::Read : StorageAccess::Write;
+    if (auto *operand = effect.getEffectValue<OpOperand *>();
+        operand && operand->getOwner() == op)
+      accesses.push_back({kind, operand});
+    else
+      accesses.push_back({kind, op, effect.getValue(), allocator});
+  }
 }
 
 StorageAnalysis::StorageAnalysis(ControlFlowGraph &graph,

@@ -105,9 +105,9 @@ void ViewPrinter::printStatement(SSAView view) {
     os << llvm::format_hex(loc.getOffset(), 0) << ' ';
   auto accesses = view.getAccesses();
   if (auto store = dyn_cast<StoreOpInterface>(op);
-      store && !accesses.empty() && accesses.back().access.operation == op &&
-      accesses.back().access.kind == StorageAccess::Write &&
-      accesses.back().access.reference == store.getDestination()) {
+      store && !accesses.empty() && accesses.back().access.getOwner() == op &&
+      accesses.back().access.getKind() == StorageAccess::Write &&
+      accesses.back().access.getReference() == store.getDestination()) {
     if (mil) {
       if (auto *local = mil->getLocal(store.getDestination())) {
         local->printAsOperand(os);
@@ -139,7 +139,7 @@ void ViewPrinter::printStatement(SSAView view) {
     os << ')';
   }
   for (auto &entry : accesses) {
-    if (entry.access.operation != op)
+    if (entry.access.getOwner() != op)
       continue;
     if (entry.output) {
       os << (entry.output.isClobber() ? " clobber " : " write ");
