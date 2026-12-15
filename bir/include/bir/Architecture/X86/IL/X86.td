@@ -868,6 +868,17 @@ def X86_TLBSync : X86_Barrier<"tlbsync"> {
   let assemblyFormat = "$control attr-dict";
 }
 
+def X86_InvalidatePCID : X86_Barrier<"invalidate_pcid"> {
+  let summary = "Invalidate translations by process context";
+  let description = [{
+    Scope zero names an address within one PCID. Scope one names the
+    entire context. Scopes two and three select all contexts. Only
+    scope two requires invalidation of global translations.
+  }];
+  let arguments = (ins Bits<2>:$scope, Bits<12>:$pcid, Bits<64>:$address);
+  let assemblyFormat = "$scope `,` $pcid `,` $address attr-dict";
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",

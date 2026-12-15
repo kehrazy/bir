@@ -1074,12 +1074,55 @@ Instruction *X86::Lifter::liftBoundTable() {
       });
 }
 
+/// Check the sign extension of a linear address at the active paging depth.
+Value X86::Lifter::isCanonicalAddress(Value address) {
+  Value cr4 = b.load(inst.arch->cr4);
+  Value la57 =
+      b.trunc(b.getI1Type(), b.lshr(cr4, b.constant(cr4.getType(), 12)));
+  auto extend = [&](unsigned width) {
+    return b.sext(b.getI64Type(), b.trunc(b.getIntegerType(width), address));
+  };
+  return b.eq(address, b.select(la57, extend(57), extend(48)));
+}
+
+void X86::Lifter::invalidatePCID() {
+  Value scope = readOperand(0);
+  Value descriptor = readOperand(1);
+  Value context = b.trunc(b.getI64Type(), descriptor);
+  Value address = b.trunc(
+      b.getI64Type(), b.lshr(descriptor, b.constant(descriptor.getType(), 64)));
+  Value valid = b.bitAnd(b.ult(scope, b.constant(scope.getType(), 4)),
+                         b.ult(context, b.constant(b.getI64Type(), 4096)));
+
+  // Only a single-context request needs PCIDE for a nonzero PCID.
+  Value allowed = b.eq(context, b.constant(b.getI64Type(), 0));
+  if (inst.arch->is64Bit()) {
+    Value cr4 = b.load(inst.arch->cr4);
+    Value pcide =
+        b.trunc(b.getI1Type(), b.lshr(cr4, b.constant(cr4.getType(), 17)));
+    allowed = b.bitOr(allowed, pcide);
+  }
+  Value global = b.ult(b.constant(scope.getType(), 1), scope);
+  valid = b.bitAnd(valid, b.bitOr(global, allowed));
+  // Even the 32-bit encoding uses all 64 bits of the linear address.
+  Value skipAddress = b.ult(b.constant(scope.getType(), 0), scope);
+  valid = b.bitAnd(valid, b.bitOr(skipAddress, isCanonicalAddress(address)));
+  guardTransfer(valid, [&] {
+    b.create<x86::InvalidatePCID>(b.trunc(b.getI2Type(), scope),
+                                  b.trunc(b.getIntegerType(12), context),
+                                  address);
+  });
+}
+
 Instruction *X86::Lifter::liftPageInvalidation() {
   const X86 &arch = *inst.arch;
   auto type = arch.getLinearAddressType();
   Value privileged = b.eq(getPrivilegeLevel(), b.constant(b.getI2Type(), 0));
   return guardTransfer(privileged, [&] {
     switch (inst.getIClass()) {
+    case XED_ICLASS_INVPCID:
+      invalidatePCID();
+      break;
     case XED_ICLASS_INVLPG:
       b.create<x86::InvalidatePage>(operands.memory.getAddress(b, type),
                                     Value());

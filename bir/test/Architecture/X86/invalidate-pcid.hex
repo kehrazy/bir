@@ -1,0 +1,23 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s --check-prefix=LONG
+# RUN: bir-lift --mode=legacy32 --hex %s | bir-opt --arch=x86 --mode=legacy32 --verify-roundtrip | FileCheck %s --check-prefix=LEGACY
+
+# Scope and reserved bits are checked before narrowing. A nonzero
+# PCID for an individual address or context requires CR4.PCIDE.
+# LONG: if (load(rcx) u< 4
+# LONG-SAME: u< 4096
+# LONG-SAME: 1 : i64 u< load(rcx)
+# LONG-SAME: trunc(load(cr4) u>> 17) : i1
+# LONG-SAME: select(trunc(load(cr4) u>> 12) : i1
+# LONG-SAME: : i57) : i64
+# LONG-SAME: : i48) : i64
+# LONG-NEXT: x86.invalidate_pcid trunc(load(rcx)) : i2,
+# LONG-SAME: : i12, trunc(load([load(rbx)] : i128) u>> 64) : i64
+# LONG-NEXT: } else {
+# LONG-NEXT: trap 13 : i8
+
+# Legacy mode still uses the entire high qword of the descriptor.
+# LEGACY: if (load(ecx) u< 4
+# LEGACY-SAME: 1 : i32 u< load(ecx) | trunc({{.*}}) : i64 == 0)
+# LEGACY-NEXT: x86.invalidate_pcid trunc(load(ecx)) : i2,
+# LEGACY-SAME: : i12, trunc(load([load(dsbase) + load(ebx)] : i128) u>> 64) : i64
+66 0f 38 82 0b

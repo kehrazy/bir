@@ -196,6 +196,7 @@ ControlFlow X86::DecodedInstruction::getControlFlow() const {
       return ControlFlow::getTrap();
     return ControlFlow::getFallThrough();
   case XED_ICLASS_BOUND:
+  case XED_ICLASS_INVPCID:
   case XED_ICLASS_INVLPG:
   case XED_ICLASS_INVLPGA:
   case XED_ICLASS_INVLPGB:

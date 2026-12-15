@@ -6516,6 +6516,7 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_RDMSRLIST:
   case XED_ICLASS_WRMSRLIST:
     return liftMSRList();
+  case XED_ICLASS_INVPCID:
   case XED_ICLASS_INVLPG:
   case XED_ICLASS_INVLPGA:
   case XED_ICLASS_INVLPGB:

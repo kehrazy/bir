@@ -60,6 +60,8 @@ private:
   Instruction *writeEDXEAX(Value value, Value auxiliary = {});
   Instruction *liftMSR(bool write, bool user);
   Instruction *liftPageInvalidation();
+  Value isCanonicalAddress(Value address);
+  void invalidatePCID();
   Instruction *liftMSRList();
   Instruction *liftBoundMove();
   Instruction *liftBoundTable();
