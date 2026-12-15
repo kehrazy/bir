@@ -93,10 +93,51 @@ Value X86::Lifter::readX87Operand(unsigned index) {
   return value;
 }
 
+/// The x87 rounds its internal constants according to RC. Construct the
+/// two adjacent encodings in extended precision, without a host double.
+Instruction *X86::Lifter::liftX87Constant(StringRef spelling,
+                                          bool nearestIsUpper) {
+  auto type = b.getF80Type();
+  APFloat lower(type.getFloatSemantics(), spelling);
+  APFloat upper = lower;
+  Value mode = getRoundingMode();
+  Value roundUp;
+  if (nearestIsUpper) {
+    lower.next(/*nextDown=*/true);
+    // Both nearest and toward positive infinity have RC[0] clear.
+    roundUp = b.eq(b.trunc(b.getI1Type(), mode), b.constant(b.getI1Type(), 0));
+  } else {
+    upper.next(/*nextDown=*/false);
+    roundUp = b.eq(mode, b.constant(b.getI2Type(), 2));
+  }
+  Value result = b.select(roundUp, b.constant(b.getFloatAttr(type, upper)),
+                          b.constant(b.getFloatAttr(type, lower)));
+  StackUpdate update(b, *inst.arch);
+  update.push(result, b.constant(b.getI2Type(), 0));
+  return update.commit();
+}
+
 FailureOr<Instruction *> X86::Lifter::liftX87() {
   const X86 &arch = *inst.arch;
   StackUpdate update(b, arch);
   switch (inst.getIClass()) {
+  case XED_ICLASS_FLDZ:
+    update.push(b.constant(b.getF80Type(), 0.0), b.constant(b.getI2Type(), 1));
+    return update.commit();
+  case XED_ICLASS_FLD1:
+    update.push(b.constant(b.getF80Type(), 1.0), b.constant(b.getI2Type(), 0));
+    return update.commit();
+  case XED_ICLASS_FLDPI:
+    return liftX87Constant("3.14159265358979323846264338327950");
+  case XED_ICLASS_FLDL2T:
+    return liftX87Constant("3.32192809488736234787031942948939",
+                           /*nearestIsUpper=*/false);
+  case XED_ICLASS_FLDL2E:
+    return liftX87Constant("1.44269504088896340735992468100189");
+  case XED_ICLASS_FLDLG2:
+    return liftX87Constant("0.30102999566398119521373889472449");
+  case XED_ICLASS_FLDLN2:
+    return liftX87Constant("0.69314718055994530941723212145818");
   case XED_ICLASS_FLD:
   case XED_ICLASS_FILD: {
     auto src = std::get<Operands::Storage>(operands.inputs[0]);
