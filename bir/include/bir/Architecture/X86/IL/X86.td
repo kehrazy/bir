@@ -639,6 +639,33 @@ def X86_Sysexit : X86_FastReturn<"Sysexit"> {
   }];
 }
 
+def X86_SupervisorEventReturn : AttrDef<X86, "SupervisorEventReturn"> {
+  let mnemonic = "erets";
+  let summary = "Return to the interrupted supervisor context";
+  let description = [{
+    Restore the supervisor continuation from the FRED event frame.
+    Resume at the saved stack level without changing privilege.
+  }];
+}
+
+def X86_UserEventReturn : AttrDef<X86, "UserEventReturn"> {
+  let mnemonic = "eretu";
+  let summary = "Return to user code from a FRED event handler";
+  let description = [{
+    Restore the user continuation and stack from the FRED event frame.
+    Restore user execution state and switch the active GS base.
+  }];
+}
+
+def X86_ResumeFromSMM : AttrDef<X86, "ResumeFromSMM"> {
+  let mnemonic = "rsm";
+  let summary = "Return from system management mode";
+  let description = [{
+    Resume at the saved instruction pointer using the processor state
+    in the SMRAM save area. The interrupted stack holds no return frame.
+  }];
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",

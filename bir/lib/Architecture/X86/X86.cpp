@@ -174,6 +174,9 @@ std::optional<int32_t> X86::DecodedInstruction::getStackAdjustment() const {
 
 ControlFlow X86::DecodedInstruction::getControlFlow() const {
   switch (getIClass()) {
+  case XED_ICLASS_ERETS:
+  case XED_ICLASS_ERETU:
+  case XED_ICLASS_RSM:
   case XED_ICLASS_UIRET:
     return ControlFlow::getReturn();
   case XED_ICLASS_UD0:

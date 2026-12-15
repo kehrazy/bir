@@ -470,6 +470,15 @@ Instruction *X86::Lifter::liftReturn() {
     linkage =
         b.getAttr<x86::InterruptReturnAttr>(operands.stackType.getWidth());
     break;
+  case XED_ICLASS_ERETS:
+    linkage = b.getAttr<x86::SupervisorEventReturnAttr>();
+    break;
+  case XED_ICLASS_ERETU:
+    linkage = b.getAttr<x86::UserEventReturnAttr>();
+    break;
+  case XED_ICLASS_RSM:
+    linkage = b.getAttr<x86::ResumeFromSMMAttr>();
+    break;
   case XED_ICLASS_UIRET:
     linkage = b.getAttr<x86::UserInterruptReturnAttr>();
     break;

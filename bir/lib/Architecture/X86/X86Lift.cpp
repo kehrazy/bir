@@ -6292,6 +6292,9 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_IRET:
   case XED_ICLASS_IRETD:
   case XED_ICLASS_IRETQ:
+  case XED_ICLASS_ERETS:
+  case XED_ICLASS_ERETU:
+  case XED_ICLASS_RSM:
   case XED_ICLASS_UIRET:
     return liftReturn();
   case XED_ICLASS_CALL_FAR:
