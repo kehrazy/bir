@@ -1039,6 +1039,21 @@ Instruction *X86::Lifter::liftNarrowHalf(FloatType to, bool pair) {
       b.truncf(operands.vectorType, input, getRoundingMode()));
 }
 
+Instruction *X86::Lifter::liftInt4(bool isSigned) {
+  Value input = readNarrowingInput(operands.conversionSource, b.getI4Type(),
+                                   operands.inputs.size() == 2);
+  // The result is a packed vector of nibbles. NaNs convert to zero and
+  // rounding precedes saturation to [-8, 7] or [0, 15].
+  Value nearest = b.constant(b.getI2Type(), 0);
+  Value result;
+  if (isSigned)
+    result = b.fptosiSat(operands.vectorType, input, nearest);
+  else
+    result = b.fptouiSat(operands.vectorType, input, nearest);
+  result.getOwner()->setAttr("x86.sae", b.getUnitAttr());
+  return writeOperand(0, result);
+}
+
 Instruction *X86::Lifter::liftNarrowFloat(bool saturate) {
   FloatType from = operands.conversionSource, to = operands.conversionResult;
   Value input = readNarrowingInput(from, to, operands.inputs.size() == 2);
@@ -3513,6 +3528,16 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VCVTPS2BF8S:
   case XED_ICLASS_VCVTPS2HF8S:
     return liftNarrowFloat(/*saturate=*/true);
+  case XED_ICLASS_VCVT2BF162SNS:
+  case XED_ICLASS_VCVT2PH2SNS:
+  case XED_ICLASS_VCVTBF162SNS:
+  case XED_ICLASS_VCVTPH2SNS:
+    return liftInt4(/*isSigned=*/true);
+  case XED_ICLASS_VCVT2BF162UNS:
+  case XED_ICLASS_VCVT2PH2UNS:
+  case XED_ICLASS_VCVTBF162UNS:
+  case XED_ICLASS_VCVTPH2UNS:
+    return liftInt4(/*isSigned=*/false);
   case XED_ICLASS_VCVTHF82PH:
   case XED_ICLASS_VCVTBF82BF16:
   case XED_ICLASS_VCVTHF82BF16:
