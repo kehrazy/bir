@@ -1,0 +1,15 @@
+# RUN: printf PX | bir-lift --mode=long64 --base-address=4096 --bir-print-op-generic | FileCheck %s --check-prefix=RAW
+# RUN: not bir-lift --mode=long64 --hex --base-address=4096 %s 2>&1 | FileCheck %s --check-prefix=SHORT
+# RUN: not bir-lift --mode=long64 %t/missing.bin 2>&1 | FileCheck %s --check-prefix=FILE
+
+# The raw bytes 0x50 0x58 are push rax and pop rax.
+# RAW: "load"(rax)
+# RAW-SAME: loc(bytes<0x1000, 1>)
+# RAW: "store"(rax,
+# RAW-SAME: loc(bytes<0x1001, 1>)
+
+# The diagnostic points at the truncated second instruction.
+# SHORT: loc(bytes<0x1001, 1>): error: cannot decode X86 instruction: BUFFER_TOO_SHORT
+90 0f
+
+# FILE: missing.bin:
