@@ -98,15 +98,6 @@ private:
 OpEmitter::OpEmitter(const Operator &op)
     : op(op), genericAdaptorBase(op.getGenericAdaptorName() + "Base"),
       opClass(op.getCppClassName()) {
-  if (op.getNumVariadicSuccessors() &&
-      (op.getNumVariadicSuccessors() != 1 ||
-       !op.getSuccessor(op.getNumSuccessors() - 1).isVariadic()))
-    PrintFatalError(op.getLoc(),
-                    "variadic successor must be the last successor");
-  if (op.getNumVariadicRegions() &&
-      (op.getNumVariadicRegions() != 1 ||
-       !op.getRegion(op.getNumRegions() - 1).isVariadic()))
-    PrintFatalError(op.getLoc(), "variadic region must be the last region");
   if (op.getNumNativeAttributes() != op.getNumAttributes())
     PrintFatalError(op.getLoc(), "derived attributes are not supported");
   const auto *sameVariadicSize =
