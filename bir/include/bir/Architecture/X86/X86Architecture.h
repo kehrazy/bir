@@ -98,6 +98,11 @@ public:
   /// Segment bases that contribute to addresses outside 64-bit mode.
   Value csbase, dsbase, esbase, ssbase;
 
+  /// The set of extended state components currently in use.
+  Value xinuse;
+  /// User protection key rights, two bits for each of the 16 keys.
+  Value pkru;
+
   /// Aliases of TOP and the four condition codes in the x87 status word.
   Value ftop, fc0, fc1, fc2, fc3;
 

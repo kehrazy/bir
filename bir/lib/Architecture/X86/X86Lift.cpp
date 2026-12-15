@@ -6154,6 +6154,12 @@ FailureOr<Instruction *> X86::Lifter::lift() {
       value = b.zext(dest, value);
     return writeOperand(0, value);
   }
+  case XED_ICLASS_XGETBV:
+  case XED_ICLASS_XSETBV:
+    return liftExtendedControl(inst.getIClass() == XED_ICLASS_XSETBV);
+  case XED_ICLASS_RDPKRU:
+  case XED_ICLASS_WRPKRU:
+    return liftProtectionKeys(inst.getIClass() == XED_ICLASS_WRPKRU);
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));

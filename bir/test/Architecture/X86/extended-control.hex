@@ -1,0 +1,16 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# XGETBV(1) masks out disabled components.
+# CHECK-LABEL: scf.if (load(ecx) u< 2) {
+# CHECK-NEXT: parallel_store(eax, edx) = (trunc(select(load(ecx) == 0, load(xcr0), load(xcr0) & load(xinuse))
+# CHECK-SAME: u>> 32) : i32)
+# CHECK: } else {
+# CHECK-NEXT: trap 13 : i8
+0f 01 d0
+
+# XSETBV requires index zero and the x87 bit set.
+# CHECK-LABEL: scf.if (load(ecx) == 0 & trunc(load(eax)) : i1) {
+# CHECK-NEXT: xcr0 = zext(load(edx)) : i64 << 32 | zext(load(eax)) : i64
+# CHECK: } else {
+# CHECK-NEXT: trap 13 : i8
+0f 01 d1

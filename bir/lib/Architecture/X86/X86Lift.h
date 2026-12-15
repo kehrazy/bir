@@ -33,6 +33,8 @@ private:
   Value getStorage(Operands::Storage storage);
   Instruction *writeEDXEAX(Value value, Value auxiliary = {});
   Instruction *liftMSR(bool write, bool user);
+  Instruction *liftExtendedControl(bool write);
+  Instruction *liftProtectionKeys(bool write);
   Instruction *liftMachineStatus();
   Value getRoundingMode();
   void setFloatEnvironment(Value result);
