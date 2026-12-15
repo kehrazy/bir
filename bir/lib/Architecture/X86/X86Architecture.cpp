@@ -24,6 +24,9 @@ X86::X86(BIRContext *context, x86::Mode mode, x86::Features features)
 
   xinuse = addValue("xinuse", IntegerType::get(context, 64));
   pkru = addValue("pkru", IntegerType::get(context, 32));
+  smm = addValue("smm", IntegerType::get(context, 1));
+  vmx = addValue("vmx", IntegerType::get(context, 1));
+  vmx_nonroot = addValue("vmx_nonroot", IntegerType::get(context, 1));
   padlock_cw = addValue("padlock_cw", IntegerType::get(context, 128));
   vmcs = addValue("vmcs", IntegerType::get(context, 64));
   auto segment = IntegerType::get(context, 128);
@@ -93,6 +96,9 @@ Value X86::lookupInput(StringRef name) {
 #include "bir/Architecture/X86/X86Values.def"
       .Case("xinuse", xinuse)
       .Case("pkru", pkru)
+      .Case("smm", smm)
+      .Case("vmx", vmx)
+      .Case("vmx_nonroot", vmx_nonroot)
       .Case("padlock_cw", padlock_cw)
       .Case("vmcs", vmcs)
       .Case("fs_state", fsState)

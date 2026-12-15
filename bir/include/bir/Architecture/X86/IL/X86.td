@@ -1490,6 +1490,33 @@ def X86_WakeProcessors : X86_Op<"wake_processors", [MemoryEffects<[MemRead, MemW
   let assemblyFormat = "attr-dict";
 }
 
+def X86_AdjustVirtualChildren : X86_Op<"adjust_virtual_children"> {
+  let summary = "Atomically account for a virtual child of an enclave";
+  let description = [{
+    Verify that the page belongs to the supplied enclave. Increment
+    or decrement its virtual child count while holding the EPC lock.
+    Return 7 on a page conflict or 25 on decrement from zero, leaving
+    the count unchanged. Return zero on success.
+  }];
+  let arguments = (ins Arg<X86_ByteRef, "enclave page", [MemRead]>:$page,
+                       Arg<X86_ByteRef, "SECS", [MemRead, MemWrite]>:$secs,
+                       Bits<1>:$increment);
+  let results = (outs Bits<32>:$status);
+  let assemblyFormat = "`(` $page `,` $secs `,` $increment `)` attr-dict";
+}
+
+def X86_SetEnclaveContext : X86_Op<"set_enclave_context"> {
+  let summary = "Replace the context reported by ERDINFO for this enclave";
+  let description = [{
+    Write the supplied context to the SECS and return zero. If the
+    SECS is busy return SGX_EPC_PAGE_CONFLICT without modifying it.
+  }];
+  let arguments = (ins Arg<X86_ByteRef, "SECS", [MemRead, MemWrite]>:$secs,
+                       Bits<64>:$context);
+  let results = (outs Bits<32>:$status);
+  let assemblyFormat = "`(` $secs `,` $context `)` attr-dict";
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",

@@ -22,6 +22,7 @@ llvm_add_library(BIRX86
   X86Crypto.cpp
   X86Lift.cpp
   X86PadLock.cpp
+  X86SGX.cpp
   X86System.cpp
   X87.cpp
 

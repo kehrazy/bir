@@ -59,6 +59,11 @@ private:
   Value getCacheLineAddress();
   Instruction *writeEDXEAX(Value value, Value auxiliary = {});
   Instruction *liftMSR(bool write, bool user);
+  Instruction *guardEnclave(Value supported, unsigned cpl, uint32_t cr0Mask,
+                            llvm::function_ref<void()> body);
+  Value getSGXFeatures();
+  void writeEnclaveStatus(Value status);
+  Instruction *liftEnclaveVirtualization();
   Instruction *liftGetSec();
   void liftSecureFunction(int64_t leaf);
   Instruction *liftSecureInit();
