@@ -34,6 +34,7 @@ private:
   Value getCacheLineAddress();
   Instruction *writeEDXEAX(Value value, Value auxiliary = {});
   Instruction *liftMSR(bool write, bool user);
+  Instruction *guardTransfer(Value valid, llvm::function_ref<void()> transfer);
   Instruction *liftInterruptFlag(bool enable);
   Value getPrivilegeLevel();
   Value getIOPrivilegeLevel(Value flags);

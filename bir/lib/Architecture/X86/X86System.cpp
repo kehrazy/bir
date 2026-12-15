@@ -71,11 +71,9 @@ Instruction *X86::Lifter::liftMachineStatus() {
   return b.store(cr0, b.bitOr(b.bitAnd(old, b.constant(type, ~14)), bits));
 }
 
-/// Check the reserved input registers before committing a system transfer.
-/// Instruction availability and privilege are properties of the execution
-/// environment. Model the register-dependent #GP independently of them.
-static Instruction *guardTransfer(ImplicitLocOpBuilder &b, Value valid,
-                                  llvm::function_ref<void()> transfer) {
+/// Raise #GP on invalid inputs before committing any part of the transfer.
+Instruction *X86::Lifter::guardTransfer(Value valid,
+                                        llvm::function_ref<void()> transfer) {
   return b.create<scf::If>(
       valid, [&](OpBuilder &, Location) { transfer(); },
       [&](OpBuilder &, Location) { b.trap(b.constant(b.getI8Type(), 13)); });
@@ -90,13 +88,13 @@ Instruction *X86::Lifter::liftExtendedControl(bool write) {
     Value low = b.load(arch.eax);
     Value valid = b.bitAnd(zero, b.trunc(b.getI1Type(), low));
     return guardTransfer(
-        b, valid, [&] { b.store(arch.xcr0, join(b.load(arch.edx), low)); });
+        valid, [&] { b.store(arch.xcr0, join(b.load(arch.edx), low)); });
   }
 
   // XGETBV(1) reports only enabled components in use. It does not read
   // a second control register.
   Value valid = b.ult(index, b.constant(b.getI32Type(), 2));
-  return guardTransfer(b, valid, [&] {
+  return guardTransfer(valid, [&] {
     Value enabled = b.load(arch.xcr0);
     Value active = b.bitAnd(enabled, b.load(arch.xinuse));
     writeEDXEAX(b.select(zero, enabled, active));
@@ -109,7 +107,7 @@ Instruction *X86::Lifter::liftProtectionKeys(bool write) {
   if (write)
     reserved = b.bitOr(reserved, b.load(arch.edx));
   Value zero = b.constant(b.getI32Type(), 0);
-  return guardTransfer(b, b.eq(reserved, zero), [&] {
+  return guardTransfer(b.eq(reserved, zero), [&] {
     if (write)
       b.store(arch.pkru, b.load(arch.eax));
     else
@@ -203,7 +201,7 @@ Instruction *X86::Lifter::liftInterruptFlag(bool enable) {
           allowed =
               b.bitAnd(allowed, b.eq(pending, b.constant(b.getI1Type(), 0)));
         }
-        guardTransfer(b, allowed, [&] { update(b.getAttr<x86::VIFAttr>()); });
+        guardTransfer(allowed, [&] { update(b.getAttr<x86::VIFAttr>()); });
       },
       [&](OpBuilder &, Location) { update(interrupt); });
 }
