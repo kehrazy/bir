@@ -47,7 +47,8 @@ void StorageAnalysis::collectEffects(
 }
 
 StorageAnalysis::StorageAnalysis(ControlFlowGraph &graph,
-                                 const DominatorTree &tree)
+                                 const DominatorTree &tree,
+                                 ArrayRef<Value> liveOuts)
     : graph(graph) {
   if (graph.empty())
     return;
@@ -92,6 +93,16 @@ StorageAnalysis::StorageAnalysis(ControlFlowGraph &graph,
         collectEffects(op, statement, evaluation.accesses);
         pending.pop_back();
       }
+
+      if (liveOuts.empty())
+        continue;
+      auto flow = dyn_cast<ControlFlowInterface>(statement);
+      if (flow && flow.getControlFlow().getKind() == ControlFlow::Kind::Return)
+        for (Value output : liveOuts) {
+          assert(output && !output.getOwner() && "expected named storage");
+          evaluation.accesses.push_back(
+              {StorageAccess::Read, statement, output, allocator});
+        }
     }
   }
 }

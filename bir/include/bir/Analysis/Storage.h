@@ -60,7 +60,10 @@ static_assert(sizeof(StorageAccess) == sizeof(void *));
 /// dominating statement is available to later users without another load.
 class StorageAnalysis {
 public:
-  StorageAnalysis(ControlFlowGraph &graph, const DominatorTree &tree);
+  /// Each return observes the caller-specified live-outs after its effects.
+  /// Leave this list empty if the caller's observations are unknown.
+  StorageAnalysis(ControlFlowGraph &graph, const DominatorTree &tree,
+                  ArrayRef<Value> liveOuts = {});
   ControlFlowGraph &getGraph() const { return graph; }
   ArrayRef<StorageAccess> getAccesses(Instruction *statement) const;
   ArrayRef<Instruction *> getExpressions(Instruction *statement) const;

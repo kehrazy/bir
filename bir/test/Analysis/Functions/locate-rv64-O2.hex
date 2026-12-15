@@ -1,5 +1,19 @@
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64i --base-address=4096 --hex --live-out=a0 --test-data-flow --view=mil %s | FileCheck %s --check-prefix=EXIT
 # RUN: bir-lift --arch=riscv --riscv-isa=rv64i --base-address=4096 --hex --view=cfg %s | %python %S/Inputs/check-cfg.py %s
 # RUN: bir-lift --arch=riscv --riscv-isa=rv64i --base-address=4096 --hex --test-data-flow --view=mil %s | FileCheck %s --implicit-check-not=local
+# RUN: not bir-lift --arch=riscv --riscv-isa=rv64i --hex --view=ssa --live-out=a0,x10 %s 2>&1 | FileCheck %s --check-prefix=DUP
+# DUP: error: duplicate live-out input 'x10'
+
+# The not-found exit returns the row count directly. The second return
+# merges an early match with the empty-table case.
+# EXIT: 0x1014 jump(4168 : i64)
+# EXIT-NEXT: -> ^[[JOIN:bb[0-9]+]]([[ROW:t[0-9]+]])
+# EXIT: 0x103c [[END:t[0-9]+]] = arg1
+# EXIT-NEXT: 0x1040 return read [[END]]
+# EXIT: 0x1044 [[ZERO:t[0-9]+]] = 0 : i64
+# EXIT-NEXT: -> ^[[JOIN]]([[ZERO]])
+# EXIT-NEXT: ^[[JOIN]]([[VALUE:t[0-9]+]] : i64):
+# EXIT-NEXT: 0x1048 return read [[VALUE]]
 
 # 1000 -> 1044 1004
 # 1010 -> 102c 1014

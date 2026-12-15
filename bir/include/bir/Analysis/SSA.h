@@ -30,8 +30,10 @@ struct SSAAccess {
 /// Only one SSA interpretation can be attached to a statement at a time.
 class SSAInfo {
 public:
+  /// Optional live-outs are implicit reads on returns. They participate in
+  /// block argument placement and use lists without changing the IL.
   SSAInfo(ControlFlowGraph &graph, DominatorTree &tree,
-          Object architecture = {});
+          Object architecture = {}, ArrayRef<Value> liveOuts = {});
   SSAInfo(const SSAInfo &) = delete;
   SSAInfo &operator=(const SSAInfo &) = delete;
   ~SSAInfo();

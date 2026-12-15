@@ -1,4 +1,13 @@
+# RUN: bir-lift --arch=x86 --x86-mode=long64 --x86-abi=sysv --base-address=4096 --hex --live-out=rax --test-data-flow --view=mil %s | FileCheck %s --check-prefix=EXIT
 # RUN: bir-lift --arch=x86 --x86-mode=long64 --x86-abi=sysv --base-address=4096 --hex --test-data-flow --view=mil %s | FileCheck %s --implicit-check-not=arg1
+
+# The two returns have separate producers, even though they use the same
+# output location. The success path also writes through the output pointer.
+# EXIT: 0x100c [[HASH:t[0-9]+]] =
+# EXIT: 0x100f {{mem.[0-9]+}} = store({{.*}}, [[HASH]])
+# EXIT-NEXT: 0x1012 return read [[HASH]]
+# EXIT: 0x1013 [[ERROR:t[0-9]+]] = -1
+# EXIT-NEXT: 0x101a return read [[ERROR]]
 
 # Inputs/stamp.S. Self-subtraction feeds both the condition and a store.
 # The later XOR consumes two different inputs.

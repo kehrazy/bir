@@ -46,6 +46,9 @@ cl::opt<View>
 cl::list<std::string>
     argumentNames("arg", cl::CommaSeparated,
                   cl::desc("Known argument inputs in declaration order"));
+cl::list<std::string>
+    liveOutNames("live-out", cl::CommaSeparated,
+                 cl::desc("Storage observed by the caller at each return"));
 cl::opt<std::string> stackPointer("stack-pointer",
                                   cl::desc("Override the entry stack pointer"));
 cl::opt<std::string> inputFilename(cl::Positional, cl::desc("<input file>"),
@@ -123,8 +126,28 @@ static LogicalResult printAnalysis(Architecture *arch,
     printCFG(graph, llvm::outs());
     return success();
   }
+  auto loc = UnknownLoc::get(arch->getContext());
+  auto resolveInputs =
+      [&](const cl::list<std::string> &names, StringRef kind,
+          llvm::SmallVectorImpl<Value> &values) -> LogicalResult {
+    for (StringRef name : names) {
+      Value input = arch->lookupInput(name);
+      if (!input || input.getOwner())
+        return emitError(loc)
+               << "invalid " << kind << " input '" << name << "'";
+      if (llvm::is_contained(values, input))
+        return emitError(loc)
+               << "duplicate " << kind << " input '" << name << "'";
+      values.push_back(input);
+    }
+    return success();
+  };
+  SmallVector<Value> liveOuts;
+  if (failed(resolveInputs(liveOutNames, "live-out", liveOuts)))
+    return failure();
+
   DominatorTree tree(graph);
-  SSAInfo ssa(graph, tree, arch->getAsObject());
+  SSAInfo ssa(graph, tree, arch->getAsObject(), liveOuts);
 #ifdef BIR_INCLUDE_TESTS
   if (failed(test::checkDataFlow(ssa)))
     return failure();
@@ -133,7 +156,6 @@ static LogicalResult printAnalysis(Architecture *arch,
     ssa.print(llvm::outs());
     return success();
   }
-  auto loc = UnknownLoc::get(arch->getContext());
   std::optional<StackAnalysis> stack;
   if (auto model = dyn_cast<HasStackInterface>(arch->getAsObject())) {
     Value sp = stackPointer.empty() ? model.getStackPointer()
@@ -156,14 +178,8 @@ static LogicalResult printAnalysis(Architecture *arch,
   }
 
   SmallVector<Value> arguments;
-  for (StringRef name : argumentNames) {
-    Value input = arch->lookupInput(name);
-    if (!input || input.getOwner())
-      return emitError(loc) << "invalid argument input '" << name << "'";
-    if (llvm::is_contained(arguments, input))
-      return emitError(loc) << "duplicate argument input '" << name << "'";
-    arguments.push_back(input);
-  }
+  if (failed(resolveInputs(argumentNames, "argument", arguments)))
+    return failure();
   MILInfo mil(ssa, arguments, stack ? &*stack : nullptr);
   mil.print(llvm::outs());
   return success();

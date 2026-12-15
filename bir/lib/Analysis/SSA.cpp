@@ -73,8 +73,8 @@ struct Liveness {
 } // namespace
 
 SSAInfo::SSAInfo(ControlFlowGraph &graph, DominatorTree &tree,
-                 Object architecture)
-    : architecture(architecture), storage(graph, tree) {
+                 Object architecture, ArrayRef<Value> liveOuts)
+    : architecture(architecture), storage(graph, tree, liveOuts) {
   if (graph.empty())
     return;
 
