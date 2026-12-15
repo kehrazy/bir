@@ -797,6 +797,11 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
         // The first vector operand determines the result shape.
         if (vectorType)
           break;
+        // Packed FP6 occupies the low three quarters of its register.
+        // Infer the lane count from the FP8 source that follows it.
+        if (elementKind == XED_OPERAND_ELEMENT_TYPE_BFLOAT6 ||
+            elementKind == XED_OPERAND_ELEMENT_TYPE_HFLOAT6)
+          break;
         unsigned width = cast<IntegerType>(value.getType()).getWidth();
         unsigned bits = getElementWidth(xed, i);
         if (!bits || width % bits)

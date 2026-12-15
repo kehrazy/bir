@@ -1071,9 +1071,24 @@ Instruction *X86::Lifter::liftNarrowFloat(bool saturate) {
   if (saturate) {
     double limit =
         APFloat::getLargest(to.getFloatSemantics()).convertToDouble();
-    if (!scale)
-      input = b.maximumf(input, b.constant(type, -limit));
-    input = b.minimumf(input, b.constant(type, limit));
+    if (from.getWidth() == 8) {
+      // FP8 to finite-only FP4 or FP6 saturates even NaNs to the
+      // endpoint of the same sign. The magnitude encoding is monotonic.
+      Type bits = getIntSameWidth(type);
+      Value raw = b.bitcast(bits, input);
+      Value sign = b.bitAnd(raw, b.constant(bits, 0x80));
+      Value magnitude = b.bitAnd(raw, b.constant(bits, 0x7f));
+      Value max = b.bitcast(bits, b.constant(type, limit));
+      input = b.bitcast(type, b.bitOr(sign, b.minui(magnitude, max)));
+    } else {
+      // For half and bfloat inputs the FP4 NaN sentinel is negative zero.
+      if (to == b.getF4E2M1FNType())
+        input = b.select(b.isFPClass(input, llvm::fcNan),
+                         b.constant(type, -0.0), input);
+      if (!scale)
+        input = b.maximumf(input, b.constant(type, -limit));
+      input = b.minimumf(input, b.constant(type, limit));
+    }
   }
   // The format fixes rounding to nearest, ties to even, independent of MXCSR.
   Value result = b.truncf(operands.vectorType, input);
@@ -3515,6 +3530,14 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VCVTPS2BF8:
   case XED_ICLASS_VCVTPS2HF8:
     return liftNarrowFloat(/*saturate=*/false);
+  case XED_ICLASS_VCVT2BF162BF4S:
+  case XED_ICLASS_VCVT2PH2BF4S:
+  case XED_ICLASS_VCVTBF162BF4S:
+  case XED_ICLASS_VCVTBF82BF4S:
+  case XED_ICLASS_VCVTBF82BF6S:
+  case XED_ICLASS_VCVTHF82BF4S:
+  case XED_ICLASS_VCVTHF82HF6S:
+  case XED_ICLASS_VCVTPH2BF4S:
   case XED_ICLASS_VCVT2BF162BF8S:
   case XED_ICLASS_VCVT2BF162HF8S:
   case XED_ICLASS_VCVT2BF162UF8S:
