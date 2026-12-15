@@ -347,18 +347,19 @@ def DefaultDialectOp : TEST_Op<"default_dialect", [OpAsmOpInterface]> {
 // blocks nested in a region under this op will have a name defined by the
 // interface.
 def AsmBlockNameOp : TEST_Op<"block_names", [OpAsmOpInterface]> {
+  let arguments = (ins DefaultValuedStrAttr<BIR_StringAttr, "foo">:$prefix);
   let regions = (region AnyRegion:$body);
   let extraClassDeclaration = [{
     void getAsmBlockNames(::bir::OpAsmSetBlockNameFn setNameFn) {
       std::string name;
       int count = 0;
       for (::bir::Block &block : getBody()) {
-        name = "foo" + std::to_string(count++);
+        name = getPrefix().str() + std::to_string(count++);
         setNameFn(&block, name);
       }
     }
   }];
-  let assemblyFormat = "regions attr-dict-with-keyword";
+  let assemblyFormat = "regions (`prefix` $prefix^)? attr-dict-with-keyword";
 }
 
 def FormatTypesMatchContextOp : TEST_Op<"format_types_match_context", [

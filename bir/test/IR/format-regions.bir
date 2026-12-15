@@ -101,3 +101,24 @@ test.format_variadic_region attributes {absent}
 // CHECK: }, {
 // CHECK: } found_regions
 test.format_variadic_region { nop }, {} found_regions
+
+// The same sanitized spelling must be used for definitions and branches.
+// CHECK-LABEL: test.block_names {
+// CHECK-NEXT: ^_42_bad2F0:
+// CHECK-NEXT:   test.br ^_42_bad2F1
+// CHECK-NEXT: ^_42_bad2F1:
+// CHECK-NEXT:   test.br ^_42_bad2F0
+test.block_names {
+^entry:
+  test.br ^exit
+^exit:
+  test.br ^entry
+} prefix "42 bad/"
+
+// CHECK-LABEL: test.block_names {
+// CHECK-NEXT: ^foo_bar0:
+// CHECK-NEXT:   test.br ^foo_bar0
+test.block_names {
+^entry:
+  test.br ^entry
+} prefix "foo bar"
