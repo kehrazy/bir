@@ -6,6 +6,10 @@
 //
 //===----------------------------------------------------------------------===//
 
+#ifndef X86_ALIAS_GROUP
+#define X86_ALIAS_GROUP(...)
+#endif
+
 X86_VALUE(rax, XED_REG_RAX, 64)
 X86_VALUE(rcx, XED_REG_RCX, 64)
 X86_VALUE(rdx, XED_REG_RDX, 64)
@@ -46,11 +50,26 @@ X86_VALUE(ch, XED_REG_CH, 8)
 X86_VALUE(dh, XED_REG_DH, 8)
 X86_VALUE(bh, XED_REG_BH, 8)
 
+// The two byte views are disjoint, but both overlap every wider view.
+X86_ALIAS_GROUP(rax, eax, ax, al)
+X86_ALIAS_GROUP(rax, eax, ax, ah)
+X86_ALIAS_GROUP(rcx, ecx, cx, cl)
+X86_ALIAS_GROUP(rcx, ecx, cx, ch)
+X86_ALIAS_GROUP(rdx, edx, dx, dl)
+X86_ALIAS_GROUP(rdx, edx, dx, dh)
+X86_ALIAS_GROUP(rbx, ebx, bx, bl)
+X86_ALIAS_GROUP(rbx, ebx, bx, bh)
+X86_ALIAS_GROUP(rsp, esp, sp, spl)
+X86_ALIAS_GROUP(rbp, ebp, bp, bpl)
+X86_ALIAS_GROUP(rsi, esi, si, sil)
+X86_ALIAS_GROUP(rdi, edi, di, dil)
+
 #define X86_GPR(n)                                                             \
   X86_VALUE(r##n, XED_REG_R##n, 64)                                            \
   X86_VALUE(r##n##d, XED_REG_R##n##D, 32)                                      \
   X86_VALUE(r##n##w, XED_REG_R##n##W, 16)                                      \
-  X86_VALUE(r##n##b, XED_REG_R##n##B, 8)
+  X86_VALUE(r##n##b, XED_REG_R##n##B, 8)                                      \
+  X86_ALIAS_GROUP(r##n, r##n##d, r##n##w, r##n##b)
 X86_GPR(8)
 X86_GPR(9)
 X86_GPR(10)
@@ -80,7 +99,8 @@ X86_GPR(31)
 #define X86_VECTOR(n)                                                          \
   X86_VALUE(xmm##n, XED_REG_XMM##n, 128)                                       \
   X86_VALUE(ymm##n, XED_REG_YMM##n, 256)                                       \
-  X86_VALUE(zmm##n, XED_REG_ZMM##n, 512)
+  X86_VALUE(zmm##n, XED_REG_ZMM##n, 512)                                      \
+  X86_ALIAS_GROUP(xmm##n, ymm##n, zmm##n)
 X86_VECTOR(0)
 X86_VECTOR(1)
 X86_VECTOR(2)
@@ -196,4 +216,5 @@ X86_VALUE(k5, XED_REG_K5, 64)
 X86_VALUE(k6, XED_REG_K6, 64)
 X86_VALUE(k7, XED_REG_K7, 64)
 
+#undef X86_ALIAS_GROUP
 #undef X86_VALUE

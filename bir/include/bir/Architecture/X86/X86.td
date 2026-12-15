@@ -9,7 +9,7 @@
 include "bir/Architecture/ArchitectureBase.td"
 
 def X86 : Architecture<"x86"> {
-  let interfaces = [HasStackInterface];
+  let interfaces = [HasStackInterface, StorageAliasInterface];
   let summary = "X86";
   let cppNamespace = "::bir::x86";
   let aliases = ["mode"];

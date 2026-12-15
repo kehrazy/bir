@@ -1,0 +1,36 @@
+# RUN: bir-lift --arch=x86 --x86-mode=long64 --hex --view=ssa %s | FileCheck %s
+# RUN: echo '89 fc 48 8b 04 24' | bir-lift --arch=x86 --x86-mode=long64 --hex --view=mil | FileCheck %s --check-prefix=STACK
+# RUN: echo '88 d8 88 e1 48 89 c2' | bir-lift --arch=x86 --x86-mode=long64 --hex --view=ssa | FileCheck %s --check-prefix=PARTIAL
+# RUN: echo '85 ff 74 02 89 f0 48 89 c1' | bir-lift --arch=x86 --x86-mode=long64 --hex --view=ssa | FileCheck %s --check-prefix=JOIN
+# RUN: echo '89 f8 48 8b 08' | bir-lift --arch=x86 --x86-mode=long64 --hex --view=types | FileCheck %s --check-prefix=TYPES
+# RUN: echo '0f 28 c1 c5 fc 28 d0' | bir-lift --arch=x86 --x86-mode=long64 --hex --view=ssa | FileCheck %s --check-prefix=VECTOR
+# RUN: echo '48 89 f8 89 c1' | bir-lift --arch=x86 --x86-mode=long64 --hex --view=ssa | FileCheck %s --check-prefix=NARROW
+
+# The wide input is first observed after the write.
+# CHECK: eax.1 = edi.0 clobber rax.1
+# CHECK-NEXT: rcx.1 = rax.1
+89 f8     # mov eax, edi
+48 89 c1  # mov rcx, rax
+
+# NARROW: rax.1 = rdi.0 clobber eax.1
+# NARROW-NEXT: ecx.1 = eax.1
+
+# AL and AH both overlap RAX, but writing AL leaves AH intact.
+# PARTIAL: al.1 = bl.0 clobber rax.1{{$}}
+# PARTIAL-NEXT: cl.1 = ah.0
+# PARTIAL-NEXT: rdx.1 = rax.1
+
+# VECTOR: xmm0.1 = {{.*}} clobber ymm0.1
+# VECTOR-NEXT: ymm2.1 = {{.*}}ymm0.1
+
+# JOIN: -> ^bb3(rax.0)
+# JOIN: eax.1 = esi.0 clobber rax.1
+# JOIN-NEXT: -> ^bb3(rax.1)
+# JOIN-NEXT: ^bb3(rax.2 : i64):
+# JOIN-NEXT: {{.*}}rcx.1 = rax.2
+
+# A clobber provides no proof of an address-preserving copy.
+# TYPES: edi.0 : i32{{$}}
+# TYPES: rax.1 : i64 address
+# STACK: t0 = edi.0 clobber rsp.1
+# STACK-NEXT: {{.*}}t1 = load(mem.0, [rsp.1] : i64)

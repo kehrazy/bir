@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/Analysis/SSA.h"
+#include "bir/Interfaces/ArchitectureInterfaces.h"
 #include "bir/Interfaces/ControlFlowInterfaces.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/MapVector.h"
@@ -66,12 +67,14 @@ namespace {
 struct Liveness {
   llvm::SmallPtrSet<CFGBlock *, 8> definitions;
   llvm::SmallPtrSet<CFGBlock *, 8> liveIn;
+  SmallVector<Value, 0> aliases;
   unsigned version = 0;
 };
 } // namespace
 
-SSAInfo::SSAInfo(ControlFlowGraph &graph, DominatorTree &tree)
-    : storage(graph, tree) {
+SSAInfo::SSAInfo(ControlFlowGraph &graph, DominatorTree &tree,
+                 Object architecture)
+    : architecture(architecture), storage(graph, tree) {
   if (graph.empty())
     return;
 
@@ -82,6 +85,23 @@ SSAInfo::SSAInfo(ControlFlowGraph &graph, DominatorTree &tree)
     for (auto *statement : block.getInstructions())
       for (const StorageAccess &access : storage.getAccesses(statement))
         locations[access.getStorage()];
+
+  // Restrict alias groups to the inputs observed in this stream. Two
+  // overlapping groups need not form a single equivalence class.
+  if (auto model = dyn_cast_if_present<StorageAliasInterface>(architecture)) {
+    model.getStorageAliases([&](ArrayRef<Value> group) {
+      for (Value key : group) {
+        auto it = locations.find(key);
+        if (it == locations.end())
+          continue;
+        auto &aliases = it->second.aliases;
+        for (Value other : group)
+          if (other != key && locations.contains(other) &&
+              !llvm::is_contained(aliases, other))
+            aliases.push_back(other);
+      }
+    });
+  }
 
   SmallVector<SSAAccess> entries;
   for (auto &block : graph) {
@@ -100,6 +120,12 @@ SSAInfo::SSAInfo(ControlFlowGraph &graph, DominatorTree &tree)
       for (const StorageAccess &access : storage.getAccesses(statement)) {
         if (access.getKind() != StorageAccess::Unknown) {
           record(access);
+          // The value written is exact only at the declared destination.
+          // Preserve dependencies on the prior state of overlapping views.
+          if (access.getKind() == StorageAccess::Write)
+            for (Value alias : locations[access.getStorage()].aliases)
+              record({StorageAccess::Unknown, access.getOwner(), alias,
+                      allocator});
           continue;
         }
         for (auto &entry : locations)

@@ -106,11 +106,10 @@ void ViewPrinter::printStatement(SSAView view) {
   auto accesses = view.getAccesses();
   if (auto store = dyn_cast<StoreOpInterface>(op);
       store && !accesses.empty() &&
-      accesses.back().access.getKind() == StorageAccess::Write &&
-      accesses.back().access.getReference() == store.getDestination()) {
-    const auto &write = accesses.back();
-    auto *binding =
-        mil ? view.getMIL().getResult(view.getNumResults() - 1) : nullptr;
+      accesses.front().access.getKind() == StorageAccess::Write &&
+      accesses.front().access.getReference() == store.getDestination()) {
+    const auto &write = accesses.front();
+    auto *binding = mil ? view.getMIL().getResult(0) : nullptr;
     if (binding)
       binding->printAsOperand(os);
     else
@@ -126,14 +125,15 @@ void ViewPrinter::printStatement(SSAView view) {
     printExpression(store.getSource());
     if (write.input && !binding)
       os << ')';
-    return;
-  }
-  os << op->getName().getStringRef();
-  if (op->getNumOperands()) {
-    os << '(';
-    llvm::interleaveComma(op->getOperands(), os,
-                          [&](Value operand) { printExpression(operand); });
-    os << ')';
+    accesses = accesses.drop_front();
+  } else {
+    os << op->getName().getStringRef();
+    if (op->getNumOperands()) {
+      os << '(';
+      llvm::interleaveComma(op->getOperands(), os,
+                            [&](Value operand) { printExpression(operand); });
+      os << ')';
+    }
   }
   for (auto &entry : accesses) {
     if (entry.output) {

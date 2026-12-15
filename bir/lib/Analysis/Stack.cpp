@@ -82,6 +82,10 @@ StackAnalysis::StackAnalysis(const SSAInfo &ssa, HasStackInterface arch,
         users[def].emplace_back(use.getArgument(), 0);
     if (isa<SSABlockArgument>(def))
       continue;
+    if (def.isClobber()) {
+      merge(def, std::nullopt);
+      continue;
+    }
     if (def == ssa.getLiveIn(stackPointer)) {
       merge(def, 0);
       continue;

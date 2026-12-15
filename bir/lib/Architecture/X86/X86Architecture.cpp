@@ -85,6 +85,28 @@ X86::X86(BIRContext *context, x86::Mode mode, x86::Features features)
   }
 }
 
+void X86::getStorageAliases(
+    llvm::function_ref<void(ArrayRef<Value>)> visit) const {
+#define X86_VALUE(name, reg, width)
+#define X86_ALIAS_GROUP(...) visit({__VA_ARGS__});
+#include "bir/Architecture/X86/X86Values.def"
+
+  visit({fs, fsState});
+  visit({fsbase, fsState});
+  visit({gs, gsState});
+  visit({gsbase, gsState});
+  visit({ldtr, ldtrState});
+  visit({tr, trState});
+  for (Value field : {ftop, fc0, fc1, fc2, fc3})
+    visit({fsw, field});
+  for (Value tag : ftag)
+    visit({ftw, tag});
+  // TOP selects the physical x87 register behind each logical slot.
+  for (Value slot : st)
+    for (Value mm : {mm0, mm1, mm2, mm3, mm4, mm5, mm6, mm7})
+      visit({slot, mm});
+}
+
 Value X86::lookupInput(StringRef name) {
   if (!name.empty() && name.back() >= '0' && name.back() <= '7') {
     unsigned index = name.back() - '0';

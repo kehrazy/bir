@@ -22,4 +22,17 @@ def HasStackInterface : ObjectInterface<"HasStackInterface"> {
   ];
 }
 
+def StorageAliasInterface : ObjectInterface<"StorageAliasInterface"> {
+  let description = [{
+    A write to one input can affect the contents of another. Each group
+    describes pairwise overlaps. Groups may intersect without implying
+    transitive aliasing.
+  }];
+  let methods = [
+    InterfaceMethod<"Visit groups of overlapping inputs.", "void",
+                    "getStorageAliases", (ins
+        "::llvm::function_ref<void(::llvm::ArrayRef<::bir::Value>)>":$visit)>
+  ];
+}
+
 #endif // BIR_INTERFACES_ARCHITECTUREINTERFACES_TD

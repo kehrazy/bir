@@ -117,7 +117,7 @@ static LogicalResult printAnalysis(Architecture *arch,
     return success();
   }
   DominatorTree tree(graph);
-  SSAInfo ssa(graph, tree);
+  SSAInfo ssa(graph, tree, arch->getAsObject());
   if (view == View::SSA) {
     ssa.print(llvm::outs());
     return success();

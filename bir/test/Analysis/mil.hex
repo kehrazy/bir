@@ -31,8 +31,8 @@
 # UPDATE-NEXT: 0x1004 t0 = local0
 
 # OVERLAP: mem.1 = store(mem.0, [rsp.0] : i32, eax.0)
-# OVERLAP-NEXT: 0x1003 t0 = load(mem.1, [rsp.0 + 2] : i16)
-# OVERLAP-NEXT: 0x1008 local0 = eax.0
+# OVERLAP-NEXT: 0x1003 t0 = load(mem.1, [rsp.0 + 2] : i16) clobber eax.1
+# OVERLAP-NEXT: 0x1008 local0 = eax.1
 
 # CALL: local0 = eax.0
 # CALL: clobber rsp.1

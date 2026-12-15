@@ -11,6 +11,7 @@
 
 #include "bir/Analysis/SSAValue.h"
 #include "bir/Analysis/Storage.h"
+#include "bir/IR/Object.h"
 #include "llvm/Support/Allocator.h"
 
 namespace bir {
@@ -29,12 +30,14 @@ struct SSAAccess {
 /// Only one SSA interpretation can be attached to a statement at a time.
 class SSAInfo {
 public:
-  SSAInfo(ControlFlowGraph &graph, DominatorTree &tree);
+  SSAInfo(ControlFlowGraph &graph, DominatorTree &tree,
+          Object architecture = {});
   SSAInfo(const SSAInfo &) = delete;
   SSAInfo &operator=(const SSAInfo &) = delete;
   ~SSAInfo();
 
   void print(raw_ostream &os) const;
+  Object getArchitecture() const { return architecture; }
   const StorageAnalysis &getStorage() const { return storage; }
   ControlFlowGraph &getGraph() const { return storage.getGraph(); }
   ArrayRef<SSAValue> getDefinitions() const { return definitions; }
@@ -57,6 +60,7 @@ private:
   void rename(DominatorTree &tree);
   void attach(Instruction *statement);
 
+  Object architecture;
   StorageAnalysis storage;
   MILInfo *mil = nullptr;
   llvm::BumpPtrAllocator allocator;
