@@ -1319,12 +1319,12 @@ Instruction *X86::Lifter::liftSumAbsoluteDifferences(SADKind kind) {
 }
 
 Value X86::Lifter::negate(Value value) {
-  VectorType type = operands.vectorType;
-  unsigned width = getElementWidth(type);
-  auto bits = b.getVectorType(type.getShape(), b.getIntegerType(width));
-  int64_t sign = APInt::getSignMask(width).getSExtValue();
-  return b.bitcast(type,
-                   b.bitXor(b.bitcast(bits, value), b.constant(bits, sign)));
+  Type type = value.getType();
+  Type bits = getIntSameWidth(type);
+  APInt sign = APInt::getSignMask(getFloatWidth(type));
+  auto mask = b.getIntegerAttr(getLiteralType(bits), sign);
+  return b.bitcast(
+      type, b.bitXor(b.bitcast(bits, value), b.create<Constant>(bits, mask)));
 }
 
 Value X86::Lifter::negateAlternating(Value value, bool even) {

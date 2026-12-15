@@ -299,6 +299,23 @@ FailureOr<Instruction *> X86::Lifter::liftX87() {
   case XED_ICLASS_FUCOMI:
   case XED_ICLASS_FUCOMIP:
     return liftX87Compare(/*quiet=*/true, /*writeFlags=*/true);
+  case XED_ICLASS_FCHS:
+  case XED_ICLASS_FABS: {
+    // Change only the sign bit. The tag and the NaN payload survive.
+    Value value = readX87Operand(0);
+    if (inst.getIClass() == XED_ICLASS_FCHS) {
+      value = negate(value);
+    } else {
+      auto bits = b.getIntegerType(80);
+      Value magnitude =
+          b.constant(b.getIntegerAttr(bits, APInt::getSignedMaxValue(80)));
+      value = b.bitcast(b.getF80Type(),
+                        b.bitAnd(b.bitcast(bits, value), magnitude));
+    }
+    update.set(arch.st[0], value);
+    update.clearC1();
+    return update.commit();
+  }
   case XED_ICLASS_FFREE:
   case XED_ICLASS_FFREEP:
     update.free(getStorage(std::get<Operands::Storage>(operands.inputs[0])));
