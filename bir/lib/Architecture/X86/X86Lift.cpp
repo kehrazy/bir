@@ -786,6 +786,11 @@ Instruction *X86::Lifter::writeOperand(unsigned index, Value value,
       return b.create<vector::MaskedStore>(dest, getMask(), value);
     return b.store(dest, value);
   }
+  return b.store(dest, getVectorWriteback(dest, value, previous));
+}
+
+/// Compute the full register value before committing any side effects.
+Value X86::Lifter::getVectorWriteback(Value dest, Value value, Value previous) {
   if (operands.mask) {
     if (!previous || operands.zeroing)
       previous = getPassThru(dest);
@@ -799,9 +804,9 @@ Instruction *X86::Lifter::writeOperand(unsigned index, Value value,
     VectorType type = cast<VectorType>(value.getType());
     auto bits =
         b.getIntegerType(type.getShape().front() * getElementWidth(type));
-    return b.store(dest, b.zext(dest.getType(), b.bitcast(bits, value)));
+    return b.zext(dest.getType(), b.bitcast(bits, value));
   }
-  return b.store(dest, b.bitcast(dest.getType(), value));
+  return b.bitcast(dest.getType(), value);
 }
 
 Value X86::Lifter::convert(Value input, Type result, Conversion kind) {

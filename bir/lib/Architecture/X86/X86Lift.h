@@ -64,6 +64,7 @@ private:
   Value getPassThru(Value dest);
   Value readVector(Value source, VectorType type);
   Value mergeUpperLanes(Value value, Type destType);
+  Value getVectorWriteback(Value dest, Value value, Value previous);
   Value readOperand(unsigned index, VectorType type = {});
   enum class Conversion {
     Signed,
