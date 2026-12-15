@@ -453,6 +453,7 @@ cc_library(
         "lib/Architecture/X86/X86Lift.cpp",
         "lib/Architecture/X86/X86Lift.h",
         "lib/Architecture/X86/X86Operands.h",
+        "lib/Architecture/X86/X87.cpp",
     ],
     hdrs = ["include/bir/Architecture/X86/X86.h"],
     includes = ["include"],

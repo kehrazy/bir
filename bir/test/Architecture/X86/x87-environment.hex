@@ -28,3 +28,9 @@ d9 d0
 db e0
 db e1
 db e4
+
+# Rotating TOP leaves the tag word alone in both directions.
+# CHECK-LABEL: parallel_store(ftop, fc1) = (load(ftop) - 1, 0 : i1)
+# CHECK-NEXT: parallel_store(ftop, fc1) = (load(ftop) + 1, 0 : i1)
+d9 f6
+d9 f7

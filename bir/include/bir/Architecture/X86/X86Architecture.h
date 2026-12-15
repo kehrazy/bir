@@ -95,6 +95,9 @@ public:
   /// Segment bases that contribute to addresses outside 64-bit mode.
   Value csbase, dsbase, esbase, ssbase;
 
+  /// Aliases of the TOP and C1 fields in the x87 status word.
+  Value ftop, fc1;
+
 private:
   class Lifter;
   struct Operands;

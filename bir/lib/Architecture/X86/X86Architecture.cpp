@@ -21,6 +21,9 @@ X86::X86(BIRContext *context, x86::Mode mode, x86::Features features)
   name = addValue(#name, IntegerType::get(context, width));
 #include "bir/Architecture/X86/X86Values.def"
 
+  ftop = addValue("ftop", IntegerType::get(context, 3));
+  fc1 = addValue("fc1", IntegerType::get(context, 1));
+
   switch (mode) {
   case x86::Mode::Real16:
   case x86::Mode::Legacy16:
@@ -52,6 +55,8 @@ Value X86::lookupInput(StringRef name) {
   return llvm::StringSwitch<Value>(name)
 #define X86_VALUE(name, reg, width) .Case(#name, name)
 #include "bir/Architecture/X86/X86Values.def"
+      .Case("ftop", ftop)
+      .Case("fc1", fc1)
       .Case("csbase", csbase)
       .Case("dsbase", dsbase)
       .Case("esbase", esbase)

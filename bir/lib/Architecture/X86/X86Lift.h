@@ -22,6 +22,7 @@ public:
   FailureOr<Instruction *> lift();
 
 private:
+  FailureOr<Instruction *> liftX87();
   Value getStorage(Operands::Storage storage);
   Value getRoundingMode();
   void setFloatEnvironment(Value result);

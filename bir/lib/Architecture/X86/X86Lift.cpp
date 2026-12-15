@@ -2798,37 +2798,11 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   }
   if (failed(operands.decode(inst)))
     return failure();
+  if (operands.x87)
+    return liftX87();
 
   auto flags = inst.getFlags();
   switch (inst.getIClass()) {
-  case XED_ICLASS_FLDCW:
-    return b.store(inst.arch->fcw, readOperand(0)).getInstruction();
-  case XED_ICLASS_FNSTCW:
-    return writeOperand(0, b.load(inst.arch->fcw));
-  case XED_ICLASS_FNSTSW:
-    return writeOperand(0, b.load(inst.arch->fsw));
-  case XED_ICLASS_FNCLEX: {
-    // Clear the exception, stack fault, summary and busy bits. Preserve
-    // TOP and the four condition codes.
-    Value status = inst.arch->fsw;
-    return b
-        .store(status,
-               b.bitAnd(b.load(status), b.constant(status.getType(), 0x7f00)))
-        .getInstruction();
-  }
-  case XED_ICLASS_FNINIT: {
-    // Mark all eight slots empty without destroying their contents.
-    const X86 &arch = *inst.arch;
-    return b
-        .parallelStore(
-            {arch.fcw, arch.fsw, arch.ftw, arch.fop, arch.fip, arch.fdp},
-            {b.constant(b.getI16Type(), 0x037f), b.constant(b.getI16Type(), 0),
-             b.constant(b.getI16Type(), 0xffff),
-             b.constant(arch.fop.getType(), 0),
-             b.constant(arch.fip.getType(), 0),
-             b.constant(arch.fdp.getType(), 0)})
-        .getInstruction();
-  }
   case XED_ICLASS_EMMS:
   case XED_ICLASS_FEMMS:
     return b.store(inst.arch->ftw, b.constant(b.getI16Type(), 0xffff))

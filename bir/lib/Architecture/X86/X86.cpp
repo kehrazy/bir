@@ -595,7 +595,9 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
            inst.getIClass() != XED_ICLASS_PABSD;
   vectorLength = xed_decoded_inst_vector_length_bits(xed);
   suppressExceptions = xed3_operand_get_sae(xed);
-  threeDNow = xed_decoded_inst_get_category(xed) == XED_CATEGORY_3DNOW;
+  auto category = xed_decoded_inst_get_category(xed);
+  threeDNow = category == XED_CATEGORY_3DNOW;
+  x87 = category == XED_CATEGORY_X87_ALU || category == XED_CATEGORY_FCMOV;
   if (xed_decoded_inst_get_attribute(xed, XED_ATTRIBUTE_DEFAULT_FLAGS)) {
     sourceCondition = getSourceCondition(b.getContext(), xed);
     // Expand DFV into RFLAGS positions. PF mirrors CF and AF is clear.
