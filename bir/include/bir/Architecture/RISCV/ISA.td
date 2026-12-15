@@ -161,6 +161,29 @@ defset list<I32EnumCase> extensions = {
   def RV_Zibi : RISCVExtension<115>;
   def RV_Zabhlrsc : RISCVDraft<116, [RV_Zalrsc]>;
   def RV_Zbp : RISCVDraft<117>;
+
+  def RV_Zvabd : RISCVDraft<118, [RV_Zve32x], 9>;
+  def RV_Zvdot4a : RISCVDraft<119, [RV_Zve32x]>;
+  def RV_Zvfbdota32f : RISCVDraft<120, [RV_Zve32f], 2>;
+  def RV_Zvfofp4min : RISCVDraft<121, [RV_Zve32f]>;
+  def RV_Zvfofp8min : RISCVDraft<122, [RV_Zve32f], 9>;
+  def RV_Zvfqwbdota8f : RISCVDraft<123, [RV_Zve32f], 2>;
+  def RV_Zvfqwdota8f : RISCVDraft<124, [RV_Zve32f], 2>;
+  def RV_Zvfwbdota16bf : RISCVDraft<125, [RV_Zve32f], 2>;
+  def RV_Zvfwdota16bf : RISCVDraft<126, [RV_Zve32f], 2>;
+  def RV_Zvqwbdota8i : RISCVDraft<127, [RV_Zve32x], 2>;
+  def RV_Zvqwdota8i : RISCVDraft<128, [RV_Zve32x], 2>;
+  def RV_Zvzip : RISCVDraft<129, [RV_Zve32x], 3>;
+  def RV_Zvtbase : RISCVDraft<130, [RV_Zve32x]>;
+  def RV_Zvt16e : RISCVDraft<131, [RV_Zvtbase]>;
+  def RV_Zvt64e : RISCVDraft<132, [RV_Zvtbase]>;
+  def RV_Zvt8e : RISCVDraft<133, [RV_Zvtbase]>;
+  def RV_Zvtbf16fmm : RISCVDraft<134, [RV_Zvtbase, RV_Zve32f]>;
+  def RV_Zvtdmm : RISCVDraft<135, [RV_Zvtbase, RV_Zve64d]>;
+  def RV_Zvtfmm : RISCVDraft<136, [RV_Zvtbase, RV_Zve32f]>;
+  def RV_Zvtfp16fmm : RISCVDraft<137, [RV_Zvtbase, RV_Zve32f]>;
+  def RV_Zvti8i32mm : RISCVDraft<138, [RV_Zvtbase]>;
+  def RV_Zvtofp8fmm : RISCVDraft<139, [RV_Zvtbase, RV_Zve32f]>;
 }
 
 def Extension : I32Enum<"Extension", "RISC-V ISA extension", extensions> {

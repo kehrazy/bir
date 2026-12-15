@@ -32,7 +32,15 @@ def samples(sources):
         "c_rlist": 6,
         "c_sreg2": 2,
     }
+    # Alias files name their canonical instructions in the $pseudo_op
+    # directive. Decode those bytes under the canonical spelling.
+    aliases = {}
     for source in sources:
+        if source.endswith("_aliases"):
+            for line in (root / "extensions" / source).read_text().splitlines():
+                if line.startswith("$pseudo_op"):
+                    _, canonical, alias, *_ = line.split()
+                    aliases[alias] = canonical.split("::")[1]
         records = create_inst_dict([source])
         if not records:
             raise ValueError(f"no records for {source}")
@@ -44,10 +52,8 @@ def samples(sources):
                 assert value < 1 << (hi - lo + 1)
                 bits |= value << lo
             size = 4 if bits & 3 == 3 else 2
-            yield (
-                name.removesuffix("_rv32").replace("_", "."),
-                bits.to_bytes(size, "little"),
-            )
+            name = name.removesuffix("_rv32").replace("_", ".")
+            yield aliases.get(name, name), bits.to_bytes(size, "little")
 
 
 def main():

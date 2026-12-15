@@ -4,3 +4,10 @@
 # RUN: bir-opt --arch=riscv --riscv-isa=rv64gcv_zvbb_zvbc_zvfbfwma_zvkg_zvkn_zvks --verify-roundtrip %t.bir -o /dev/null
 
 # COUNT423: verified 423 instructions
+
+# RUN: %python -B %S/Inputs/encodings.py rv_v_aliases rv_zvkn rv_zvks > %t.hex
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64iv_zvkn_zvks --show-inst --hex %t.hex > %t.bir
+# RUN: %python -B %S/Inputs/encodings.py --check rv_v_aliases rv_zvkn rv_zvks < %t.bir | FileCheck %s --check-prefix=COUNT48
+# RUN: bir-opt --arch=riscv --riscv-isa=rv64iv_zvkn_zvks --verify-roundtrip %t.bir -o /dev/null
+
+# COUNT48: verified 48 instructions

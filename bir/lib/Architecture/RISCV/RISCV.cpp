@@ -183,6 +183,14 @@ RISCV::RISCV(BIRContext *context, riscv::ISA isa, riscv::Features features,
   if (this->isa.hasExtension(Extension::P) ||
       this->isa.hasExtension(Extension::Zve32x))
     addCSR(0x009, "vxsat");
+  if (this->isa.hasExtension(Extension::Zvtbase)) {
+    addCSR(0xc23, "mtype");
+    auto tileStorage =
+        VectorType::get({VectorType::kDynamic, VectorType::kDynamic},
+                        IntegerType::get(context, 8));
+    tiles = addValue("tiles", RefType::get(tileStorage));
+  }
+
   if (unsigned minimum = this->isa.getMinVLen()) {
     addCSR(0x008, "vstart");
 
@@ -216,6 +224,8 @@ Value RISCV::getCSR(unsigned number) const {
 }
 
 Value RISCV::lookupInput(StringRef name) {
+  if (name == "tiles")
+    return tiles;
   if (name == "reservation")
     return reservation;
   for (auto [id, value] : csrs)

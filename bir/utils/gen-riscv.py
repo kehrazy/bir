@@ -74,6 +74,30 @@ BIT_SOURCES = (
     "zksh",
 )
 ATOMIC_SOURCES = ("a", "zacas", "zabha", "zabha_zacas", "zalasr", "zawrs")
+VECTOR_DRAFTS = [
+    "zvabd",
+    "zvdot4a",
+    "zvfbdota32f",
+    "zvfofp4min",
+    "zvfofp8min",
+    "zvfqwbdota8f",
+    "zvfqwdota8f",
+    "zvfwbdota16bf",
+    "zvfwdota16bf",
+    "zvqwbdota8i",
+    "zvqwdota8i",
+    "zvzip",
+    "zvtbase",
+    "zvt16e",
+    "zvt64e",
+    "zvt8e",
+    "zvtbf16fmm",
+    "zvtdmm",
+    "zvtfmm",
+    "zvtfp16fmm",
+    "zvti8i32mm",
+    "zvtofp8fmm",
+]
 VECTOR_SOURCES = (
     "v",
     "zvbb",
@@ -87,6 +111,7 @@ VECTOR_SOURCES = (
     "zvksh",
 )
 GROUPS = [
+    "Tile",
     "Packed",
     "PackedPair",
     "PackedWide",
@@ -105,6 +130,7 @@ GROUPS = [
 EXTENSIONS = (
     *BASE_SOURCES[1:],
     *VECTOR_SOURCES,
+    *VECTOR_DRAFTS,
     *ATOMIC_SOURCES,
     *BIT_SOURCES,
     "p",
@@ -583,6 +609,61 @@ def atomic_op(name, width):
     return op
 
 
+def tile_op(name, record):
+    """Tile layout is selected dynamically. Keep state as a shaped reference."""
+    fields = record["variable_fields"]
+    op = Operation(
+        "Tile",
+        name,
+        "Use MTYPE to interpret the tile state. Matrix products accumulate into the selected tile.",
+    )
+    if name.startswith("mset"):
+        op.control("config", 0xC23, UPDATE)
+        if "rd" in fields:
+            op.returns(X, "word", "writeX({})")
+    else:
+        op.control("config", 0xC23)
+        effect = (
+            READ
+            if name.startswith(("vtse", "vtmv_v"))
+            else WRITE
+            if name in ("vtdiscard", "vtzero")
+            else UPDATE
+        )
+        op.arg("tiles", REF, "arch.getTiles()", effect)
+
+    if "vd" in fields:
+        op.arg("old", V, "v(rd)")
+        op.returns(V, "arch.getV(rd).getType()", "b.store(arch.getV(rd), {})")
+    if name.startswith(("vtle", "vtse")):
+        size = int(name[4:])
+        op.arg(
+            "base",
+            f"RISCV_Memory<{size}>",
+            f"b.deref(b.getIntegerType({size}),x(rs1))",
+            READ if name.startswith("vtle") else WRITE,
+        )
+        op.arg("stride", X, "x(rs2)")
+    else:
+        for reg in ("rs1", "rs2", "vs2", "vs1"):
+            if reg not in fields:
+                continue
+            if reg.startswith("v"):
+                op.arg(reg, V, f"v(rs{reg[-1]})")
+            else:
+                op.arg(reg, X, f"x({reg})")
+    for operand in fields:
+        if operand.startswith("zvt_"):
+            hi, lo = arg_lut[operand]
+            op.arg(
+                operand[4:], "BIR_IntegerAttr", f"b.getI8IntegerAttr(field({hi},{lo}))"
+            )
+    if name.startswith("vtfmm"):
+        op.control("rounding", 2)
+        op.control("exceptions", 1, UPDATE)
+    return op
+
+
 def vector_op(name, record):
     """Describe register, CSR and memory dependencies without assuming a SEW."""
     fields = record["variable_fields"]
@@ -659,6 +740,7 @@ def vector_op(name, record):
         op.arg("vs2", V, "v(rs2)")
     if "vs2x8" in fields:
         op.arg("vs2", V, "v(rs2 & 24)")
+        op.arg("column", "BIR_IntegerAttr", "b.getI8IntegerAttr(field(22,20))")
     if "vs1" in fields:
         op.arg("vs1", V, "v(rs1)")
     if "fs1" in fields or (not mem and "rs1" in fields and fp):
@@ -971,6 +1053,18 @@ def generate(output, directory, bases, extensions):
                         record, mask=hex(int(record["mask"], 0) | 1 << 7 | 1 << 20)
                     )
                 add(width, features, name, record, op)
+
+    for source in VECTOR_DRAFTS:
+        if source not in extensions:
+            continue
+        for name, record in create_inst_dict(["unratified/rv_" + source]).items():
+            op = (
+                tile_op(name, record)
+                if source.startswith("zvt")
+                else vector_op(name, record)
+            )
+            for width in widths:
+                add(width, (source,), name, record, op)
 
     zvkb = create_inst_dict(["rv_zvkn"]).keys()
     for source in VECTOR_SOURCES:

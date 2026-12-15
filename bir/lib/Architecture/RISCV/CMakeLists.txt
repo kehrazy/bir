@@ -1,5 +1,6 @@
 llvm_add_library(BIRRISCV
   IL/RISCV.cpp
+  IL/Tile.cpp
   IL/Packed.cpp
   IL/PackedPair.cpp
   IL/PackedWide.cpp
