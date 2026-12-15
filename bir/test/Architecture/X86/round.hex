@@ -1,0 +1,51 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# ROUNDSS ignores the high nibble and suppresses only the inexact exception.
+# CHECK: vector.shuffle(nearbyint(bitcast(trunc(load(xmm1)) : i32) : vector<1xf32>, 1 : i2)
+# CHECK-SAME: bitcast(load(xmm0)) : vector<4xf32>
+66 0f 3a 0a c1 f9
+
+# Bit two takes the direction from MXCSR. Upper lanes come from src1.
+# CHECK: vector.shuffle(nearbyint(bitcast(trunc(load(xmm2)) : i64)
+# CHECK-SAME: trunc(load(mxcsr) u>> 13) : i2
+# CHECK-SAME: bitcast(load(xmm1)) : vector<2xf64>
+c4 e3 71 0b c2 0c
+
+# VRNDSCALEPS rounds to quarters. Avoid overflow when scaling large inputs.
+# CHECK: select(bitcast(trunc(load(k1)) : i16) : vector<16xi1>, rint(
+# CHECK-SAME: * select({{[^/]*}}u< 2122317824, 4.0 : vector<16xf32>, 1.0
+# CHECK-SAME: , 1 : i2) : vector<16xf32> / select(
+62 f3 7d 49 08 c0 21
+
+# AVX10.2 BF16 always rounds to nearest even and suppresses exceptions.
+# CHECK: zmm22 = bitcast(((rint(
+# CHECK-SAME: 128.0 : vector<32xbf16>
+# CHECK-SAME: x86.denormals = #x86.preserve_sign, x86.sae
+# CHECK-NOT: mxcsr
+62 a3 7f 48 08 f7 7b
+
+# The largest FP16 scale still fits in the source precision.
+# CHECK: rint({{[^/]*}}u< 16384, 32768.0 : vector<8xf16>, 1.0
+# CHECK-SAME: / select(
+62 f3 7c 09 08 c0 f1
+
+# CHECK: rint({{.*}}, 1 : i2) : vector<4xf32>
+66 0f 3a 08 00 01  # ROUNDPS
+# CHECK: rint({{.*}}, 1 : i2) : vector<2xf64>
+66 0f 3a 09 00 01  # ROUNDPD
+# CHECK: rint({{.*}}, 1 : i2) : vector<1xf64>
+66 0f 3a 0b 00 01  # ROUNDSD
+# CHECK: rint({{.*}}, 1 : i2) : vector<4xf32>
+c4 e3 79 08 00 01  # VROUNDPS
+# CHECK: rint({{.*}}, 1 : i2) : vector<2xf64>
+c4 e3 79 09 00 01  # VROUNDPD
+# CHECK: rint({{.*}}, 1 : i2) : vector<1xf32>
+c4 e3 79 0a 00 01  # VROUNDSS
+# CHECK: rint({{.*}}, 1 : i2) : vector<1xf32>
+62 f3 7d 09 0a c0 01  # VRNDSCALESS
+# CHECK: rint({{.*}}, 1 : i2) : vector<1xf64>
+62 f3 fd 09 0b c0 01  # VRNDSCALESD
+# CHECK: rint({{.*}}, 1 : i2) : vector<1xf16>
+62 f3 7c 09 0a c0 01  # VRNDSCALESH
+# CHECK: rint({{.*}}, 1 : i2) : vector<8xf64>
+62 f3 fd 49 09 c0 01  # VRNDSCALEPD

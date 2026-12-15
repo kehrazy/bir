@@ -29,6 +29,8 @@ public:
 private:
   Value getStorage(Operands::Storage storage);
   Value getRoundingMode();
+  void setFloatEnvironment(Value result);
+  Instruction *liftRound(bool scaled);
   Instruction *writeFloatResult(Value result, Value previous = {});
   Value getStackSlot(Value offset);
   void push(Value value);
@@ -545,13 +547,59 @@ static void setFlushToZeroEnvironment(OpBuilder &b, Value result) {
   result.getOwner()->setAttr("x86.sae", b.getUnitAttr());
 }
 
-/// Apply the floating-point environment to the computation before merging
-/// inactive lanes. A masked-off subnormal must survive an ordinary merge.
-Instruction *X86::Lifter::writeFloatResult(Value result, Value previous) {
+void X86::Lifter::setFloatEnvironment(Value result) {
   if (isBFloat(result.getType()) || operands.threeDNow)
     setFlushToZeroEnvironment(b, result);
   else if (operands.suppressExceptions)
     result.getOwner()->setAttr("x86.sae", b.getUnitAttr());
+}
+
+Instruction *X86::Lifter::liftRound(bool scaled) {
+  unsigned control = *operands.getControlByte();
+  unsigned scale = scaled ? control >> 4 : 0;
+  Value input = readOperand(operands.inputs.size() - 2);
+  auto type = operands.vectorType;
+  Value mode;
+  if (!isBFloat(type))
+    mode = (control & 4) ? getRoundingMode()
+                         : b.constant(b.getI2Type(), control & 3).getResult();
+
+  Value factor;
+  if (scale) {
+    // Scale by 2^M before rounding, without overflowing a finite input.
+    // The top M exponent bins have no fractional bits left at that scale.
+    // Leave them, infinities and NaNs at their original magnitude.
+    auto fp = cast<FloatType>(type.getElementType());
+    const auto &semantics = fp.getFloatSemantics();
+    unsigned fractionBits = APFloat::semanticsPrecision(semantics) - 1;
+    uint64_t limit =
+        APFloat::getInf(semantics).bitcastToAPInt().getZExtValue() -
+        (uint64_t(scale) << fractionBits);
+    auto bits =
+        b.getVectorType(type.getShape(), b.getIntegerType(fp.getWidth()));
+    uint64_t sign = uint64_t(1) << (fp.getWidth() - 1);
+    Value magnitude =
+        b.bitAnd(b.bitcast(bits, input), b.constant(bits, sign - 1));
+    Value small = b.ult(magnitude, b.constant(bits, limit));
+    factor = b.select(small, b.constant(type, double(1u << scale)),
+                      b.constant(type, 1.0));
+    input = b.mul(input, factor);
+    setFloatEnvironment(input);
+  }
+  Value rounded = (control & 8) && !isBFloat(type)
+                      ? Value(b.nearbyint(input, mode))
+                      : Value(b.rint(input, mode));
+  if (scale) {
+    setFloatEnvironment(rounded);
+    rounded = b.div(rounded, factor);
+  }
+  return writeFloatResult(rounded);
+}
+
+/// Apply the floating-point environment to the computation before merging
+/// inactive lanes. A masked-off subnormal must survive an ordinary merge.
+Instruction *X86::Lifter::writeFloatResult(Value result, Value previous) {
+  setFloatEnvironment(result);
   // AMD saturates overflowing finite results to the largest finite value
   // of the same sign. The adjacent binary32 encoding below infinity is
   // exactly that value for either sign.
@@ -3040,6 +3088,23 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VDIVPD:
     return writeFloatResult(
         b.div(readOperand(0), readOperand(1), getRoundingMode()));
+  case XED_ICLASS_ROUNDPS:
+  case XED_ICLASS_ROUNDPD:
+  case XED_ICLASS_ROUNDSS:
+  case XED_ICLASS_ROUNDSD:
+  case XED_ICLASS_VROUNDPS:
+  case XED_ICLASS_VROUNDPD:
+  case XED_ICLASS_VROUNDSS:
+  case XED_ICLASS_VROUNDSD:
+    return liftRound(/*scaled=*/false);
+  case XED_ICLASS_VRNDSCALEBF16:
+  case XED_ICLASS_VRNDSCALEPH:
+  case XED_ICLASS_VRNDSCALEPS:
+  case XED_ICLASS_VRNDSCALEPD:
+  case XED_ICLASS_VRNDSCALESH:
+  case XED_ICLASS_VRNDSCALESS:
+  case XED_ICLASS_VRNDSCALESD:
+    return liftRound(/*scaled=*/true);
   case XED_ICLASS_SQRTSS:
   case XED_ICLASS_SQRTPS:
   case XED_ICLASS_SQRTSD:
