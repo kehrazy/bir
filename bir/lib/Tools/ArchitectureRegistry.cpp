@@ -104,6 +104,14 @@ bool ArchitectureCLParser::hasAnyOccurrences() const {
   return impl->selected.getNumOccurrences() || impl->march.getNumOccurrences();
 }
 
+bool ArchitectureCLParser::contains(StringRef name) const {
+  if (impl->march.getNumOccurrences())
+    return StringRef(impl->march).split('{').first == name;
+  auto it = architectureRegistry->find(name);
+  return it != architectureRegistry->end() &&
+         impl->selected.getValue() == &it->second;
+}
+
 LogicalResult ArchitectureCLParser::addToRegistry(DialectRegistry &registry,
                                                   Location loc) const {
   if (!impl->march.getNumOccurrences()) {

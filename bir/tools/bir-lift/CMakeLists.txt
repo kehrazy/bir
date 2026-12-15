@@ -8,6 +8,7 @@ add_bir_tool(bir-lift
   )
 
 target_link_libraries(bir-lift PRIVATE
+  BIRArchitectureRegistry
   BIRIR
   BIRX86
   )

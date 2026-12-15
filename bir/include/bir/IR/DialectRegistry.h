@@ -33,6 +33,12 @@ public:
     });
   }
 
+  /// Instantiate the single architecture selected by an instruction tool.
+  Architecture *loadArchitecture(BIRContext *context) const {
+    assert(architectures.size() == 1 && "expected a single architecture");
+    return architectures.front()(context);
+  }
+
   template <typename... Interfaces>
   void addInterfaces() {
     (interfaces.push_back(

@@ -90,32 +90,28 @@ static void printBlock(Block &block, raw_ostream &os, bool generic,
 
 LogicalResult bir::BirOptMain(
     int argc, char **argv, StringRef toolName,
-    llvm::function_ref<LogicalResult(DialectRegistry &)> configure,
+    llvm::function_ref<LogicalResult(DialectRegistry &, Location)> configure,
     llvm::function_ref<LogicalResult(Block &, BIRContext &)> process) {
   llvm::InitLLVM init(argc, argv);
   cl::ParseCommandLineOptions(argc, argv, toolName);
+  BIRContext driverContext;
+  Location loc = UnknownLoc::get(&driverContext);
   if (splitInputFile.getNumOccurrences() && splitInputFile.empty())
     splitInputFile = mlir::kDefaultSplitMarker;
-  if (!splitInputFile.empty() && splitInputFile.size() < 3) {
-    llvm::errs() << "split marker must have at least three characters\n";
-    return failure();
-  }
+  if (!splitInputFile.empty() && splitInputFile.size() < 3)
+    return emitError(loc, "split marker must have at least three characters");
 
   DialectRegistry registry;
-  if (failed(configure(registry)))
+  if (failed(configure(registry, loc)))
     return failure();
 
   std::string message;
   auto input = mlir::openInputFile(inputFilename, &message);
-  if (!input) {
-    llvm::errs() << message << '\n';
-    return failure();
-  }
+  if (!input)
+    return emitError(loc, message);
   auto output = mlir::openOutputFile(outputFilename, &message);
-  if (!output) {
-    llvm::errs() << message << '\n';
-    return failure();
-  }
+  if (!output)
+    return emitError(loc, message);
 
   auto processBuffer = [&](std::unique_ptr<llvm::MemoryBuffer> buffer,
                            raw_ostream &os) -> LogicalResult {
@@ -176,20 +172,16 @@ LogicalResult bir::BirOptMain(
     ParserConfig freshConfig(&freshContext, registry, &freshResources);
     freshConfig.allowUnregisteredDialects(allowUnregistered);
     Block copy;
-    if (failed(parseSourceString(text, &copy, freshConfig, "<roundtrip>"))) {
-      llvm::errs() << "failed to parse printed assembly:\n" << text;
-      return failure();
-    }
+    if (failed(parseSourceString(text, &copy, freshConfig, "<roundtrip>")))
+      return emitError(loc, "failed to parse printed assembly:\n") << text;
     std::string before, after;
     llvm::raw_string_ostream original(before), reparsed(after);
     printBlock(block, original, true, config, resources);
     printBlock(copy, reparsed, true, freshConfig, freshResources);
-    if (before != after) {
-      llvm::errs() << "round-trip changed the IR\nbefore:\n"
-                   << before << "after:\n"
-                   << after;
-      return failure();
-    }
+    if (before != after)
+      return emitError(loc, "round-trip changed the IR\nbefore:\n")
+             << before << "after:\n"
+             << after;
     os << text;
     return success();
   };

@@ -11,6 +11,7 @@ add_bir_tool(bir-opt
   )
 
 target_link_libraries(bir-opt PRIVATE
+  BIRArchitectureRegistry
   BIROptLib
   BIRPython
   BIRRISCV

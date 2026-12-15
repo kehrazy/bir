@@ -437,7 +437,6 @@ cc_library(
     srcs = ["lib/Architecture/X86/X86Architecture.cpp"],
     hdrs = [
         "include/bir/Architecture/X86/X86Architecture.h",
-        "include/bir/Architecture/X86/X86Options.h",
     ],
     includes = ["include"],
     textual_hdrs = ["include/bir/Architecture/X86/X86Values.def"],
@@ -548,13 +547,41 @@ cc_library(
     ],
 )
 
+cc_library(
+    name = "X86Options",
+    hdrs = ["include/bir/Architecture/X86/X86Options.h"],
+    includes = ["include"],
+    deps = [
+        ":ArchitectureRegistry",
+        ":IR",
+        ":X86Architecture",
+        "//llvm:Support",
+        "//mlir:PassOptions",
+    ],
+)
+
+cc_library(
+    name = "RISCVOptions",
+    hdrs = ["include/bir/Architecture/RISCV/RISCVOptions.h"],
+    includes = ["include"],
+    deps = [
+        ":ArchitectureRegistry",
+        ":IR",
+        ":RISCV",
+        "//llvm:Support",
+        "//mlir:PassOptions",
+    ],
+)
+
 cc_binary(
     name = "bir-lift",
     srcs = ["tools/bir-lift/bir-lift.cpp"],
     deps = [
+        ":ArchitectureRegistry",
         ":IR",
         ":X86",
         ":X86Architecture",
+        ":X86Options",
         "//llvm:Support",
     ],
 )
@@ -564,14 +591,17 @@ cc_binary(
     srcs = ["tools/bir-opt/bir-opt.cpp"],
     local_defines = ["BIR_INCLUDE_TESTS"],
     deps = [
+        ":ArchitectureRegistry",
         ":BirOptLib",
         ":IR",
         ":Python",
         ":RISCV",
+        ":RISCVOptions",
         ":SCF",
         ":Vector",
         ":X86Architecture",
         ":X86IL",
+        ":X86Options",
         "//bir/test:TestDialect",
         "//bir/test:TestIR",
         "//llvm:Support",

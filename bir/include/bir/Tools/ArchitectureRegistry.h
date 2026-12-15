@@ -68,6 +68,7 @@ public:
   ~ArchitectureCLParser();
 
   bool hasAnyOccurrences() const;
+  bool contains(StringRef name) const;
   LogicalResult addToRegistry(DialectRegistry &registry, Location loc) const;
 
 private:

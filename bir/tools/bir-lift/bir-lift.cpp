@@ -9,6 +9,7 @@
 #include "bir/Architecture/X86/X86.h"
 #include "bir/Architecture/X86/X86Options.h"
 #include "bir/IR/Verifier.h"
+#include "bir/Tools/ArchitectureRegistry.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/InitLLVM.h"
@@ -30,8 +31,6 @@ cl::opt<bool> showInst("show-inst",
 cl::opt<bool>
     printGeneric("bir-print-op-generic",
                  cl::desc("Print generic assembly with types and locations"));
-cl::opt<x86::Mode> mode("mode", cl::Required, cl::desc("X86 machine mode"),
-                        x86::getModeValues());
 } // namespace
 
 /// Accept the contiguous and comma-separated hex strings used by llvm-mc.
@@ -58,10 +57,8 @@ static LogicalResult readHex(llvm::SourceMgr &mgr, StringRef input,
 
 /// Keep one stream across instruction boundaries so that conditional effects
 /// see preceding flag writes. A decode failure has no reliable next address.
-static LogicalResult lift(ArrayRef<uint8_t> bytes) {
-  BIRContext ctx;
-  OpBuilder builder(&ctx);
-  auto *arch = ctx.getOrLoadArchitecture<X86>(mode.getValue());
+static LogicalResult lift(X86 *arch, ArrayRef<uint8_t> bytes) {
+  OpBuilder builder(arch->getContext());
   X86::InstructionStream stream(*arch);
   OpPrintingFlags flags;
   flags.assumeVerified()
@@ -86,19 +83,34 @@ static LogicalResult lift(ArrayRef<uint8_t> bytes) {
 
 int main(int argc, char **argv) {
   llvm::InitLLVM init(argc, argv);
+  registerX86Architecture();
+  ArchitectureCLParser architecture("", "Available architectures");
   cl::ParseCommandLineOptions(argc, argv, "BIR instruction lifter\n");
+  BIRContext context;
+  Location loc = UnknownLoc::get(&context);
+  DialectRegistry registry;
+  if (architecture.hasAnyOccurrences()) {
+    if (failed(architecture.addToRegistry(registry, loc)))
+      return 1;
+  } else if (x86::getModeOption().getNumOccurrences()) {
+    registry.addArchitecture<X86>(x86::getModeOption().getValue());
+  } else {
+    emitError(loc, "expected an architecture");
+    return 1;
+  }
+  auto *arch = static_cast<X86 *>(registry.loadArchitecture(&context));
   auto input = llvm::MemoryBuffer::getFileOrSTDIN(inputFilename);
   if (!input) {
-    llvm::errs() << argv[0] << ": " << inputFilename << ": "
-                 << input.getError().message() << '\n';
+    emitError(loc) << inputFilename.getValue() << ": "
+                   << input.getError().message();
     return 1;
   }
   StringRef data = (*input)->getBuffer();
   if (!hexBytes)
-    return failed(lift(llvm::arrayRefFromStringRef(data)));
+    return failed(lift(arch, llvm::arrayRefFromStringRef(data)));
 
   llvm::SourceMgr mgr;
   mgr.AddNewSourceBuffer(std::move(*input), llvm::SMLoc());
   SmallVector<uint8_t> bytes;
-  return failed(readHex(mgr, data, bytes)) || failed(lift(bytes));
+  return failed(readHex(mgr, data, bytes)) || failed(lift(arch, bytes));
 }

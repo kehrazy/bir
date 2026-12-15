@@ -16,13 +16,14 @@ namespace bir {
 class BIRContext;
 class Block;
 class DialectRegistry;
+class Location;
 
 /// Run the assembly driver, using the registry for each input chunk. The
 /// optional callback runs once per successfully parsed chunk, before printing
 /// or checking the round trip. Diagnostics remain attached to that chunk.
 LogicalResult BirOptMain(
     int argc, char **argv, StringRef toolName,
-    llvm::function_ref<LogicalResult(DialectRegistry &)> configure,
+    llvm::function_ref<LogicalResult(DialectRegistry &, Location)> configure,
     llvm::function_ref<LogicalResult(Block &, BIRContext &)> process = {});
 } // namespace bir
 

@@ -1,0 +1,23 @@
+// RUN: bir-opt --help | FileCheck %s
+// RUN: not bir-opt --riscv --mode=long64 %s 2>&1 | FileCheck %s --check-prefix=MODE
+// RUN: not bir-opt --x86=invalid=1 %s 2>&1 | FileCheck %s --check-prefix=INVALID
+// RUN: not bir-opt --march=python --riscv %s 2>&1 | FileCheck %s --check-prefix=MIXED
+// RUN: not bir-opt '--march=x86{mode=long64' %s 2>&1 | FileCheck %s --check-prefix=BRACE
+// RUN: bir-opt --python --verify-roundtrip %s | FileCheck %s --check-prefix=PYTHON
+
+// CHECK: Available architectures
+// CHECK: --python
+// CHECK: --riscv
+// CHECK: --isa
+// CHECK: --x86
+// CHECK: --microcode-update
+// CHECK: --mode
+
+// MODE: error: --mode requires --arch=x86
+// INVALID: error: invalid architecture options 'invalid=1'
+// INVALID-NEXT: note: {{.*}}no such option invalid
+// MIXED: error: --march cannot be combined with an architecture flag
+// BRACE: error: expected '}' after architecture options
+
+// PYTHON: a = b
+a = b
