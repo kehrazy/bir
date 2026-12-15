@@ -42,11 +42,14 @@ private:
   Instruction *liftScalarToInteger(FloatType from, Conversion kind);
   Instruction *liftIntegerToScalar(FloatType to, Conversion kind);
   Instruction *liftScalarConversion(FloatType from, FloatType to);
+  enum class HalfSelection { Broadcast, Even, Odd };
+  Instruction *liftWidenHalf(FloatType from, HalfSelection selection);
   Instruction *liftPackedConversion(Type from, Type to,
                                     Conversion kind = Conversion::Signed,
                                     unsigned lanes = 0);
   enum class FMAKind { Add, Sub, NegAdd, NegSub, AddSub, SubAdd };
   Value negate(Value value);
+  Value selectFromPairs(Value value, bool odd);
   std::pair<Value, Value> splitPairs(Value value);
   Instruction *liftWideningReduction(unsigned from, unsigned to, bool isSigned,
                                      bool subtract);
@@ -559,6 +562,34 @@ Instruction *X86::Lifter::liftScalarConversion(FloatType from, FloatType to) {
                       convert(input, operands.vectorType, Conversion::Signed));
 }
 
+/// AVX-NE-CONVERT either broadcasts one memory element or reads every
+/// other element of a full vector, starting at an even or odd index.
+Instruction *X86::Lifter::liftWidenHalf(FloatType from,
+                                        HalfSelection selection) {
+  unsigned lanes = operands.vectorLength / 32;
+  auto result = b.getVectorType({lanes}, b.getF32Type());
+  operands.vectorType = result;
+  Value input;
+  if (selection != HalfSelection::Broadcast) {
+    auto pairType = b.getVectorType({2 * lanes}, from);
+    input = selectFromPairs(readOperand(0, pairType),
+                            selection == HalfSelection::Odd);
+  } else {
+    operands.memory.elementType = from;
+    Value scalar = b.load(getStorage(&operands.memory));
+    input = b.create<vector::Broadcast>(b.getVectorType({lanes}, from), scalar);
+  }
+  if (!isBFloat(from))
+    return writeOperand(0, b.extf(result, input));
+
+  // BF16 expansion copies the bits, preserving even signaling NaNs.
+  auto words = b.getVectorType({lanes}, b.getI16Type());
+  auto dwords = b.getVectorType({lanes}, b.getI32Type());
+  Value wide = b.zext(dwords, b.bitcast(words, input));
+  Value shifted = b.shl(wide, b.constant(dwords, 16));
+  return writeOperand(0, b.bitcast(result, shifted));
+}
+
 Instruction *X86::Lifter::liftPackedConversion(Type from, Type to,
                                                Conversion kind,
                                                unsigned lanes) {
@@ -598,16 +629,17 @@ Instruction *X86::Lifter::liftPackedConversion(Type from, Type to,
   return writeOperand(0, convert(input, resultType, kind));
 }
 
-std::pair<Value, Value> X86::Lifter::splitPairs(Value value) {
+Value X86::Lifter::selectFromPairs(Value value, bool odd) {
   unsigned lanes = cast<VectorType>(value.getType()).getShape().front();
   SmallVector<int64_t, 32> indices;
-  for (unsigned i = 0; i < lanes; i += 2)
+  for (unsigned i = odd ? 1 : 0; i < lanes; i += 2)
     indices.push_back(i);
-  Value even = b.create<vector::Shuffle>(value, value, indices);
-  for (int64_t &i : indices)
-    ++i;
-  Value odd = b.create<vector::Shuffle>(value, value, indices);
-  return {even, odd};
+  return b.create<vector::Shuffle>(value, value, indices);
+}
+
+std::pair<Value, Value> X86::Lifter::splitPairs(Value value) {
+  return {selectFromPairs(value, /*odd=*/false),
+          selectFromPairs(value, /*odd=*/true)};
 }
 
 Instruction *X86::Lifter::liftWideningReduction(unsigned from, unsigned to,
@@ -1773,6 +1805,18 @@ FailureOr<Instruction *> X86::Lifter::lift() {
 
   auto flags = inst.getFlags();
   switch (inst.getIClass()) {
+  case XED_ICLASS_VBCSTNEBF162PS:
+    return liftWidenHalf(b.getBF16Type(), HalfSelection::Broadcast);
+  case XED_ICLASS_VBCSTNESH2PS:
+    return liftWidenHalf(b.getF16Type(), HalfSelection::Broadcast);
+  case XED_ICLASS_VCVTNEEBF162PS:
+    return liftWidenHalf(b.getBF16Type(), HalfSelection::Even);
+  case XED_ICLASS_VCVTNEOBF162PS:
+    return liftWidenHalf(b.getBF16Type(), HalfSelection::Odd);
+  case XED_ICLASS_VCVTNEEPH2PS:
+    return liftWidenHalf(b.getF16Type(), HalfSelection::Even);
+  case XED_ICLASS_VCVTNEOPH2PS:
+    return liftWidenHalf(b.getF16Type(), HalfSelection::Odd);
   case XED_ICLASS_CVTSD2SI:
   case XED_ICLASS_VCVTSD2SI:
     return liftScalarToInteger(b.getF64Type(), Conversion::Signed);
