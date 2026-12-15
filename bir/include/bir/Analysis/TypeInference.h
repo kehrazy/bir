@@ -29,15 +29,15 @@ public:
   InferredType getType(Value value) const {
     return {value.getType(), expressions.lookup(value)};
   }
-  InferredType getType(const SSADefinition *def) const {
-    return {def->getType(), definitions.lookup(def)};
+  InferredType getType(SSAValue def) const {
+    return {def.getType(), definitions.lookup(def)};
   }
   void print(raw_ostream &os) const;
 
 private:
   const SSAInfo &ssa;
   llvm::DenseMap<Value, unsigned> expressions;
-  llvm::DenseMap<const SSADefinition *, unsigned> definitions;
+  llvm::DenseMap<SSAValue, unsigned> definitions;
 };
 } // namespace bir
 

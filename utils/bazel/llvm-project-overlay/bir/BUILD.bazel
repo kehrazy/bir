@@ -348,6 +348,7 @@ cc_library(
         "include/bir/Analysis/ControlFlowGraph.h",
         "include/bir/Analysis/Dominance.h",
         "include/bir/Analysis/SSA.h",
+        "include/bir/Analysis/SSAValue.h",
         "include/bir/Analysis/Stack.h",
         "include/bir/Analysis/Storage.h",
         "include/bir/Analysis/TypeInference.h",

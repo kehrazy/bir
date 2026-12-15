@@ -32,7 +32,7 @@ class StackAnalysis {
 public:
   StackAnalysis(const SSAInfo &ssa, Value stackPointer);
   Value getStackPointer() const { return stackPointer; }
-  std::optional<int64_t> getOffset(const SSADefinition *def) const {
+  std::optional<int64_t> getOffset(SSAValue def) const {
     return offsets.lookup(def);
   }
   ArrayRef<StackObject> getObjects() const { return objects; }
@@ -41,7 +41,7 @@ public:
 
 private:
   Value stackPointer;
-  llvm::DenseMap<const SSADefinition *, std::optional<int64_t>> offsets;
+  llvm::DenseMap<SSAValue, std::optional<int64_t>> offsets;
   SmallVector<StackObject, 4> objects;
   llvm::DenseMap<Value, unsigned> byReference;
 };

@@ -58,24 +58,25 @@ TypeInference::TypeInference(const SSAInfo &ssa) : ssa(ssa) {
     auto load = dyn_cast<Load>(op);
     if (!load || load.getSource().getOwner() || !op->getSSA())
       continue;
-    auto *input = op->getSSA().getRead(load.getSource());
+    auto input = op->getSSA().getRead(load.getSource());
     if (!input || (definitions[input] & role))
       continue;
     definitions[input] |= role;
-    for (auto *def : ssa.getReachingDefinitions(input)) {
+    for (auto def : ssa.getReachingDefinitions(input)) {
       definitions[def] |= role;
-      if (auto store = dyn_cast_if_present<Store>(def->operation))
+      if (auto store = dyn_cast_if_present<Store>(def.getOwner()))
         observe(store.getSource(), role);
     }
   }
 }
 
 void TypeInference::print(raw_ostream &os) const {
-  for (const auto &def : ssa.getDefinitions()) {
+  for (auto def : ssa.getDefinitions()) {
     if (def.isMemory())
       continue;
-    InferredType type = getType(&def);
-    os << def.storage.getName() << '.' << def.version << " : " << type.type;
+    InferredType type = getType(def);
+    os << def.getStorage().getName() << '.' << def.getVersion() << " : "
+       << type.type;
     if (type.hasRole(InferredType::Address))
       os << " address";
     if (type.hasRole(InferredType::Signed))

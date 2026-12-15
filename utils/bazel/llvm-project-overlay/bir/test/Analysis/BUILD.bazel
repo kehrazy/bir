@@ -14,9 +14,12 @@ licenses(["notice"])
         size = "small",
         srcs = [src],
         data = [
-            "//bir:bir-lift",
+            "//bir:bir-opt" if src.endswith(".bir") else "//bir:bir-lift",
             "//bir/test:lit_data",
         ],
     )
-    for src in glob(["*.hex"])
+    for src in glob([
+        "*.hex",
+        "*.bir",
+    ])
 ]

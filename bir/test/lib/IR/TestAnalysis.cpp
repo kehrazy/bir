@@ -1,0 +1,91 @@
+//===- TestAnalysis.cpp - Check analysis views ----------------------------===//
+//
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+
+#include "bir/Analysis/SSA.h"
+#include "bir/IR/Architecture.h"
+#include "bir/Interfaces/ArchitectureInterfaces.h"
+#include "llvm/Support/CommandLine.h"
+
+using namespace bir;
+namespace cl = llvm::cl;
+
+namespace {
+cl::opt<bool> testSSA("test-ssa", cl::Hidden,
+                      cl::desc("Check SSA ownership and use lists"));
+
+class Stackless : public Architecture {
+public:
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(Stackless)
+  explicit Stackless(BIRContext *context)
+      : Architecture("stackless", context, TypeID::get<Stackless>()) {}
+};
+} // namespace
+
+namespace test {
+LogicalResult checkAnalysis(Block &block, BIRContext &context) {
+  if (!testSSA)
+    return success();
+  auto *arch = context.getOrLoadArchitecture<Stackless>();
+  if (isa<HasStackInterface>(arch->getAsObject()))
+    return emitError(UnknownLoc::get(&context), "unexpected stack interface");
+
+  SmallVector<Instruction *> statements;
+  for (Instruction &op : block)
+    if (op.use_empty())
+      statements.push_back(&op);
+  ControlFlowGraph graph(statements);
+  DominatorTree tree(graph);
+  auto &os = llvm::errs();
+  {
+    SSAInfo info(graph, tree);
+    info.print(os);
+    for (SSAValue value : info.getDefinitions()) {
+      if (value.use_empty())
+        continue;
+      os << (value.isMemory() ? StringRef("mem") : value.getStorage().getName())
+         << '.' << value.getVersion();
+      if (auto result = dyn_cast<SSAOpResult>(value)) {
+        auto *owner = result.getOwner();
+        auto view = owner->getSSA();
+        if (view.getIL() != owner ||
+            view.getResult(result.getResultNumber()) != value ||
+            view.getBlock() != graph.getBlock(view.getStatement()))
+          return owner->emitOpError("invalid SSA result");
+        os << " result #" << result.getResultNumber();
+      } else if (auto arg = dyn_cast<SSABlockArgument>(value)) {
+        if (info.getArguments(arg.getOwner())[arg.getArgNumber()] != arg)
+          return emitError(UnknownLoc::get(&context), "invalid block argument");
+        os << " argument #" << arg.getArgNumber();
+      }
+      os << (value.hasOneUse() ? " one use" : " multiple uses");
+      for (Instruction *user : value.getUsers())
+        os << ' ' << user->getName().getStringRef();
+      os << '\n';
+      for (auto &use : value.getUses()) {
+        unsigned number = use.getOperandNumber();
+        if (auto arg = use.getArgument()) {
+          if (info.getSuccessorOperands(use.getPredecessor(),
+                                        arg.getOwner())[number] != value)
+            return emitError(UnknownLoc::get(&context), "invalid edge operand");
+          continue;
+        }
+        auto *owner = use.getOwner();
+        auto view = owner->getSSA();
+        if (view.getOperand(number) != value ||
+            &view.getOpOperands()[number] != &use ||
+            !llvm::is_contained(view.getOperands(), value))
+          return owner->emitOpError("invalid SSA use");
+      }
+    }
+  }
+  for (auto *statement : statements)
+    if (statement->getSSA())
+      return statement->emitOpError("stale SSA view");
+  return success();
+}
+} // namespace test

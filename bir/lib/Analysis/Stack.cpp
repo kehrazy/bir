@@ -15,7 +15,7 @@ using namespace bir;
 
 namespace {
 struct Address {
-  const SSADefinition *base = nullptr;
+  SSAValue base = nullptr;
   int64_t displacement = 0;
 };
 } // namespace
@@ -70,10 +70,9 @@ StackAnalysis::StackAnalysis(const SSAInfo &ssa, Value stackPointer)
   // Each definition changes at most twice, from unvisited to a constant
   // offset and then to unknown. This handles loop-carried adjustments and
   // preserves a frame pointer copied before the stack pointer changes.
-  using Def = const SSADefinition *;
-  llvm::DenseMap<Def, SmallVector<std::pair<Def, int64_t>, 2>> users;
-  SmallVector<Def> worklist;
-  auto merge = [&](Def def, std::optional<int64_t> offset) {
+  llvm::DenseMap<SSAValue, SmallVector<std::pair<SSAValue, int64_t>, 2>> users;
+  SmallVector<SSAValue> worklist;
+  auto merge = [&](SSAValue def, std::optional<int64_t> offset) {
     auto [it, inserted] = offsets.try_emplace(def, offset);
     if (!inserted) {
       if (!it->second || it->second == offset)
@@ -82,29 +81,29 @@ StackAnalysis::StackAnalysis(const SSAInfo &ssa, Value stackPointer)
     }
     worklist.push_back(def);
   };
-  for (const auto &def : ssa.getDefinitions()) {
+  for (auto def : ssa.getDefinitions()) {
     if (def.getType() != bits)
       continue;
-    for (const auto &use : ssa.getUses(&def))
-      if (use.argument)
-        users[&def].emplace_back(use.argument, 0);
-    if (def.kind == SSADefinition::BlockArgument)
+    for (const auto &use : def.getUses())
+      if (use.getArgument())
+        users[def].emplace_back(use.getArgument(), 0);
+    if (isa<SSABlockArgument>(def))
       continue;
-    if (&def == ssa.getLiveIn(stackPointer)) {
-      merge(&def, 0);
+    if (def == ssa.getLiveIn(stackPointer)) {
+      merge(def, 0);
       continue;
     }
-    if (auto store = dyn_cast_if_present<Store>(def.operation)) {
+    if (auto store = dyn_cast_if_present<Store>(def.getOwner())) {
       auto [base, delta] = decompose(store.getSource());
       if (base) {
-        users[base].emplace_back(&def, delta);
+        users[base].emplace_back(def, delta);
         continue;
       }
     }
-    merge(&def, std::nullopt);
+    merge(def, std::nullopt);
   }
   while (!worklist.empty()) {
-    Def def = worklist.pop_back_val();
+    SSAValue def = worklist.pop_back_val();
     for (auto [user, delta] : users[def])
       merge(user, adjust(getOffset(def), delta, bits.getWidth()));
   }

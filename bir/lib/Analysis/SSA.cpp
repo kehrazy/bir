@@ -7,11 +7,60 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/Analysis/SSA.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/Support/GenericIteratedDominanceFrontier.h"
 
 using namespace bir;
+
+namespace bir::detail {
+/// Store the operand list and result handles in one allocation. Expressions
+/// without storage effects in the same statement can share an empty header.
+struct SSAOpStorage final
+    : private llvm::TrailingObjects<SSAOpStorage, SSAOperand, SSAOpResult> {
+  friend TrailingObjects;
+  SSAInfo *info;
+  Instruction *statement;
+  CFGBlock *block;
+  unsigned numOperands = 0, numResults = 0;
+
+  size_t numTrailingObjects(OverloadToken<SSAOperand>) const {
+    return numOperands;
+  }
+  ArrayRef<SSAOperand> getOperands() const {
+    return {getTrailingObjects<SSAOperand>(), numOperands};
+  }
+  ArrayRef<SSAOpResult> getResults() const {
+    return {getTrailingObjects<SSAOpResult>(), numResults};
+  }
+
+  static SSAOpStorage *create(llvm::BumpPtrAllocator &allocator, SSAInfo *info,
+                              Instruction *statement,
+                              ArrayRef<SSAAccess> effects) {
+    unsigned inputs = 0, outputs = 0;
+    for (auto &effect : effects) {
+      inputs += bool(effect.input);
+      outputs += bool(effect.output);
+    }
+    size_t bytes = totalSizeToAlloc<SSAOperand, SSAOpResult>(inputs, outputs);
+    auto *data =
+        new (allocator.Allocate(bytes, alignof(SSAOpStorage))) SSAOpStorage;
+    data->info = info;
+    data->statement = statement;
+    data->block = info->getGraph().getBlock(statement);
+    for (auto &effect : effects)
+      if (effect.input)
+        new (data->getTrailingObjects<SSAOperand>() + data->numOperands++)
+            SSAOperand(effect.access.operation, effect.input);
+    for (auto &effect : effects)
+      if (effect.output)
+        new (data->getTrailingObjects<SSAOpResult>() + data->numResults++)
+            SSAOpResult(cast<SSAOpResult>(effect.output));
+    return data;
+  }
+};
+} // namespace bir::detail
 
 namespace {
 struct Liveness {
@@ -34,8 +83,10 @@ SSAInfo::SSAInfo(ControlFlowGraph &graph, DominatorTree &tree)
       for (const StorageAccess &access : storage.getAccesses(statement))
         locations[access.getStorage()];
 
+  SmallVector<SSAAccess> entries;
   for (auto &block : graph) {
     for (auto *statement : block.getInstructions()) {
+      entries.clear();
       auto record = [&](StorageAccess access) {
         Value key = access.getStorage();
         Liveness &state = locations[key];
@@ -44,7 +95,7 @@ SSAInfo::SSAInfo(ControlFlowGraph &graph, DominatorTree &tree)
           state.liveIn.insert(&block);
         if (access.kind != StorageAccess::Read)
           state.definitions.insert(&block);
-        accesses[statement].push_back({access});
+        entries.push_back({access, {}, {}});
       };
       for (const StorageAccess &access : storage.getAccesses(statement)) {
         if (access.kind != StorageAccess::Unknown) {
@@ -54,13 +105,25 @@ SSAInfo::SSAInfo(ControlFlowGraph &graph, DominatorTree &tree)
         for (auto &entry : locations)
           record({StorageAccess::Unknown, access.operation, entry.first});
       }
+      if (!entries.empty()) {
+        auto *data = allocator.Allocate<SSAAccess>(entries.size());
+        std::uninitialized_copy(entries.begin(), entries.end(), data);
+        accesses[statement] = {data, entries.size()};
+      }
     }
   }
 
+  using Impl = detail::SSAValueImpl;
+  auto create = [&](Impl::Kind kind, Value key, Impl::Owner owner,
+                    unsigned number, unsigned version) {
+    auto *value =
+        new (values.Allocate()) Impl(kind, key, owner, number, version);
+    definitions.emplace_back(value);
+    return value;
+  };
   llvm::DenseMap<CFGBlock *, SmallVector<Value, 2>> required;
   for (auto &[key, state] : locations) {
-    definitions.push_back({SSADefinition::LiveIn, key, 0});
-    liveIns[key] = &definitions.back();
+    liveIns[key] = create(Impl::LiveIn, key, {}, 0, 0);
     if (state.definitions.empty() || state.liveIn.empty())
       continue;
 
@@ -85,75 +148,108 @@ SSAInfo::SSAInfo(ControlFlowGraph &graph, DominatorTree &tree)
   for (auto &block : graph) {
     for (Value key : required.lookup(&block)) {
       auto &args = arguments[&block];
-      definitions.push_back({SSADefinition::BlockArgument, key,
-                             ++locations[key].version, &block, nullptr,
-                             static_cast<unsigned>(args.size())});
-      args.push_back(&definitions.back());
+      args.emplace_back(create(Impl::BlockArgument, key, &block, args.size(),
+                               ++locations[key].version));
     }
     for (auto *statement : block.getInstructions()) {
       auto it = accesses.find(statement);
       if (it == accesses.end())
         continue;
+      Instruction *owner = nullptr;
+      unsigned number = 0;
       for (auto &entry : it->second) {
         auto access = entry.access;
         if (access.kind == StorageAccess::Read)
           continue;
         Value key = access.getStorage();
-        auto kind = access.kind == StorageAccess::Write
-                        ? SSADefinition::Write
-                        : SSADefinition::Clobber;
-        definitions.push_back(
-            {kind, key, ++locations[key].version, &block, access.operation});
-        entry.output = &definitions.back();
+        if (owner != access.operation) {
+          owner = access.operation;
+          number = 0;
+        }
+        auto kind =
+            access.kind == StorageAccess::Write ? Impl::Result : Impl::Clobber;
+        entry.output =
+            create(kind, key, owner, number++, ++locations[key].version);
       }
     }
   }
 
   rename(tree);
   for (auto &block : graph)
-    for (Instruction *statement : block.getInstructions())
-      for (Instruction *op : storage.getExpressions(statement))
-        if (storage.getStatement(op)) {
-          assert(!op->ssa && "instruction already has an SSA view");
-          op->ssa = this;
-        }
+    for (auto *statement : block.getInstructions())
+      attach(statement);
+}
+
+void SSAInfo::attach(Instruction *statement) {
+  using Storage = detail::SSAOpStorage;
+  Storage *empty = nullptr;
+  auto effects = getAccesses(statement);
+  for (auto *op : storage.getExpressions(statement)) {
+    auto group = effects.take_while(
+        [&](auto &entry) { return entry.access.operation == op; });
+    effects = effects.drop_front(group.size());
+    if (!storage.getStatement(op))
+      continue;
+    assert(!op->ssa && "instruction already has an SSA view");
+    if (group.empty()) {
+      if (!empty)
+        empty = Storage::create(allocator, this, statement, {});
+      op->ssa = empty;
+      continue;
+    }
+    op->ssa = Storage::create(allocator, this, statement, group);
+    // Single-input operations read their one operand directly. Index only
+    // operations with multiple inputs, including opaque clobbers.
+    if (op->ssa->numOperands > 1)
+      for (auto &use : op->ssa->getOperands())
+        reads.try_emplace({op, use.get().getStorage()}, use.get());
+  }
 }
 
 SSAInfo::~SSAInfo() {
+  assert(!mil && "destroy the MIL view before its SSA information");
   for (auto &block : getGraph())
-    for (Instruction *statement : block.getInstructions())
-      for (Instruction *op : storage.getExpressions(statement))
-        if (op->ssa == this)
-          op->ssa = nullptr;
+    for (auto *statement : block.getInstructions())
+      for (auto *op : storage.getExpressions(statement)) {
+        if (!op->ssa || op->ssa->info != this)
+          continue;
+        // Unlink all uses before destroying the arena of definitions.
+        auto operands = op->ssa->getOperands();
+        std::destroy(operands.begin(), operands.end());
+        op->ssa = nullptr;
+      }
 }
 
 void SSAInfo::rename(DominatorTree &tree) {
   auto current = liveIns;
   auto passArguments = [&](CFGBlock *from, CFGBlock *to) {
-    for (auto *arg : getArguments(to)) {
-      auto *def = current.lookup(arg->storage);
+    for (auto arg : getArguments(to)) {
+      auto def = current.lookup(arg.getStorage());
       operands[{from, to}].push_back(def);
-      uses[def].push_back({nullptr, from, arg});
+      auto *terminator = from && !from->getInstructions().empty()
+                             ? from->getInstructions().back()
+                             : nullptr;
+      new (edgeUses.Allocate()) SSAOperand(terminator, def, from, arg);
     }
   };
   passArguments(nullptr, &getGraph().front());
 
   // A checkpoint restores just the names changed in the current subtree.
   // This keeps long straight-line functions and deep trees off the C++ stack.
-  SmallVector<const SSADefinition *> undo;
-  auto define = [&](const SSADefinition *def) {
-    undo.push_back(std::exchange(current[def->storage], def));
+  SmallVector<SSAValue> undo;
+  auto define = [&](SSAValue def) {
+    undo.push_back(std::exchange(current[def.getStorage()], def));
   };
   SmallVector<std::pair<llvm::DomTreeNodeBase<CFGBlock> *, size_t>> pending;
   pending.emplace_back(tree.getRootNode(), 0);
   while (!pending.empty()) {
     auto [node, checkpoint] = pending.pop_back_val();
     while (undo.size() > checkpoint) {
-      auto *prev = undo.pop_back_val();
-      current[prev->storage] = prev;
+      auto prev = undo.pop_back_val();
+      current[prev.getStorage()] = prev;
     }
     CFGBlock *block = node->getBlock();
-    for (auto *arg : getArguments(block))
+    for (auto arg : getArguments(block))
       define(arg);
     for (auto *statement : block->getInstructions()) {
       auto it = accesses.find(statement);
@@ -163,8 +259,6 @@ void SSAInfo::rename(DominatorTree &tree) {
         Value key = entry.access.getStorage();
         if (entry.access.kind != StorageAccess::Write || !key) {
           entry.input = current.lookup(key);
-          uses[entry.input].push_back(
-              {entry.access.operation, nullptr, nullptr});
         }
         if (entry.output)
           define(entry.output);
@@ -177,15 +271,15 @@ void SSAInfo::rename(DominatorTree &tree) {
   }
 }
 
-ArrayRef<const SSADefinition *> SSAInfo::getArguments(CFGBlock *block) const {
+ArrayRef<SSABlockArgument> SSAInfo::getArguments(CFGBlock *block) const {
   auto it = arguments.find(block);
   if (it == arguments.end())
     return {};
   return it->second;
 }
 
-ArrayRef<const SSADefinition *>
-SSAInfo::getSuccessorOperands(CFGBlock *from, CFGBlock *to) const {
+ArrayRef<SSAValue> SSAInfo::getSuccessorOperands(CFGBlock *from,
+                                                 CFGBlock *to) const {
   auto it = operands.find({from, to});
   if (it == operands.end())
     return {};
@@ -199,42 +293,51 @@ ArrayRef<SSAAccess> SSAInfo::getAccesses(Instruction *statement) const {
   return it->second;
 }
 
-ArrayRef<SSAUse> SSAInfo::getUses(const SSADefinition *def) const {
-  auto it = uses.find(def);
-  if (it == uses.end())
-    return {};
-  return it->second;
-}
-
-SmallVector<const SSADefinition *>
-SSAInfo::getReachingDefinitions(const SSADefinition *def) const {
-  SmallVector<const SSADefinition *> result, pending = {def};
-  llvm::SmallPtrSet<const SSADefinition *, 8> visited;
+SmallVector<SSAValue> SSAInfo::getReachingDefinitions(SSAValue def) const {
+  SmallVector<SSAValue> result, pending = {def};
+  llvm::SmallDenseSet<SSAValue, 8> visited;
   while (!pending.empty()) {
-    auto *next = pending.pop_back_val();
+    auto next = pending.pop_back_val();
     if (!visited.insert(next).second)
       continue;
-    if (next->kind != SSADefinition::BlockArgument) {
+    auto arg = dyn_cast<SSABlockArgument>(next);
+    if (!arg) {
       result.push_back(next);
       continue;
     }
     auto enqueue = [&](CFGBlock *pred) {
-      auto values = getSuccessorOperands(pred, next->block);
+      auto values = getSuccessorOperands(pred, arg.getOwner());
       if (!values.empty())
-        pending.push_back(values[next->argumentNumber]);
+        pending.push_back(values[arg.getArgNumber()]);
     };
-    for (auto *pred : llvm::reverse(next->block->getPredecessors()))
+    for (auto *pred : llvm::reverse(arg.getOwner()->getPredecessors()))
       enqueue(pred);
-    if (next->block == &getGraph().front())
+    if (arg.getOwner() == &getGraph().front())
       enqueue(nullptr);
   }
   return result;
 }
 
-const SSADefinition *SSAView::getRead(Value key) const {
-  for (auto &entry : getAccesses())
-    if (entry.access.operation == op && entry.input &&
-        entry.input->storage == key)
-      return entry.input;
-  return nullptr;
+SSAValue SSAView::getRead(Value key) const {
+  if (getNumOperands() == 1) {
+    auto input = getOperand(0);
+    return input.getStorage() == key ? input : SSAValue();
+  }
+  return getInfo().reads.lookup({op, key});
+}
+
+unsigned SSAOperand::getOperandNumber() const {
+  if (argument)
+    return argument.getArgNumber();
+  return this - getOwner()->getSSA().getOpOperands().data();
+}
+
+Instruction *SSAView::getStatement() const { return op->ssa->statement; }
+const SSAInfo &SSAView::getInfo() const { return *op->ssa->info; }
+CFGBlock *SSAView::getBlock() const { return op->ssa->block; }
+ArrayRef<SSAOperand> SSAView::getOpOperands() const {
+  return op->ssa->getOperands();
+}
+ArrayRef<SSAOpResult> SSAView::getResults() const {
+  return op->ssa->getResults();
 }

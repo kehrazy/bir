@@ -19,7 +19,7 @@ public:
   void print();
 
 private:
-  void printName(const SSADefinition *def);
+  void printName(SSAValue def);
   void printExpression(Value value);
   void printStatement(SSAView view);
   void printEdge(CFGBlock *from, CFGBlock *to);
@@ -28,9 +28,9 @@ private:
 };
 } // namespace
 
-void ViewPrinter::printName(const SSADefinition *def) {
-  os << (def->storage ? def->storage.getName() : StringRef("mem")) << '.'
-     << def->version;
+void ViewPrinter::printName(SSAValue def) {
+  os << (def.getStorage() ? def.getStorage().getName() : StringRef("mem"))
+     << '.' << def.getVersion();
 }
 
 void ViewPrinter::printExpression(Value value) {
@@ -45,10 +45,10 @@ void ViewPrinter::printExpression(Value value) {
     if (!load)
       return false;
     Value source = load.getSource();
-    auto *def = view.getRead(source.getOwner() ? Value() : source);
+    auto def = view.getRead(source.getOwner() ? Value() : source);
     if (!def)
       return false;
-    if (!def->isMemory()) {
+    if (!def.isMemory()) {
       printName(def);
       return true;
     }
@@ -93,8 +93,7 @@ void ViewPrinter::printStatement(SSAView view) {
     if (entry.access.operation != op)
       continue;
     if (entry.output) {
-      os << (entry.output->kind == SSADefinition::Clobber ? " clobber "
-                                                          : " write ");
+      os << (entry.output.isClobber() ? " clobber " : " write ");
       printName(entry.output);
     } else {
       os << " read ";
@@ -108,7 +107,7 @@ void ViewPrinter::printEdge(CFGBlock *from, CFGBlock *to) {
   auto operands = ssa.getSuccessorOperands(from, to);
   if (!operands.empty()) {
     os << '(';
-    llvm::interleaveComma(operands, os, [&](auto *def) { printName(def); });
+    llvm::interleaveComma(operands, os, [&](auto def) { printName(def); });
     os << ')';
   }
 }
@@ -125,12 +124,12 @@ void ViewPrinter::print() {
     auto arguments = ssa.getArguments(&block);
     if (!arguments.empty()) {
       os << '(';
-      llvm::interleaveComma(arguments, os, [&](auto *arg) {
+      llvm::interleaveComma(arguments, os, [&](auto arg) {
         printName(arg);
-        if (arg->isMemory())
+        if (arg.isMemory())
           os << " : memory";
         else
-          os << " : " << arg->getType();
+          os << " : " << arg.getType();
       });
       os << ')';
     }

@@ -16,10 +16,12 @@
 
 namespace bir {
 class IRMapping;
+class MILView;
 class SSAInfo;
 class SSAView;
 
 namespace detail {
+struct SSAOpStorage;
 /// This is a "tag" used for mapping the properties storage in
 /// llvm::TrailingObjects.
 enum class OpProperties : char {};
@@ -41,6 +43,7 @@ public:
   /// that this instruction has no attached analysis.
   Instruction *getIL() { return this; }
   SSAView getSSA();
+  MILView getMIL();
 
   static Instruction *create(const InstructionState &state);
 
@@ -311,7 +314,8 @@ private:
   }
 
   friend class SSAInfo;
-  SSAInfo *ssa = nullptr;
+  friend class SSAView;
+  detail::SSAOpStorage *ssa = nullptr;
   friend class Block;
   Block *block = nullptr;
   DictionaryAttr attrs;

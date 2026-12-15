@@ -9,37 +9,19 @@
 #ifndef BIR_ANALYSIS_SSA_H
 #define BIR_ANALYSIS_SSA_H
 
+#include "bir/Analysis/SSAValue.h"
 #include "bir/Analysis/Storage.h"
+#include "llvm/Support/Allocator.h"
 
 namespace bir {
-/// A version of a named input or of the common memory state. Live-ins and
-/// block arguments have no corresponding instruction in the original IL.
-struct SSADefinition {
-  enum Kind { LiveIn, BlockArgument, Write, Clobber };
-  Kind kind;
-  Value storage;
-  unsigned version;
-  CFGBlock *block = nullptr;
-  Instruction *operation = nullptr;
-  unsigned argumentNumber = 0;
-
-  bool isMemory() const { return !storage; }
-  Type getType() const { return storage ? storage.getType() : Type(); }
-};
+class MILInfo;
 
 /// A read consumes a definition. Memory updates and opaque clobbers both
 /// consume the previous state and define a new one.
 struct SSAAccess {
   StorageAccess access;
-  const SSADefinition *input = nullptr;
-  const SSADefinition *output = nullptr;
-};
-
-/// The user is either an expression or a branch passing a successor operand.
-struct SSAUse {
-  Instruction *operation;
-  CFGBlock *predecessor;
-  const SSADefinition *argument;
+  SSAValue input;
+  SSAValue output;
 };
 
 /// Interpret a verified stream without modifying expressions or use lists.
@@ -53,70 +35,78 @@ public:
   ~SSAInfo();
 
   void print(raw_ostream &os) const;
-
   const StorageAnalysis &getStorage() const { return storage; }
   ControlFlowGraph &getGraph() const { return storage.getGraph(); }
-  auto getDefinitions() const {
-    return llvm::make_range(definitions.begin(), definitions.end());
-  }
-  const SSADefinition *getLiveIn(Value key) const {
-    return liveIns.lookup(key);
-  }
-  ArrayRef<const SSADefinition *> getArguments(CFGBlock *block) const;
+  ArrayRef<SSAValue> getDefinitions() const { return definitions; }
+  SSAValue getLiveIn(Value key) const { return liveIns.lookup(key); }
+  ArrayRef<SSABlockArgument> getArguments(CFGBlock *block) const;
 
   /// Operand i supplies argument i of the successor. A null predecessor
   /// represents entry from the caller, including entry into a loop header.
-  ArrayRef<const SSADefinition *> getSuccessorOperands(CFGBlock *from,
-                                                       CFGBlock *to) const;
+  ArrayRef<SSAValue> getSuccessorOperands(CFGBlock *from, CFGBlock *to) const;
   ArrayRef<SSAAccess> getAccesses(Instruction *statement) const;
-  ArrayRef<SSAUse> getUses(const SSADefinition *def) const;
 
   /// Follow block arguments through cycles to unique writes, unknown
   /// clobbers and live-ins. A clobber terminates precision.
-  SmallVector<const SSADefinition *>
-  getReachingDefinitions(const SSADefinition *def) const;
+  SmallVector<SSAValue> getReachingDefinitions(SSAValue value) const;
 
 private:
+  friend class SSAView;
+  friend class MILInfo;
   friend class Instruction;
   void rename(DominatorTree &tree);
+  void attach(Instruction *statement);
 
   StorageAnalysis storage;
-  std::deque<SSADefinition> definitions;
-  using Definitions = SmallVector<const SSADefinition *, 2>;
-  llvm::DenseMap<Value, const SSADefinition *> liveIns;
-  llvm::DenseMap<CFGBlock *, Definitions> arguments;
-  llvm::DenseMap<std::pair<CFGBlock *, CFGBlock *>, Definitions> operands;
-  llvm::DenseMap<Instruction *, SmallVector<SSAAccess, 2>> accesses;
-  llvm::DenseMap<const SSADefinition *, SmallVector<SSAUse, 2>> uses;
+  MILInfo *mil = nullptr;
+  llvm::BumpPtrAllocator allocator;
+  llvm::SpecificBumpPtrAllocator<detail::SSAValueImpl> values;
+  llvm::SpecificBumpPtrAllocator<SSAOperand> edgeUses;
+  SmallVector<SSAValue, 0> definitions;
+  llvm::DenseMap<Value, SSAValue> liveIns;
+  llvm::DenseMap<CFGBlock *, SmallVector<SSABlockArgument, 2>> arguments;
+  llvm::DenseMap<std::pair<CFGBlock *, CFGBlock *>, SmallVector<SSAValue, 2>>
+      operands;
+  llvm::DenseMap<Instruction *, MutableArrayRef<SSAAccess>> accesses;
+  llvm::DenseMap<std::pair<Instruction *, Value>, SSAValue> reads;
 };
 
-/// An instruction and its interpretation at the original evaluation site.
+/// A borrowed view of the storage operands and results of one operation.
+/// Its expression operands and results remain accessible through getIL().
 class SSAView {
 public:
-  explicit operator bool() const { return info != nullptr; }
+  explicit operator bool() const { return op && op->ssa; }
   Instruction *getIL() const { return op; }
-  Instruction *getStatement() const {
-    return info->getStorage().getStatement(op);
-  }
-  CFGBlock *getBlock() const {
-    return info->getGraph().getBlock(getStatement());
-  }
-  const SSAInfo &getInfo() const { return *info; }
+  Instruction *getStatement() const;
+  const SSAInfo &getInfo() const;
+  CFGBlock *getBlock() const;
   ArrayRef<SSAAccess> getAccesses() const {
-    return info->getAccesses(getStatement());
+    return getInfo().getAccesses(getStatement());
   }
 
-  /// Return the reaching version for a read by this particular expression.
-  const SSADefinition *getRead(Value key) const;
+  ArrayRef<SSAOperand> getOpOperands() const;
+  auto getOperands() const {
+    return llvm::map_range(getOpOperands(),
+                           [](const SSAOperand &use) { return use.get(); });
+  }
+  unsigned getNumOperands() const { return getOpOperands().size(); }
+  SSAValue getOperand(unsigned index) const {
+    return getOpOperands()[index].get();
+  }
+  ArrayRef<SSAOpResult> getResults() const;
+  unsigned getNumResults() const { return getResults().size(); }
+  SSAOpResult getResult(unsigned index) const { return getResults()[index]; }
+  SSAValue getRead(Value key) const;
+  MILView getMIL() const;
 
 private:
   friend class Instruction;
-  SSAView(Instruction *op, const SSAInfo *info) : op(op), info(info) {}
+  explicit SSAView(Instruction *op) : op(op) {}
   Instruction *op;
-  const SSAInfo *info;
 };
 
-inline SSAView Instruction::getSSA() { return SSAView(this, ssa); }
+static_assert(sizeof(SSAView) == sizeof(void *));
+inline SSAView Instruction::getSSA() { return SSAView(this); }
 } // namespace bir
 
 #endif // BIR_ANALYSIS_SSA_H

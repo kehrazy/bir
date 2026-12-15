@@ -26,6 +26,7 @@ using namespace bir;
 namespace test {
 void registerTestDialect(DialectRegistry &);
 LogicalResult applyPatterns(Block &, BIRContext &);
+LogicalResult checkAnalysis(Block &, BIRContext &);
 LogicalResult checkUseLists(Block &);
 } // namespace test
 
@@ -49,7 +50,8 @@ int main(int argc, char **argv) {
   };
 #ifdef BIR_INCLUDE_TESTS
   auto process = [](Block &block, BIRContext &context) {
-    if (failed(test::applyPatterns(block, context)))
+    if (failed(test::applyPatterns(block, context)) ||
+        failed(test::checkAnalysis(block, context)))
       return failure();
     return test::checkUseLists(block);
   };
