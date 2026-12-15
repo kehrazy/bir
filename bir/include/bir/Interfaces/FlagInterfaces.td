@@ -88,7 +88,8 @@ def FlagsInterface : OpInterface<"FlagsInterface"> {
 // The generated accessors share their backing arrays across producers.
 // As with decoded writes, a flag made undefined kills its previous value.
 class FlagWriteAttr<Dialect dialect, string name, string attrMnemonic,
-                    list<AttrDef> flags, list<AttrDef> undefined = []>
+                    list<AttrDef> flags, list<AttrDef> undefined = [],
+                    list<AttrDef> reads = []>
     : AttrDef<dialect, name, [DeclareAttrInterfaceMethods<FlagWriteAttrInterface>]> {
   let mnemonic = attrMnemonic;
   let summary = attrMnemonic # " flag write";
@@ -100,12 +101,16 @@ class FlagWriteAttr<Dialect dialect, string name, string attrMnemonic,
 
     void $cppClass::print(::bir::AsmPrinter &) const {}
   }];
-  let parameters = (ins ArrayRefParameter<"::bir::Attribute">:$writtenFlags,
+  let parameters = (ins ArrayRefParameter<"::bir::Attribute">:$readFlags,
+                        ArrayRefParameter<"::bir::Attribute">:$writtenFlags,
                         ArrayRefParameter<"::bir::Attribute">:$undefinedFlags);
   let skipDefaultBuilders = 1;
   let builders = [
     AttrBuilder<(ins), [{
       return $_get($_ctxt, ::llvm::ArrayRef<::bir::Attribute>{
+        }] # !interleave(!foreach(flag, reads,
+              flag.cppType # "::get($_ctxt)"), ", ") # [{
+      }, ::llvm::ArrayRef<::bir::Attribute>{
         }] # !interleave(!foreach(flag, !listconcat(flags, undefined),
               flag.cppType # "::get($_ctxt)"), ", ") # [{
       }, ::llvm::ArrayRef<::bir::Attribute>{

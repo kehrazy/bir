@@ -182,13 +182,8 @@ def X86_CarryBit : FlagWriteAttr<X86, "CarryBit", "carry_bit", [X86_CF]> {
 }
 
 def X86_ComplementCarry : FlagWriteAttr<X86, "ComplementCarry",
-                                       "complement_carry", [X86_CF]> {
+    "complement_carry", [X86_CF], [], [X86_CF]> {
   let summary = "Complement CF and preserve all other flags";
-  let extraClassDeclaration = [{
-    ::llvm::ArrayRef<::bir::Attribute> getReadFlags() const {
-      return getWrittenFlags();
-    }
-  }];
 }
 
 def X86_StatusBits : FlagWriteAttr<X86, "StatusBits", "status_bits",
