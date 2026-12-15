@@ -19,8 +19,12 @@ def BIR : Dialect {
   let cppNamespace = "::bir";
 }
 
+def DefaultFallThrough : NativeOpTrait<"DefaultFallThrough"> {
+  let cppNamespace = "::bir::OpTrait";
+}
+
 class BIR_Op<string mnemonic, list<Trait> traits = []>
-    : Op<BIR, mnemonic, traits>;
+    : Op<BIR, mnemonic, !listconcat([DefaultFallThrough], traits)>;
 
 class BIR_Attr<string cppType, string desc>
     : Attr<CPred<"::llvm::isa<" # cppType # ">($_self)">, desc> {

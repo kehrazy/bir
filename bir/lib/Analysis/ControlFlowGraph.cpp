@@ -8,7 +8,6 @@
 
 #include "bir/Analysis/ControlFlowGraph.h"
 #include "bir/Interfaces/ControlFlowInterfaces.h"
-#include "bir/Interfaces/SideEffectInterfaces.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/Support/raw_ostream.h"
 
@@ -62,7 +61,8 @@ ControlFlowGraph::ControlFlowGraph(ArrayRef<Instruction *> instructions) {
       continue;
     }
     auto iface = dyn_cast<ControlFlowInterface>(op);
-    if (!iface && isa<MemoryEffectOpInterface>(op) && !op->getNumRegions())
+    if (!iface && op->hasTrait<OpTrait::DefaultFallThrough>() &&
+        !op->getNumRegions())
       continue;
     auto flow = iface ? iface.getControlFlow() : ControlFlow::getStructured();
     if (flow.getKind() == Kind::FallThrough)

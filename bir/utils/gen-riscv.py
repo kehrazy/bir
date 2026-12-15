@@ -192,6 +192,8 @@ class Operation:
             )
         if self.returns_control:
             traits.append("DeclareOpInterfaceMethods<ControlFlowInterface>")
+        else:
+            traits.append("DefaultFallThrough")
         if self.memory_effects:
             traits.append(f"MemoryEffects<[{self.memory_effects}]>")
         elif not any(arg.effects for arg in self.operands):

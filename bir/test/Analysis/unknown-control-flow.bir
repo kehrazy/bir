@@ -1,0 +1,13 @@
+// RUN: bir-opt --test-ssa %s 2>&1 | FileCheck %s
+
+// The first operation has no memory effects. Its control flow is unknown,
+// so retain the continuation and the dispatch to all possible entries.
+// CHECK-LABEL: ^bb0:
+// CHECK-NEXT: test.unknown_transfer
+// CHECK-NEXT: -> ^bb1, ^bb2
+// CHECK-NEXT: ^bb1:
+// CHECK-NEXT: nop
+// CHECK-NEXT: ^bb2:
+// CHECK-NEXT: -> ^bb0, ^bb1
+test.unknown_transfer
+nop

@@ -20,7 +20,7 @@ def Vector : Dialect {
 }
 
 class Vector_Op<string mnemonic, list<Trait> traits = []>
-    : Op<Vector, mnemonic, traits>;
+    : Op<Vector, mnemonic, !listconcat([DefaultFallThrough], traits)>;
 
 def COMBINING_KIND_ADD : I32EnumCase<"ADD", 0, "add">;
 def COMBINING_KIND_MUL : I32EnumCase<"MUL", 1, "mul">;

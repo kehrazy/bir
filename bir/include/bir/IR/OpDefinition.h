@@ -485,6 +485,12 @@ public:
   }
 };
 
+/// Execution continues at the next statement unless a control-flow
+/// interface on this instance specifies another transfer.
+template <typename ConcreteType>
+class DefaultFallThrough : public TraitBase<ConcreteType, DefaultFallThrough> {
+};
+
 template <typename ConcreteType>
 class ConstantLike : public TraitBase<ConcreteType, ConstantLike> {
 public:

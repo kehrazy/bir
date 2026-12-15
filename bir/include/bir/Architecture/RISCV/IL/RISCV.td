@@ -11,7 +11,8 @@
 
 include "bir/Architecture/RISCV/IL/RISCVBase.td"
 
-def RISCV_VectorGroup : Op<RISCV, "group", [NoMemoryEffect]> {
+def RISCV_VectorGroup : Op<RISCV, "group", [
+    DefaultFallThrough, NoMemoryEffect]> {
   let summary = "Address an aligned group of whole vector registers";
   let description = [{
     The first dimension selects a physical register. The second selects a
@@ -24,7 +25,8 @@ def RISCV_VectorGroup : Op<RISCV, "group", [NoMemoryEffect]> {
   let hasVerifier = 1;
 }
 
-def RISCV_RegisterPair : Op<RISCV, "pair", [NoMemoryEffect,
+def RISCV_RegisterPair : Op<RISCV, "pair", [
+    DefaultFallThrough, NoMemoryEffect,
     PredOpTrait<"expected two equal-width halves and a double-width reference",
       CPred<"$low.getType() == $high.getType() && "
             "::llvm::isa<::bir::IntegerType>(::bir::getElementTypeOrSelf($result.getType())) && "
@@ -36,7 +38,8 @@ def RISCV_RegisterPair : Op<RISCV, "pair", [NoMemoryEffect,
   let assemblyFormat = "`(` $low `,` $high `)` `:` type($result) attr-dict";
 }
 
-def RISCV_CSR : Op<RISCV, "csr", [NoMemoryEffect,
+def RISCV_CSR : Op<RISCV, "csr", [
+    DefaultFallThrough, NoMemoryEffect,
     PredOpTrait<"expected a reference to i32 or i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",
                   RISCV_XLen.predicate>>]> {
@@ -51,6 +54,7 @@ def RISCV_CSR : Op<RISCV, "csr", [NoMemoryEffect,
 // matters even when the new value equals the old value, since individual
 // fields can have write side effects.
 class RISCV_CSRUpdate<string name> : Op<RISCV, name, [
+    DefaultFallThrough,
     PredOpTrait<"expected the CSR, input and result to have the same width",
       CPred<"::bir::getElementTypeOrSelf($csr.getType()) == $input.getType() && "
             "$input.getType() == $result.getType()">>]> {
@@ -72,7 +76,8 @@ def RISCV_CSRClear : RISCV_CSRUpdate<"csr_clear"> {
 
 // Conservatively order accesses to the default resource. Each mask
 // identifies the device input, device output, read and write sets.
-def RISCV_Fence : Op<RISCV, "fence", [MemoryEffects<[MemRead, MemWrite]>]> {
+def RISCV_Fence : Op<RISCV, "fence", [
+    DefaultFallThrough, MemoryEffects<[MemRead, MemWrite]>]> {
   let summary = "Order predecessor accesses before successor accesses";
   let description = [{
     Keep the four-bit mode and both access masks, including the distinction
@@ -84,7 +89,8 @@ def RISCV_Fence : Op<RISCV, "fence", [MemoryEffects<[MemRead, MemWrite]>]> {
   let hasVerifier = 1;
 }
 
-def RISCV_FenceI : Op<RISCV, "fence_i", [MemoryEffects<[MemRead, MemWrite]>]> {
+def RISCV_FenceI : Op<RISCV, "fence_i", [
+    DefaultFallThrough, MemoryEffects<[MemRead, MemWrite]>]> {
   let summary = "Synchronize instruction fetch with prior stores on this hart";
   let assemblyFormat = "attr-dict";
 }

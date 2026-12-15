@@ -21,16 +21,22 @@ class TEST_Op<string mnemonic, list<Trait> traits = []>
     : Op<Test_Dialect, mnemonic, traits>;
 
 // Exercise data flow without using any of the built-in storage operations.
-def ReadSlotOp : TEST_Op<"read_slot", [LoadOpInterface, SameOperandsAndResultType]> {
+def ReadSlotOp : TEST_Op<"read_slot", [
+    DefaultFallThrough, LoadOpInterface, SameOperandsAndResultType]> {
   let arguments = (ins Arg<AnyValue, "slot", [MemRead]>:$source);
   let results = (outs AnyValue:$result);
   let assemblyFormat = "`(` $source `)` attr-dict";
 }
 
-def WriteSlotOp : TEST_Op<"write_slot", [StoreOpInterface, SameTypeOperands]> {
+def WriteSlotOp : TEST_Op<"write_slot", [
+    DefaultFallThrough, StoreOpInterface, SameTypeOperands]> {
   let arguments = (ins Arg<AnyValue, "slot", [MemWrite]>:$destination,
                        AnyValue:$source);
   let assemblyFormat = "$destination `,` $source attr-dict";
+}
+
+def UnknownTransferOp : TEST_Op<"unknown_transfer", [NoMemoryEffect]> {
+  let assemblyFormat = "attr-dict";
 }
 
 def RegionsOp : TEST_Op<"regions"> {

@@ -75,7 +75,7 @@ def SCF_If : SCF_Op<"if", [OpAsmOpInterface, RecursiveMemoryEffects,
   }];
 }
 
-def SCF_Condition : SCF_Op<"condition", [NoMemoryEffect, Terminator]> {
+def SCF_Condition : SCF_Op<"condition", [DefaultFallThrough, NoMemoryEffect, Terminator]> {
   let summary = "Continue a while loop when the condition is true";
   let arguments = (ins Bits<1>:$condition);
   let assemblyFormat = "`(` $condition `)` attr-dict";
@@ -134,7 +134,7 @@ def SCF_IndexSwitch : SCF_Op<"index_switch", [
   }];
 }
 
-def SCF_Yield : SCF_Op<"yield", [NoMemoryEffect, Terminator]> {
+def SCF_Yield : SCF_Op<"yield", [DefaultFallThrough, NoMemoryEffect, Terminator]> {
   let summary = "Return expressions to the enclosing structured operation";
   let arguments = (ins Variadic<AnyValue>:$values);
   let assemblyFormat = "($values^)? attr-dict";

@@ -21,7 +21,7 @@ def X86 : Dialect {
 }
 
 class X86_Op<string mnemonic, list<Trait> traits = []>
-    : Op<X86, mnemonic, traits>;
+    : Op<X86, mnemonic, !listconcat([DefaultFallThrough], traits)>;
 
 //===----------------------------------------------------------------------===//
 // Memory access hints
