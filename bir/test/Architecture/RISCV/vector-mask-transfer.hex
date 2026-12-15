@@ -1,0 +1,20 @@
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64iv --riscv-abi-names --hex %s | FileCheck %s
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64iv --view=ssa --test-data-flow --hex %s | FileCheck %s --check-prefix=SSA
+
+# Packed masks use VL bits. A whole-register spill ignores VL even when
+# VSTART is live. Both stores must see the preceding register definitions.
+# CHECK: v0 = *a0 {riscv.packed_mask}
+# CHECK-NEXT: *a1 = v0 {riscv.packed_mask}
+# CHECK-NEXT: v2 = *a0 {riscv.whole}
+# CHECK-NEXT: v1 = v2 {riscv.whole}
+# CHECK-NEXT: *a1 = v1 {riscv.whole}
+# SSA: 0x0 {{.*}}load(mem.0, [x10.0] : vector<?xi1>)) read vl.0 read vstart.0
+# SSA: 0x4 {{.*}}v0.1) read vl.0 read vstart.1 write mem.1
+# SSA: 0x8 {{.*}}load(mem.1, [x10.0] : vector<?xi64>)) read vstart.2
+# SSA: 0xc {{.*}}v2.1) read vstart.3
+# SSA: 0x10 {{.*}}v1.1) read vstart.4 write mem.2
+07 00 b5 02 # vlm.v v0,(a0)
+27 80 b5 02 # vsm.v v0,(a1)
+07 71 85 02 # vl1re64.v v2,(a0)
+d7 30 20 9e # vmv1r.v v1, v2
+a7 80 85 02 # vs1r.v v1, (a1)

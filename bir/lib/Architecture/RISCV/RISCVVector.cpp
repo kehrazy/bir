@@ -45,17 +45,50 @@ void RISCV::getStateEffects(
     write(getCSR(VStart));
     return;
   }
+  // A group reference represents simultaneous access to its members.
+  // Resolve the reference before storage analysis assigns a memory version.
+  if (auto load = dyn_cast<LoadOpInterface>(op)) {
+    if (auto group = load.getSource().getOwner<VectorGroup>()) {
+      llvm::erase_if(effects, [&](auto &effect) {
+        return effect.getValue() == load.getSource();
+      });
+      for (Value input : group.getRegisters())
+        read(input);
+    }
+    return;
+  }
   auto store = dyn_cast<StoreOpInterface>(op);
   if (!store || !llvm::isa<VectorType>(store.getSource().getType()))
     return;
   Value dest = store.getDestination();
-  // Whole-register transfers are independent of the current lane layout.
+  if (op->hasAttr("riscv.whole")) {
+    // Whole-register accesses ignore VL. VSTART may preserve a prefix.
+    read(getCSR(VStart));
+    if (auto group = dest.getOwner<VectorGroup>()) {
+      llvm::erase_if(effects,
+                     [&](auto &effect) { return effect.getValue() == dest; });
+      for (Value input : group.getRegisters()) {
+        read(input);
+        write(input);
+      }
+    } else if (!dest.getOwner())
+      read(dest);
+    if (auto load = store.getSource().getOwner<LoadOpInterface>();
+        load && !dest.getOwner<MemoryReferenceOpInterface>() &&
+        !load.getSource().getOwner<MemoryReferenceOpInterface>())
+      read(getCSR(VType));
+    write(getCSR(VStart));
+    return;
+  }
+  // An untyped register can also hold the result of a specialized operation
+  // which has already reported its own state effects.
   if (!dest.getOwner() && dest.getStorage() == dest)
     return;
   if (dest.getOwner() && !dest.getOwner<MemoryReferenceOpInterface>())
     return;
   read(getCSR(VL));
-  read(getCSR(VType));
+  if (!op->hasAttr("riscv.packed_mask"))
+    read(getCSR(VType));
   read(getCSR(VStart));
   if (auto mask = op->getAttrOfType<StringAttr>("mask"))
     for (Value input : vectorRegisters)
@@ -161,6 +194,53 @@ Instruction *LifterBase::assign(Value place, Value value, bool masked) {
     store.setMaskAttr(StringAttr::get(arch.getV(0).getName(), type));
   }
   return store;
+}
+
+Value LifterBase::vectorGroup(unsigned base, unsigned count, VectorType row) {
+  if (count == 1)
+    return arch.getInputView(arch.getV(base), row);
+  SmallVector<Value, 8> registers;
+  for (unsigned index = base; index < base + count; ++index)
+    registers.push_back(arch.getInputView(arch.getV(index), row));
+  auto type =
+      b.getVectorType({count, row.getShape().front()}, row.getElementType());
+  return b.create<VectorGroup>(RefType::get(type), registers);
+}
+
+Instruction *LifterBase::moveGroup(unsigned count) {
+  Type element = vectorType().getElementType();
+  int64_t extent = VectorType::kDynamic;
+  if (auto bits = dyn_cast<IntegerType>(element); bits && arch.getVLen())
+    extent = arch.getVLen() / bits.getWidth();
+  auto row = b.getVectorType({extent}, element);
+  auto copy = b.store(vectorGroup(rd, count, row),
+                      b.load(vectorGroup(rs2, count, row)));
+  copy->setAttr("riscv.whole", b.getUnitAttr());
+  return copy;
+}
+
+Instruction *LifterBase::transferGroup(unsigned count, unsigned width,
+                                       bool store) {
+  int64_t extent =
+      arch.getVLen() ? int64_t(arch.getVLen() / width) : VectorType::kDynamic;
+  auto row = b.getVectorType({extent}, b.getIntegerType(width));
+  Value group = vectorGroup(rd, count, row);
+  Value memory = b.deref(getElementTypeOrSelf(group.getType()), x(rs1));
+  auto copy =
+      store ? b.store(memory, b.load(group)) : b.store(group, b.load(memory));
+  copy->setAttr("riscv.whole", b.getUnitAttr());
+  return copy;
+}
+
+Instruction *LifterBase::transferMask(bool store) {
+  // A packed predicate occupies ceil(VL/8) bytes, regardless of SEW.
+  auto type = b.getVectorType({VectorType::kDynamic}, b.getI1Type());
+  Value reg = arch.getInputView(arch.getV(rd), type);
+  Value memory = b.deref(type, x(rs1));
+  auto copy =
+      store ? b.store(memory, b.load(reg)) : b.store(reg, b.load(memory));
+  copy->setAttr("riscv.packed_mask", b.getUnitAttr());
+  return copy;
 }
 
 Instruction *LifterBase::vectorMemory(unsigned width, bool store) {

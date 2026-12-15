@@ -27,12 +27,12 @@ def LiftingInterface : ObjectInterface<"LiftingInterface"> {
 
 def StateEffectsInterface : ObjectInterface<"StateEffectsInterface"> {
   let description = [{
-    Add implicit effects of executing an expression in this architecture.
-    The same builtin assignment can observe different state in another
-    architecture, without changing its operands or their types.
+    Resolve the operand effects of an expression in this architecture.
+    A reference may name several inputs. Expand it into its members and
+    include any implicit state read or written during evaluation.
   }];
   let methods = [
-    InterfaceMethod<"Append reads and writes to implicit architectural state.",
+    InterfaceMethod<"Refine explicit effects and add implicit state accesses.",
         "void", "getStateEffects", (ins "::bir::Instruction *":$op,
         "::llvm::SmallVectorImpl<::bir::MemoryEffects::EffectInstance> &":$effects)>
   ];

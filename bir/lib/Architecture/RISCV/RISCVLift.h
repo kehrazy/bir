@@ -73,7 +73,10 @@ protected:
     return arch.getX(field < 2 ? 8 + field : 16 + field);
   }
   Instruction *tableJump();
-  Value vectorGroup(unsigned base, unsigned count);
+  Value vectorGroup(unsigned base, unsigned count, VectorType row);
+  Instruction *moveGroup(unsigned count);
+  Instruction *transferGroup(unsigned count, unsigned width, bool store);
+  Instruction *transferMask(bool store);
   Value v(unsigned index) { return b.load(arch.getV(index)); }
   Value f(unsigned index) { return b.load(arch.getF(index)); }
   Value csr(unsigned index) { return arch.getCSR(index); }

@@ -1,15 +1,28 @@
-# RUN: bir-lift --arch=riscv --riscv-isa=rv64iv --hex %s | bir-opt --arch=riscv --riscv-isa=rv64iv --verify-roundtrip | FileCheck %s
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64iv --hex --bir-print-op-generic %s | bir-opt --arch=riscv --riscv-isa=rv64iv --verify-roundtrip | FileCheck %s
 # RUN: echo '87 62 85 22' | not bir-lift --arch=riscv --riscv-isa=rv64iv --hex 2>&1 | FileCheck %s --check-prefix=MISALIGNED
 # RUN: echo '57 b4 50 9e' | not bir-lift --arch=riscv --riscv-isa=rv64iv --hex 2>&1 | FileCheck %s --check-prefix=MISALIGNED
 
 # MISALIGNED: error: invalid instruction
-# CHECK: riscv.group(v4, v5) : ref<vector<2x?x?>> = riscv.vl2re32_v(
-# CHECK-SAME: [load(x10)] : i32, vstart)
-# CHECK-NEXT: riscv.group(v8, v9) : ref<vector<2x?x?>> = riscv.vmv2r_v(
-# CHECK-SAME: load(riscv.group(v4, v5) : ref<vector<2x?x?>>), vstart)
-# CHECK-NEXT: riscv.vs2r_v(load(riscv.group(v8, v9) : ref<vector<2x?x?>>), [load(x11)] : i8, vstart)
-# CHECK-NEXT: riscv.group(v16, v17, v18, v19) : ref<vector<4x?x?>> = riscv.vmv4r_v(
-# CHECK-NEXT: riscv.group(v24, v25, v26, v27, v28, v29, v30, v31) : ref<vector<8x?x?>> = riscv.vmv8r_v(
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64iv --riscv-vlen=256 --hex --view=ssa --test-data-flow %s | FileCheck %s --check-prefix=SSA
+
+# The transfer width comes from the memory access. A copy has no inferred
+# element width until a configuration reaches it.
+# CHECK: riscv.group(v4 : vector<?xi32>, v5 : vector<?xi32>) : ref<vector<2x?xi32>>
+# CHECK-SAME: = (load({{.*}}load(x10){{.*}} : vector<2x?xi32>
+# CHECK-SAME: {riscv.whole}
+# CHECK-NEXT: {{.*}}riscv.group(v8, v9) : ref<vector<2x?x?>>
+# CHECK-SAME: = (load({{.*}}riscv.group(v4, v5) : ref<vector<2x?x?>>
+# CHECK-NEXT: {{.*}}load(x11){{.*}} : vector<2x?xi8>
+# CHECK-SAME: = (load({{.*}}riscv.group(v8 : vector<?xi8>, v9 : vector<?xi8>)
+# CHECK-NEXT: {{.*}}riscv.group(v16, v17, v18, v19) : ref<vector<4x?x?>>
+# CHECK-NEXT: {{.*}}riscv.group(v24, v25, v26, v27, v28, v29, v30, v31) : ref<vector<8x?x?>>
+
+# Only the load and store touch memory. Copying a group updates all members.
+# SSA: 0x0 {{.*}}load(mem.0, [x10.0] : vector<2x8xi32>){{.*}}write v4.1 write v5.1
+# SSA-NEXT: 0x4 {{.*}}write v8.1 write v9.1
+# SSA-NEXT: 0x8 {{.*}}[x11.0] : vector<2x32xi8>{{.*}}write mem.1
+# SSA-NEXT: 0xc {{.*}}write v16.1 write v17.1 write v18.1 write v19.1
+# SSA-NEXT: 0x10 {{.*}}write v24.1 {{.*}}write v31.1
 07 62 85 22  # vl2re32.v v4,(a0)
 57 b4 40 9e  # vmv2r.v v8,v4
 27 84 85 22  # vs2r.v v8,(a1)

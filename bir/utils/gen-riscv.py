@@ -747,58 +747,38 @@ def vector_op(name, record):
     if expr := vector_expression(name, fields):
         return Expansion(name, expr)
 
-    whole = re.match(r"v(mv|l|s)([1248])r", name)
-    count = int(whole[2]) if whole else 1
-    description = (
-        "VTYPE determines element widths and grouping. VSTART is cleared on completion. "
-        "A destination input supplies undisturbed lanes and accumulator elements."
-    )
+    if whole := re.match(r"v(mv|l|s)([1248])r(?:e(8|16|32|64))?", name):
+        kind, count, size = whole.groups()
+        if kind == "mv":
+            return Expansion(name, f"moveGroup({count})")
+        store = "true" if kind == "s" else "false"
+        return Expansion(name, f"transferGroup({count}, {size or 8}, {store})")
     if mem:
-        description = "Access vector elements from the base reference according to VTYPE and VSTART. Inactive lanes do not access memory."
-    if whole:
-        description = "Transfer whole vector registers, independently of VL and VTYPE."
-    op = Operation(name, description)
-    if count > 1 and "vd" in fields:
-        op.setup = f"Value dest = vectorGroup(rd, {count});"
-        op.arg("old", V, "b.load(dest)")
-        op.returns(V, "getElementTypeOrSelf(dest.getType())", "b.store(dest, {})")
-    elif "vd" in fields:
+        assert name in ("vlm_v", "vsm_v"), name
+        store = "true" if opcode == 39 else "false"
+        return Expansion(name, f"transferMask({store})")
+    op = Operation(
+        name,
+        "VTYPE determines element widths and grouping. VSTART is cleared on completion. "
+        "A destination input supplies undisturbed lanes and accumulator elements.",
+    )
+    if "vd" in fields:
         op.arg("old", V, "v(rd)")
         op.returns(V, "arch.getV(rd).getType()", "b.store(arch.getV(rd), {})")
     elif name == "vfmv_f_s":
         op.returns(F, "arch.getF(rd).getType()", "b.store(arch.getF(rd), {})")
     elif "rd" in fields:
         op.returns(X, "word", "writeX({})")
-    if "vs3" in fields:
-        op.arg("data", V, f"b.load(vectorGroup(rd, {count}))" if count > 1 else "v(rd)")
-    if mem:
-        # Indexed forms encode the index width. SEW determines the data width.
-        width = re.search(r"e(8|16|32|64)", name)
-        size = width[1] if width else 8
-        op.arg(
-            "base",
-            f"RISCV_Memory<{size}>",
-            f"b.deref(b.getIntegerType({size}), x(rs1))",
-            READ if opcode == 7 else WRITE,
-        )
-        if "nf" in fields:
-            op.arg(
-                "segments", "RISCV_Field<1, 8>", "b.getI8IntegerAttr(1 + field(31,29))"
-            )
-        if "rs2" in fields:
-            op.arg("stride", X, "x(rs2)")
     if "vs2" in fields:
-        op.arg(
-            "vs2", V, f"b.load(vectorGroup(rs2, {count}))" if count > 1 else "v(rs2)"
-        )
+        op.arg("vs2", V, "v(rs2)")
     if "vs2x8" in fields:
         op.arg("vs2", V, "v(rs2 & 24)")
         op.arg("column", "RISCV_Field<0, 7>", "b.getI8IntegerAttr(field(22,20))")
     if "vs1" in fields:
         op.arg("vs1", V, "v(rs1)")
-    if "fs1" in fields or (not mem and "rs1" in fields and fp):
+    if "fs1" in fields or ("rs1" in fields and fp):
         op.arg("scalar", F, "f(rs1)")
-    elif "rs1" in fields and not mem:
+    elif "rs1" in fields:
         op.arg("scalar", X, "x(rs1)")
     if "simm5" in fields:
         op.arg("immediate", X, "imm(llvm::SignExtend32<5>(rs1))")
@@ -808,9 +788,8 @@ def vector_op(name, record):
         op.arg("immediate", X, "imm((field(26,26) << 5) | rs1)")
     if name.endswith(("_vvm", "_vxm", "_vim", "_vfm")):
         op.arg("carry" if "merge" not in name else "selector", V, "v(0)")
-    if not whole:
-        op.control("length", 0xC20, UPDATE if "ff_v" in name else READ)
-        op.control("vtype", 0xC21)
+    op.control("length", 0xC20)
+    op.control("vtype", 0xC21)
     op.control("start", 8, UPDATE)
     if fp and not name.startswith(("vfmv", "vfmerge", "vfslide", "vfsgnj", "vfclass")):
         if (
