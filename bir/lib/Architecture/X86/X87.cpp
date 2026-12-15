@@ -8,6 +8,7 @@
 
 #include "X86Lift.h"
 #include "bir/Dialect/SCF/IR/SCFOps.h"
+#include "bir/Dialect/Vector/IR/VectorOps.h"
 #include "bir/IR/BuiltinOps.h"
 
 using namespace bir;
@@ -195,6 +196,72 @@ Instruction *X86::Lifter::liftX87Trigonometric() {
                            [&](OpBuilder &, Location) {
                              b.store(arch.fc2, b.constant(b.getI1Type(), 1));
                            });
+}
+
+Instruction *X86::Lifter::liftX87Decimal(bool store) {
+  const X86 &arch = *inst.arch;
+  auto packed = b.getIntegerType(80);
+  auto digits = b.getVectorType({18}, b.getI4Type());
+  auto wide = b.getVectorType({18}, b.getI64Type());
+  // The low 72 bits are 18 little-endian decimal digits. The high bit
+  // carries the sign independently of the magnitude, even for zero.
+  Value ten = b.constant(wide, 10);
+  Value places = b.ipowi(ten, b.create<vector::Step>(wide));
+  Value signMask = b.constant(b.getIntegerAttr(packed, APInt::getSignMask(80)));
+  if (!store) {
+    Value input = readOperand(0);
+    Value nibbles = b.bitcast(digits, b.trunc(b.getIntegerType(72), input));
+    Value terms = b.mul(b.zext(wide, nibbles), places);
+    Value magnitude =
+        b.create<vector::Reduction>(vector::CombiningKind::ADD, terms);
+    Value bits = b.bitcast(packed, b.uitofp(b.getF80Type(), magnitude));
+    Value result =
+        b.bitcast(b.getF80Type(), b.bitOr(bits, b.bitAnd(input, signMask)));
+    Value zero = b.eq(magnitude, b.constant(b.getI64Type(), 0));
+    StackUpdate update(b, arch);
+    update.push(result, b.zext(b.getI2Type(), zero));
+    return update.commit();
+  }
+
+  Value input = readX87Operand(0);
+  Value sign = b.bitAnd(b.bitcast(packed, input), signMask);
+  Value integer = b.fptosi(b.getI64Type(), input, getRoundingMode());
+  Value zero = b.constant(b.getI64Type(), 0);
+  Value magnitude =
+      b.select(b.slt(integer, zero), b.sub(zero, integer), integer);
+  // Invalid fptosi results are INT64_MIN. Their unsigned magnitude also
+  // fails the decimal bound, including NaNs and infinities.
+  Value limit = b.constant(b.getI64Type(), 1'000'000'000'000'000'000);
+  // Both the converted and indefinite values use this reference.
+  Value dest = getStorage(operands.outputs[0]);
+  auto write = [&](Value value) {
+    StackUpdate update(b, arch);
+    update.set(dest, value);
+    update.commit(operands.x87Pops);
+  };
+  auto convert = [&](OpBuilder &, Location) {
+    Value all = b.create<vector::Broadcast>(wide, magnitude);
+    Value digit = b.remui(b.divui(all, places), ten);
+    Value bits = b.bitcast(b.getIntegerType(72), b.trunc(digits, digit));
+    write(b.bitOr(sign, b.zext(packed, bits)));
+  };
+  auto invalid = [&](OpBuilder &, Location) {
+    Value masked = b.trunc(b.getI1Type(), b.load(arch.fcw));
+    b.create<scf::If>(
+        masked,
+        [&](OpBuilder &, Location) {
+          b.store(arch.fsw,
+                  b.bitOr(b.load(arch.fsw), b.constant(b.getI16Type(), 1)));
+          write(b.constant(
+              b.getIntegerAttr(packed, APInt::getHighBitsSet(80, 18))));
+        },
+        [&](OpBuilder &, Location) {
+          // Set IE, ES and B. The fault leaves the stack and memory untouched.
+          b.store(arch.fsw, b.bitOr(b.load(arch.fsw),
+                                    b.constant(b.getI16Type(), 0x8081)));
+        });
+  };
+  return b.create<scf::If>(b.ult(magnitude, limit), convert, invalid);
 }
 
 FailureOr<Instruction *> X86::Lifter::liftX87() {
@@ -428,6 +495,10 @@ FailureOr<Instruction *> X86::Lifter::liftX87() {
                          })
         .getInstruction();
   }
+  case XED_ICLASS_FBLD:
+    return liftX87Decimal(/*store=*/false);
+  case XED_ICLASS_FBSTP:
+    return liftX87Decimal(/*store=*/true);
   case XED_ICLASS_FFREE:
   case XED_ICLASS_FFREEP:
     update.free(getStorage(std::get<Operands::Storage>(operands.inputs[0])));
