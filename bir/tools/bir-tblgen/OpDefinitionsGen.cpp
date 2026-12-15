@@ -1166,6 +1166,7 @@ void OpEmitter::genVerifier() {
   auto &body = method->body();
   FmtContext ctx;
   ctx.addSubst("_insn", "(*this)").addSubst("_raw_insn", "getInstruction()");
+  ctx.addSubst("_ctxt", "this->getInstruction()->getContext()");
   ctx.withBuilder("::bir::Builder(getContext())");
   auto bindValues = [&](Operator::const_value_range values, StringRef getter) {
     for (auto [i, value] : llvm::enumerate(values)) {

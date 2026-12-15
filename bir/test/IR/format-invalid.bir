@@ -239,3 +239,8 @@ nop {shape = #test.decimal_shape<3,4>}
 
 // expected-error @+1 {{integer value too large}}
 nop {shape = #test.decimal_shape<18446744073709551616>}
+
+// -----
+
+// expected-error @+1 {{result has twice the input width}}
+"test.format_types_match_context"(a) : (i16) -> i8

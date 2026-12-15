@@ -358,3 +358,13 @@ def AsmBlockNameOp : TEST_Op<"block_names", [OpAsmOpInterface]> {
   }];
   let assemblyFormat = "regions attr-dict-with-keyword";
 }
+
+def FormatTypesMatchContextOp : TEST_Op<"format_types_match_context", [
+    TypesMatchWith<"result has twice the input width", "value", "result",
+        "::bir::IntegerType::get($_ctxt, 2 * " #
+        "::llvm::cast<::bir::IntegerType>($_self).getWidth())">
+  ]> {
+  let arguments = (ins AnyBits:$value);
+  let results = (outs AnyBits:$result);
+  let assemblyFormat = "attr-dict $value `:` type($value)";
+}
