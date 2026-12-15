@@ -79,6 +79,38 @@ def Vector_Reduction : Vector_Op<"reduction", [NoMemoryEffect,
   }];
 }
 
+def Vector_MultiDimReduction : Vector_Op<"multi_reduction", [
+    NoMemoryEffect, AllTypesMatch<["result", "acc"]>]> {
+  let summary = "Reduce selected dimensions of a vector into an accumulator";
+  let description = [{
+    Combine elements along the listed dimensions using the same combining
+    kinds as vector.reduction. Start with the accumulator and visit source
+    elements in row-major order. The remaining dimensions retain their
+    original order. Reducing every dimension produces a scalar.
+
+    ```bir
+    vector.multi_reduction<add>(a : vector<4x8x16xi32>, acc) [1] : vector<4x16xi32>
+    ```
+  }];
+  let arguments = (ins Vector_CombiningKindAttr:$kind, BIR_Vector:$source,
+                       BIR_Numeric:$acc, BIR_DenseI64ArrayAttr:$reduction_dims);
+  let results = (outs BIR_Numeric:$result);
+  let builders = [
+    OpBuilder<(ins "::bir::vector::CombiningKind":$kind,
+                   "::bir::Value":$source, "::bir::Value":$acc,
+                   "::llvm::ArrayRef<int64_t>":$reductionDims), [{
+      auto attr = ::bir::vector::CombiningKindAttr::get($_builder.getContext(), kind);
+      build($_builder, $_state, acc.getType(), attr, source, acc,
+            $_builder.getDenseI64ArrayAttr(reductionDims));
+    }]>
+  ];
+  let assemblyFormat = [{
+    `<` enum($kind) `>` `` `(` $source `,` $acc `)`
+    custom<ReductionDims>($reduction_dims) `:` type($result) attr-dict
+  }];
+  let hasVerifier = 1;
+}
+
 def Vector_Broadcast : Vector_Op<"broadcast", [NoMemoryEffect]> {
   let summary = "Broadcast a scalar or lower-rank vector";
   let description = [{

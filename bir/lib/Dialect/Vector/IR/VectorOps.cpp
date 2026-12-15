@@ -10,6 +10,26 @@
 #include "bir/IR/DialectRegistry.h"
 #include "bir/IR/OpImplementation.h"
 
+using namespace bir;
+
+static ParseResult parseReductionDims(OpAsmParser &parser,
+                                      DenseI64ArrayAttr &dims) {
+  SmallVector<int64_t> values;
+  if (parser.parseCommaSeparatedList(OpAsmParser::Delimiter::Square, [&] {
+        return parser.parseInteger(values.emplace_back());
+      }))
+    return failure();
+  dims = parser.getBuilder().getDenseI64ArrayAttr(values);
+  return success();
+}
+
+static void printReductionDims(OpAsmPrinter &printer, Instruction *,
+                               ArrayRef<int64_t> dims) {
+  printer << '[';
+  llvm::interleaveComma(dims, printer.getStream());
+  printer << ']';
+}
+
 #include "bir/Dialect/Vector/IR/VectorEnums.cpp.inc"
 #define GET_ATTRDEF_CLASSES
 #include "bir/Dialect/Vector/IR/VectorAttributes.cpp.inc"
@@ -17,16 +37,10 @@
 #define GET_OP_CLASSES
 #include "bir/Dialect/Vector/IR/VectorOps.cpp.inc"
 
-using namespace bir;
-
-LogicalResult vector::Reduction::verify() {
-  VectorType type = getVector().getType();
-  if (type.getShape().size() != 1)
-    return emitOpError("expected a rank-one vector");
-  if (getType() != type.getElementType())
-    return emitOpError("expected result type to match vector element type");
-
-  switch (getKind()) {
+static LogicalResult
+verifyCombiningKind(Instruction *op, vector::CombiningKind kind, Type element) {
+  using vector::CombiningKind;
+  switch (kind) {
   case CombiningKind::ADD:
   case CombiningKind::MUL:
     return success();
@@ -37,8 +51,8 @@ LogicalResult vector::Reduction::verify() {
   case CombiningKind::AND:
   case CombiningKind::OR:
   case CombiningKind::XOR:
-    if (!isa<IntegerType>(getType()))
-      return emitOpError("expected integer elements for ") << getKind();
+    if (!isa<IntegerType>(element))
+      return op->emitOpError("expected integer elements for ") << kind;
     return success();
   case CombiningKind::MINNUMF:
   case CombiningKind::MAXNUMF:
@@ -46,11 +60,48 @@ LogicalResult vector::Reduction::verify() {
   case CombiningKind::MAXIMUMF:
   case CombiningKind::MINIMUMNUMF:
   case CombiningKind::MAXIMUMNUMF:
-    if (!isa<FloatType>(getType()))
-      return emitOpError("expected floating-point elements for ") << getKind();
+    if (!isa<FloatType>(element))
+      return op->emitOpError("expected floating-point elements for ") << kind;
     return success();
   }
   llvm_unreachable("unknown combining kind");
+}
+
+LogicalResult vector::Reduction::verify() {
+  VectorType type = getVector().getType();
+  if (type.getShape().size() != 1)
+    return emitOpError("expected a rank-one vector");
+  if (getType() != type.getElementType())
+    return emitOpError("expected result type to match vector element type");
+
+  return verifyCombiningKind(getInstruction(), getKind(),
+                             type.getElementType());
+}
+
+LogicalResult vector::MultiDimReduction::verify() {
+  VectorType source = getSource().getType();
+  int64_t rank = source.getShape().size();
+  SmallVector<bool> isReduced(rank, false);
+  for (int64_t dim : getReductionDims()) {
+    if (dim < 0 || dim >= rank)
+      return emitOpError("reduction dimension out of range: ") << dim;
+    if (isReduced[dim])
+      return emitOpError("duplicate reduction dimension: ") << dim;
+    isReduced[dim] = true;
+  }
+
+  SmallVector<int64_t> targetShape;
+  for (auto [i, size] : llvm::enumerate(source.getShape()))
+    if (!isReduced[i])
+      targetShape.push_back(size);
+  Type inferred = source.getElementType();
+  if (!targetShape.empty())
+    inferred = VectorType::get(targetShape, inferred);
+  if (getType() != inferred)
+    return emitOpError("destination type ")
+           << getType() << " is incompatible with source type " << source;
+  return verifyCombiningKind(getInstruction(), getKind(),
+                             source.getElementType());
 }
 
 LogicalResult vector::Broadcast::verify() {
