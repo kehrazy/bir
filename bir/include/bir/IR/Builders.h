@@ -51,11 +51,13 @@ class Lt;
 class Mul;
 class MulSIExtended;
 class MulUIExtended;
+class NearbyInt;
 class Nop;
 class Or;
 class ParallelStore;
 class RemSI;
 class RemUI;
+class Rint;
 class Return;
 class SExt;
 class SIToFP;
@@ -330,6 +332,8 @@ public:
   template <typename T>
   std::enable_if_t<std::is_arithmetic_v<T>, Div> div(T lhs, Value rhs);
   Sqrt sqrt(Value input, Value roundingMode = {});
+  Rint rint(Value input, Value roundingMode = {});
+  NearbyInt nearbyint(Value input, Value roundingMode = {});
   FMA fma(Value lhs, Value rhs, Value addend, Value roundingMode = {});
 
   Call call(Value target);

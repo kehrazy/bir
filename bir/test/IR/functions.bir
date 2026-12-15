@@ -27,3 +27,9 @@ sqrt(x : f32) : f32
 
 // CHECK: sqrt(x : f32, -2 : i2) : f32
 sqrt(x : f32, 2 : i2) : f32
+
+// CHECK: rint(z : f64, mode : i2) : f64
+rint(z : f64, mode : i2) : f64
+
+// CHECK: nearbyint(v : vector<8xf16>) : vector<8xf16>
+nearbyint(v : vector<8xf16>) : vector<8xf16>

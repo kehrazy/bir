@@ -388,11 +388,10 @@ def BIR_Or : BIR_BinaryOp<"or", "|", 0, [Commutative]> {
   let summary = "Bitwise disjunction";
 }
 
-def BIR_Sqrt : BIR_Op<"sqrt", [NoMemoryEffect,
+class BIR_UnaryFloatOp<string mnemonic> : BIR_Op<mnemonic, [NoMemoryEffect,
     PredOpTrait<"expected matching input and result types",
       CPred<"$input.getType() == $result.getType()">>]> {
   let results = (outs BIR_FloatLike:$result);
-  let summary = "Compute the square root of each floating-point element";
   let arguments = (ins BIR_FloatLike:$input, Optional<Bits<2>>:$roundingMode);
   let builders = [
     OpBuilder<(ins "::bir::Value":$input, CArg<"::bir::Value", "{}">:$roundingMode), [{
@@ -401,6 +400,27 @@ def BIR_Sqrt : BIR_Op<"sqrt", [NoMemoryEffect,
   ];
   let assemblyFormat = [{
     `(` $input (`,` $roundingMode^)? `)` `:` type($result) attr-dict
+  }];
+}
+
+def BIR_Sqrt : BIR_UnaryFloatOp<"sqrt"> {
+  let summary = "Compute the square root of each floating-point element";
+}
+
+def BIR_Rint : BIR_UnaryFloatOp<"rint"> {
+  let summary = "Round each floating-point element to an integral value";
+  let description = [{
+    Like llvm.rint, retain the input format and signal inexact for a finite
+    non-integral input. The rounding direction follows the arithmetic ops.
+    Preserve the sign of a zero result.
+  }];
+}
+
+def BIR_NearbyInt : BIR_UnaryFloatOp<"nearbyint"> {
+  let summary = "Round to an integral value without signaling inexact";
+  let description = [{
+    Return the same floating-point value as rint, with the inexact exception
+    suppressed as in llvm.nearbyint. Other exceptions remain enabled.
   }];
 }
 

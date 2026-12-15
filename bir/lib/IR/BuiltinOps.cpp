@@ -301,6 +301,14 @@ Sqrt OpBuilder::sqrt(Value input, Value roundingMode) {
   return Sqrt::create(*this, input, roundingMode);
 }
 
+Rint OpBuilder::rint(Value input, Value roundingMode) {
+  return Rint::create(*this, input, roundingMode);
+}
+
+NearbyInt OpBuilder::nearbyint(Value input, Value roundingMode) {
+  return NearbyInt::create(*this, input, roundingMode);
+}
+
 FMA OpBuilder::fma(Value lhs, Value rhs, Value addend, Value roundingMode) {
   return FMA::create(*this, lhs, rhs, addend, roundingMode);
 }
