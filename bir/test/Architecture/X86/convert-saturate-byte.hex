@@ -1,0 +1,51 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# vcvtbf162ibs xmm22, xmm23
+# CHECK: zext((fptosi_sat({{.*}}vector<8xbf16>, 0 : i2) : vector<8xi8> {x86.sae})) : vector<8xi16>
+62 a5 7f 08 69 f7
+
+# vcvtbf162iubs xmm22 {k7}, xmm23
+# CHECK: vector<8xi1>, zext((fptoui_sat({{.*}}vector<8xbf16>, 0 : i2)
+# CHECK-SAME: vector<8xi16>, bitcast(load(xmm22))
+62 a5 7f 0f 6b f7
+
+# vcvtph2ibs xmm22 {k7} {z}, xmm23
+# CHECK: zext(fptosi_sat({{.*}}vector<8xf16>, trunc(load(mxcsr) u>> 13) : i2) : vector<8xi8>) : vector<8xi16>, 0
+62 a5 7c 8f 69 f7
+
+# vcvtph2iubs xmm22, xmm23
+# CHECK: zext(fptoui_sat({{.*}}vector<8xf16>, trunc(load(mxcsr) u>> 13) : i2) : vector<8xi8>
+62 a5 7c 08 6b f7
+
+# vcvtps2ibs zmm22 {k7} {z}, zmm23, {rz-sae}
+# CHECK: zext((fptosi_sat({{.*}}vector<16xf32>, -1 : i2) : vector<16xi8> {x86.sae})) : vector<16xi32>, 0
+62 a5 7d ff 69 f7
+
+# vcvtps2iubs xmm22 {k7} {z}, xmm23
+# CHECK: zext(fptoui_sat({{.*}}vector<4xf32>, trunc(load(mxcsr) u>> 13) : i2) : vector<4xi8>) : vector<4xi32>
+62 a5 7d 8f 6b f7
+
+# vcvttbf162ibs xmm22, xmm23
+# CHECK: fptosi_sat({{.*}}vector<8xbf16>) : vector<8xi8>
+62 a5 7f 08 68 f7
+
+# vcvttbf162iubs xmm22 {k7}, xmm23
+# CHECK: fptoui_sat({{.*}}vector<8xbf16>) : vector<8xi8>
+62 a5 7f 0f 6a f7
+
+# vcvttph2ibs xmm22 {k7} {z}, xmm23
+# CHECK: fptosi_sat({{.*}}vector<8xf16>) : vector<8xi8>
+62 a5 7c 8f 68 f7
+
+# vcvttph2iubs zmm22 {k7} {z}, word ptr [rdx - 256]{1to32}
+# CHECK: fptoui_sat(vector.broadcast(vector.maskedload([load(rdx) - 256] : vector<1xf16>
+# CHECK-SAME: vector<32xf16>) : vector<32xi8>) : vector<32xi16>, 0
+62 e5 7c df 6a 72 80
+
+# vcvttps2ibs xmm22 {k7}, xmm23
+# CHECK: fptosi_sat({{.*}}vector<4xf32>) : vector<4xi8>) : vector<4xi32>, bitcast(load(xmm22))
+62 a5 7d 0f 68 f7
+
+# vcvttps2iubs xmm22 {k7} {z}, xmm23
+# CHECK: fptoui_sat({{.*}}vector<4xf32>) : vector<4xi8>) : vector<4xi32>, 0
+62 a5 7d 8f 6a f7

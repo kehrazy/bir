@@ -49,6 +49,8 @@ private:
     Unsigned,
     TruncSigned,
     TruncUnsigned,
+    SatSigned,
+    SatUnsigned,
     SatTruncSigned,
     SatTruncUnsigned
   };
@@ -601,14 +603,25 @@ Value X86::Lifter::convert(Value input, Type result, Conversion kind) {
       return b.fptosi(result, input);
     case Conversion::TruncUnsigned:
       return b.fptoui(result, input);
+    case Conversion::SatSigned:
+    case Conversion::SatUnsigned:
     case Conversion::SatTruncSigned:
     case Conversion::SatTruncUnsigned: {
+      Value mode;
+      if (kind == Conversion::SatSigned || kind == Conversion::SatUnsigned) {
+        // BF16 always uses round-to-nearest. An absent cast mode means
+        // truncation, so spell the fixed direction explicitly.
+        if (isBFloat(input.getType()))
+          mode = b.constant(b.getI2Type(), 0);
+        else
+          mode = getRoundingMode();
+      }
       Value value;
-      if (kind == Conversion::SatTruncSigned)
-        value = b.fptosiSat(result, input);
+      if (kind == Conversion::SatTruncSigned || kind == Conversion::SatSigned)
+        value = b.fptosiSat(result, input, mode);
       else
-        value = b.fptouiSat(result, input);
-      if (operands.suppressExceptions)
+        value = b.fptouiSat(result, input, mode);
+      if (operands.suppressExceptions || isBFloat(input.getType()))
         value.getOwner()->setAttr("x86.sae", b.getUnitAttr());
       return value;
     }
@@ -778,7 +791,15 @@ Instruction *X86::Lifter::liftPackedConversion(Type from, Type to,
   }
   Value input = readOperand(index);
   operands.vectorType = resultType;
-  return writeOperand(0, convert(input, resultType, kind));
+  Value result = convert(input, resultType, kind);
+  if (to == b.getI8Type()) {
+    // AVX10.2 stores even a signed byte in the low eight bits of the
+    // original word or doubleword. Writemasking applies to that whole lane.
+    operands.vectorType =
+        b.getVectorType({lanes}, b.getIntegerType(width(from)));
+    result = b.zext(operands.vectorType, result);
+  }
+  return writeOperand(0, result);
 }
 
 Value X86::Lifter::selectFromPairs(Value value, bool odd) {
@@ -2158,6 +2179,42 @@ FailureOr<Instruction *> X86::Lifter::lift() {
           }
         })
         .getInstruction();
+  case XED_ICLASS_VCVTBF162IBS:
+    return liftPackedConversion(b.getBF16Type(), b.getI8Type(),
+                                Conversion::SatSigned);
+  case XED_ICLASS_VCVTBF162IUBS:
+    return liftPackedConversion(b.getBF16Type(), b.getI8Type(),
+                                Conversion::SatUnsigned);
+  case XED_ICLASS_VCVTPH2IBS:
+    return liftPackedConversion(b.getF16Type(), b.getI8Type(),
+                                Conversion::SatSigned);
+  case XED_ICLASS_VCVTPH2IUBS:
+    return liftPackedConversion(b.getF16Type(), b.getI8Type(),
+                                Conversion::SatUnsigned);
+  case XED_ICLASS_VCVTPS2IBS:
+    return liftPackedConversion(b.getF32Type(), b.getI8Type(),
+                                Conversion::SatSigned);
+  case XED_ICLASS_VCVTPS2IUBS:
+    return liftPackedConversion(b.getF32Type(), b.getI8Type(),
+                                Conversion::SatUnsigned);
+  case XED_ICLASS_VCVTTBF162IBS:
+    return liftPackedConversion(b.getBF16Type(), b.getI8Type(),
+                                Conversion::SatTruncSigned);
+  case XED_ICLASS_VCVTTBF162IUBS:
+    return liftPackedConversion(b.getBF16Type(), b.getI8Type(),
+                                Conversion::SatTruncUnsigned);
+  case XED_ICLASS_VCVTTPH2IBS:
+    return liftPackedConversion(b.getF16Type(), b.getI8Type(),
+                                Conversion::SatTruncSigned);
+  case XED_ICLASS_VCVTTPH2IUBS:
+    return liftPackedConversion(b.getF16Type(), b.getI8Type(),
+                                Conversion::SatTruncUnsigned);
+  case XED_ICLASS_VCVTTPS2IBS:
+    return liftPackedConversion(b.getF32Type(), b.getI8Type(),
+                                Conversion::SatTruncSigned);
+  case XED_ICLASS_VCVTTPS2IUBS:
+    return liftPackedConversion(b.getF32Type(), b.getI8Type(),
+                                Conversion::SatTruncUnsigned);
   case XED_ICLASS_VCVTTSD2SIS:
     return liftScalarToInteger(b.getF64Type(), Conversion::SatTruncSigned);
   case XED_ICLASS_VCVTTSD2USIS:
