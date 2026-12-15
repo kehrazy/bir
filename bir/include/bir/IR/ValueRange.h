@@ -26,6 +26,7 @@ public:
     return llvm::map_range(*this,
                            [](Value result) { return result.getType(); });
   }
+  auto getType() const { return getTypes(); }
 
   OperandRangeRange split(DenseI32ArrayAttr segmentSizes) const;
 
@@ -102,6 +103,7 @@ public:
     return llvm::map_range(*this,
                            [](OpResult result) { return result.getType(); });
   }
+  auto getType() const { return getTypes(); }
 
   //===--------------------------------------------------------------------===//
   // Uses

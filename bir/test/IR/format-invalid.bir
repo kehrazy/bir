@@ -244,3 +244,8 @@ nop {shape = #test.decimal_shape<18446744073709551616>}
 
 // expected-error @+1 {{result has twice the input width}}
 "test.format_types_match_context"(a) : (i16) -> i8
+
+// -----
+
+// expected-error @+1 {{expected result types to match operand types}}
+"test.format_types_match_variadic"(v, q) : (i8, i16) -> (i16, i8)

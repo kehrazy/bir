@@ -368,3 +368,40 @@ def FormatTypesMatchContextOp : TEST_Op<"format_types_match_context", [
   let results = (outs AnyBits:$result);
   let assemblyFormat = "attr-dict $value `:` type($value)";
 }
+
+def FormatTypesMatchVarOp : TEST_Op<"format_types_match_var", [
+    TypesMatchWith<"result type matches operand", "value", "result", "$_self">
+  ]> {
+  let arguments = (ins AnyValue:$value);
+  let results = (outs AnyValue:$result);
+  let assemblyFormat = "attr-dict $value `:` type($value)";
+}
+
+def FormatTypesMatchVariadicOp : TEST_Op<"format_types_match_variadic", [
+    RangedTypesMatchWith<"expected result types to match operand types",
+                         "value", "result",
+                         "llvm::make_range($_self.begin(), $_self.end())">
+  ]> {
+  let arguments = (ins Variadic<AnyValue>:$value);
+  let results = (outs Variadic<AnyValue>:$result);
+  let assemblyFormat = "`(` $value `)` attr-dict `:` `(` type($value) `)`";
+}
+
+def FormatTypesMatchAttrOp : TEST_Op<"format_types_match_attr", [
+    TypesMatchWith<"result type matches constant", "value", "result", "$_self">
+  ]> {
+  let arguments = (ins BIR_IntegerAttr:$value);
+  let results = (outs AnyValue:$result);
+  let assemblyFormat = "attr-dict $value";
+}
+
+def FormatTypesMatchOptionalOp : TEST_Op<"format_types_match_optional", [
+    OptionalTypesMatchWith<"optional type matches result",
+                           "result", "optional", "$_self">
+  ]> {
+  let arguments = (ins Optional<AnyValue>:$optional);
+  let results = (outs Optional<AnyValue>:$result);
+  let assemblyFormat = [{
+    (`(` $optional^ `:` type($result) `)`)? attr-dict
+  }];
+}

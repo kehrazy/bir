@@ -35,3 +35,18 @@ test.format_functional_type_single x : (i16) -> i32
 // CHECK: test.format_types_match_context w : i12
 // GENERIC: "test.format_types_match_context"(w) : (i12) -> i24
 test.format_types_match_context w : i12
+
+// GENERIC: "test.format_types_match_var"(v) : (i16) -> i16
+test.format_types_match_var v : i16
+
+// GENERIC: "test.format_types_match_variadic"(p, q) : (i8, i32) -> (i8, i32)
+test.format_types_match_variadic(p, q) : (i8, i32)
+
+// GENERIC: "test.format_types_match_attr"() {value = 7 : i16} : () -> i16
+test.format_types_match_attr 7 : i16
+
+// GENERIC: "test.format_types_match_optional"() : () -> ()
+test.format_types_match_optional
+
+// GENERIC: "test.format_types_match_optional"(v) : (i16) -> i16
+test.format_types_match_optional(v : i16)
