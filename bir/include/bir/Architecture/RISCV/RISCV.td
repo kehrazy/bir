@@ -9,7 +9,8 @@
 include "bir/Architecture/ArchitectureBase.td"
 
 def RISCV : Architecture<"riscv"> {
-  let interfaces = [HasStackInterface, CallingConventionInterface, LiftingInterface];
+  let interfaces = [HasStackInterface, CallingConventionInterface, LiftingInterface,
+                    StateEffectsInterface];
   let summary = "RISC-V";
   let cppNamespace = "::bir::riscv";
   let options = [
@@ -31,6 +32,6 @@ def RISCV : Architecture<"riscv"> {
     Option<"abiNames", "abi-names", "bool", "false",
            "Print integer registers by ABI name (sp, ra, a0)">,
     Option<"vlen", "vlen", "unsigned", "0",
-           "Vector register width in bits (default to the ISA minimum)">
+           "Vector register width in bits (unspecified by default)">
   ];
 }

@@ -16,12 +16,50 @@
 
 using namespace bir;
 
+bool riscv::VectorLength::printPretty(OpAsmPrinter &p) {
+  p << "vl";
+  if (Value avl = getAvl()) {
+    p << " {avl = ";
+    if (auto read = avl.getOwner<LoadOpInterface>())
+      avl = read.getSource();
+    p.printOperand(avl, getResult().getType());
+    p << '}';
+  }
+  return true;
+}
+
+LogicalResult riscv::VectorLength::verify() {
+  for (Value input : getInstruction()->getOperands())
+    if (input.getType() != getResult().getType())
+      return emitOpError("expected length and layout inputs of width XLEN");
+  auto type = dyn_cast<VectorType>(getVtype());
+  if (!type || type.getShape().size() != 1 || !isBitsLike(type))
+    return emitOpError("expected a one-dimensional integer vector type");
+  unsigned layouts = bool(getLayout()) + getLog2LMUL().has_value() +
+                     getUnsupported().has_value();
+  if (layouts != 1)
+    return emitOpError("expected exactly one vector layout");
+  if (auto lmul = getLog2LMUL()) {
+    auto element = dyn_cast<IntegerType>(type.getElementType());
+    if (lmul->getType().getWidth() != 8 ||
+        lmul->getValue().getSExtValue() < -3 ||
+        lmul->getValue().getSExtValue() > 3 || !element ||
+        !llvm::is_contained(ArrayRef<unsigned>{8, 16, 32, 64},
+                            element.getWidth()))
+      return emitOpError("invalid vector element width or register grouping");
+  } else if (!isa<NoneType>(type.getElementType()) ||
+             type.getShape().front() != VectorType::kDynamic ||
+             getMaskAgnostic() || getTailAgnostic())
+    return emitOpError("cannot infer lanes or policies from an unknown layout");
+  return success();
+}
+
 LogicalResult riscv::VectorGroup::verify() {
   OperandRange regs = getRegisters();
   if (regs.size() != 2 && regs.size() != 4 && regs.size() != 8)
     return emitOpError("expected 2, 4 or 8 vector registers");
   auto type = llvm::cast<VectorType>(regs.front().getType());
-  if (type.getShape().size() != 1 || type.getShape()[0] < 1 ||
+  if (type.getShape().size() != 1 ||
       !llvm::all_of(regs, [&](Value reg) { return reg.getType() == type; }))
     return emitOpError("expected equally sized vector registers");
   auto storage =

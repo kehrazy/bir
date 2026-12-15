@@ -16,6 +16,21 @@ class DataFlowOpInterface<string name> : OpInterface<name> {
   let cppIncludes = ["bir/Interfaces/DataFlowInterfaces.h"];
 }
 
+def VectorConfigurationInterface
+    : DataFlowOpInterface<"VectorConfigurationInterface"> {
+  let description = [{
+    An expression that selects a vector length and establishes the type of
+    subsequent lane computations. Unknown dimensions and elements stay dynamic.
+  }];
+  let methods = [
+    InterfaceMethod<"Return the configured vector type.", "::bir::Type", "getVtype">,
+    InterfaceMethod<"Return the requested length, or null for maximum length.",
+                    "::bir::Value", "getAvl">,
+    InterfaceMethod<"Return the dynamic layout, or null for a static request.",
+                    "::bir::Value", "getLayout">
+  ];
+}
+
 def LoadOpInterface : DataFlowOpInterface<"LoadOpInterface"> {
   let description = [{
     A single result equal to the contents of the reported read location.
@@ -28,8 +43,9 @@ def LoadOpInterface : DataFlowOpInterface<"LoadOpInterface"> {
 
 def StoreOpInterface : DataFlowOpInterface<"StoreOpInterface"> {
   let description = [{
-    A single unconditional write of the source value to the destination.
-    The value is transferred unchanged, with no implicit conversion.
+    A single assignment of the source value to the destination. The value
+    is transferred unchanged, with no implicit conversion. A predicate or
+    an implicit state dependency may preserve part of the destination.
   }];
   let methods = [
     InterfaceMethod<"Return the location written.",

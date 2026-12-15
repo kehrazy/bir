@@ -11,6 +11,7 @@
 
 #include "bir/Architecture/RISCV/ISA.h"
 #include "bir/IR/Architecture.h"
+#include "bir/IR/BuiltinTypes.h"
 #include "bir/IR/Location.h"
 #include "bir/Interfaces/ArchitectureInterfaces.h"
 
@@ -48,14 +49,19 @@ public:
   std::optional<unsigned> getIntegerArgumentSlot(Value input) const;
   /// Floating-point registers hold FLEN bits, including NaN-boxing bits.
   Value getF(unsigned index) const { return fpRegisters[index]; }
-  /// Vector registers have a fixed storage size. VTYPE selects the element
-  /// interpretation and register grouping at run time.
+  /// Only an explicit machine configuration fixes the register width.
+  unsigned getVLen() const { return vlen; }
+  /// A vector register identifies a place. Each read supplies its lane type.
   Value getV(unsigned index) const { return vectorRegisters[index]; }
   /// Named control registers used by instruction semantics and Zicsr alike.
   Value getCSR(unsigned number) const;
   Value getReservation() const { return reservation; }
   Value getTiles() const { return tiles; }
   Value lookupInput(StringRef name) override;
+  Value getInputView(Value input, Type type) const override;
+  void getStateEffects(
+      Instruction *op,
+      llvm::SmallVectorImpl<MemoryEffects::EffectInstance> &effects) const;
 
   struct DecodedInstruction {
     const RISCV *arch;
@@ -66,7 +72,8 @@ public:
     unsigned rd, rs1, rs2;
     int32_t immediate;
 
-    using LiftFn = Instruction *(*)(const DecodedInstruction &, OpBuilder &);
+    using LiftFn = Instruction *(*)(const DecodedInstruction &, OpBuilder &,
+                                    VectorType);
     LiftFn liftExtension = nullptr;
     uint32_t bits = 0;
 
@@ -86,9 +93,11 @@ private:
   struct Decoder;
   riscv::ISA isa;
   riscv::Privilege privilege;
+  unsigned vlen;
   std::unique_ptr<Decoder> decoder;
   SmallVector<Value, 31> registers;
   SmallVector<Value, 0> fpRegisters, vectorRegisters;
+  mutable llvm::DenseMap<std::pair<Value, Type>, Value> inputViews;
   Value reservation, tiles;
   SmallVector<std::pair<unsigned, Value>, 0> csrs;
 };

@@ -100,7 +100,7 @@ struct Liveness {
 
 SSAInfo::SSAInfo(ControlFlowGraph &graph, DominatorTree &tree,
                  Object architecture, ArrayRef<Value> liveOuts)
-    : architecture(architecture), storage(graph, tree, liveOuts) {
+    : architecture(architecture), storage(graph, tree, liveOuts, architecture) {
   if (graph.empty())
     return;
 
@@ -387,6 +387,8 @@ SmallVector<SSAValue> SSAInfo::getReachingDefinitions(SSAValue def) const {
 }
 
 SSAValue SSAView::getRead(Value key) const {
+  if (key && !key.getOwner())
+    key = key.getStorage();
   if (getNumOperands() == 1) {
     auto input = getOperand(0);
     return input.getStorage() == key ? input : SSAValue();

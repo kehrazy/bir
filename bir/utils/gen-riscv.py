@@ -615,6 +615,86 @@ def tile_op(name, record):
     return op
 
 
+def vector_expression(name, fields):
+    """Select the operand interpretation independently of the computation."""
+    op, _, form = name.partition("_")
+    binary = {
+        "vadd": "add",
+        "vsub": "sub",
+        "vmul": "mul",
+        "vand": "bitAnd",
+        "vor": "bitOr",
+        "vxor": "bitXor",
+        "vmin": "minsi",
+        "vminu": "minui",
+        "vmax": "maxsi",
+        "vmaxu": "maxui",
+        "vmseq": "eq",
+        "vmslt": "slt",
+        "vmsltu": "ult",
+    }
+    if form not in ("vv", "vx", "vi", "v_v", "v_i", "v_x", "vvm", "vxm", "vim", "mm"):
+        return None
+    masked = "" if "vm" in fields else ", false"
+    lhs = "vectorRead(rs2)"
+    if form == "mm":
+        lhs, rhs = "vectorMask(rs2)", "vectorMask(rs1)"
+    elif "vs1" in fields:
+        rhs = "vectorRead(rs1)"
+    elif "rs1" in fields:
+        rhs = "scalarRead(rs1, vectorType())"
+    elif "simm5" in fields:
+        rhs = "b.constant(vectorType(), llvm::SignExtend32<5>(rs1))"
+    else:
+        return None
+
+    if name == "vadd_vi":
+        expr = "addImmediateVector(llvm::SignExtend32<5>(rs1))"
+    elif op in binary:
+        expr = f"b.{binary[op]}({lhs}, {rhs})"
+    elif op == "vrsub":
+        expr = f"b.sub({rhs}, {lhs})"
+    elif op == "vmv":
+        expr = rhs
+    elif op == "vmerge":
+        expr = f"b.select(vectorMask(), {rhs}, {lhs})"
+    elif op in ("vmacc", "vmadd", "vnmsac", "vnmsub"):
+        factor, addend = lhs, "vectorRead(rd)"
+        if op in ("vmadd", "vnmsub"):
+            factor, addend = addend, factor
+        product = f"b.mul({factor}, {rhs})"
+        expr = (
+            f"b.sub({addend}, {product})"
+            if op.startswith("vn")
+            else f"b.add({product}, {addend})"
+        )
+    elif op in ("vmsgt", "vmsgtu", "vmsle", "vmsleu", "vmsne"):
+        cmp = "ult" if op.endswith("u") else "slt"
+        expr = f"b.eq({lhs}, {rhs})" if op == "vmsne" else f"b.{cmp}({rhs}, {lhs})"
+        if not op.startswith("vmsgt"):
+            expr = f"b.bitXor({expr}, b.constant(getMaskType(vectorType()), 1))"
+    elif form == "mm" or op == "vandn":
+        base = op.removeprefix("vm").removeprefix("v")
+        bit = (
+            "b.constant(getMaskType(vectorType()), 1)"
+            if form == "mm"
+            else "b.constant(vectorType(), -1)"
+        )
+        if base.endswith("n"):
+            rhs = f"b.bitXor({rhs}, {bit})"
+        fn = {"and": "bitAnd", "or": "bitOr", "xor": "bitXor"}.get(
+            base.strip("n").replace("xnor", "xor")
+        )
+        if not fn:
+            return None
+        expr = f"b.{fn}({lhs}, {rhs})"
+        if base.startswith("n") or base == "xnor":
+            expr = f"b.bitXor({expr}, {bit})"
+    else:
+        return None
+    return f"writeVector({expr}{masked})"
+
+
 def vector_op(name, record):
     """Describe register, CSR and memory dependencies without assuming a SEW."""
     fields = record["variable_fields"]
@@ -622,24 +702,17 @@ def vector_op(name, record):
     mem = opcode in (7, 39)
     fp = name.startswith(("vf", "vmf")) and not name.startswith("vfirst")
     if name.startswith("vset"):
-        op = Operation(
-            name,
-            "Select VL from AVL and the requested VTYPE. Reset VSTART.",
-        )
-        op.arg("avl", X, "imm(rs1)" if "zimm5" in fields else "avl()")
-        vtype = (
-            "x(rs2)"
-            if "rs2" in fields
-            else "imm(field(29,20))"
-            if "zimm10" in fields
-            else "imm(field(30,20))"
-        )
-        op.arg("config", X, vtype)
-        op.control("length", 0xC20, WRITE)
-        op.control("vtype", 0xC21, WRITE)
-        op.control("start", 8, WRITE)
-        op.returns(X, "word", "writeX({})")
-        return op
+        avl = "true" if "zimm5" in fields else "false"
+        layout = "true" if "rs2" in fields else "false"
+        return Expansion(name, f"configureVector({avl}, {layout})")
+
+    if mem and "nf" in fields:
+        width = re.search(r"ei?(8|16|32|64)", name)
+        if width:
+            store = "true" if opcode == 39 else "false"
+            return Expansion(name, f"vectorMemory({width[1]}, {store})")
+    if expr := vector_expression(name, fields):
+        return Expansion(name, expr)
 
     whole = re.match(r"v(mv|l|s)([1248])r", name)
     count = int(whole[2]) if whole else 1
@@ -793,8 +866,8 @@ struct {group}Lifter : LifterBase {{
 }};
 }} // namespace
 
-Instruction *lift{group}(const RISCV::DecodedInstruction &inst, OpBuilder &b) {{
-  return {group}Lifter(inst, b).lift();
+Instruction *lift{group}(const RISCV::DecodedInstruction &inst, OpBuilder &b, VectorType lanes) {{
+  return {group}Lifter(inst, b, lanes).lift();
 }}
 }} // namespace bir::riscv""",
             file=out,
@@ -1072,7 +1145,7 @@ def generate(output, directory, sources, bases, extensions):
     for group in shards:
         print(f"void register{group}(DialectRegistry &);", file=output)
         print(
-            f"Instruction *lift{group}(const RISCV::DecodedInstruction &, OpBuilder &);",
+            f"Instruction *lift{group}(const RISCV::DecodedInstruction &, OpBuilder &, VectorType);",
             file=output,
         )
     print(

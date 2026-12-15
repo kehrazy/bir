@@ -20,10 +20,11 @@ namespace bir::riscv {
 /// Base and extension instructions share register access and XLEN arithmetic.
 class LifterBase {
 public:
-  LifterBase(const RISCV::DecodedInstruction &inst, OpBuilder &builder)
+  LifterBase(const RISCV::DecodedInstruction &inst, OpBuilder &builder,
+             VectorType lanes = {})
       : inst(inst), arch(*inst.arch), b(inst.loc, builder),
         word(b.getIntegerType(arch.getISA().getXLen())), rd(inst.rd),
-        rs1(inst.rs1), rs2(inst.rs2) {}
+        rs1(inst.rs1), rs2(inst.rs2), lanes(lanes) {}
 
 protected:
   unsigned field(unsigned high, unsigned low) const {
@@ -77,14 +78,26 @@ protected:
   Value f(unsigned index) { return b.load(arch.getF(index)); }
   Value csr(unsigned index) { return arch.getCSR(index); }
   Value mask() { return field(25, 25) ? Value() : v(0); }
-  /// With rs1=x0, rd selects between preserving VL and requesting VLMAX.
-  Value avl() {
-    if (rs1)
-      return x(rs1);
-    if (rd)
-      return imm(-1);
-    return b.load(csr(0xc20));
+  Instruction *configureVector(bool immediateAVL, bool registerLayout);
+  VectorType vectorType();
+  Value vectorRead(unsigned index) {
+    return b.load(arch.getInputView(arch.getV(index), vectorType()));
   }
+  Value addImmediateVector(int32_t value) {
+    Value lhs = vectorRead(rs2);
+    if (value < 0)
+      return b.sub(lhs, -value);
+    return b.add(lhs, value);
+  }
+  Value scalarRead(unsigned index, Type type);
+  Value vectorMask(unsigned index = 0);
+  Instruction *assign(Value place, Value value, bool masked);
+  Instruction *writeVector(Value value, bool predicated = true) {
+    return assign(arch.getInputView(arch.getV(rd), value.getType()), value,
+                  predicated && !field(25, 25));
+  }
+  Instruction *vectorMemory(unsigned width, bool store);
+
   /// Discarding an integer result must preserve the operation's effects.
   Instruction *writeX(Value value) {
     if (!rd)
@@ -97,6 +110,7 @@ protected:
   ImplicitLocOpBuilder b;
   IntegerType word;
   unsigned rd, rs1, rs2;
+  VectorType lanes;
 };
 } // namespace bir::riscv
 

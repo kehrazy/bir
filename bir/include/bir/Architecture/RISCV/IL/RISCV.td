@@ -11,13 +11,39 @@
 
 include "bir/Architecture/RISCV/IL/RISCVBase.td"
 
+include "bir/IR/OpAsmInterface.td"
+include "bir/Interfaces/DataFlowInterfaces.td"
+
+class RISCV_Expression<string mnemonic, list<Trait> traits = []>
+    : Op<RISCV, mnemonic, !listconcat([DefaultFallThrough,
+        DeclareOpInterfaceMethods<OpAsmOpInterface, ["printPretty"]>], traits)>;
+
+def RISCV_VectorLength : RISCV_Expression<"vl", [AttrSizedOperandSegments,
+    VectorConfigurationInterface, NoMemoryEffect]> {
+  let summary = "Choose a length and configure subsequent vector accesses";
+  let description = [{
+    The result has XLEN bits. An absent AVL requests maximum capacity. The
+    vector type records lane width and capacity independently of the active
+    length. A register layout is evaluated at run time. Preserve unsupported
+    immediate layouts without inferring their element width.
+  }];
+  let arguments = (ins Optional<RISCV_XLen>:$avl, Optional<RISCV_XLen>:$layout,
+                       BIR_TypeAttr:$vtype, OptionalAttr<BIR_IntegerAttr>:$log2LMUL,
+                       BIR_UnitAttr:$tailAgnostic, BIR_UnitAttr:$maskAgnostic,
+                       OptionalAttr<BIR_IntegerAttr>:$unsupported);
+  let results = (outs RISCV_XLen:$result);
+  let assemblyFormat = [{
+    `(` (`avl` $avl^)? (`layout` $layout^)? `)` attr-dict `:` type($result)
+  }];
+  let hasVerifier = 1;
+}
+
 def RISCV_VectorGroup : Op<RISCV, "group", [
     DefaultFallThrough, NoMemoryEffect]> {
   let summary = "Address an aligned group of whole vector registers";
   let description = [{
-    The first dimension selects a physical register. The second selects a
-    byte within that register. Whole-register transfers use a fixed group
-    size independently of VL and VTYPE.
+    Each row denotes the contents of a physical register. Whole-register
+    transfers use a fixed group size independently of VL and VTYPE.
   }];
   let arguments = (ins Variadic<RISCV_VReg>:$registers);
   let results = (outs BIR_Ref:$result);

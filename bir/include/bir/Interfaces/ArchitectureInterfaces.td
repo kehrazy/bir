@@ -25,6 +25,19 @@ def LiftingInterface : ObjectInterface<"LiftingInterface"> {
   ];
 }
 
+def StateEffectsInterface : ObjectInterface<"StateEffectsInterface"> {
+  let description = [{
+    Add implicit effects of executing an expression in this architecture.
+    The same builtin assignment can observe different state in another
+    architecture, without changing its operands or their types.
+  }];
+  let methods = [
+    InterfaceMethod<"Append reads and writes to implicit architectural state.",
+        "void", "getStateEffects", (ins "::bir::Instruction *":$op,
+        "::llvm::SmallVectorImpl<::bir::MemoryEffects::EffectInstance> &":$effects)>
+  ];
+}
+
 def HasStackInterface : ObjectInterface<"HasStackInterface"> {
   let description = [{
     A byte-addressable stack relative to an implicit input on entry.

@@ -1,0 +1,41 @@
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64gcv --riscv-abi-names --hex %s | FileCheck %s
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64gcv --hex --bir-print-op-generic %s | FileCheck %s --check-prefix=GENERIC
+
+# CHECK: t0 = vl {avl = a0}
+# CHECK-NEXT: v1 = v2 + v3
+# CHECK-NEXT: v4 = v5 - a0
+# CHECK-NEXT: v2 = v4 * v5 {mask = v0}
+# CHECK-NEXT: v4 = *a0
+# CHECK-NEXT: *a1 = v4
+
+# GENERIC: "store"(x5, "riscv.vl"("load"(x10)
+# GENERIC-SAME: vtype = vector<?xi32>
+# GENERIC-NEXT: "store"(v1, "add"("load"(v2)
+# GENERIC-SAME: "load"(v3)
+# GENERIC-SAME: (vector<?xi32>, vector<?xi32>) -> vector<?xi32>
+# GENERIC-NEXT: "store"(v4, "sub"("load"(v5)
+# GENERIC-SAME: "load"(x10) : (vector<?xi32>) -> vector<?xi32>
+# GENERIC-SAME: (vector<?xi32>, vector<?xi32>) -> vector<?xi32>
+# GENERIC-NEXT: "store"(v2, "mul"("load"(v4)
+# GENERIC-SAME: (vector<?xi32>, vector<?xi32>) -> vector<?xi32>
+# GENERIC-SAME: {mask = "v0" : vector<?xi1>}
+# GENERIC-NEXT: "store"(v4, "load"("deref"("load"(x10)
+# GENERIC-SAME: (i64) -> ref<vector<?xi32>>
+# GENERIC-NEXT: "store"("deref"("load"(x11)
+# GENERIC-SAME: "load"(v4) : (vector<?xi32>) -> vector<?xi32>
+
+# A scalar used for AVL, lane arithmetic and addressing has one SSA identity.
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64gcv --riscv-abi-names --view=ssa --test-data-flow --hex %s | FileCheck %s --check-prefix=SSA
+# SSA: 0x0 t0.1 = (riscv.vl(avl a0.0)
+# SSA: 0x4 {{.*}}v2.0 + v3.0{{.*}}read vl.1 read vtype.1 read vstart.1
+# SSA: 0x8 {{.*}}v5.0 - a0.0{{.*}}write v4.1
+# SSA: 0xc {{.*}}v4.1 * v5.0{{.*}}read v0.0 read v2.0 write v2.1
+# SSA: 0x10 {{.*}}load(mem.0, [a0.0] : vector<?xi32>){{.*}}write v4.2
+# SSA: 0x14 {{.*}}[a1.0] : vector<?xi32>, v4.2){{.*}}write mem.1
+
+d7 72 05 0d # vsetvli t0, a0, e32, m1, ta, ma
+d7 80 21 02 # vadd.vv v1, v2, v3
+57 42 55 0a # vsub.vx v4, v5, a0
+57 a1 42 94 # vmul.vv v2, v4, v5, v0.t
+07 62 05 02 # vle32.v v4, (a0)
+27 e2 05 02 # vse32.v v4, (a1)

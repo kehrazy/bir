@@ -137,7 +137,8 @@ static constexpr llvm::StringLiteral abiNames[] = {
 RISCV::RISCV(BIRContext *context, riscv::ISA isa, riscv::Features features,
              riscv::Privilege privilege)
     : Architecture("riscv", context, TypeID::get<RISCV>()), isa(std::move(isa)),
-      privilege(privilege), decoder(std::make_unique<Decoder>(this->isa)),
+      privilege(privilege), vlen(features.vlen),
+      decoder(std::make_unique<Decoder>(this->isa)),
       registers(this->isa.getNumRegisters() - 1) {
   IntegerType type = IntegerType::get(context, this->isa.getXLen());
   for (auto [index, reg] : llvm::enumerate(registers))
@@ -197,10 +198,11 @@ RISCV::RISCV(BIRContext *context, riscv::ISA isa, riscv::Features features,
     addCSR(0xc20, "vl");
     addCSR(0xc21, "vtype");
     addCSR(0xc22, "vlenb");
-    unsigned vlen = features.vlen ? features.vlen : minimum;
-    assert(llvm::isPowerOf2_32(vlen) && vlen >= minimum && vlen <= 65536 &&
+    assert((!vlen ||
+            (llvm::isPowerOf2_32(vlen) && vlen >= minimum && vlen <= 65536)) &&
            "invalid vector register width");
-    auto storage = VectorType::get({vlen / 8}, IntegerType::get(context, 8));
+    auto storage =
+        VectorType::get({VectorType::kDynamic}, NoneType::get(context));
     for (unsigned index = 0; index != 32; ++index)
       vectorRegisters.push_back(addValue(("v" + Twine(index)).str(), storage));
   }

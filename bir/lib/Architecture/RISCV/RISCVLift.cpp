@@ -8,6 +8,7 @@
 
 #include "RISCVLift.h"
 #include "bir/Dialect/SCF/IR/SCFOps.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/Support/MathExtras.h"
 
 using namespace bir;
@@ -531,16 +532,64 @@ Instruction *Lifter::lift() {
 
 LogicalResult RISCV::lift(ArrayRef<uint8_t> bytes, uint64_t address,
                           OpBuilder &builder, LiftCallback emit) const {
+  // A backwards branch can introduce another configuration at a previously
+  // decoded address. Collect direct entries before interpreting lane types.
+  SmallVector<DecodedInstruction, 0> stream;
+  llvm::DenseSet<uint64_t> entries;
+  bool vector = !vectorRegisters.empty();
   while (!bytes.empty()) {
     auto inst = decode(bytes, address);
     if (failed(inst))
       return failure();
-    auto root = inst->lift(builder);
-    if (failed(root) || failed(emit(*root, inst->getMnemonic(), {})))
-      return failure();
+    if (vector) {
+      stream.push_back(*inst);
+      switch (inst->opcode) {
+      case Opcode::JAL:
+      case Opcode::BEQ:
+      case Opcode::BNE:
+      case Opcode::BLT:
+      case Opcode::BGE:
+      case Opcode::BLTU:
+      case Opcode::BGEU:
+      case Opcode::BEQI:
+      case Opcode::BNEI:
+        entries.insert(address + inst->immediate);
+        break;
+      case Opcode::JALR:
+        if (!inst->rs1)
+          entries.insert(inst->immediate & ~1);
+        break;
+      default:
+        break;
+      }
+    } else {
+      auto root = inst->lift(builder);
+      if (failed(root) || failed(emit(*root, inst->getMnemonic(), {})))
+        return failure();
+    }
     auto length = inst->loc.getLength();
     bytes = bytes.drop_front(length);
     address += length;
+  }
+  VectorType lanes;
+  for (const auto &inst : stream) {
+    if (entries.contains(inst.loc.getOffset()))
+      lanes = {};
+    if (builder.getContext() != getContext())
+      return emitError(inst.loc, "cannot lift into a different context");
+    Instruction *root = inst.liftExtension
+                            ? inst.liftExtension(inst, builder, lanes)
+                            : Lifter(inst, builder).lift();
+    Instruction *expr = root;
+    if (auto store = dyn_cast<StoreOpInterface>(root))
+      expr = store.getSource().getOwner();
+    if (auto config = dyn_cast_if_present<VectorConfigurationInterface>(expr))
+      lanes = cast<VectorType>(config.getVtype());
+    else if (!root->hasTrait<OpTrait::DefaultFallThrough>() ||
+             llvm::isa<ControlFlowInterface, RegionBranchOpInterface>(root))
+      lanes = {};
+    if (failed(emit(root, inst.getMnemonic(), {})))
+      return failure();
   }
   return success();
 }
@@ -550,6 +599,6 @@ RISCV::DecodedInstruction::lift(OpBuilder &builder) const {
   if (builder.getContext() != arch->getContext())
     return emitError(loc, "cannot lift into a different context");
   if (liftExtension)
-    return liftExtension(*this, builder);
+    return liftExtension(*this, builder, {});
   return Lifter(*this, builder).lift();
 }

@@ -1,0 +1,47 @@
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64gcv_zvl512b --hex --bir-print-op-generic %s | FileCheck %s --check-prefix=DYNAMIC
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64gcv --riscv-vlen=256 --hex --bir-print-op-generic %s | bir-opt --arch=riscv --riscv-isa=rv64gcv --riscv-vlen=256 --verify-roundtrip | FileCheck %s --check-prefix=FIXED
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64gcv --hex --view=ssa --test-data-flow %s | FileCheck %s --check-prefix=SSA
+
+# Reinterpret the same register after a change of element width and LMUL.
+# A minimum length never fixes capacity. The scalar assignment between
+# configuration and addition also reaches the uniform operand.
+# DYNAMIC: vtype = vector<?xi32>
+# DYNAMIC: "add"("load"(v2) : (vector<?xi32>)
+# DYNAMIC-SAME: "load"(x10) : (vector<?xi32>)
+# FIXED: vtype = vector<8xi32>
+# FIXED: v4 : vector<8xi32> =
+# SSA: 0x4 x10.1 =
+# SSA: 0x8 {{.*}}v2.0 + x10.1{{.*}}write v4.1
+d7 72 05 0d # vsetvli t0, a0, e32, m1, ta, ma
+13 05 15 00 # addi a0, a0, 1
+57 42 25 02 # vadd.vx v4, v2, a0
+
+# DYNAMIC: log2LMUL = -1 : i8{{.*}}vtype = vector<?xi16>
+# DYNAMIC: "sub"("load"(v4) : (vector<?xi16>)
+# FIXED: vtype = vector<8xi16>
+# FIXED: v1 : vector<8xi16> =
+# SSA: 0x10 {{.*}}v4.1 - v3.0{{.*}}read vl.2 read vtype.2
+d7 72 f5 0c # vsetvli t0, a0, e16, mf2, ta, ma
+d7 80 41 0a # vsub.vv v1, v4, v3
+
+# A register-supplied layout and a reserved encoding both lose the width.
+# Neither may inherit the preceding e16 configuration.
+# DYNAMIC: "riscv.vl"("load"(x11)
+# DYNAMIC-SAME: vtype = vector<?x?>
+# DYNAMIC: "add"("load"(v2) : (vector<?x?>)
+# DYNAMIC: unsupported = 4 : i16, vtype = vector<?x?>
+# FIXED: riscv.vl({{ *}}layout {{.*}}load(x11){{.*}}vtype = vector<?x?>
+# FIXED: unsupported = 4 : i16, vtype = vector<?x?>
+d7 72 b0 80 # vsetvl t0, zero, a1
+d7 80 21 02 # vadd.vv v1, v2, v3
+d7 72 45 00 # vsetvli t0, a0, reserved LMUL
+
+# The backedge enters the add with e16, the fallthrough with e32.
+# DYNAMIC: vtype = vector<?xi32>
+# DYNAMIC: "add"("load"(v2) : (vector<?x?>)
+# FIXED: vtype = vector<8xi32>
+# FIXED: load(v2)
+d7 72 05 0d # vsetvli t0, a0, e32, m1, ta, ma
+d7 80 21 02 # vadd.vv v1, v2, v3
+d7 72 85 0c # vsetvli t0, a0, e16, m1, ta, ma
+e3 1c 05 fe # bnez a0, -8

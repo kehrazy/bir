@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/Analysis/Storage.h"
+#include "bir/Interfaces/ArchitectureInterfaces.h"
 #include "bir/Interfaces/ControlFlowInterfaces.h"
 #include "bir/Interfaces/SideEffectInterfaces.h"
 #include "llvm/ADT/SmallPtrSet.h"
@@ -14,7 +15,7 @@
 using namespace bir;
 
 void StorageAnalysis::collectEffects(
-    Instruction *op, Instruction *statement,
+    Instruction *op, Instruction *statement, Object architecture,
     llvm::SmallVectorImpl<StorageAccess> &accesses) {
   // A region on a CFG statement has its own execution path. A region
   // nested in an operand is opaque until its paths are represented too.
@@ -27,6 +28,8 @@ void StorageAnalysis::collectEffects(
   }
   SmallVector<MemoryEffects::EffectInstance> effects;
   iface.getEffects(effects);
+  if (auto state = dyn_cast_if_present<StateEffectsInterface>(architecture))
+    state.getStateEffects(op, effects);
   auto isRead = [](auto &effect) {
     return isa<MemoryEffects::Read>(effect.getEffect());
   };
@@ -48,7 +51,7 @@ void StorageAnalysis::collectEffects(
 
 StorageAnalysis::StorageAnalysis(ControlFlowGraph &graph,
                                  const DominatorTree &tree,
-                                 ArrayRef<Value> liveOuts)
+                                 ArrayRef<Value> liveOuts, Object architecture)
     : graph(graph) {
   if (graph.empty())
     return;
@@ -90,7 +93,7 @@ StorageAnalysis::StorageAnalysis(ControlFlowGraph &graph,
           continue;
         }
         evaluation.expressions.push_back(op);
-        collectEffects(op, statement, evaluation.accesses);
+        collectEffects(op, statement, architecture, evaluation.accesses);
         pending.pop_back();
       }
 

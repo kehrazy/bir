@@ -7,6 +7,7 @@ llvm_add_library(BIRRISCV
   RISCVExtension.cpp
   RISCVLift.cpp
   RISCVOperands.cpp
+  RISCVVector.cpp
 
   ADDITIONAL_HEADER_DIRS
   ${BIR_SOURCE_DIR}/include/bir/Architecture/RISCV
@@ -15,6 +16,8 @@ llvm_add_library(BIRRISCV
   BIRArchitectureIncGen
   BIRBuiltinOpsIncGen
   BIRControlFlowInterfacesIncGen
+  BIRDataFlowInterfacesIncGen
+  BIROpAsmInterfaceIncGen
   BIRRISCVDecoderGen
   BIRRISCVEnumsIncGen
   BIRRISCVIncGen

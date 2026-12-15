@@ -15,6 +15,7 @@ include "bir/Interfaces/SideEffectInterfaces.td"
 
 def RISCV : Dialect {
   let name = "riscv";
+  let useStrictPropertiesInAssemblyFormat = 0;
   let cppNamespace = "::bir::riscv";
 }
 
@@ -40,9 +41,7 @@ class RISCV_Memory<int size> : Type<And<[BIR_Ref.predicate,
 def RISCV_FLen : Type<Or<[RISCV_XLen.predicate, Bits<128>.predicate]>,
                          "i32, i64 or i128", "::bir::IntegerType">;
 
-def RISCV_VReg : Type<And<[BIR_Vector.predicate,
-    SubstLeaves<"$_self", "::llvm::cast<::bir::VectorType>($_self).getElementType()",
-                Bits<8>.predicate>]>,
-    "vector register storage", "::bir::VectorType">;
+def RISCV_VReg : Type<BIR_Vector.predicate, "vector register or group",
+                      "::bir::VectorType">;
 
 #endif // BIR_ARCHITECTURE_RISCV_IL_RISCVBASE_TD

@@ -20,30 +20,30 @@ riscv.pair(x10, x11) : ref<i64>
 
 // -----
 
-// expected-error @+1 {{result must match the destination register}}
-riscv.vadd_vv(load(v4), load(v2), load(v3), vl, vtype, vstart) : vector<8xi8>
+// expected-error @+1 {{expected one mask bit per lane}}
+v1 : vector<4xi32> = load(v2 : vector<4xi32>) {mask = "v0" : vector<8xi1>}
 
 // -----
 
-// expected-error @+1 {{register widths must match}}
-riscv.vadd_vv(load(v4), short : vector<8xi8>, load(v3), vl, vtype, vstart) : vector<16xi8>
+// expected-error @+1 {{incompatible vector addressing mode}}
+[load(x10), 1 : i32] : vector<?xi32> = load(v2 : vector<?xi32>)
 
 // -----
 
-// expected-error @+1 {{reference to a control register of type i32 or i64}}
-riscv.vadd_vv(load(v4), load(v2), load(v3), bad : ref<i8>, vtype, vstart) : vector<16xi8>
+// expected-error @+1 {{expected length and layout inputs of width XLEN}}
+riscv.vl(avl load(x10)) {log2LMUL = 0 : i8, vtype = vector<?xi32>} : i32
 
 // -----
 
-// expected-error @+1 {{attribute 'segments' must be i8 field between 1 and 8}}
-riscv.vle32_v(load(v4), [load(x10)] : i32, 9 : i8, vl, vtype, vstart) : vector<16xi8>
+// expected-error @+1 {{expected exactly one vector layout}}
+riscv.vl() {vtype = vector<?xi32>} : i64
 
 // -----
 
-// expected-error @+1 {{reference to i32}}
-riscv.vle32_v(load(v4), [load(x10)] : i16, 1 : i8, vl, vtype, vstart) : vector<16xi8>
+// expected-error @+1 {{invalid vector element width or register grouping}}
+riscv.vl() {log2LMUL = -4 : i8, vtype = vector<?xi32>} : i64
 
 // -----
 
-// expected-error @+1 {{result must have XLEN bits}}
-riscv.vsetvl(load(vl), load(x10), vl, vtype, vstart) : i32
+// expected-error @+1 {{cannot infer lanes or policies from an unknown layout}}
+riscv.vl(layout load(x10)) {vtype = vector<4xi32>} : i64

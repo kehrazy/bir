@@ -1,0 +1,174 @@
+//===- RISCVVector.cpp - Vector configuration and typed inputs ------------===//
+//
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+
+#include "RISCVLift.h"
+
+using namespace bir;
+using namespace bir::riscv;
+
+namespace {
+enum VectorCSR : unsigned { VStart = 0x008, VL = 0xc20, VType = 0xc21 };
+} // namespace
+
+Value RISCV::getInputView(Value input, Type type) const {
+  if (!llvm::isa<VectorType>(type) || vectorRegisters.empty() ||
+      (!llvm::is_contained(vectorRegisters, input) &&
+       !llvm::is_contained(registers, input)))
+    return {};
+  // A scalar place used as a vector supplies uniform lanes at SEW. The
+  // original input retains its XLEN type for other uses and for SSA.
+  Value &view = inputViews[{input, type}];
+  if (!view)
+    view = Value::createInputView(input, type);
+  return view;
+}
+
+void RISCV::getStateEffects(
+    Instruction *op,
+    llvm::SmallVectorImpl<MemoryEffects::EffectInstance> &effects) const {
+  if (vectorRegisters.empty())
+    return;
+  auto read = [&](Value place) {
+    effects.emplace_back(MemoryEffects::Read::get(), place);
+  };
+  auto write = [&](Value place) {
+    effects.emplace_back(MemoryEffects::Write::get(), place);
+  };
+  if (llvm::isa<VectorConfigurationInterface>(op)) {
+    write(getCSR(VL));
+    write(getCSR(VType));
+    write(getCSR(VStart));
+    return;
+  }
+  auto store = dyn_cast<StoreOpInterface>(op);
+  if (!store || !llvm::isa<VectorType>(store.getSource().getType()))
+    return;
+  Value dest = store.getDestination();
+  // Whole-register transfers are independent of the current lane layout.
+  if (!dest.getOwner() && dest.getStorage() == dest)
+    return;
+  if (dest.getOwner() && !dest.getOwner<MemoryReferenceOpInterface>())
+    return;
+  read(getCSR(VL));
+  read(getCSR(VType));
+  read(getCSR(VStart));
+  if (auto mask = op->getAttrOfType<StringAttr>("mask"))
+    for (Value input : vectorRegisters)
+      if (input.getName() == mask.getValue())
+        read(input);
+  // VSTART and the undisturbed policies can preserve old elements.
+  if (!dest.getOwner())
+    read(dest);
+  write(getCSR(VStart));
+  if (auto load = store.getSource().getOwner<LoadOpInterface>())
+    if (auto *ref = load.getSource().getOwner();
+        ref && ref->getAttr("riscv.fault_only_first"))
+      write(getCSR(VL));
+}
+
+VectorType LifterBase::vectorType() {
+  if (!lanes)
+    lanes = b.getVectorType({VectorType::kDynamic}, b.getNoneType());
+  return lanes;
+}
+
+Instruction *LifterBase::configureVector(bool immediateAVL,
+                                         bool registerLayout) {
+  Value avl;
+  if (immediateAVL)
+    avl = imm(rs1);
+  else if (rs1)
+    avl = x(rs1);
+  else if (!rd)
+    avl = b.load(csr(VL));
+
+  lanes = {};
+  Value layout;
+  IntegerAttr lmul, unsupported;
+  UnitAttr tail, mask;
+  if (registerLayout)
+    layout = x(rs2);
+  else {
+    unsigned raw = field(immediateAVL ? 29 : 30, 20);
+    unsigned sew = 8u << ((raw >> 3) & 7);
+    int exponent = llvm::SignExtend32<3>(raw);
+    unsigned elen = arch.getISA().hasExtension(Extension::Zve64x) ? 64 : 32;
+    // VLEN constrains capacity only when the machine specifies it exactly.
+    // The active length may still be smaller than that capacity.
+    unsigned bits = arch.getVLen();
+    unsigned group = exponent < 0 ? bits >> -exponent : bits << exponent;
+    if (raw > 255 || exponent == -4 || sew > elen || (bits && group < sew))
+      unsupported = b.getI16IntegerAttr(raw);
+    else {
+      lmul = b.getI8IntegerAttr(exponent);
+      if (raw & 64)
+        tail = b.getUnitAttr();
+      if (raw & 128)
+        mask = b.getUnitAttr();
+      int64_t capacity = bits ? int64_t(group / sew) : VectorType::kDynamic;
+      lanes = b.getVectorType({capacity}, b.getIntegerType(sew));
+    }
+  }
+  return writeX(b.create<VectorLength>(word, avl, layout,
+                                       TypeAttr::get(vectorType()), lmul, tail,
+                                       mask, unsupported));
+}
+
+Value LifterBase::scalarRead(unsigned index, Type type) {
+  if (!index)
+    return b.constant(type, 0);
+  return b.load(arch.getInputView(arch.getX(index), type));
+}
+
+Value LifterBase::vectorMask(unsigned index) {
+  return b.load(arch.getInputView(arch.getV(index), getMaskType(vectorType())));
+}
+
+Instruction *LifterBase::assign(Value place, Value value, bool masked) {
+  auto store = b.store(place, value);
+  if (masked) {
+    auto shape = cast<VectorType>(value.getType()).getShape().take_front();
+    auto type = b.getVectorType(shape, b.getI1Type());
+    store.setMaskAttr(StringAttr::get(arch.getV(0).getName(), type));
+  }
+  return store;
+}
+
+Instruction *LifterBase::vectorMemory(unsigned width, bool store) {
+  unsigned mode = field(27, 26);
+  VectorType type = vectorType();
+  auto shape = type.getShape();
+  Value address, stride;
+  if (mode & 1) {
+    // An indexed transfer encodes the offset width. The data still uses SEW.
+    auto addresses = b.getVectorType(shape, word);
+    auto offsets = b.getVectorType(shape, b.getIntegerType(width));
+    Value index = b.load(arch.getInputView(arch.getV(rs2), offsets));
+    if (width < word.getWidth())
+      index = b.zext(addresses, index);
+    address = b.add(scalarRead(rs1, addresses), index);
+  } else {
+    address = x(rs1);
+    type = b.getVectorType(shape, b.getIntegerType(width));
+    if (mode == 2)
+      stride = x(rs2);
+  }
+  unsigned fields = field(31, 29) + 1;
+  if (fields != 1)
+    type = b.getVectorType({shape.front(), fields}, type.getElementType());
+  auto memory = b.create<Deref>(RefType::get(type), address, stride);
+  if (mode == 3)
+    memory->setAttr("riscv.ordered", b.getUnitAttr());
+  if (mode == 0 && rs2 == 16)
+    memory->setAttr("riscv.fault_only_first", b.getUnitAttr());
+  Value reg = arch.getInputView(arch.getV(rd), type);
+  bool masked = !field(25, 25);
+  if (store)
+    return assign(memory, b.load(reg), masked);
+  return assign(reg, b.load(memory), masked);
+}

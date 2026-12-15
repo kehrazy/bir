@@ -642,6 +642,8 @@ gentbl_cc_library(
         deps = [
             ":BuiltinTypesTdFiles",
             ":ControlFlowInterfacesTdFiles",
+            ":DataFlowInterfacesTdFiles",
+            ":OpAsmInterfaceTdFiles",
             ":SideEffectInterfacesTdFiles",
         ],
     )
@@ -661,6 +663,7 @@ cc_library(
         "lib/Architecture/RISCV/RISCVLift.cpp",
         "lib/Architecture/RISCV/RISCVLift.h",
         "lib/Architecture/RISCV/RISCVOperands.cpp",
+        "lib/Architecture/RISCV/RISCVVector.cpp",
     ] + RISCV_OP_SRCS,
     hdrs = [
         "include/bir/Architecture/RISCV/IL/ExtensionOps.h",

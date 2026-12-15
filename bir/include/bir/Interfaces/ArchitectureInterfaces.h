@@ -11,6 +11,7 @@
 
 #include "bir/IR/Interface.h"
 #include "bir/IR/Value.h"
+#include "bir/Interfaces/SideEffectInterfaces.h"
 #include <optional>
 
 namespace bir {

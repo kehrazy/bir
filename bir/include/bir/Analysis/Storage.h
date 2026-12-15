@@ -10,6 +10,7 @@
 #define BIR_ANALYSIS_STORAGE_H
 
 #include "bir/Analysis/Dominance.h"
+#include "bir/IR/Object.h"
 #include "llvm/ADT/PointerUnion.h"
 #include "llvm/Support/Allocator.h"
 
@@ -56,7 +57,7 @@ public:
   }
   Value getStorage() const {
     Value ref = getReference();
-    return ref && !ref.getOwner() ? ref : Value();
+    return ref ? ref.getStorage() : Value();
   }
 
 private:
@@ -94,7 +95,7 @@ public:
   /// Each return observes the caller-specified live-outs after its effects.
   /// Leave this list empty if the caller's observations are unknown.
   StorageAnalysis(ControlFlowGraph &graph, const DominatorTree &tree,
-                  ArrayRef<Value> liveOuts = {});
+                  ArrayRef<Value> liveOuts = {}, Object architecture = {});
   ControlFlowGraph &getGraph() const { return graph; }
   ArrayRef<StorageAccess> getAccesses(Instruction *statement) const;
   ArrayRef<Instruction *> getExpressions(Instruction *statement) const;
@@ -110,6 +111,7 @@ private:
     SmallVector<Instruction *, 4> expressions;
   };
   void collectEffects(Instruction *op, Instruction *statement,
+                      Object architecture,
                       llvm::SmallVectorImpl<StorageAccess> &accesses);
   ControlFlowGraph &graph;
   llvm::BumpPtrAllocator allocator;
