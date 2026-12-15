@@ -52,6 +52,9 @@ def cases():
         yield "stamp", [key, HIGH, DATA], [MAX, 41]
     for lhs, rhs in [(MAX, 2), (HIGH, HIGH), (HIGH, MAX), (HIGH - 1, 3)]:
         yield "wide", [lhs, rhs, DATA], [42, MAX]
+    for lhs, rhs in [(MAX, 0), (HIGH, MAX), (0x123456789ABCDEF0, 0x87654321)]:
+        yield "bytes", [lhs, rhs, DATA], [0, 0]
+        yield "extend", [lhs, rhs, DATA], [0, 0]
 
 
 def execute(path, args, memory):

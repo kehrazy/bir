@@ -83,7 +83,7 @@ LogicalResult checkDataFlow(const SSAInfo &ssa) {
       auto *op = access->access.getOwner();
       Value key = access->access.getStorage();
       bool writes = access->access.getKind() != StorageAccess::Read;
-      bool reads = access->access.getKind() != StorageAccess::Write || !key;
+      bool reads = access->access.readsStorage();
       if (bool(access->output) != writes ||
           (writes && (access->output.getOwner() != op ||
                       access->output.getStorage() != key)))

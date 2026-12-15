@@ -64,10 +64,36 @@ struct SSAOpStorage final
 } // namespace bir::detail
 
 namespace {
+struct Overlap {
+  Value storage;
+  std::optional<StorageAccess::Alias> update;
+};
+
+/// The architecture supplies pairwise overlaps. Only a fixed integer
+/// layout justifies dropping a dependency on an earlier definition.
+static std::optional<StorageAccess::Alias> getUpdate(StorageAlias src,
+                                                     StorageAlias dst) {
+  if (!src.offset || !dst.offset)
+    return std::nullopt;
+  auto source = dyn_cast<IntegerType>(src.value.getType());
+  auto dest = dyn_cast<IntegerType>(dst.value.getType());
+  if (!source || !dest)
+    return std::nullopt;
+  unsigned first = std::max(*src.offset, *dst.offset);
+  unsigned from = first - *src.offset, to = first - *dst.offset;
+  if (from >= source.getWidth() || to >= dest.getWidth())
+    return std::nullopt;
+  unsigned width = std::min(source.getWidth() - from, dest.getWidth() - to);
+  if (to && src.zeroExtend && width < dest.getWidth() - to)
+    return std::nullopt;
+  bool preserve = to || (!src.zeroExtend && width < dest.getWidth());
+  return StorageAccess::Alias{src.value, from, to, width, preserve};
+}
+
 struct Liveness {
   llvm::SmallPtrSet<CFGBlock *, 8> definitions;
   llvm::SmallPtrSet<CFGBlock *, 8> liveIn;
-  SmallVector<Value, 0> aliases;
+  SmallVector<Overlap, 0> aliases;
   unsigned version = 0;
 };
 } // namespace
@@ -89,16 +115,20 @@ SSAInfo::SSAInfo(ControlFlowGraph &graph, DominatorTree &tree,
   // Restrict alias groups to the inputs observed in this stream. Two
   // overlapping groups need not form a single equivalence class.
   if (auto model = dyn_cast_if_present<StorageAliasInterface>(architecture)) {
-    model.getStorageAliases([&](ArrayRef<Value> group) {
-      for (Value key : group) {
-        auto it = locations.find(key);
+    model.getStorageAliases([&](ArrayRef<StorageAlias> group) {
+      for (StorageAlias key : group) {
+        auto it = locations.find(key.value);
         if (it == locations.end())
           continue;
         auto &aliases = it->second.aliases;
-        for (Value other : group)
-          if (other != key && locations.contains(other) &&
-              !llvm::is_contained(aliases, other))
-            aliases.push_back(other);
+        for (StorageAlias other : group) {
+          if (other.value == key.value || !locations.contains(other.value))
+            continue;
+          if (llvm::none_of(aliases, [&](const Overlap &alias) {
+                return alias.storage == other.value;
+              }))
+            aliases.push_back({other.value, getUpdate(key, other)});
+        }
       }
     });
   }
@@ -110,8 +140,7 @@ SSAInfo::SSAInfo(ControlFlowGraph &graph, DominatorTree &tree,
       auto record = [&](StorageAccess access) {
         Value key = access.getStorage();
         Liveness &state = locations[key];
-        if ((access.getKind() != StorageAccess::Write || !key) &&
-            !state.definitions.contains(&block))
+        if (access.readsStorage() && !state.definitions.contains(&block))
           state.liveIn.insert(&block);
         if (access.getKind() != StorageAccess::Read)
           state.definitions.insert(&block);
@@ -120,12 +149,16 @@ SSAInfo::SSAInfo(ControlFlowGraph &graph, DominatorTree &tree,
       for (const StorageAccess &access : storage.getAccesses(statement)) {
         if (access.getKind() != StorageAccess::Unknown) {
           record(access);
-          // The value written is exact only at the declared destination.
-          // Preserve dependencies on the prior state of overlapping views.
-          if (access.getKind() == StorageAccess::Write)
-            for (Value alias : locations[access.getStorage()].aliases)
-              record({StorageAccess::Unknown, access.getOwner(), alias,
-                      allocator});
+          if (access.getKind() == StorageAccess::Write) {
+            for (const auto &alias : locations[access.getStorage()].aliases) {
+              if (alias.update)
+                record({access.getOwner(), alias.storage, *alias.update,
+                        allocator});
+              else
+                record({StorageAccess::Unknown, access.getOwner(),
+                        alias.storage, allocator});
+            }
+          }
           continue;
         }
         for (auto &entry : locations)
@@ -295,7 +328,7 @@ void SSAInfo::rename(DominatorTree &tree) {
         continue;
       for (SSAAccess &entry : it->second) {
         Value key = entry.access.getStorage();
-        if (entry.access.getKind() != StorageAccess::Write || !key) {
+        if (entry.access.readsStorage()) {
           entry.input = current.lookup(key);
         }
         if (entry.output)

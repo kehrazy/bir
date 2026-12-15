@@ -19,7 +19,30 @@ namespace bir {
 /// that can distinguish individual memory locations.
 class StorageAccess {
 public:
-  enum Kind { Read, Write, Unknown };
+  enum Kind { Read, Write, Unknown, AliasWrite };
+
+  /// Copy a bit range from the direct write to an overlapping location.
+  /// Bits outside the range are preserved if the access has an input,
+  /// otherwise they are zero. Offsets count from the least significant bit.
+  struct Alias {
+    Value source;
+    unsigned sourceOffset;
+    unsigned destinationOffset;
+    unsigned width;
+    bool preserve;
+  };
+
+  const Alias *getAlias() const {
+    if (getKind() != AliasWrite)
+      return nullptr;
+    auto *data = cast<OutOfLine *>(storage.getPointer());
+    return &static_cast<AliasStorage *>(data)->alias;
+  }
+  bool readsStorage() const {
+    if (auto *alias = getAlias())
+      return alias->preserve;
+    return getKind() != Write || !getStorage();
+  }
   Kind getKind() const { return storage.getInt(); }
   Instruction *getOwner() const {
     if (auto *operand = dyn_cast<OpOperand *>(storage.getPointer()))
@@ -45,9 +68,17 @@ private:
     Instruction *owner;
     Value reference;
   };
+  struct AliasStorage : OutOfLine {
+    Alias alias;
+  };
   using Pointer = llvm::PointerUnion<OpOperand *, OutOfLine *>;
   llvm::PointerIntPair<Pointer, 2, Kind> storage;
 
+  StorageAccess(Instruction *op, Value ref, Alias alias,
+                llvm::BumpPtrAllocator &arena)
+      : storage(new (arena.Allocate<AliasStorage>())
+                    AliasStorage{{op, ref}, alias},
+                AliasWrite) {}
   StorageAccess(Kind kind, OpOperand *operand) : storage(operand, kind) {}
   StorageAccess(Kind kind, Instruction *op, Value ref,
                 llvm::BumpPtrAllocator &arena)

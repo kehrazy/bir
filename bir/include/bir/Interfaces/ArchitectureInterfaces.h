@@ -13,6 +13,21 @@
 #include "bir/IR/Value.h"
 #include <optional>
 
+namespace bir {
+/// A member of a group of overlapping storage locations. An offset gives
+/// the position of bit zero in the group's common bit numbering. Omit it
+/// for aliases whose relation depends on additional machine state.
+struct StorageAlias {
+  StorageAlias(Value value, std::optional<unsigned> offset = std::nullopt,
+               bool zeroExtend = false)
+      : value(value), offset(offset), zeroExtend(zeroExtend) {}
+  Value value;
+  std::optional<unsigned> offset;
+  /// Writing the member also clears the higher bits of wider aliases.
+  bool zeroExtend;
+};
+} // namespace bir
+
 #include "bir/Interfaces/ArchitectureInterfaces.h.inc"
 
 #endif // BIR_INTERFACES_ARCHITECTUREINTERFACES_H

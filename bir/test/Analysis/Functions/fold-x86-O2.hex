@@ -1,3 +1,4 @@
+# RUN: bir-lift --arch=x86 --x86-mode=long64 --x86-abi=sysv --base-address=4096 --hex --view=mil --live-out=rax,rsp,rbp --test-execute=%S/Inputs/fold.json %s
 # RUN: bir-lift --arch=x86 --x86-mode=long64 --x86-abi=sysv --base-address=4096 --hex --live-out=rax,rsp,rbp --test-data-flow --view=mil %s | FileCheck %s --check-prefix=EXIT
 # RUN: bir-lift --arch=x86 --x86-mode=long64 --x86-abi=sysv --base-address=4096 --hex --test-data-flow --view=mil %s | FileCheck %s --implicit-check-not=arg3
 
@@ -16,10 +17,13 @@
 # CHECK: 0x1004 [[SEED:t[0-9]+]] = arg2
 # CHECK: 0x1007 and(arg1, arg1)
 # CHECK: 0x100c [[ZERO:t[0-9]+]] = (0 : i32 ^ 0 { written = [cf, pf, af, zf, sf, of]
-# CHECK: -> ^bb{{[0-9]+}}([[SEED]], [[ZERO]], rcx.1, dl.0)
+# ECX defines RCX completely and the next RDX write defines DL, so
+# only the accumulator and the full-width index reach the loop header.
+# CHECK: -> ^[[LOOP:bb[0-9]+]]([[SEED]], rcx.1){{$}}
 # CHECK: 0x1019 sub(arg1, [[NEXT:t[0-9]+]])
 # CHECK-NEXT: 0x101c scf.if(arg1 == [[NEXT]])
-# CHECK: 0x101e [[ITEM:t[0-9]+]] = load(mem.1, [arg0 + {{t[0-9]+}} * 8] : i64)
+# CHECK: ^[[LOOP]]({{t[0-9]+}} : i64, [[INDEX:t[0-9]+]] : i64):
+# CHECK: 0x101e [[ITEM:t[0-9]+]] = load(mem.1, [arg0 + [[INDEX]] * 8] : i64)
 # CHECK: 0x1031 {{t[0-9]+}} = ([[ITEM]] ^
 # CHECK: 0x103a return
 

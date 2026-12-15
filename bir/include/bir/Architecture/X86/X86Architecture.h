@@ -81,7 +81,8 @@ public:
   /// Look up an input in this machine mode's assembly scope.
   Value lookupInput(StringRef name) override;
 
-  void getStorageAliases(llvm::function_ref<void(ArrayRef<Value>)> visit) const;
+  void getStorageAliases(
+      llvm::function_ref<void(ArrayRef<StorageAlias>)> visit) const;
 
   Value getStackPointer() const { return stackPointer; }
   Value getFramePointer() const { return framePointer; }

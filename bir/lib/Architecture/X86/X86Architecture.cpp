@@ -110,9 +110,11 @@ std::optional<unsigned> X86::getIntegerArgumentSlot(Value input) const {
 }
 
 void X86::getStorageAliases(
-    llvm::function_ref<void(ArrayRef<Value>)> visit) const {
+    llvm::function_ref<void(ArrayRef<StorageAlias>)> visit) const {
 #define X86_VALUE(name, reg, width)
 #define X86_ALIAS_GROUP(...) visit({__VA_ARGS__});
+#define X86_GPR_GROUP(q, d, w, b, offset)                                      \
+  visit({{q, 0}, {d, 0, is64Bit()}, {w, 0}, {b, offset}});
 #include "bir/Architecture/X86/X86Values.def"
 
   visit({fs, fsState});

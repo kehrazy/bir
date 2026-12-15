@@ -50,7 +50,7 @@ private:
   LogicalResult finish(Instruction *op);
   LogicalResult read(Instruction *op, Value source);
   LogicalResult write(Instruction *op, Value dest, Value value,
-                      SSAValue result);
+                      ArrayRef<SSAAccess> &writes);
   void store(uint64_t address, const APInt &bits);
   std::optional<APInt> load(uint64_t address, unsigned width) const;
 
@@ -101,12 +101,38 @@ LogicalResult Execution::read(Instruction *op, Value source) {
 }
 
 LogicalResult Execution::write(Instruction *op, Value dest, Value value,
-                               SSAValue result) {
+                               ArrayRef<SSAAccess> &writes) {
+  if (writes.empty() ||
+      writes.front().access.getKind() != StorageAccess::Write ||
+      writes.front().access.getReference() != dest)
+    return op->emitOpError("missing destination write");
+  SSAValue result = writes.front().output;
+  writes = writes.drop_front();
   if (!values.contains(value))
     return op->emitOpError("missing store source");
   const APInt &bits = values.at(value);
   if (!dest.getOwner()) {
     definitions[result] = bits;
+    while (!writes.empty()) {
+      const auto &write = writes.front();
+      const auto *alias = write.access.getAlias();
+      if (!alias)
+        break;
+      if (alias->source != dest)
+        return op->emitOpError("wrong alias source");
+      APInt updated(cast<IntegerType>(write.output.getType()).getWidth(), 0);
+      if (write.input) {
+        auto it = definitions.find(write.input);
+        if (it == definitions.end())
+          return op->emitOpError("missing preserved bits for ")
+                 << write.input.getStorage().getName();
+        updated = it->second;
+      }
+      updated.insertBits(bits.extractBits(alias->width, alias->sourceOffset),
+                         alias->destinationOffset);
+      definitions[write.output] = std::move(updated);
+      writes = writes.drop_front();
+    }
     return success();
   }
   uint64_t address = values.at(dest).getZExtValue();
@@ -157,14 +183,13 @@ LogicalResult Execution::evaluate(Instruction *op) {
       return op->emitOpError("expected scalar integer results");
   if (auto load = dyn_cast<LoadOpInterface>(op))
     return read(op, load.getSource());
+  auto writes = view.getAccesses();
   if (auto store = dyn_cast<StoreOpInterface>(op))
-    return write(op, store.getDestination(), store.getSource(),
-                 view.getResult(0));
+    return write(op, store.getDestination(), store.getSource(), writes);
   if (auto parallel = dyn_cast<ParallelStore>(op)) {
-    for (auto [dest, source, result] :
-         llvm::zip_equal(parallel.getDestinations(), parallel.getSources(),
-                         view.getResults()))
-      if (failed(write(op, dest, source, result)))
+    for (auto [dest, source] :
+         llvm::zip_equal(parallel.getDestinations(), parallel.getSources()))
+      if (failed(write(op, dest, source, writes)))
         return failure();
     return success();
   }

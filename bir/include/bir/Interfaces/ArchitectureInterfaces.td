@@ -26,12 +26,13 @@ def StorageAliasInterface : ObjectInterface<"StorageAliasInterface"> {
   let description = [{
     A write to one input can affect the contents of another. Each group
     describes pairwise overlaps. Groups may intersect without implying
-    transitive aliasing.
+    transitive aliasing. Give fixed integer slices their bit offsets to
+    distinguish full overwrites from updates that preserve earlier bits.
   }];
   let methods = [
     InterfaceMethod<"Visit groups of overlapping inputs.", "void",
                     "getStorageAliases", (ins
-        "::llvm::function_ref<void(::llvm::ArrayRef<::bir::Value>)>":$visit)>
+        "::llvm::function_ref<void(::llvm::ArrayRef<::bir::StorageAlias>)>":$visit)>
   ];
 }
 
