@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "X86Lift.h"
+#include "bir/Dialect/SCF/IR/SCFOps.h"
 #include "bir/Dialect/Vector/IR/VectorOps.h"
 #include "bir/IR/BuiltinOps.h"
 
@@ -78,4 +79,77 @@ Instruction *X86::Lifter::liftTileZero() {
   Value cfg = inst.arch->tilecfg;
   return b.parallelStore({tile, cfg}, {b.constant(tile.getType(), 0),
                                        clearTileStart(b.load(cfg))});
+}
+
+Value X86::Lifter::getTileField(Value config, unsigned byte, unsigned width) {
+  Value shift = b.constant(config.getType(), 8 * byte);
+  return b.trunc(b.getIntegerType(width), b.lshr(config, shift));
+}
+
+/// Return the configured row count and number of bytes per row.
+std::pair<Value, Value> X86::Lifter::getTileShape(Value config, Value tile) {
+  ArrayRef<Value> tiles = inst.arch->tmm;
+  auto it = llvm::find(tiles, tile);
+  assert(it != tiles.end() && "expected a tile register");
+  unsigned i = it - tiles.begin();
+  return {getTileField(config, 48 + i, 8),
+          getTileField(config, 16 + 2 * i, 16)};
+}
+
+Instruction *X86::Lifter::liftTileTransfer() {
+  auto kind = inst.getIClass();
+  bool load = kind != XED_ICLASS_TILESTORED;
+  const auto &mem = operands.memory;
+  Value tile =
+      getStorage(load ? operands.outputs.front()
+                      : std::get<Operands::Storage>(operands.inputs.front()));
+  auto type = cast<VectorType>(tile.getType());
+  auto shape = type.getShape();
+  auto offsetType = b.getVectorType(shape, mem.offsetType);
+  auto broadcast = [&](Value x) -> Value {
+    return b.create<vector::Broadcast>(type, x);
+  };
+  Value cfg = inst.arch->tilecfg;
+  Value config = b.load(cfg);
+  auto [rows, bytes] = getTileShape(config, tile);
+  Value start = getTileField(config, 1, 8);
+
+  // The missing index denotes a zero stride, so all rows can alias.
+  Value row =
+      b.create<vector::Step>(b.getVectorType({shape.front()}, b.getI8Type()));
+  row = broadcast(
+      b.bitcast(b.getVectorType({shape.front(), 1}, b.getI8Type()), row));
+  Value col = broadcast(
+      b.create<vector::Step>(b.getVectorType({shape.back()}, b.getI8Type())));
+  Value offsets = b.zext(offsetType, col);
+  if (mem.index) {
+    Value stride = b.load(mem.index);
+    if (mem.scale > 1)
+      stride = b.mul(stride, mem.scale);
+    Value strides = b.create<vector::Broadcast>(offsetType, stride);
+    offsets = b.add(b.mul(b.zext(offsetType, row), strides), offsets);
+  }
+  auto [ref, indices] = getIndexedAddress(offsets);
+
+  // A restarted load leaves earlier rows intact. Subsequent rows are
+  // zero-filled outside the active rectangle. Stores touch only the
+  // selected bytes in increasing row order.
+  Value done = b.ult(row, broadcast(start));
+  Value active = b.bitAnd(b.ult(row, broadcast(rows)),
+                          b.ult(col, broadcast(b.trunc(b.getI8Type(), bytes))));
+  active = b.bitAnd(active, b.bitXor(done, b.constant(done.getType(), 1)));
+  if (!load)
+    return b.create<scf::ExecuteRegion>([&](OpBuilder &, Location) {
+      b.create<vector::Scatter>(ref, indices, active, b.load(tile));
+      b.store(cfg, clearTileStart(config));
+    });
+
+  Value passThru = b.select(done, b.load(tile), b.constant(type, 0));
+  auto data = b.create<vector::Gather>(ref, indices, active, passThru);
+  // A T1 hint permits reuse outside the nearest cache level.
+  if (kind == XED_ICLASS_TILELOADDT1 || kind == XED_ICLASS_TILELOADDRST1)
+    data->setAttr("x86.locality", b.getI32IntegerAttr(2));
+  if (kind == XED_ICLASS_TILELOADDRS || kind == XED_ICLASS_TILELOADDRST1)
+    data->setAttr("x86.cache", b.getAttr<x86::ReadSharedAttr>());
+  return b.parallelStore({tile, cfg}, {data, clearTileStart(config)});
 }

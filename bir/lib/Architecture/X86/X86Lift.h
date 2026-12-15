@@ -26,6 +26,9 @@ private:
   Instruction *liftTileConfig();
   Value clearTileStart(Value config);
   Instruction *liftTileZero();
+  Value getTileField(Value config, unsigned byte, unsigned width);
+  std::pair<Value, Value> getTileShape(Value config, Value tile);
+  Instruction *liftTileTransfer();
   FailureOr<Instruction *> liftX87();
   Value readX87Operand(unsigned index);
   Instruction *liftX87Compare(bool quiet, bool writeFlags);

@@ -1087,6 +1087,12 @@ X86::Operands::MemoryOperand::decode(const DecodedInstruction &inst,
       b.getIntegerType(xed_decoded_inst_get_memop_address_width(xed, number));
   if (inst.getIClass() != XED_ICLASS_LEA) {
     unsigned size = xed_decoded_inst_get_memory_operand_length(xed, number);
+    // A tile SIB encodes a row stride. TILECFG sets the number of bytes
+    // accessed dynamically, so form a byte reference for each active lane.
+    if (xed_decoded_inst_get_category(xed) == XED_CATEGORY_AMX_TILE &&
+        xed_decoded_inst_get_attribute(xed,
+                                       XED_ATTRIBUTE_SPECIAL_AGEN_REQUIRED))
+      size = 1;
     if (!size)
       return emitError(inst.loc)
              << "unknown memory operand size for " << inst.getIFormName();

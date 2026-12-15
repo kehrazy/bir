@@ -3448,6 +3448,12 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return liftTileConfig();
   case XED_ICLASS_TILEZERO:
     return liftTileZero();
+  case XED_ICLASS_TILELOADD:
+  case XED_ICLASS_TILELOADDT1:
+  case XED_ICLASS_TILELOADDRS:
+  case XED_ICLASS_TILELOADDRST1:
+  case XED_ICLASS_TILESTORED:
+    return liftTileTransfer();
   case XED_ICLASS_EMMS:
   case XED_ICLASS_FEMMS:
     return b.store(inst.arch->ftw, b.constant(b.getI16Type(), 0xffff))
