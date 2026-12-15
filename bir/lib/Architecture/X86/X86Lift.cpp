@@ -75,6 +75,7 @@ private:
   Instruction *writeMask(Value predicate);
   Instruction *liftVectorTest(unsigned signWidth);
   Instruction *liftFloatCompare(unsigned predicate);
+  Value prepareCompareOperand(Value value);
   Instruction *liftScalarCompare(FloatType type, bool quiet, bool enhanced);
   Instruction *liftPackedCompare(bool isSigned, bool xop = false);
   Instruction *liftTernaryLogic();
@@ -960,6 +961,27 @@ Instruction *X86::Lifter::liftExtension(bool isSigned, unsigned sourceWidth) {
   return writeOperand(0, b.zext(type, input));
 }
 
+/// BF16 comparisons treat subnormals as signed zeros. Apply this to
+/// the inputs so subsequent flag queries and min/max selections see
+/// the same values, including the sign of a zero returned on a tie.
+Value X86::Lifter::prepareCompareOperand(Value value) {
+  Type type = value.getType();
+  if (!isBFloat(type))
+    return value;
+  Type bits = b.getI16Type();
+  if (auto vec = dyn_cast<VectorType>(type))
+    bits = b.getVectorType(vec.getShape(), bits);
+  Value raw = value;
+  if (auto cast = value.getOwner<Bitcast>())
+    raw = cast.getInput();
+  if (raw.getType() != bits)
+    raw = b.bitcast(bits, raw);
+  Value exponent = b.bitAnd(raw, b.constant(bits, 0x7f80));
+  Value sign = b.bitAnd(raw, b.constant(bits, 0x8000));
+  Value zeroExponent = b.eq(exponent, b.constant(bits, 0));
+  return b.bitcast(type, b.select(zeroExponent, sign, raw));
+}
+
 /// Compare just the low elements. The ordered less-than result and both
 /// operands remain available when a later instruction requests a condition.
 Instruction *X86::Lifter::liftScalarCompare(FloatType type, bool quiet,
@@ -978,18 +1000,20 @@ Instruction *X86::Lifter::liftScalarCompare(FloatType type, bool quiet,
     flags = b.getAttr<x86::EnhancedCompareFlagsAttr>();
   else
     flags = b.getAttr<x86::CompareFlagsAttr>();
-  Lt compare = b.lt(readScalar(0), readScalar(1), flags);
+  Lt compare = b.lt(prepareCompareOperand(readScalar(0)),
+                    prepareCompareOperand(readScalar(1)), flags);
   // UCOMI signals on signaling NaNs only. SAE suppresses exceptions for
   // either form, without changing the relation reported in EFLAGS.
   if (quiet)
     compare->setAttr("x86.quiet", b.getUnitAttr());
-  if (operands.suppressExceptions)
+  if (operands.suppressExceptions || isBFloat(type))
     compare->setAttr("x86.sae", b.getUnitAttr());
   return compare;
 }
 
 Instruction *X86::Lifter::liftFloatCompare(unsigned predicate) {
-  Value lhs = readOperand(0), rhs = readOperand(1);
+  Value lhs = prepareCompareOperand(readOperand(0));
+  Value rhs = prepareCompareOperand(readOperand(1));
   auto le = [&](Value x, Value y) -> Value {
     return b.bitOr(b.lt(x, y), b.eq(x, y));
   };
@@ -2535,6 +2559,9 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     Value signedValue = b.select(b.slt(sign, zero), b.sub(zero, value), value);
     return writeOperand(0, b.select(b.eq(sign, zero), zero, signedValue));
   }
+  case XED_ICLASS_VCOMISBF16:
+    return liftScalarCompare(b.getBF16Type(), /*quiet=*/false,
+                             /*enhanced=*/false);
   case XED_ICLASS_VCOMISH:
     return liftScalarCompare(b.getF16Type(), /*quiet=*/false,
                              /*enhanced=*/false);
@@ -2577,6 +2604,7 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_CMPSS:
   case XED_ICLASS_CMPSD_XMM:
     return liftFloatCompare(*operands.getControlByte() & 7);
+  case XED_ICLASS_VCMPBF16:
   case XED_ICLASS_VCMPPH:
   case XED_ICLASS_VCMPPS:
   case XED_ICLASS_VCMPPD:
@@ -2588,13 +2616,15 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_MINPD:
   case XED_ICLASS_MINSS:
   case XED_ICLASS_MINSD:
+  case XED_ICLASS_VMINBF16:
   case XED_ICLASS_VMINPH:
   case XED_ICLASS_VMINPS:
   case XED_ICLASS_VMINPD:
   case XED_ICLASS_VMINSH:
   case XED_ICLASS_VMINSS:
   case XED_ICLASS_VMINSD: {
-    Value lhs = readOperand(0), rhs = readOperand(1);
+    Value lhs = prepareCompareOperand(readOperand(0));
+    Value rhs = prepareCompareOperand(readOperand(1));
     // For ties (including signed zeros) and unordered comparisons, X86
     // returns the second operand unchanged.
     return writeOperand(0, b.select(b.lt(lhs, rhs), lhs, rhs));
@@ -2603,13 +2633,15 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_MAXPD:
   case XED_ICLASS_MAXSS:
   case XED_ICLASS_MAXSD:
+  case XED_ICLASS_VMAXBF16:
   case XED_ICLASS_VMAXPH:
   case XED_ICLASS_VMAXPS:
   case XED_ICLASS_VMAXPD:
   case XED_ICLASS_VMAXSH:
   case XED_ICLASS_VMAXSS:
   case XED_ICLASS_VMAXSD: {
-    Value lhs = readOperand(0), rhs = readOperand(1);
+    Value lhs = prepareCompareOperand(readOperand(0));
+    Value rhs = prepareCompareOperand(readOperand(1));
     return writeOperand(0, b.select(b.lt(rhs, lhs), lhs, rhs));
   }
   case XED_ICLASS_PMINSB:
