@@ -180,6 +180,29 @@ static bool canMaterialize(FlagWriteAttrInterface flags, OpBuilder &builder,
   return true;
 }
 
+bool x86::BitTestFlagsAttr::supportsProducer(Instruction *producer) const {
+  if (!llvm::isa_and_present<And, Or, Xor>(producer) ||
+      producer->getNumResults() != 1)
+    return false;
+  auto type =
+      dyn_cast_if_present<IntegerType>(producer->getResult(0).getType());
+  return type && (type.getWidth() == 16 || type.getWidth() == 32 ||
+                  type.getWidth() == 64);
+}
+
+FailureOr<Value> x86::BitTestFlagsAttr::materializeCondition(
+    OpBuilder &builder, Instruction *producer, Attribute condition) const {
+  if (!canMaterialize(*this, builder, producer, condition))
+    return failure();
+  ImplicitLocOpBuilder b(producer->getLoc(), builder);
+  Value bit = producer->getResult(0);
+  if (!isa<And>(producer))
+    bit = b.bitAnd(producer->getOperand(0), producer->getOperand(1));
+  return buildCondition(b, condition, [&](Attribute) {
+    return b.ult(b.constant(bit.getType(), 0), bit).getResult();
+  });
+}
+
 bool x86::MaskTestFlagsAttr::supportsProducer(Instruction *producer) const {
   return llvm::isa_and_present<And, Or>(producer) &&
          producer->getNumResults() == 1 &&

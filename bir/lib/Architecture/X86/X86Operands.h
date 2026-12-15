@@ -32,7 +32,8 @@ struct X86::Operands {
     bool masked = false;
 
     LogicalResult decode(const DecodedInstruction &inst, unsigned number);
-    Value getAddress(OpBuilder &b, IntegerType addressType) const;
+    Value getAddress(OpBuilder &b, IntegerType addressType,
+                     Value extraOffset = {}) const;
   };
 
   using Storage = llvm::PointerUnion<Value, MemoryOperand *>;

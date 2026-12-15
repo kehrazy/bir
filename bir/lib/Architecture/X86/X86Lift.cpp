@@ -10,6 +10,7 @@
 #include "bir/Dialect/SCF/IR/SCFOps.h"
 #include "bir/Dialect/Vector/IR/VectorOps.h"
 #include "bir/IR/BuiltinOps.h"
+#include "llvm/Support/MathExtras.h"
 
 using namespace bir;
 
@@ -96,6 +97,7 @@ private:
   Instruction *liftShuffle(unsigned groupSize, unsigned start = 0);
   Value readShiftCount();
   Value getMaskedCount(unsigned index, Type type, unsigned width);
+  Instruction *liftBitTest();
   Instruction *liftFunnelShift(bool left, bool rotate);
   Instruction *liftUnpack(bool high);
   Instruction *liftBlockShuffle();
@@ -111,7 +113,8 @@ private:
 };
 
 Value X86::Operands::MemoryOperand::getAddress(OpBuilder &b,
-                                               IntegerType addressType) const {
+                                               IntegerType addressType,
+                                               Value extraOffset) const {
   Value address;
   if (base)
     address = b.load(base);
@@ -130,6 +133,15 @@ Value X86::Operands::MemoryOperand::getAddress(OpBuilder &b,
     address = b.sub(address, -displacement);
   else if (displacement > 0)
     address = b.add(address, displacement);
+
+  if (extraOffset) {
+    unsigned width = cast<IntegerType>(extraOffset.getType()).getWidth();
+    if (width < offsetType.getWidth())
+      extraOffset = b.sext(offsetType, extraOffset);
+    else if (width > offsetType.getWidth())
+      extraOffset = b.trunc(offsetType, extraOffset);
+    address = b.add(address, extraOffset);
+  }
 
   // Address-size overrides wrap the offset before it is zero-extended.
   if (offsetType.getWidth() > addressType.getWidth())
@@ -1194,6 +1206,49 @@ Instruction *X86::Lifter::liftShuffle(unsigned groupSize, unsigned start) {
   return writeOperand(0, b.create<vector::Shuffle>(lhs, rhs, indices));
 }
 
+/// A register index into a memory bit string selects both a word and a bit.
+/// The word index is signed, so bit -1 selects the preceding word's high bit.
+/// An immediate only selects a bit within the addressed word.
+Instruction *X86::Lifter::liftBitTest() {
+  Value index = readOperand(1);
+  auto type = cast<IntegerType>(index.getType());
+  unsigned width = type.getWidth();
+  Value bit;
+  if (auto imm = operands.getControlByte()) {
+    bit = b.constant(type, *imm % width);
+  } else {
+    auto &mem = operands.memory;
+    if (mem.elementType) {
+      Value word = b.ashr(index, b.constant(type, llvm::Log2_32(width)));
+      Value offset = b.mul(word, width / 8);
+      Value address =
+          mem.getAddress(b, inst.arch->getLinearAddressType(), offset);
+      mem.reference = b.deref(mem.elementType, address);
+    }
+    bit = b.bitAnd(index, b.constant(type, width - 1));
+  }
+
+  Value input = readOperand(0);
+  Value mask = b.shl(b.constant(type, 1), bit);
+  auto flags = b.getAttr<x86::BitTestFlagsAttr>();
+  switch (inst.getIClass()) {
+  case XED_ICLASS_BT:
+    return b.bitAnd(input, mask, flags);
+  case XED_ICLASS_BTS:
+  case XED_ICLASS_BTS_LOCK:
+    return writeOperand(0, b.bitOr(input, mask, flags));
+  case XED_ICLASS_BTC:
+  case XED_ICLASS_BTC_LOCK:
+    return writeOperand(0, b.bitXor(input, mask, flags));
+  case XED_ICLASS_BTR:
+  case XED_ICLASS_BTR_LOCK:
+    // Toggle the selected bit only if it was set.
+    return writeOperand(0, b.bitXor(input, b.bitAnd(input, mask, flags)));
+  default:
+    llvm_unreachable("expected a bit test");
+  }
+}
+
 Value X86::Lifter::getMaskedCount(unsigned index, Type type, unsigned width) {
   if (auto imm = operands.getControlByte())
     return b.constant(type, *imm % width);
@@ -2080,6 +2135,14 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_NEG_LOCK:
   case XED_ICLASS_NEG:
     return writeOperand(0, b.sub(0, readOperand(0), flags));
+  case XED_ICLASS_BT:
+  case XED_ICLASS_BTC:
+  case XED_ICLASS_BTC_LOCK:
+  case XED_ICLASS_BTR:
+  case XED_ICLASS_BTR_LOCK:
+  case XED_ICLASS_BTS:
+  case XED_ICLASS_BTS_LOCK:
+    return liftBitTest();
   case XED_ICLASS_VTESTPS:
     return liftVectorTest(32);
   case XED_ICLASS_VTESTPD:

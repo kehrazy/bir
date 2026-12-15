@@ -74,6 +74,15 @@ defvar X86Flags = ["CF", "PF", "AF", "ZF", "SF", "OF", "TF", "IF", "DF",
 foreach flag = X86Flags in
   def X86_#flag : X86_Flag<flag, !tolower(flag)>;
 
+def X86_BitTestFlags : FlagWriteAttr<X86, "BitTestFlags", "bit_test_flags",
+    [X86_CF], [X86_PF, X86_AF, X86_SF, X86_OF]> {
+  let summary = "Copy the selected bit of a bit string into carry";
+  let description = [{
+    The producer combines the original word and a single-bit mask. Carry
+    records their intersection before any update. ZF is preserved.
+  }];
+}
+
 def X86_MaskTestFlags : FlagWriteAttr<X86, "MaskTestFlags", "mask_test_flags",
     [X86_CF, X86_PF, X86_AF, X86_ZF, X86_SF, X86_OF]> {
   let summary = "Flags from testing the intersection or union of two masks";
