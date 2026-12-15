@@ -1,0 +1,32 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# FPREM handles nonzero finite operands by their exponent difference.
+# CHECK: scf.if ((is_fpclass(load(st0), 408 : i32) : i1) & (is_fpclass(load(st1), 408 : i32) : i1))
+# CHECK-NEXT: if (frexp(load(st0)) : f80#1 - frexp(load(st1)) : f80#1 s< 64)
+# CHECK-NEXT: parallel_store(st0, ftag0, fc0, fc1, fc2, fc3)
+# CHECK-SAME: fma(uitofp((fptoui((div(
+# CHECK-SAME: -1 : i2) : f80 {x86.sae}
+# CHECK-SAME: u>> 2) : i1, trunc((fptoui(
+# CHECK-SAME: : i1, 0 : i1, trunc((fptoui(
+# CHECK-SAME: u>> 1) : i1)
+
+# Incomplete reduction scales the divisor, sets C2 and clears C0:C1:C3.
+# CHECK-NEXT: } else {
+# CHECK-NEXT: ldexp(bitcast(bitcast(load(st1))
+# CHECK-SAME: frexp(load(st0)) : f80#1 - frexp(load(st1)) : f80#1 - 32 & -32
+# CHECK-SAME: , 0 : i1, 0 : i1, 1 : i1, 0 : i1)
+# CHECK: 0xFFFFC000000000000000 : f80, load(st0)
+d9 f8
+
+# FPREM1 compares the distances to the two multiples. At a tie, the
+# low quotient bit determines whether to increment.
+# CHECK: if (frexp(load(st0)) : f80#1 - frexp(load(st1)) : f80#1 s< 64)
+# CHECK-NEXT: select(bitcast(bitcast(load(st1))
+# CHECK-SAME: : f80 - fma(
+# CHECK-SAME: : f80 < fma(
+# CHECK-SAME: : f80 == fma(
+# CHECK-SAME: & trunc((fptoui(
+# CHECK-SAME: + zext(
+# CHECK: ldexp(bitcast(bitcast(load(st1))
+# CHECK-SAME: , 0 : i1, 0 : i1, 1 : i1, 0 : i1)
+d9 f5

@@ -264,6 +264,89 @@ Instruction *X86::Lifter::liftX87Decimal(bool store) {
   return b.create<scf::If>(b.ult(magnitude, limit), convert, invalid);
 }
 
+Instruction *X86::Lifter::liftX87Remainder(bool nearest) {
+  const X86 &arch = *inst.arch;
+  Value x = readX87Operand(0), y = readX87Operand(1);
+  auto fp = b.getF80Type();
+  auto bits = b.getIntegerType(80);
+  auto zero = b.constant(b.getI1Type(), 0);
+  auto finish = [&](Value remainder, Value quotient, bool partial) {
+    StackUpdate update(b, arch);
+    update.write(arch.st[0], remainder);
+    auto bit = [&](unsigned index) -> Value {
+      if (!quotient)
+        return zero;
+      if (index == 0)
+        return b.trunc(b.getI1Type(), quotient);
+      Value shift = b.constant(quotient.getType(), index);
+      return b.trunc(b.getI1Type(), b.lshr(quotient, shift));
+    };
+    update.set(arch.fc0, bit(2));
+    update.set(arch.fc1, bit(0));
+    update.set(arch.fc2, b.constant(b.getI1Type(), partial));
+    update.set(arch.fc3, bit(1));
+    update.commit();
+  };
+  auto special = [&](OpBuilder &, Location) {
+    // A finite dividend modulo infinity and zero modulo a nonzero
+    // divisor both preserve the dividend, including the sign of zero.
+    Value invalid =
+        b.bitOr(b.isFPClass(x, llvm::fcInf), b.isFPClass(y, llvm::fcZero));
+    Value indefinite = b.constant(
+        b.getFloatAttr(fp, APFloat::getQNaN(fp.getFloatSemantics(), true)));
+    Value result = b.select(invalid, indefinite, x);
+    finish(propagateNaN(x, propagateNaN(y, result)), {}, false);
+  };
+  auto reduce = [&](OpBuilder &, Location) {
+    auto magnitude = [&](Value value) -> Value {
+      Value mask =
+          b.constant(b.getIntegerAttr(bits, APInt::getSignedMaxValue(80)));
+      return b.bitcast(fp, b.bitAnd(b.bitcast(bits, value), mask));
+    };
+    Value a = magnitude(x);
+    Value d = b.sub(b.frexp(x).getExponent(), b.frexp(y).getExponent());
+    auto step = [&](Value divisor, bool partial) {
+      // The quotient is smaller than 2^64. Directed division toward zero
+      // cannot round it across an integer boundary in the f80 format.
+      // FMA then recovers the exact residue without rounding the product.
+      Value ratio = b.div(a, divisor, b.constant(b.getI2Type(), 3));
+      ratio.getOwner()->setAttr("x86.sae", b.getUnitAttr());
+      Value q = b.fptoui(b.getI64Type(), ratio);
+      q.getOwner()->setAttr("x86.sae", b.getUnitAttr());
+      Value r = b.fma(b.uitofp(fp, q), negate(divisor), a);
+      if (nearest && !partial) {
+        // Compare the distances to consecutive multiples. On an exact
+        // tie, select the even quotient.
+        Value other = b.sub(divisor, r);
+        Value tie = b.bitAnd(b.eq(other, r), b.trunc(b.getI1Type(), q));
+        Value up = b.bitOr(b.lt(other, r), tie);
+        r = b.select(up, negate(other), r);
+        q = b.add(q, b.zext(b.getI64Type(), up));
+      }
+      Value sign =
+          b.bitAnd(b.bitcast(bits, x),
+                   b.constant(b.getIntegerAttr(bits, APInt::getSignMask(80))));
+      Value result = b.bitcast(fp, b.bitXor(b.bitcast(bits, r), sign));
+      finish(result, partial ? Value() : q, partial);
+    };
+    b.create<scf::If>(
+        b.slt(d, b.constant(bits, 64)),
+        [&](OpBuilder &, Location) { step(magnitude(y), false); },
+        [&](OpBuilder &, Location) {
+          // Reduce 32 + (D mod 32) bits. The omitted quotient bits form
+          // whole groups of 32 and cannot change the final low three bits.
+          Value groups =
+              b.constant(b.getIntegerAttr(bits, APInt::getBitsSetFrom(80, 5)));
+          Value scale = b.bitAnd(b.sub(d, 32), groups);
+          step(b.ldexp(magnitude(y), scale), true);
+        });
+  };
+  auto ordinary = llvm::fcNormal | llvm::fcSubnormal;
+  return b.create<scf::If>(
+      b.bitAnd(b.isFPClass(x, ordinary), b.isFPClass(y, ordinary)), reduce,
+      special);
+}
+
 FailureOr<Instruction *> X86::Lifter::liftX87() {
   const X86 &arch = *inst.arch;
   StackUpdate update(b, arch);
@@ -499,6 +582,9 @@ FailureOr<Instruction *> X86::Lifter::liftX87() {
     return liftX87Decimal(/*store=*/false);
   case XED_ICLASS_FBSTP:
     return liftX87Decimal(/*store=*/true);
+  case XED_ICLASS_FPREM:
+  case XED_ICLASS_FPREM1:
+    return liftX87Remainder(inst.getIClass() == XED_ICLASS_FPREM1);
   case XED_ICLASS_FFREE:
   case XED_ICLASS_FFREEP:
     update.free(getStorage(std::get<Operands::Storage>(operands.inputs[0])));
