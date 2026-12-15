@@ -308,6 +308,8 @@ static unsigned getElementWidth(const xed_decoded_inst_t *inst, unsigned i) {
   case XED_ICLASS_PUNPCKLBW:
     return 8;
   case XED_ICLASS_PHADDW:
+  case XED_ICLASS_PHMINPOSUW:
+  case XED_ICLASS_VPHMINPOSUW:
   case XED_ICLASS_PHADDSW:
   case XED_ICLASS_PHSUBW:
   case XED_ICLASS_PHSUBSW:

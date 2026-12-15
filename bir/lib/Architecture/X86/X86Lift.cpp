@@ -3552,6 +3552,20 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_PACKUSDW:
   case XED_ICLASS_VPACKUSDW:
     return liftPack(16, /*isSigned=*/false);
+  case XED_ICLASS_PHMINPOSUW:
+  case XED_ICLASS_VPHMINPOSUW: {
+    Value words = readOperand(0);
+    Value min =
+        b.create<vector::Reduction>(vector::CombiningKind::MINUI, words);
+    // At least one lane matches. Counting trailing zeros breaks ties in
+    // favor of the lowest index, which occupies bits 18:16 of the result.
+    Value splat = b.create<vector::Broadcast>(operands.vectorType, min);
+    Value matches = b.bitcast(b.getI8Type(), b.eq(words, splat));
+    Value index = b.cttz(matches);
+    Value dst = getStorage(operands.outputs.front());
+    return b.store(dst, b.zext(dst.getType(), join(index, min)))
+        .getInstruction();
+  }
   case XED_ICLASS_PSADBW:
   case XED_ICLASS_VPSADBW:
     return liftSumAbsoluteDifferences(SADKind::Packed);
