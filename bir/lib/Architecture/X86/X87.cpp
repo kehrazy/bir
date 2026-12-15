@@ -340,6 +340,19 @@ FailureOr<Instruction *> X86::Lifter::liftX87() {
     update.set(arch.fc3, b.bitOr(empty, small));
     return update.commit();
   }
+  case XED_ICLASS_FXTRACT: {
+    Value value = readX87Operand(0);
+    auto parts = b.frexp(value);
+    // FXTRACT normalizes into [1, 2). The old top receives the exponent
+    // and becomes ST(1) once the significand has been pushed.
+    update.write(arch.st[0], getUnbiasedExponent(value, parts.getExponent()));
+    update.push(b.mul(parts.getFraction(), 2.0));
+    return update.commit();
+  }
+  case XED_ICLASS_FSCALE:
+    update.write(arch.st[0],
+                 scaleByPowerOfTwo(readX87Operand(0), readX87Operand(1)));
+    return update.commit();
   case XED_ICLASS_FFREE:
   case XED_ICLASS_FFREEP:
     update.free(getStorage(std::get<Operands::Storage>(operands.inputs[0])));

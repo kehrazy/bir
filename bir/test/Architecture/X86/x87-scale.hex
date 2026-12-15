@@ -1,0 +1,19 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# FXTRACT maps zero to a negative infinite exponent and infinity to a
+# positive infinite exponent. The significand becomes the new ST(0).
+# CHECK-LABEL: parallel_store(st0, ftag0, st7, ftag7, ftop, fc1)
+# CHECK-SAME: 516 : i32) : i1), 0x7FFF8000000000000000 : f80
+# CHECK-SAME: 96 : i32) : i1), 0xFFFF8000000000000000 : f80
+# CHECK-SAME: sitofp(frexp(load(st0)) : f80#1 - 1) : f80
+# CHECK-SAME: frexp(load(st0)) : f80#0 * 2.0
+# CHECK-SAME: load(ftop) - 1
+d9 f4
+
+# FSCALE truncates the exponent toward zero regardless of FCW.RC.
+# Negative infinity supplies a zero scale factor.
+# CHECK-LABEL: parallel_store(st0, ftag0) = (select(
+# CHECK-SAME: ldexp(load(st0), fptosi_sat(load(st1)) : i80, trunc(load(fcw) u>> 10) : i2) : f80
+# CHECK-SAME: load(st0) * select((is_fpclass(load(st1), 4 : i32) : i1), 0.0 : f80, load(st1))
+# CHECK-NOT: mxcsr
+d9 fd

@@ -1661,7 +1661,8 @@ Value X86::Lifter::testFloatClass(Value input, llvm::FPClassTest test) {
   if (isBFloat(input.getType()))
     return b.isFPClass(input, flushed);
   Value result = b.isFPClass(input, test);
-  if (flushed == test || operands.vectorType.getElementType() == b.getF16Type())
+  if (flushed == test || operands.x87 ||
+      operands.vectorType.getElementType() == b.getF16Type())
     return result;
   Value daz = b.trunc(b.getI1Type(), b.lshr(b.load(inst.arch->mxcsr),
                                             b.constant(b.getI32Type(), 6)));
@@ -1671,18 +1672,22 @@ Value X86::Lifter::testFloatClass(Value input, llvm::FPClassTest test) {
 
 Instruction *X86::Lifter::liftGetExponent() {
   Value input = readOperand(operands.inputs.size() - 1);
+  auto parts = b.frexp(input);
+  setFloatEnvironment(parts.getFraction());
+  return writeOperand(0, getUnbiasedExponent(input, parts.getExponent()));
+}
+
+Value X86::Lifter::getUnbiasedExponent(Value input, Value frexpExponent) {
   Type type = input.getType();
   // frexp normalizes into [0.5, 1), so its exponent is one greater
   // than the unbiased exponent even for a nonzero subnormal input.
-  auto parts = b.frexp(input);
-  setFloatEnvironment(parts.getFraction());
-  Value exponent = b.sitofp(type, b.sub(parts.getExponent(), 1));
+  Value exponent = b.sitofp(type, b.sub(frexpExponent, 1));
   constexpr double inf = std::numeric_limits<double>::infinity();
   Value result = b.select(testFloatClass(input, llvm::fcZero),
                           b.constant(type, -inf), exponent);
   result =
       b.select(b.isFPClass(input, llvm::fcInf), b.constant(type, inf), result);
-  return writeOperand(0, propagateNaN(input, result));
+  return propagateNaN(input, result);
 }
 
 Value X86::Lifter::propagateNaN(Value input, Value result) {
@@ -1753,13 +1758,18 @@ Instruction *X86::Lifter::liftGetMantissa() {
 }
 
 Instruction *X86::Lifter::liftScale() {
-  Value input = readOperand(0);
-  Value power = readOperand(1);
+  return writeOperand(0, scaleByPowerOfTwo(readOperand(0), readOperand(1)));
+}
+
+Value X86::Lifter::scaleByPowerOfTwo(Value input, Value power) {
   Type type = input.getType();
   // Saturation is exact for this purpose: either endpoint already
   // takes every nonzero finite input past the format's exponent range.
-  Value exponent =
-      b.fptosiSat(getIntSameWidth(type), power, b.constant(b.getI2Type(), 1));
+  // FSCALE truncates the exponent. The vector forms round it down.
+  Value mode;
+  if (!operands.x87)
+    mode = b.constant(b.getI2Type(), 1);
+  Value exponent = b.fptosiSat(getIntSameWidth(type), power, mode);
   if (isBFloat(type))
     setFlushToZeroEnvironment(b, exponent);
   Value scaled = b.ldexp(input, exponent, getRoundingMode());
@@ -1767,17 +1777,20 @@ Instruction *X86::Lifter::liftScale() {
 
   // A nonfinite exponent contributes 0, +infinity, or a NaN as the
   // scale factor. Multiplication preserves the sign of a finite input
-  // and handles 0 * infinity and infinity * 0. A quiet NaN in the first
-  // operand gives way to either infinite exponent.
-  Value infinity = b.isFPClass(power, llvm::fcInf);
-  Value ignore = b.bitAnd(infinity, b.isFPClass(input, llvm::fcQNan));
-  Value base = b.select(ignore, b.constant(type, 1.0), input);
+  // and handles 0 * infinity and infinity * 0. Only the vector forms
+  // let an infinite exponent override a quiet NaN in the first operand.
+  Value base = input;
+  if (!operands.x87) {
+    Value infinity = b.isFPClass(power, llvm::fcInf);
+    Value ignore = b.bitAnd(infinity, b.isFPClass(input, llvm::fcQNan));
+    base = b.select(ignore, b.constant(type, 1.0), input);
+  }
   Value factor = b.select(b.isFPClass(power, llvm::fcNegInf),
                           b.constant(type, 0.0), power);
   Value special = b.mul(base, factor);
   setFloatEnvironment(special);
   Value finite = b.isFPClass(power, llvm::fcFinite);
-  return writeOperand(0, b.select(finite, scaled, special));
+  return b.select(finite, scaled, special);
 }
 
 Instruction *X86::Lifter::liftFloatCompare(unsigned predicate) {

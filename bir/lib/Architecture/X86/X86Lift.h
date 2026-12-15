@@ -127,8 +127,10 @@ private:
   Instruction *liftFloatClass();
   Value testFloatClass(Value input, llvm::FPClassTest test);
   Instruction *liftGetExponent();
+  Value getUnbiasedExponent(Value input, Value exponent);
   Instruction *liftGetMantissa();
   Instruction *liftScale();
+  Value scaleByPowerOfTwo(Value input, Value power);
   Value propagateNaN(Value input, Value result);
   Value prepareCompareOperand(Value value);
   Instruction *liftScalarCompare(FloatType type, bool quiet, bool enhanced);
