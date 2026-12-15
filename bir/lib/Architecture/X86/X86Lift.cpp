@@ -125,6 +125,7 @@ private:
   Value testFloatClass(Value input, llvm::FPClassTest test);
   Instruction *liftGetExponent();
   Instruction *liftGetMantissa();
+  Instruction *liftScale();
   Value propagateNaN(Value input, Value result);
   Value prepareCompareOperand(Value value);
   Instruction *liftScalarCompare(FloatType type, bool quiet, bool enhanced);
@@ -1841,6 +1842,34 @@ Instruction *X86::Lifter::liftGetMantissa() {
   // Negative zero maps to a signed unit even when negatives are invalid.
   result = b.select(testFloatClass(input, llvm::fcZero), one, result);
   return writeOperand(0, propagateNaN(input, result));
+}
+
+Instruction *X86::Lifter::liftScale() {
+  Value input = readOperand(0);
+  Value power = readOperand(1);
+  Type type = input.getType();
+  // Saturation is exact for this purpose: either endpoint already
+  // takes every nonzero finite input past the format's exponent range.
+  Value exponent =
+      b.fptosiSat(getIntSameWidth(type), power, b.constant(b.getI2Type(), 1));
+  if (isBFloat(type))
+    setFlushToZeroEnvironment(b, exponent);
+  Value scaled = b.ldexp(input, exponent, getRoundingMode());
+  setFloatEnvironment(scaled);
+
+  // A nonfinite exponent contributes 0, +infinity, or a NaN as the
+  // scale factor. Multiplication preserves the sign of a finite input
+  // and handles 0 * infinity and infinity * 0. A quiet NaN in the first
+  // operand gives way to either infinite exponent.
+  Value infinity = b.isFPClass(power, llvm::fcInf);
+  Value ignore = b.bitAnd(infinity, b.isFPClass(input, llvm::fcQNan));
+  Value base = b.select(ignore, b.constant(type, 1.0), input);
+  Value factor = b.select(b.isFPClass(power, llvm::fcNegInf),
+                          b.constant(type, 0.0), power);
+  Value special = b.mul(base, factor);
+  setFloatEnvironment(special);
+  Value finite = b.isFPClass(power, llvm::fcFinite);
+  return writeOperand(0, b.select(finite, scaled, special));
 }
 
 Instruction *X86::Lifter::liftFloatCompare(unsigned predicate) {
@@ -4097,6 +4126,14 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_CMPSS:
   case XED_ICLASS_CMPSD_XMM:
     return liftFloatCompare(*operands.getControlByte() & 7);
+  case XED_ICLASS_VSCALEFBF16:
+  case XED_ICLASS_VSCALEFPH:
+  case XED_ICLASS_VSCALEFPS:
+  case XED_ICLASS_VSCALEFPD:
+  case XED_ICLASS_VSCALEFSH:
+  case XED_ICLASS_VSCALEFSS:
+  case XED_ICLASS_VSCALEFSD:
+    return liftScale();
   case XED_ICLASS_VGETMANTBF16:
   case XED_ICLASS_VGETMANTPH:
   case XED_ICLASS_VGETMANTPS:
