@@ -356,13 +356,23 @@ Value x86::extractFlag(OpBuilder &b, Value bits, Attribute flag) {
 static FailureOr<Value> materializeFlagBits(FlagWriteAttrInterface flags,
                                             OpBuilder &builder,
                                             Instruction *producer,
-                                            Attribute condition) {
+                                            Attribute condition,
+                                            unsigned result = 0) {
   if (!canMaterialize(flags, builder, producer, condition))
     return failure();
   ImplicitLocOpBuilder b(producer->getLoc(), builder);
   return x86::buildCondition(b, condition, [&](Attribute flag) {
-    return x86::extractFlag(b, producer->getResult(0), flag);
+    return x86::extractFlag(b, producer->getResult(result), flag);
   });
+}
+
+bool x86::RMPFlagsAttr::supportsProducer(Instruction *producer) const {
+  return producer && isa<SplitPage, UpdatePage>(producer);
+}
+
+FailureOr<Value> x86::RMPFlagsAttr::materializeCondition(
+    OpBuilder &builder, Instruction *producer, Attribute condition) const {
+  return materializeFlagBits(*this, builder, producer, condition, 1);
 }
 
 bool x86::VMXStatusAttr::supportsProducer(Instruction *producer) const {

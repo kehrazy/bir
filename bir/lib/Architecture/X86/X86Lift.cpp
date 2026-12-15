@@ -6624,6 +6624,9 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VMLOAD:
   case XED_ICLASS_VMSAVE:
     return liftVMCB();
+  case XED_ICLASS_PSMASH:
+  case XED_ICLASS_RMPUPDATE:
+    return liftReverseMap();
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));

@@ -1,0 +1,17 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# PSMASH selects a 2 MiB page. The second result supplies the
+# status flags for the same operation that wrote EAX.
+# CHECK: eax = x86.split_page(load(rax) & -2097152)#0
+# CHECK-NEXT: scf.if (trunc(x86.split_page(load(rax) & -2097152)#1 u>> 6) : i1)
+f3 0f 01 ff
+74 00
+
+# RMPUPDATE takes a physical page number and a new 16-byte entry
+# at a linear address. CF keeps its incoming value.
+# CHECK: eax = x86.update_page(load(rax) & -4096, load([load(rcx)] : i128))#0
+# CHECK-NEXT: scf.if (trunc(x86.update_page({{.*}})#1 u>> 7) : i1)
+# CHECK: scf.if (trunc(load(rflags)) : i1)
+f2 0f 01 fe
+78 01
+72 02

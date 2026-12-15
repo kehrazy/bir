@@ -1382,3 +1382,20 @@ FailureOr<Instruction *> X86::Lifter::liftVMCB() {
     });
   });
 }
+
+Instruction *X86::Lifter::liftReverseMap() {
+  const X86 &arch = *inst.arch;
+  auto word = b.getI64Type();
+  auto code = b.getI32Type();
+  // Ignore the offset within the selected system physical page.
+  bool split = inst.getIClass() == XED_ICLASS_PSMASH;
+  int64_t pageSize = split ? 0x200000 : 0x1000;
+  Value page = b.bitAnd(readOperand(0), b.constant(word, -pageSize));
+  if (split) {
+    auto op = b.create<x86::SplitPage>(code, word, page);
+    return b.store(arch.eax, op.getCode());
+  }
+  Value entry = b.load(b.deref(b.getIntegerType(128), readOperand(1)));
+  auto op = b.create<x86::UpdatePage>(code, word, page, entry);
+  return b.store(arch.eax, op.getCode());
+}

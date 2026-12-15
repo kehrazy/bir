@@ -1198,6 +1198,48 @@ def X86_SVMCall : X86_Op<"svm_call", [
   let assemblyFormat = "(`ghcb` $ghcb^)? attr-dict";
 }
 
+def X86_RMPFlags : FlagWriteAttr<X86, "RMPFlags", "rmp_flags",
+    [X86_PF, X86_AF, X86_ZF, X86_SF, X86_OF]> {
+  let summary = "Status flags returned by a reverse-map operation";
+}
+
+// The architecture defines these flags in terms of the return code
+// without specifying an arithmetic operation that would reproduce them.
+// Keep the observed bits as a second result of the same request.
+class X86_RMPOp<string name> : X86_Op<name, [
+    MemoryEffects<[MemRead, MemWrite]>, FlagsInterface]> {
+  let results = (outs Bits<32>:$code, Bits<64>:$status);
+  let extraClassDeclaration = [{
+    ::bir::FlagWriteAttrInterface getFlagsAttr() {
+      return RMPFlagsAttr::get(getContext());
+    }
+  }];
+}
+
+def X86_SplitPage : X86_RMPOp<"split_page"> {
+  let summary = "Split a 2 MiB reverse-map entry into 512 page entries";
+  let description = [{
+    Preserve ownership, validation and access rights while advancing
+    the guest physical address by 4 KiB per entry. Invalidate cached
+    translations for the original large page. Return zero on success,
+    or the reverse-map access, contention or page-state error in EAX.
+  }];
+  let arguments = (ins Bits<64>:$physical);
+  let assemblyFormat = "`(` $physical `)` attr-dict";
+}
+
+def X86_UpdatePage : X86_RMPOp<"update_page"> {
+  let summary = "Change the assignment of a system physical page";
+  let description = [{
+    Validate the proposed reverse-map entry against the current owner,
+    page size and overlapping entries. Changing the owner, guest physical
+    address or page size clears the validation bit. Return zero on
+    success and leave the entry unchanged on failure.
+  }];
+  let arguments = (ins Bits<64>:$physical, Bits<128>:$entry);
+  let assemblyFormat = "`(` $physical `,` $entry `)` attr-dict";
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",
