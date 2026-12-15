@@ -27,6 +27,9 @@ private:
   Instruction *configureTiles(Value config);
   Instruction *liftTileConfig();
   Value clearTileStart(Value config);
+  Value getTileIndex();
+  Instruction *liftTileInsert(bool column);
+  Instruction *liftTileExtract();
   Instruction *liftTileZero();
   Value getTileField(Value config, unsigned byte, unsigned width);
   std::pair<Value, Value> getTileShape(Value config, Value tile);

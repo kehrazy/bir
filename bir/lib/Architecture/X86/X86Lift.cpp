@@ -3451,6 +3451,12 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_STTILECFG:
   case XED_ICLASS_TILERELEASE:
     return liftTileConfig();
+  case XED_ICLASS_TILEMOVCOL:
+    return liftTileInsert(/*column=*/true);
+  case XED_ICLASS_TILEMOVROW:
+    if (isa<VectorType>(getStorage(operands.outputs.front()).getType()))
+      return liftTileInsert(/*column=*/false);
+    return liftTileExtract();
   case XED_ICLASS_TILEZERO:
     return liftTileZero();
   case XED_ICLASS_TILELOADD:

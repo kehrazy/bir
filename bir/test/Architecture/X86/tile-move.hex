@@ -1,0 +1,35 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# A column gets one dword per row. Inactive columns keep their words.
+# CHECK: tmm1 = bitcast(select(vector.broadcast(vector.step() : vector<16xi8> == vector.broadcast(5 : i8)
+# CHECK-SAME: vector.broadcast(bitcast(load(zmm2)) : vector<16x1xi32>)
+# CHECK-SAME: bitcast(load(tmm1)) : vector<16x16xi32>
+# CHECK-NEXT: tmm1 =
+# CHECK-SAME: trunc(load(ecx)) : i8 & 15
+62 f3 fd 48 2f ca 05
+62 f2 f5 48 4b ca
+
+# A row gets the full vector, using one mask bit per row.
+# CHECK-NEXT: tmm1 =
+# CHECK-SAME: vector.broadcast(3 : i8)
+# CHECK-SAME: vector<16x1xi1>
+# CHECK-SAME: vector.broadcast(bitcast(load(zmm2)) : vector<16xi32>)
+# CHECK-NEXT: tmm2 =
+# CHECK-SAME: trunc(load(edx)) : i8 & 15
+# CHECK-SAME: load(zmm3)
+62 f3 fd 48 07 ca 03
+62 f2 ed 48 4a d3
+
+# Extraction checks both bounds for AMX and uses fixed dimensions for ACE.
+# CHECK-NEXT: parallel_store(zmm22, tilecfg)
+# CHECK-SAME: trunc(load(ecx)) : i8 & 15) u< select(load(tilecfg) == 2, 16 : i8,
+# CHECK-SAME: u>> 408
+# CHECK-SAME: vector.step() : vector<64xi8> u<
+# CHECK-SAME: 64 : i16, trunc(load(tilecfg) u>> 176
+# CHECK-SAME: vector.shuffle(load(tmm3)
+# CHECK-SAME: 0 : vector<64xi8>
+# CHECK-SAME: load(tilecfg) & -65281
+# CHECK-NEXT: parallel_store(zmm22, tilecfg)
+# CHECK-SAME: vector.broadcast(11 : i8) : vector<1xi8>
+62 e2 75 48 4a f3
+62 e3 7d 48 07 f3 7b

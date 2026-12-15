@@ -193,3 +193,56 @@ Instruction *X86::Lifter::liftTileTransfer() {
     data->setAttr("x86.cache", b.getAttr<x86::ReadSharedAttr>());
   return b.parallelStore({tile, cfg}, {data, clearTileStart(config)});
 }
+
+/// Both immediate and register indices select one of sixteen positions.
+Value X86::Lifter::getTileIndex() {
+  if (auto imm = operands.getControlByte())
+    return b.constant(b.getI8Type(), *imm & 15);
+  Value index = readOperand(operands.inputs.size() - 1);
+  return b.bitAnd(b.trunc(b.getI8Type(), index), b.constant(b.getI8Type(), 15));
+}
+
+Instruction *X86::Lifter::liftTileInsert(bool column) {
+  Value old = readOperand(0);
+  Value input = readOperand(1);
+  Value index = getTileIndex();
+
+  // ACE tiles have sixteen rows of sixteen dwords. A row update
+  // broadcasts the source along the first dimension, a column update
+  // along the second. Broadcast the selection mask in the other direction.
+  auto words = b.getVectorType({16, 16}, b.getI32Type());
+  auto indices = b.getVectorType({16}, b.getI8Type());
+  Value steps = b.create<vector::Step>(indices);
+  Value mask = b.eq(steps, b.create<vector::Broadcast>(indices, index));
+  if (!column)
+    mask = b.bitcast(b.getVectorType({16, 1}, b.getI1Type()), mask);
+  mask = b.create<vector::Broadcast>(getMaskType(words), mask);
+  auto source = column ? b.getVectorType({16, 1}, b.getI32Type())
+                       : b.getVectorType({16}, b.getI32Type());
+  Value data = b.create<vector::Broadcast>(words, b.bitcast(source, input));
+  Value updated = b.select(mask, data, b.bitcast(words, old));
+  return writeOperand(0, b.bitcast(old.getType(), updated));
+}
+
+Instruction *X86::Lifter::liftTileExtract() {
+  Value tile = getStorage(std::get<Operands::Storage>(operands.inputs.front()));
+  Value config = b.load(inst.arch->tilecfg);
+  auto [rows, bytes] = getTileShape(config, tile);
+  Value index = getTileIndex();
+  auto type = b.getVectorType({64}, b.getI8Type());
+  Value selected =
+      b.create<vector::Broadcast>(b.getVectorType({1}, b.getI8Type()), index);
+  Value row = b.create<vector::Shuffle>(
+      b.load(tile), b.constant(tile.getType(), 0), selected);
+  Value inRow =
+      b.ult(b.create<vector::Step>(type),
+            b.create<vector::Broadcast>(type, b.trunc(b.getI8Type(), bytes)));
+  Value enabled =
+      b.create<vector::Broadcast>(getMaskType(type), b.ult(index, rows));
+  Value data = b.select(b.bitAnd(enabled, inRow), b.bitcast(type, row),
+                        b.constant(type, 0));
+  Value dest = getStorage(operands.outputs.front());
+  return b.parallelStore(
+      {dest, inst.arch->tilecfg},
+      {b.bitcast(dest.getType(), data), clearTileStart(config)});
+}
