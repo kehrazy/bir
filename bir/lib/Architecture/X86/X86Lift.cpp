@@ -153,6 +153,7 @@ private:
   Value getMaskedCount(unsigned index, Type type, unsigned width);
   Instruction *liftBitTest();
   Instruction *liftBitExtract();
+  Instruction *liftQuadwordField(bool insert);
   Instruction *liftParallelBits(bool deposit);
   Instruction *liftTrailingBits();
   Instruction *liftFunnelShift(bool left, bool rotate);
@@ -2063,6 +2064,59 @@ Instruction *X86::Lifter::liftParallelBits(bool deposit) {
   else
     result = b.create<vector::Compress>(source, positions, zero);
   return writeOperand(0, b.bitcast(type, result));
+}
+
+/// SSE4a fields are relative to the low quadword of the destination. XED
+/// marks it write-only, but EXTRQ reads the original field and INSERTQ
+/// preserves the bits outside the field.
+Instruction *X86::Lifter::liftQuadwordField(bool insert) {
+  Value dest = getStorage(operands.outputs.front());
+  Type type = b.getI64Type();
+  Value old = b.trunc(type, b.load(dest));
+  Value source;
+  if (insert)
+    source = readOperand(0);
+  Value index, mask, invalid;
+  if (auto imm = operands.getControlByte()) {
+    unsigned start = *imm & 63;
+    unsigned length = std::get<IntegerAttr>(operands.inputs[insert ? 1 : 0])
+                          .getValue()
+                          .getZExtValue() &
+                      63;
+    if (!length)
+      length = 64;
+    if (start + length > 64)
+      return b.store(dest, b.unknown(dest.getType()));
+    index = b.constant(type, start);
+    mask = b.constant(type, llvm::maskTrailingOnes<uint64_t>(length));
+  } else {
+    // The register form encodes length and index in adjacent bytes.
+    // INSERTQ reserves the low half for the data to insert.
+    Value control =
+        insert ? b.lshr(source, b.constant(dest.getType(), 64)).getResult()
+               : readOperand(0);
+    control = b.trunc(type, control);
+    Value sixBits = b.constant(type, 63);
+    index = b.bitAnd(b.lshr(control, b.constant(type, 8)), sixBits);
+    Value length = b.bitAnd(control, sixBits);
+    Value full = b.constant(type, 64);
+    length = b.select(b.eq(length, b.constant(type, 0)), full, length);
+    invalid = b.ult(full, b.add(index, length));
+    mask = b.sub(b.shl(b.constant(type, 1), length), 1);
+  }
+  Value low;
+  if (insert) {
+    Value keep = b.bitXor(b.shl(mask, index), b.constant(type, -1));
+    Value field = b.bitAnd(b.trunc(type, source), mask);
+    low = b.bitOr(b.bitAnd(old, keep), b.shl(field, index));
+  } else {
+    low = b.bitAnd(b.lshr(old, index), mask);
+  }
+  if (invalid)
+    low = b.select(invalid, b.unknown(type), low);
+  // Both forms leave the upper 64 bits undefined.
+  Value high = b.shl(b.unknown(dest.getType()), b.constant(dest.getType(), 64));
+  return b.store(dest, b.bitOr(high, b.zext(dest.getType(), low)));
 }
 
 /// BEXTR uses the low two bytes of a register or immediate. Shifts past
@@ -4803,6 +4857,10 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_EXTRACTPS:
   case XED_ICLASS_VEXTRACTPS:
     return liftExtract(32);
+  case XED_ICLASS_EXTRQ:
+    return liftQuadwordField(/*insert=*/false);
+  case XED_ICLASS_INSERTQ:
+    return liftQuadwordField(/*insert=*/true);
   case XED_ICLASS_PEXTRQ:
   case XED_ICLASS_VPEXTRQ:
     return liftExtract(64);

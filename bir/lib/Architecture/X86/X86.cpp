@@ -616,6 +616,11 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
       continue;
 
     xed_operand_enum_t kind = xed_operand_name(operand);
+    if (kind == XED_OPERAND_IMM1) {
+      inputs.emplace_back(
+          b.getIntegerAttr(b.getI8Type(), xed3_operand_get_uimm1(xed)));
+      continue;
+    }
     if (kind == XED_OPERAND_IMM0) {
       auto type = b.getIntegerType(xed_decoded_inst_get_operand_width(xed));
       if (inst.getIClass() == XED_ICLASS_INT)
@@ -768,9 +773,11 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
             getInput(inst.arch, static_cast<xed_reg_enum_t>(XED_REG_XMM0 + i)));
     }
     break;
+  case XED_ICLASS_EXTRQ:
+  case XED_ICLASS_INSERTQ:
   case XED_ICLASS_PTEST:
   case XED_ICLASS_VPTEST:
-    // Test the whole register as one mask. No lane boundaries participate.
+    // Bit fields and mask tests treat the register as one bit string.
     vectorType = {};
     break;
   case XED_ICLASS_PUSH:
