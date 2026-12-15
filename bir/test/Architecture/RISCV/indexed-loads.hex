@@ -1,0 +1,38 @@
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64i_zilx0p1 --riscv-experimental-extensions --hex %s | bir-opt --arch=riscv --verify-roundtrip | FileCheck %s
+# RUN: not bir-lift --arch=riscv --riscv-isa=rv32i_zilx0p1 --riscv-experimental-extensions --hex %s 2>&1 | FileCheck %s --check-prefix=RV32
+# RUN: not bir-lift --arch=riscv --riscv-isa=rv64i --hex %s 2>&1 | FileCheck %s --check-prefix=DISABLED
+
+# DISABLED: loc(bytes<0x0, 4>): error: invalid instruction
+# CHECK: x10 = sext(load([load(x12) + load(x11)] : i16)) : i64
+# CHECK-NEXT: x10 = zext(load([load(x12) + load(x11)] : i16)) : i64
+2f 95 c5 90  # lxh a0, a1, (a2)
+2f d5 c5 90  # lxhu a0, a1, (a2)
+2f a5 c5 90  # lxw a0, a1, (a2)
+
+# The element width scales rs1, leaving the base in rs2 unchanged.
+# CHECK: x10 = sext(load([load(x12) + (load(x11) << 1)] : i16)) : i64
+# CHECK: x10 = sext(load([load(x12) + (load(x11) << 2)] : i32)) : i64
+2f 85 c5 d0  # lxsb a0, a1, (a2)
+2f c5 c5 d0  # lxsbu a0, a1, (a2)
+2f 95 c5 d0  # lxsh a0, a1, (a2)
+2f d5 c5 d0  # lxshu a0, a1, (a2)
+2f a5 c5 d0  # lxsw a0, a1, (a2)
+
+# RV32: loc(bytes<0x20, 4>): error: invalid instruction
+# CHECK: x10 = zext(load([load(x12) + load(x11)] : i32)) : i64
+# CHECK: x10 = load([load(x12) + (load(x11) << 3)] : i64)
+2f e5 c5 90  # lxwu a0, a1, (a2)
+2f b5 c5 90  # lxd a0, a1, (a2)
+2f e5 c5 d0  # lxswu a0, a1, (a2)
+2f b5 c5 d0  # lxsd a0, a1, (a2)
+
+# Zero-extend the low word before scaling, even for signed loads.
+# CHECK: x10 = sext(load([load(x12) + (zext(trunc(load(x11)) : i32) : i64 << 2)] : i32)) : i64
+# CHECK: x10 = load([load(x12) + (zext(trunc(load(x11)) : i32) : i64 << 3)] : i64)
+2f 85 c5 f0  # lxsuwb a0, a1, (a2)
+2f c5 c5 f0  # lxsuwbu a0, a1, (a2)
+2f 95 c5 f0  # lxsuwh a0, a1, (a2)
+2f d5 c5 f0  # lxsuwhu a0, a1, (a2)
+2f a5 c5 f0  # lxsuww a0, a1, (a2)
+2f e5 c5 f0  # lxsuwwu a0, a1, (a2)
+2f b5 c5 f0  # lxsuwd a0, a1, (a2)

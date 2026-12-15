@@ -514,6 +514,7 @@ string_list_flag(
         "c",
         "zicond",
         "zifencei",
+        "zilx",
     ],
 )
 

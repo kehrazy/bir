@@ -10,6 +10,7 @@
 #include "bir/Architecture/RISCV/IL/RISCV.h"
 #include "bir/Dialect/SCF/IR/SCFOps.h"
 #include "bir/IR/BuiltinOps.h"
+#include "llvm/Support/MathExtras.h"
 
 using namespace bir;
 using namespace bir::riscv;
@@ -51,8 +52,8 @@ private:
   /// the unsigned divides, remainders and logical shifts.
   Instruction *writeWord(Value result) { return write(b.sext(word, result)); }
 
-  Instruction *load(unsigned width, bool signExtend = true) {
-    auto value = b.load(b.deref(b.getIntegerType(width), addImmediate()));
+  Instruction *load(Value address, unsigned width, bool signExtend = true) {
+    auto value = b.load(b.deref(b.getIntegerType(width), address));
     // A load to x0 can still fault or access a device.
     if (!inst.rd)
       return value;
@@ -61,6 +62,19 @@ private:
     if (signExtend)
       return write(b.sext(word, value));
     return write(b.zext(word, value));
+  }
+
+  enum class IndexMode { Unscaled, Scaled, ScaledUW };
+  Instruction *indexedLoad(IndexMode mode, unsigned width,
+                           bool signExtend = true) {
+    // Zilx uses rs2 as the base. The unsigned-word forms zero-extend
+    // the index before scaling, independently of load signedness.
+    Value index = lhs();
+    if (mode == IndexMode::ScaledUW)
+      index = b.zext(word, b.trunc(b.getI32Type(), index));
+    if (mode != IndexMode::Unscaled && width > 8)
+      index = b.shl(index, b.constant(word, llvm::Log2_32(width / 8)));
+    return load(b.add(rhs(), index), width, signExtend);
   }
   Instruction *store(unsigned width) {
     IntegerType element = b.getIntegerType(width);
@@ -223,19 +237,57 @@ Instruction *Lifter::lift() {
   case Opcode::BGEU:
     return branch(notBit(b.ult(lhs(), rhs())));
   case Opcode::LB:
-    return load(8);
+    return load(addImmediate(), 8);
   case Opcode::LH:
-    return load(16);
+    return load(addImmediate(), 16);
   case Opcode::LW:
-    return load(32);
+    return load(addImmediate(), 32);
   case Opcode::LD:
-    return load(64);
+    return load(addImmediate(), 64);
   case Opcode::LBU:
-    return load(8, false);
+    return load(addImmediate(), 8, false);
   case Opcode::LHU:
-    return load(16, false);
+    return load(addImmediate(), 16, false);
   case Opcode::LWU:
-    return load(32, false);
+    return load(addImmediate(), 32, false);
+  case Opcode::LXH:
+    return indexedLoad(IndexMode::Unscaled, 16);
+  case Opcode::LXHU:
+    return indexedLoad(IndexMode::Unscaled, 16, false);
+  case Opcode::LXW:
+    return indexedLoad(IndexMode::Unscaled, 32);
+  case Opcode::LXWU:
+    return indexedLoad(IndexMode::Unscaled, 32, false);
+  case Opcode::LXD:
+    return indexedLoad(IndexMode::Unscaled, 64);
+  case Opcode::LXSB:
+    return indexedLoad(IndexMode::Scaled, 8);
+  case Opcode::LXSBU:
+    return indexedLoad(IndexMode::Scaled, 8, false);
+  case Opcode::LXSH:
+    return indexedLoad(IndexMode::Scaled, 16);
+  case Opcode::LXSHU:
+    return indexedLoad(IndexMode::Scaled, 16, false);
+  case Opcode::LXSW:
+    return indexedLoad(IndexMode::Scaled, 32);
+  case Opcode::LXSWU:
+    return indexedLoad(IndexMode::Scaled, 32, false);
+  case Opcode::LXSD:
+    return indexedLoad(IndexMode::Scaled, 64);
+  case Opcode::LXSUWB:
+    return indexedLoad(IndexMode::ScaledUW, 8);
+  case Opcode::LXSUWBU:
+    return indexedLoad(IndexMode::ScaledUW, 8, false);
+  case Opcode::LXSUWH:
+    return indexedLoad(IndexMode::ScaledUW, 16);
+  case Opcode::LXSUWHU:
+    return indexedLoad(IndexMode::ScaledUW, 16, false);
+  case Opcode::LXSUWW:
+    return indexedLoad(IndexMode::ScaledUW, 32);
+  case Opcode::LXSUWWU:
+    return indexedLoad(IndexMode::ScaledUW, 32, false);
+  case Opcode::LXSUWD:
+    return indexedLoad(IndexMode::ScaledUW, 64);
   case Opcode::SB:
     return store(8);
   case Opcode::SH:

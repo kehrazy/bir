@@ -15,7 +15,7 @@ from riscv_opcodes.constants import arg_lut, causes
 from riscv_opcodes.shared_utils import create_inst_dict
 
 BASES = ("rv32i", "rv32e", "rv64i", "rv64e")
-EXTENSIONS = ("m", "c", "zicond", "zifencei")
+EXTENSIONS = ("m", "c", "zicond", "zifencei", "zilx")
 
 
 def parse_set(parser, value, choices):
@@ -44,7 +44,10 @@ def generate(output, bases, extensions):
     groups = {}
     for width in (32, 64):
         for source in ("i", *EXTENSIONS):
-            records = create_inst_dict([f"rv_{source}", f"rv{width}_{source}"])
+            directory = "unratified/" if source == "zilx" else ""
+            records = create_inst_dict(
+                [f"{directory}rv_{source}", f"{directory}rv{width}_{source}"]
+            )
             if not records:
                 raise ValueError(f"missing RV{width} {source} definitions")
             for name, record in records.items():

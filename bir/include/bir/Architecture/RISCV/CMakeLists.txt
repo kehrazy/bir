@@ -6,7 +6,7 @@ add_public_tablegen_target(BIRRISCVEnumsIncGen)
 
 set(BIR_RISCV_BASES "rv32i,rv32e,rv64i,rv64e" CACHE STRING
     "Comma-separated RISC-V base ISAs to decode")
-set(BIR_RISCV_EXTENSIONS "m,c,zicond,zifencei" CACHE STRING
+set(BIR_RISCV_EXTENSIONS "m,c,zicond,zifencei,zilx" CACHE STRING
     "Comma-separated RISC-V decoder extensions")
 find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
 set(opcodes_dir "${BIR_SOURCE_DIR}/third-party/riscv-opcodes")
