@@ -11,12 +11,12 @@ cd "$(dirname "$0")/../../utils/bazel"
 out=$(mktemp -d "${TMPDIR:-/tmp}/bir-coverage.XXXXXXXX")
 echo "Writing coverage to $out"
 
-# Each lit test can invoke several instrumented tools. Give every process
-# its own profile, including child processes that finish before the test.
+# A lit test can invoke several instrumented tools. Let Clang merge profiles
+# into a small pool per binary to limit disk use and lock contention.
 bazel test --config=bir --lockfile_mode=error "$@" \
   '--per_file_copt=bir/.*[.]cpp@-fprofile-instr-generate,-fcoverage-mapping,-fcoverage-compilation-dir=.' \
   --linkopt=-fprofile-instr-generate --test_strategy=standalone \
-  --test_env="LLVM_PROFILE_FILE=$out/%m-%p.profraw" \
+  --test_env="LLVM_PROFILE_FILE=$out/%8m.profraw" \
   @llvm-project//bir/...
 
 # Match the Apple Clang runtime selected by Bazel on macOS.
