@@ -15,6 +15,8 @@ namespace bir::x86 {
 FailureOr<Value> buildCondition(OpBuilder &b, Attribute condition,
                                 llvm::function_ref<Value(Attribute)> read);
 Value getShiftFlag(OpBuilder &b, Instruction *shift, Attribute flag);
+FailureOr<Value> buildArithmeticCondition(OpBuilder &b, Instruction *producer,
+                                          Attribute condition);
 bool isDoubleShift(Instruction *shift);
 Value getDoubleShiftResult(OpBuilder &b, Instruction *shift);
 } // namespace bir::x86

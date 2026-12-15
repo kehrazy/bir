@@ -390,6 +390,15 @@ x86::FlagsAttr::materializeCondition(OpBuilder &builder, Instruction *producer,
 
   // Compare the original operands even if the difference wraps.
   if (subtract && !withCarry) {
+    if (isa<EqualAttr>(condition))
+      return b.eq(lhs, rhs).getResult();
+    if (isa<NotEqualAttr>(condition))
+      return b.bitXor(b.eq(lhs, rhs), b.constant(b.getI1Type(), 1)).getResult();
+    if (isa<BelowAttr>(condition))
+      return b.ult(lhs, rhs).getResult();
+    if (isa<AboveEqualAttr>(condition))
+      return b.bitXor(b.ult(lhs, rhs), b.constant(b.getI1Type(), 1))
+          .getResult();
     if (isa<LessAttr>(condition))
       return b.slt(lhs, rhs).getResult();
     if (isa<GreaterAttr>(condition))
@@ -410,21 +419,36 @@ x86::FlagsAttr::materializeCondition(OpBuilder &builder, Instruction *producer,
   if (logical && isa<LessAttr>(condition))
     return b.slt(result, b.constant(type, 0)).getResult();
 
+  return buildArithmeticCondition(b, producer, condition);
+}
+
+/// Keep the flag producer in the expression when it is also part of the
+/// instruction being lifted. A later consumer can compare operands directly.
+FailureOr<Value> x86::buildArithmeticCondition(OpBuilder &b,
+                                               Instruction *producer,
+                                               Attribute condition) {
+  Value lhs = producer->getOperand(0), rhs = producer->getOperand(1);
+  Value result = producer->getResult(0);
+  Type type = result.getType();
+  bool subtract = isa<Sub, SubBorrow>(producer);
+  bool withCarry = isa<AddCarry, SubBorrow>(producer);
   return buildCondition(b, condition, [&](Attribute flag) -> Value {
-    if (isa<ZFAttr>(flag)) {
-      if (subtract && !withCarry)
-        return b.eq(lhs, rhs);
+    if (isa<ZFAttr>(flag))
       return b.eq(result, b.constant(type, 0));
-    }
     if (isa<SFAttr>(flag))
       return b.slt(result, b.constant(type, 0));
     if (isa<PFAttr>(flag))
       return getParity(b, result);
-    if (logical)
+    if (isa<And, Or, Xor>(producer))
       return b.constant(b.getI1Type(), 0);
     // ADOX uses OF for an independent unsigned carry chain.
     if (isa<CFAttr>(flag) ||
-        (withCarry && llvm::is_contained(getReadFlags(), flag))) {
+        (withCarry &&
+         llvm::is_contained(cast<FlagsInterface>(producer).getReadFlags(),
+                            flag))) {
+      // An unsigned difference exceeds its minuend exactly on borrow.
+      if (subtract && !withCarry)
+        return b.ult(lhs, result);
       Value a = subtract ? lhs : result;
       Value other = subtract ? rhs : lhs;
       Value carry = b.ult(a, other);

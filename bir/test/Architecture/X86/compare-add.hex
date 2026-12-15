@@ -1,0 +1,58 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# The flags come from comparing memory with the second operand. Only
+# memory receives the conditional sum. ECX always receives the old value.
+# CHECK: parallel_store([load(rax)] : i32, ecx) = (select((load([load(rax)] : i32) - load(ecx)
+# CHECK-SAME: == 0, load([load(rax)] : i32) + load(edx), load([load(rax)] : i32)) : i32, load([load(rax)] : i32))
+# CHECK-SAME: {x86.ordering = #x86.locked}
+# CHECK: scf.if (load([load(rax)] : i32) == load(ecx))
+c4 e2 69 e4 08
+74 00
+
+# The comparison also supplies CF to the next instruction.
+# CHECK: parallel_store([load(rax)] : i64, rcx) = (select(load([load(rax)] : i64) u<
+# CHECK-SAME: + load(rdx)
+# CHECK: scf.if (load([load(rax)] : i64) u< load(rcx))
+c4 e2 e9 e2 08
+72 00
+
+# APX also implies a locked update.
+# CHECK: parallel_store([load(rax) + load(rbx) * 4 + 123] : i32, edx)
+# CHECK-SAME: u< {{.*}} | {{.*}} == 0,
+# CHECK-SAME: + load(ecx)
+# CHECK-SAME: {x86.ordering = #x86.locked}
+62 f2 75 08 e6 54 98 7b
+
+# Exercise the positive and negative forms of all eight conditions.
+# CHECK: select({{.*}}& {{.*}} s< 0, load([load(rax)] : i32) + load(edx)
+c4 e2 69 e0 08  # CMPOXADD
+# CHECK-NEXT: select({{.*}}& {{.*}} s< 0{{.*}} ^ 1, load([load(rax)] : i32) + load(edx)
+c4 e2 69 e1 08  # CMPNOXADD
+# CHECK-NEXT: select({{.*}}u< ({{.*}}), load([load(rax)] : i32) + load(edx)
+c4 e2 69 e2 08  # CMPBXADD
+# CHECK-NEXT: select({{.*}}u< ({{.*}} ^ 1, load([load(rax)] : i32) + load(edx)
+c4 e2 69 e3 08  # CMPNBXADD
+# CHECK-NEXT: select({{.*}}== 0, load([load(rax)] : i32) + load(edx)
+c4 e2 69 e4 08  # CMPZXADD
+# CHECK-NEXT: select({{.*}}== 0{{.*}} ^ 1, load([load(rax)] : i32) + load(edx)
+c4 e2 69 e5 08  # CMPNZXADD
+# CHECK-NEXT: select({{.*}}u< {{.*}} | {{.*}} == 0, load([load(rax)] : i32) + load(edx)
+c4 e2 69 e6 08  # CMPBEXADD
+# CHECK-NEXT: select({{.*}}u< {{.*}} | {{.*}} == 0{{.*}} ^ 1, load([load(rax)] : i32) + load(edx)
+c4 e2 69 e7 08  # CMPNBEXADD
+# CHECK-NEXT: select({{.*}}s< 0, load([load(rax)] : i32) + load(edx)
+c4 e2 69 e8 08  # CMPSXADD
+# CHECK-NEXT: select({{.*}}s< 0{{.*}} ^ 1, load([load(rax)] : i32) + load(edx)
+c4 e2 69 e9 08  # CMPNSXADD
+# CHECK-NEXT: select({{.*}}ctpop({{.*}} : i1 == 0, load([load(rax)] : i32) + load(edx)
+c4 e2 69 ea 08  # CMPPXADD
+# CHECK-NEXT: select({{.*}}ctpop({{.*}} : i1 == 0{{.*}} ^ 1, load([load(rax)] : i32) + load(edx)
+c4 e2 69 eb 08  # CMPNPXADD
+# CHECK-NEXT: select({{.*}}s< 0 ^ {{.*}} s< 0, load([load(rax)] : i32) + load(edx)
+c4 e2 69 ec 08  # CMPLXADD
+# CHECK-NEXT: select({{.*}}s< 0 ^ {{.*}} s< 0{{.*}} ^ 1, load([load(rax)] : i32) + load(edx)
+c4 e2 69 ed 08  # CMPNLXADD
+# CHECK-NEXT: select({{.*}}s< 0 ^ {{.*}} s< 0 | {{.*}} == 0, load([load(rax)] : i32) + load(edx)
+c4 e2 69 ee 08  # CMPLEXADD
+# CHECK-NEXT: select({{.*}}s< 0 ^ {{.*}} s< 0 | {{.*}} == 0{{.*}} ^ 1, load([load(rax)] : i32) + load(edx)
+c4 e2 69 ef 08  # CMPNLEXADD

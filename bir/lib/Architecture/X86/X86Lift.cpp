@@ -37,6 +37,7 @@ private:
   Instruction *liftMultiply();
   Value join(Value high, Value low);
   Instruction *liftCompareExchange(bool pair);
+  FailureOr<Instruction *> liftCompareAdd(FlagConditionAttrInterface predicate);
   Instruction *liftDivide(bool isSigned);
   Value getMask();
   Value getPassThru(Value dest);
@@ -300,6 +301,25 @@ Value X86::Lifter::join(Value high, Value low) {
   auto pair = b.getIntegerType(2 * width);
   Value shifted = b.shl(b.zext(pair, high), b.constant(pair, width));
   return b.bitOr(shifted, b.zext(pair, low));
+}
+
+FailureOr<Instruction *>
+X86::Lifter::liftCompareAdd(FlagConditionAttrInterface predicate) {
+  Value dst = getStorage(operands.outputs[0]);
+  Value src = getStorage(operands.outputs[1]);
+  Value old = readOperand(0);
+  auto compare = b.sub(old, readOperand(1), inst.getFlags());
+  auto condition = x86::buildArithmeticCondition(b, compare, predicate);
+  if (failed(condition))
+    return b.emitError("cannot resolve condition for ") << inst.getIFormName();
+
+  // Both paths write memory and return its original value to the register.
+  // The comparison supplies the outgoing flags even when the add executes.
+  Value sum = b.add(old, readOperand(2));
+  Value next = b.select(*condition, sum, old);
+  auto update = b.parallelStore({dst, src}, {next, old});
+  update->setAttr("x86.ordering", operands.ordering);
+  return update.getInstruction();
 }
 
 Instruction *X86::Lifter::liftCompareExchange(bool pair) {
@@ -3690,6 +3710,38 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VMOVUPD:
   case XED_ICLASS_VMOVUPS:
     return liftMove();
+  case XED_ICLASS_CMPOXADD:
+    return liftCompareAdd(b.getAttr<x86::OverflowAttr>());
+  case XED_ICLASS_CMPNOXADD:
+    return liftCompareAdd(b.getAttr<x86::NoOverflowAttr>());
+  case XED_ICLASS_CMPBXADD:
+    return liftCompareAdd(b.getAttr<x86::BelowAttr>());
+  case XED_ICLASS_CMPNBXADD:
+    return liftCompareAdd(b.getAttr<x86::AboveEqualAttr>());
+  case XED_ICLASS_CMPZXADD:
+    return liftCompareAdd(b.getAttr<x86::EqualAttr>());
+  case XED_ICLASS_CMPNZXADD:
+    return liftCompareAdd(b.getAttr<x86::NotEqualAttr>());
+  case XED_ICLASS_CMPBEXADD:
+    return liftCompareAdd(b.getAttr<x86::BelowEqualAttr>());
+  case XED_ICLASS_CMPNBEXADD:
+    return liftCompareAdd(b.getAttr<x86::AboveAttr>());
+  case XED_ICLASS_CMPSXADD:
+    return liftCompareAdd(b.getAttr<x86::SignAttr>());
+  case XED_ICLASS_CMPNSXADD:
+    return liftCompareAdd(b.getAttr<x86::NoSignAttr>());
+  case XED_ICLASS_CMPPXADD:
+    return liftCompareAdd(b.getAttr<x86::ParityAttr>());
+  case XED_ICLASS_CMPNPXADD:
+    return liftCompareAdd(b.getAttr<x86::NoParityAttr>());
+  case XED_ICLASS_CMPLXADD:
+    return liftCompareAdd(b.getAttr<x86::LessAttr>());
+  case XED_ICLASS_CMPNLXADD:
+    return liftCompareAdd(b.getAttr<x86::GreaterEqualAttr>());
+  case XED_ICLASS_CMPLEXADD:
+    return liftCompareAdd(b.getAttr<x86::LessEqualAttr>());
+  case XED_ICLASS_CMPNLEXADD:
+    return liftCompareAdd(b.getAttr<x86::GreaterAttr>());
   case XED_ICLASS_CFCMOVO:
     return liftConditionalFaultingMove(b.getAttr<x86::OverflowAttr>());
   case XED_ICLASS_CFCMOVNO:
