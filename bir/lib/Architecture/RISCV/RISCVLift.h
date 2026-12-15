@@ -114,7 +114,7 @@ protected:
 
   Instruction *transfer(unsigned size, bool store, bool integerPair = false);
   SmallVector<Value, 13> savedRegisters() const;
-  Value stackAdjustment();
+  Value stackAdjustment(unsigned numRegisters);
   Value saved(unsigned field) const {
     return arch.getX(field < 2 ? 8 + field : 16 + field);
   }

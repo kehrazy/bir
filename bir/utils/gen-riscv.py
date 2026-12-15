@@ -433,14 +433,15 @@ def system_op(name, record):
         op.memory_effects = effect
     elif name.startswith(("cm_push", "cm_pop")):
         push = name == "cm_push"
+        op.setup = "auto regs = savedRegisters();"
         op.arg("sp", X, "arch.getX(2)", UPDATE)
-        op.arg("adjustment", X, "stackAdjustment()")
+        op.arg("adjustment", X, "stackAdjustment(regs.size())")
         if name == "cm_popretz":
             op.arg("zeroed", X, "arch.getX(10)", WRITE)
         op.arg(
             "registers",
             "Variadic<RISCV_XLen>",
-            "savedRegisters()",
+            "regs",
             READ if push else WRITE,
         )
         op.memory_effects = WRITE if push else READ

@@ -60,8 +60,8 @@ SmallVector<Value, 13> LifterBase::savedRegisters() const {
   return regs;
 }
 
-Value LifterBase::stackAdjustment() {
-  unsigned bytes = savedRegisters().size() * (word.getWidth() / 8);
+Value LifterBase::stackAdjustment(unsigned numRegisters) {
+  unsigned bytes = numRegisters * (word.getWidth() / 8);
   return imm(llvm::alignTo(bytes, 16u) + field(3, 2) * 16);
 }
 
