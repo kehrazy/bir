@@ -1,0 +1,15 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# PEXT packs the selected source bits into low positions.
+# CHECK-LABEL: eax = bitcast(vector.compress(
+# CHECK-SAME: bitcast(load(ecx)) : vector<32xi1>, bitcast(load(edx)) : vector<32xi1>
+# CHECK-SAME: 0 : vector<32xi1>
+# CHECK-SAME: ) : i32
+c4 e2 72 f5 c2
+
+# PDEP reads a memory mask and zeros the unselected positions.
+# CHECK-LABEL: rsi = bitcast(vector.expand(
+# CHECK-SAME: bitcast(load(rbx)) : vector<64xi1>, bitcast(load([load(rax)] : i64))
+# CHECK-SAME: 0 : vector<64xi1>
+# CHECK-SAME: ) : i64
+c4 e2 e3 f5 30

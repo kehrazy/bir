@@ -99,6 +99,7 @@ private:
   Value getMaskedCount(unsigned index, Type type, unsigned width);
   Instruction *liftBitTest();
   Instruction *liftBitExtract();
+  Instruction *liftParallelBits(bool deposit);
   Instruction *liftTrailingBits();
   Instruction *liftFunnelShift(bool left, bool rotate);
   Instruction *liftUnpack(bool high);
@@ -1259,6 +1260,23 @@ Instruction *X86::Lifter::liftTrailingBits() {
   }
 }
 
+/// PEXT and PDEP compact and expand vectors of individual bits. The
+/// least significant bit is lane zero and unused result bits are zero.
+Instruction *X86::Lifter::liftParallelBits(bool deposit) {
+  Value input = readOperand(0);
+  auto type = cast<IntegerType>(input.getType());
+  VectorType bits = b.getVectorType({type.getWidth()}, b.getI1Type());
+  Value source = b.bitcast(bits, input);
+  Value positions = b.bitcast(bits, readOperand(1));
+  Value zero = b.constant(bits, 0);
+  Value result;
+  if (deposit)
+    result = b.create<vector::Expand>(source, positions, zero);
+  else
+    result = b.create<vector::Compress>(source, positions, zero);
+  return writeOperand(0, b.bitcast(type, result));
+}
+
 /// BEXTR uses the low two bytes of a register or immediate. Shifts past
 /// the end yield zero, so a length at least as large as the word produces
 /// an all-ones mask and a start beyond the last bit produces zero.
@@ -2223,6 +2241,10 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_BLCS:
   case XED_ICLASS_T1MSKC:
     return liftTrailingBits();
+  case XED_ICLASS_PDEP:
+    return liftParallelBits(/*deposit=*/true);
+  case XED_ICLASS_PEXT:
+    return liftParallelBits(/*deposit=*/false);
   case XED_ICLASS_BZHI: {
     auto [carry, resultFlags] = splitCarry(flags);
     Value input = readOperand(0);
