@@ -1146,3 +1146,47 @@ Instruction *X86::Lifter::liftPageInvalidation() {
     }
   });
 }
+
+Instruction *X86::Lifter::liftEnqueue() {
+  const X86 &arch = *inst.arch;
+  auto type = arch.getLinearAddressType();
+  // The destination is always ES:reg, independent of source overrides.
+  Operands::MemoryOperand port{};
+  port.base = getInputStorage(0);
+  port.offsetType = cast<IntegerType>(port.base.getType());
+  port.segmentBase = arch.esbase;
+  Value address = port.getAddress(b, type);
+  Value aligned =
+      b.eq(b.bitAnd(address, b.constant(type, 63)), b.constant(type, 0));
+
+  bool supervisor = inst.getIClass() == XED_ICLASS_ENQCMDS;
+  Value pasid, permitted;
+  if (supervisor) {
+    permitted = b.eq(getPrivilegeLevel(), b.constant(b.getI2Type(), 0));
+  } else {
+    Value reg = b.create<x86::MSR>(RefType::get(b.getI64Type()),
+                                   b.constant(b.getI32Type(), 0xd93));
+    pasid = b.load(reg);
+    permitted =
+        b.trunc(b.getI1Type(), b.lshr(pasid, b.constant(b.getI64Type(), 31)));
+  }
+  return guardTransfer(b.bitAnd(aligned, permitted), [&] {
+    Value command = readOperand(1);
+    Value header = b.trunc(b.getI32Type(), command);
+    // The supervisor form supplies the privilege and process ID fields.
+    // User commands must leave the entire header empty for the CPU.
+    if (supervisor)
+      header = b.bitAnd(header, b.constant(b.getI32Type(), 0x7ff00000));
+    guardTransfer(b.eq(header, b.constant(b.getI32Type(), 0)), [&] {
+      if (!supervisor) {
+        Value id = b.trunc(b.getIntegerType(20), pasid);
+        command = b.bitOr(command, b.zext(command.getType(), id));
+      }
+      Value destination = b.deref(command.getType(), address);
+      Value retry = b.create<x86::Enqueue>(b.getI1Type(), destination, command);
+      auto flags = arch.rflags.getType();
+      Value bits = b.shl(b.zext(flags, retry), b.constant(flags, 6));
+      b.store(arch.rflags, mergeArithmeticFlags(bits));
+    });
+  });
+}

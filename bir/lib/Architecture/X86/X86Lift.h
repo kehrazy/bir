@@ -59,6 +59,7 @@ private:
   Value getCacheLineAddress();
   Instruction *writeEDXEAX(Value value, Value auxiliary = {});
   Instruction *liftMSR(bool write, bool user);
+  Instruction *liftEnqueue();
   Instruction *liftPageInvalidation();
   Value isCanonicalAddress(Value address);
   void invalidatePCID();

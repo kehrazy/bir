@@ -889,6 +889,23 @@ def X86_InvalidatePCID : X86_Barrier<"invalidate_pcid"> {
   let assemblyFormat = "$scope `,` $pcid `,` $address attr-dict";
 }
 
+def X86_Enqueue : X86_Op<"enqueue", [
+    PredOpTrait<"expected a reference to i512",
+      SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($port.getType())",
+                  Bits<512>.predicate>>]> {
+  let summary = "Attempt an atomic command write to a device queue";
+  let description = [{
+    The command contains a valid process identifier and privilege bit.
+    Acceptance transfers all 64 bytes to the device and returns false.
+    A full queue or a destination that cannot accept enqueue stores
+    returns true without committing a write.
+  }];
+  let arguments = (ins Arg<BIR_Ref, "enqueue register", [MemWrite]>:$port,
+                       Bits<512>:$command);
+  let results = (outs Bits<1>:$retry);
+  let assemblyFormat = "`(` $port `,` $command `)` `:` type($retry) attr-dict";
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",
