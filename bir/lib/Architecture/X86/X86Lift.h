@@ -59,6 +59,7 @@ private:
   Value getCacheLineAddress();
   Instruction *writeEDXEAX(Value value, Value auxiliary = {});
   Instruction *liftMSR(bool write, bool user);
+  FailureOr<Instruction *> liftSavePrevSSP();
   Instruction *liftRestoreSSP();
   Instruction *liftShadowBusy(bool set);
   Value getShadowSlot(Type type, Value address);

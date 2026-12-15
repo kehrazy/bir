@@ -865,3 +865,51 @@ Instruction *X86::Lifter::liftRestoreSSP() {
     });
   });
 }
+
+/// Pop the token left by RSTORSSP and write a restore token to the
+/// previous stack. Only legacy and compatibility stacks can have a
+/// four-byte alignment hole between the token and the next frame.
+FailureOr<Instruction *> X86::Lifter::liftSavePrevSSP() {
+  const X86 &arch = *inst.arch;
+  auto carry = stream.getCondition(b, b.getAttr<x86::BelowAttr>());
+  if (failed(carry))
+    return b.emitError("missing carry flag for SAVEPREVSSP");
+  return guardCET(isCETEnabled(getCETControl(), 1), [&] {
+    Value current = b.load(arch.ssp);
+    guardTransfer(isShadowAligned(current), [&] {
+      auto word = b.getI64Type();
+      Value token = b.load(getShadowSlot(word, current));
+      Value valid =
+          b.eq(b.bitAnd(token, b.constant(word, 2)), b.constant(word, 2));
+      if (!arch.is64Bit())
+        valid = b.bitAnd(valid, b.ult(token, b.constant(word, 1LL << 32)));
+      auto save = [&](unsigned popped) {
+        guardTransfer(valid, [&] {
+          Value old = b.bitAnd(token, b.constant(word, -4));
+          Value base = b.bitAnd(old, b.constant(word, -8));
+          Value restore = b.bitOr(old, b.constant(word, arch.is64Bit()));
+          // Write the padding first. If old is already aligned, the
+          // eight-byte token overwrites these four bytes.
+          Value padding = getShadowSlot(b.getI32Type(), b.sub(old, 4));
+          Value slot = getShadowSlot(word, b.sub(base, 8));
+          b.parallelStore(
+              {padding, slot, arch.ssp},
+              {b.constant(b.getI32Type(), 0), restore, b.add(current, popped)});
+        });
+      };
+      b.create<scf::If>(
+          *carry,
+          [&](OpBuilder &, Location) {
+            if (arch.is64Bit()) {
+              b.trap(b.constant(b.getI8Type(), 13));
+              return;
+            }
+            Value hole =
+                b.load(getShadowSlot(b.getI32Type(), b.add(current, 8)));
+            guardTransfer(b.eq(hole, b.constant(b.getI32Type(), 0)),
+                          [&] { save(12); });
+          },
+          [&](OpBuilder &, Location) { save(8); });
+    });
+  });
+}
