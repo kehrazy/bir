@@ -1,0 +1,5 @@
+# RUN: not bir-lift --mode=long64 --hex %s 2>&1 | FileCheck %s
+
+# A register destination cannot take the LOCK prefix.
+# CHECK: loc(bytes<0x1, 3>): error: cannot decode X86 instruction: BAD_LOCK_PREFIX
+90 f0 01 d8

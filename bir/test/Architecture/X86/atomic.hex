@@ -48,3 +48,13 @@ f0 19 10
 66 0f 38 fc 00
 f2 0f 38 fc 00
 f3 0f 38 fc 00
+
+# XED also marks memory XCHG as locked without an explicit F0 prefix.
+# CHECK: exchange(eax, ebx){{$}}
+# CHECK-NEXT: exchange([load(rax)] : i32, ebx) {x86.ordering = #x86.locked}
+# CHECK-NEXT: exchange([load(rax)] : i32, ebx) {x86.ordering = #x86.locked}
+# CHECK-NEXT: exchange([load(rax)] : i8, bl) {x86.ordering = #x86.locked}
+87 d8
+87 18
+f0 87 18
+86 18

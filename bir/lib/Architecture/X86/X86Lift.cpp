@@ -6119,11 +6119,13 @@ FailureOr<Instruction *> X86::Lifter::lift() {
       update->setAttr("x86.ordering", operands.ordering);
     return update.getInstruction();
   }
-  case XED_ICLASS_XCHG:
-    return b
-        .exchange(getStorage(operands.outputs[0]),
-                  getStorage(operands.outputs[1]))
-        .getInstruction();
+  case XED_ICLASS_XCHG: {
+    auto exchange = b.exchange(getStorage(operands.outputs[0]),
+                               getStorage(operands.outputs[1]));
+    if (operands.ordering)
+      exchange->setAttr("x86.ordering", operands.ordering);
+    return exchange.getInstruction();
+  }
   case XED_ICLASS_RDFSBASE:
   case XED_ICLASS_RDGSBASE:
   case XED_ICLASS_WRFSBASE:
