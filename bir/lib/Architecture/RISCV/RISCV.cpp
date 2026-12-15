@@ -106,6 +106,20 @@ RISCV::RISCV(BIRContext *context, riscv::ISA isa, riscv::Features features,
   for (auto [index, reg] : llvm::enumerate(registers))
     reg = features.abiNames ? addValue(abiNames[index + 1], type)
                             : addValue(("x" + Twine(index + 1)).str(), type);
+
+  if (unsigned flen = this->isa.getFLen())
+    for (unsigned index = 0; index != 32; ++index)
+      fpRegisters.push_back(addValue(("f" + Twine(index)).str(),
+                                     IntegerType::get(context, flen)));
+
+  if (unsigned minimum = this->isa.getMinVLen()) {
+    unsigned vlen = features.vlen ? features.vlen : minimum;
+    assert(llvm::isPowerOf2_32(vlen) && vlen >= minimum && vlen <= 65536 &&
+           "invalid vector register width");
+    auto storage = VectorType::get({vlen / 8}, IntegerType::get(context, 8));
+    for (unsigned index = 0; index != 32; ++index)
+      vectorRegisters.push_back(addValue(("v" + Twine(index)).str(), storage));
+  }
 }
 
 Value RISCV::getX(unsigned index) const {
@@ -119,6 +133,12 @@ Value RISCV::getX(unsigned index) const {
 
 Value RISCV::lookupInput(StringRef name) {
   unsigned index;
+  if (name.starts_with("v") || (name.starts_with("f") && name != "fp")) {
+    const auto &file = name.front() == 'v' ? vectorRegisters : fpRegisters;
+    if (name.drop_front().getAsInteger(10, index) || index >= file.size())
+      return {};
+    return file[index];
+  }
   if (name.consume_front("x")) {
     if (name.getAsInteger(10, index))
       return {};

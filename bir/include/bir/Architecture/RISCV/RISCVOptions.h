@@ -12,6 +12,7 @@
 #include "bir/Architecture/RISCV/RISCV.h"
 #include "bir/IR/DialectRegistry.h"
 #include "bir/Tools/ArchitectureRegistry.h"
+#include "llvm/Support/MathExtras.h"
 
 namespace bir {
 #define GEN_ARCH_RISCV
@@ -25,6 +26,14 @@ inline LogicalResult RISCVOptions::addToRegistry(DialectRegistry &registry,
   if (privilege == riscv::Privilege::VirtualSupervisor &&
       !parsed->hasExtension(riscv::Extension::H))
     return emitError(loc, "--riscv-privilege=vs requires the 'h' extension");
+  if (vlen.getNumOccurrences()) {
+    unsigned minimum = parsed->getMinVLen();
+    if (!minimum)
+      return emitError(loc, "--riscv-vlen requires a vector extension");
+    if (!llvm::isPowerOf2_32(vlen) || vlen < minimum || vlen > 65536)
+      return emitError(loc) << "--riscv-vlen must be a power of two between "
+                            << minimum << " and 65536";
+  }
   registry.addArchitecture<RISCV>(std::move(*parsed), getFeatures(),
                                   privilege.getValue());
   return success();

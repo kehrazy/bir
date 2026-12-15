@@ -29,6 +29,9 @@ public:
                               bool enableExperimentalExtensions = false);
 
   unsigned getXLen() const { return xlen; }
+  /// Physical register widths in bits. Zero denotes an absent register file.
+  unsigned getFLen() const;
+  unsigned getMinVLen() const;
   unsigned getNumRegisters() const {
     return hasExtension(Extension::E) ? 16 : 32;
   }

@@ -44,6 +44,7 @@ static bool emitExtensionInfo(const RecordKeeper &records, raw_ostream &os) {
     os << "    return {{" << ext.getValueAsInt("majorVersion") << ", "
        << ext.getValueAsInt("minorVersion") << "}, "
        << (ext.getValueAsBit("experimental") ? "true" : "false") << ", "
+       << ext.getValueAsInt("minVLen") << ", "
        << (implied.empty() ? "{}" : "implies") << "};\n  }\n";
   }
   os << "  }\n  llvm_unreachable(\"invalid RISC-V extension\");\n}\n";

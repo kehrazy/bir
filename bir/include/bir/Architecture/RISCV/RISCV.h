@@ -39,6 +39,11 @@ public:
 
   /// Return zero for x0. RV32E and RV64E only expose x1 through x15.
   Value getX(unsigned index) const;
+  /// Floating-point registers hold FLEN bits, including NaN-boxing bits.
+  Value getF(unsigned index) const { return fpRegisters[index]; }
+  /// Vector registers have a fixed storage size. VTYPE selects the element
+  /// interpretation and register grouping at run time.
+  Value getV(unsigned index) const { return vectorRegisters[index]; }
   Value lookupInput(StringRef name) override;
 
   struct DecodedInstruction {
@@ -65,6 +70,7 @@ private:
   riscv::Privilege privilege;
   std::unique_ptr<Decoder> decoder;
   SmallVector<Value, 31> registers;
+  SmallVector<Value, 0> fpRegisters, vectorRegisters;
 };
 } // namespace bir
 

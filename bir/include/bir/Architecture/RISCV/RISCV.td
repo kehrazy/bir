@@ -28,6 +28,8 @@ def RISCV : Architecture<"riscv"> {
   ];
   let features = [
     Option<"abiNames", "abi-names", "bool", "false",
-           "Print integer registers by ABI name (sp, ra, a0)">
+           "Print integer registers by ABI name (sp, ra, a0)">,
+    Option<"vlen", "vlen", "unsigned", "0",
+           "Vector register width in bits (default to the ISA minimum)">
   ];
 }

@@ -17,6 +17,12 @@ class RISCVExtension<int id, int major = 1, int minor = 0,
   int minorVersion = minor;
   list<I32EnumCase> implies = dependencies;
   bit experimental = false;
+  int minVLen = 0;
+}
+
+class RISCVVectorLength<int id, int vectorLength, list<I32EnumCase> deps = []>
+    : RISCVExtension<id, 1, 0, deps> {
+  let minVLen = vectorLength;
 }
 
 defset list<I32EnumCase> extensions = {
@@ -94,18 +100,18 @@ defset list<I32EnumCase> extensions = {
   def RV_Zks : RISCVExtension<64, 1, 0, [RV_Zbkb, RV_Zbkc, RV_Zbkx, RV_Zksed, RV_Zksh]>;
   def RV_Zk : RISCVExtension<65, 1, 0, [RV_Zkn, RV_Zkr, RV_Zkt]>;
 
-  def RV_Zvl32b : RISCVExtension<66>;
-  def RV_Zvl64b : RISCVExtension<67, 1, 0, [RV_Zvl32b]>;
-  def RV_Zvl128b : RISCVExtension<68, 1, 0, [RV_Zvl64b]>;
-  def RV_Zvl256b : RISCVExtension<69, 1, 0, [RV_Zvl128b]>;
-  def RV_Zvl512b : RISCVExtension<70, 1, 0, [RV_Zvl256b]>;
-  def RV_Zvl1024b : RISCVExtension<71, 1, 0, [RV_Zvl512b]>;
-  def RV_Zvl2048b : RISCVExtension<72, 1, 0, [RV_Zvl1024b]>;
-  def RV_Zvl4096b : RISCVExtension<73, 1, 0, [RV_Zvl2048b]>;
-  def RV_Zvl8192b : RISCVExtension<74, 1, 0, [RV_Zvl4096b]>;
-  def RV_Zvl16384b : RISCVExtension<75, 1, 0, [RV_Zvl8192b]>;
-  def RV_Zvl32768b : RISCVExtension<76, 1, 0, [RV_Zvl16384b]>;
-  def RV_Zvl65536b : RISCVExtension<77, 1, 0, [RV_Zvl32768b]>;
+  def RV_Zvl32b : RISCVVectorLength<66, 32>;
+  def RV_Zvl64b : RISCVVectorLength<67, 64, [RV_Zvl32b]>;
+  def RV_Zvl128b : RISCVVectorLength<68, 128, [RV_Zvl64b]>;
+  def RV_Zvl256b : RISCVVectorLength<69, 256, [RV_Zvl128b]>;
+  def RV_Zvl512b : RISCVVectorLength<70, 512, [RV_Zvl256b]>;
+  def RV_Zvl1024b : RISCVVectorLength<71, 1024, [RV_Zvl512b]>;
+  def RV_Zvl2048b : RISCVVectorLength<72, 2048, [RV_Zvl1024b]>;
+  def RV_Zvl4096b : RISCVVectorLength<73, 4096, [RV_Zvl2048b]>;
+  def RV_Zvl8192b : RISCVVectorLength<74, 8192, [RV_Zvl4096b]>;
+  def RV_Zvl16384b : RISCVVectorLength<75, 16384, [RV_Zvl8192b]>;
+  def RV_Zvl32768b : RISCVVectorLength<76, 32768, [RV_Zvl16384b]>;
+  def RV_Zvl65536b : RISCVVectorLength<77, 65536, [RV_Zvl32768b]>;
 
   def RV_Zve32x : RISCVExtension<78, 1, 0, [RV_Zicsr, RV_Zvl32b]>;
   def RV_Zve32f : RISCVExtension<79, 1, 0, [RV_Zve32x, RV_F]>;

@@ -20,6 +20,7 @@ namespace {
 struct ExtensionInfo {
   Version version;
   bool experimental;
+  unsigned minVLen;
   ArrayRef<Extension> implies;
 };
 } // namespace
@@ -28,6 +29,21 @@ struct ExtensionInfo {
 
 Version riscv::getVersion(Extension extension) {
   return getExtensionInfo(extension).version;
+}
+
+unsigned ISA::getFLen() const {
+  if (hasExtension(Extension::Q))
+    return 128;
+  if (hasExtension(Extension::D))
+    return 64;
+  return hasExtension(Extension::F) ? 32 : 0;
+}
+
+unsigned ISA::getMinVLen() const {
+  unsigned bits = 0;
+  for (Extension ext : extensions)
+    bits = std::max(bits, getExtensionInfo(ext).minVLen);
+  return bits;
 }
 
 namespace {
