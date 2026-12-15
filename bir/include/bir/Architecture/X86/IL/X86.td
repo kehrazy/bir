@@ -101,6 +101,16 @@ def X86_Estimate23 : AttrDef<X86, "Estimate23"> {
   let summary = "AVX-512ER base-two exponential with relative error below 2^-23";
 }
 
+def X86_FCWPrecision : AttrDef<X86, "FCWPrecision"> {
+  let mnemonic = "fcw";
+  let summary = "Round an extended result to the precision selected by FCW";
+  let description = [{
+    FCW bits 9:8 select 24 (00), 53 (10) or 64 (11) significant bits.
+    The operation rounds once, using its rounding direction operand.
+    The exponent range remains that of f80 at all three precisions.
+  }];
+}
+
 def X86_PreserveSign : AttrDef<X86, "PreserveSign"> {
   let mnemonic = "preserve_sign";
   let summary = "Flush subnormal inputs and outputs to signed zero";

@@ -120,7 +120,48 @@ Instruction *X86::Lifter::liftX87Constant(StringRef spelling,
 FailureOr<Instruction *> X86::Lifter::liftX87() {
   const X86 &arch = *inst.arch;
   StackUpdate update(b, arch);
+  auto arithmetic = [&](Value result) {
+    result.getOwner()->setAttr("x86.precision",
+                               b.getAttr<x86::FCWPrecisionAttr>());
+    update.write(getStorage(operands.outputs[0]), result);
+    return update.commit(operands.x87Pops);
+  };
   switch (inst.getIClass()) {
+  case XED_ICLASS_FADD:
+  case XED_ICLASS_FADDP:
+  case XED_ICLASS_FIADD:
+    return arithmetic(
+        b.add(readX87Operand(0), readX87Operand(1), getRoundingMode()));
+  case XED_ICLASS_FSUB:
+  case XED_ICLASS_FSUBP:
+  case XED_ICLASS_FISUB:
+    return arithmetic(
+        b.sub(readX87Operand(0), readX87Operand(1), getRoundingMode()));
+  case XED_ICLASS_FSUBR:
+  case XED_ICLASS_FSUBRP:
+  case XED_ICLASS_FISUBR:
+    return arithmetic(
+        b.sub(readX87Operand(1), readX87Operand(0), getRoundingMode()));
+  case XED_ICLASS_FMUL:
+  case XED_ICLASS_FMULP:
+  case XED_ICLASS_FIMUL:
+    return arithmetic(
+        b.mul(readX87Operand(0), readX87Operand(1), getRoundingMode()));
+  case XED_ICLASS_FDIV:
+  case XED_ICLASS_FDIVP:
+  case XED_ICLASS_FIDIV:
+    return arithmetic(
+        b.div(readX87Operand(0), readX87Operand(1), getRoundingMode()));
+  case XED_ICLASS_FDIVR:
+  case XED_ICLASS_FDIVRP:
+  case XED_ICLASS_FIDIVR:
+    return arithmetic(
+        b.div(readX87Operand(1), readX87Operand(0), getRoundingMode()));
+  case XED_ICLASS_FSQRT:
+    return arithmetic(b.sqrt(readX87Operand(0), getRoundingMode()));
+  case XED_ICLASS_FRNDINT:
+    update.write(arch.st[0], b.rint(readX87Operand(0), getRoundingMode()));
+    return update.commit();
   case XED_ICLASS_FLDZ:
     update.push(b.constant(b.getF80Type(), 0.0), b.constant(b.getI2Type(), 1));
     return update.commit();
