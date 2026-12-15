@@ -75,3 +75,13 @@ Instruction *ExtensionLifter::tableJump() {
     return b.jump(target);
   return b.call(target);
 }
+
+Value ExtensionLifter::vectorGroup(unsigned base, unsigned count) {
+  SmallVector<Value, 8> registers;
+  for (unsigned index = base; index < base + count; ++index)
+    registers.push_back(arch.getV(index));
+  auto reg = llvm::cast<VectorType>(registers.front().getType());
+  auto storage =
+      b.getVectorType({count, reg.getShape()[0]}, reg.getElementType());
+  return b.create<VectorGroup>(RefType::get(storage), registers);
+}

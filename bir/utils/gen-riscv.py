@@ -151,6 +151,7 @@ class Operation:
     traits: list = field(default_factory=list)
     optional_mask: bool = False
     returns_control: bool = False
+    setup: str = ""
 
     def arg(self, name, kind, value, effects=""):
         if effects:
@@ -649,6 +650,8 @@ def vector_op(name, record):
         op.returns(X, "word", "writeX({})")
         return op
 
+    whole = re.match(r"v(mv|l|s)([1248])r", name)
+    count = int(whole[2]) if whole else 1
     description = (
         "VTYPE determines element widths and grouping. VSTART is cleared on completion. "
         "A destination input supplies undisturbed lanes and accumulator elements."
@@ -668,8 +671,14 @@ def vector_op(name, record):
         group = "VectorFixed"
     else:
         group = "VectorInteger"
+    if whole:
+        description = "Transfer whole vector registers, independently of VL and VTYPE."
     op = Operation(group, name, description)
-    if "vd" in fields:
+    if count > 1 and "vd" in fields:
+        op.setup = f"Value dest = vectorGroup(rd, {count});"
+        op.arg("old", V, "b.load(dest)")
+        op.returns(V, "getElementTypeOrSelf(dest.getType())", "b.store(dest, {})")
+    elif "vd" in fields:
         op.arg("old", V, "v(rd)")
         op.returns(V, "arch.getV(rd).getType()", "b.store(arch.getV(rd), {})")
     elif name == "vfmv_f_s":
@@ -677,14 +686,14 @@ def vector_op(name, record):
     elif "rd" in fields:
         op.returns(X, "word", "writeX({})")
     if "vs3" in fields:
-        op.arg("data", V, "v(rd)")
+        op.arg("data", V, f"b.load(vectorGroup(rd, {count}))" if count > 1 else "v(rd)")
     if mem:
         # Indexed forms encode the index width. SEW determines the data width.
         width = re.search(r"e(8|16|32|64)", name)
         size = width[1] if width else 8
         op.arg(
             "base",
-            REF,
+            f"RISCV_Memory<{size}>",
             f"b.deref(b.getIntegerType({size}), x(rs1))",
             READ if opcode == 7 else WRITE,
         )
@@ -695,7 +704,9 @@ def vector_op(name, record):
         if "rs2" in fields:
             op.arg("stride", X, "x(rs2)")
     if "vs2" in fields:
-        op.arg("vs2", V, "v(rs2)")
+        op.arg(
+            "vs2", V, f"b.load(vectorGroup(rs2, {count}))" if count > 1 else "v(rs2)"
+        )
     if "vs2x8" in fields:
         op.arg("vs2", V, "v(rs2 & 24)")
         op.arg("column", "BIR_IntegerAttr", "b.getI8IntegerAttr(field(22,20))")
@@ -713,7 +724,7 @@ def vector_op(name, record):
         op.arg("immediate", X, "imm((field(26,26) << 5) | rs1)")
     if name.endswith(("_vvm", "_vxm", "_vim", "_vfm")):
         op.arg("carry" if "merge" not in name else "selector", V, "v(0)")
-    if not re.match(r"v(mv|l|s)[1248]r", name):
+    if not whole:
         op.control("length", 0xC20, UPDATE if "ff_v" in name else READ)
         op.control("vtype", 0xC21)
     op.control("start", 8, UPDATE)
@@ -790,10 +801,10 @@ struct {group}Lifter : ExtensionLifter {{
             file=out,
         )
         for name, op in operations.items():
-            print(
-                f"    case Opcode::{name.upper()}:\n      return {op.build()};",
-                file=out,
-            )
+            print(f"    case Opcode::{name.upper()}: {{", file=out)
+            if isinstance(op, Operation) and op.setup:
+                print(f"      {op.setup}", file=out)
+            print(f"      return {op.build()};\n    }}", file=out)
         print(
             f"""    default:
       llvm_unreachable("unexpected instruction in {group}");
@@ -828,7 +839,7 @@ def generate(output, directory, bases, extensions):
         fields = record["variable_fields"]
         if name.startswith("fence"):
             fields = []
-        if name.startswith(("vf", "fli_")):
+        if name.startswith(("vf", "fli_")) and name != "vfirst_m":
             fields = [f for f in fields if f not in ("rs1", "rd")]
         callback = ""
         if op:
@@ -1038,6 +1049,15 @@ def generate(output, directory, bases, extensions):
             if feature not in extensions:
                 continue
             op = vector_op(name, record)
+            whole = re.match(r"v(mv|l|s)([248])r", name)
+            if whole:
+                # The low log2(NREG) bits must be zero, for both source
+                # and destination in the whole-register move forms.
+                low = int(whole[2]) - 1
+                mask = int(record["mask"], 0) | low << 7
+                if whole[1] == "mv":
+                    mask |= low << 20
+                record = dict(record, mask=hex(mask))
             for width in widths:
                 if width == 32 and "ei64" in name:
                     continue

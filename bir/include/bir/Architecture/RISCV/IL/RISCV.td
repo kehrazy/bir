@@ -11,6 +11,19 @@
 
 include "bir/Architecture/RISCV/IL/RISCVBase.td"
 
+def RISCV_VectorGroup : Op<RISCV, "group", [NoMemoryEffect]> {
+  let summary = "Address an aligned group of whole vector registers";
+  let description = [{
+    The first dimension selects a physical register. The second selects a
+    byte within that register. Whole-register transfers use a fixed group
+    size independently of VL and VTYPE.
+  }];
+  let arguments = (ins Variadic<RISCV_VReg>:$registers);
+  let results = (outs BIR_Ref:$result);
+  let assemblyFormat = "`(` $registers `)` `:` type($result) attr-dict";
+  let hasVerifier = 1;
+}
+
 def RISCV_RegisterPair : Op<RISCV, "pair", [NoMemoryEffect,
     PredOpTrait<"expected two equal-width halves and a double-width reference",
       CPred<"$low.getType() == $high.getType() && "

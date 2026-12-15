@@ -119,6 +119,7 @@ public:
     return arch.getX(field < 2 ? 8 + field : 16 + field);
   }
   Instruction *tableJump();
+  Value vectorGroup(unsigned base, unsigned count);
   Value v(unsigned index) { return b.load(arch.getV(index)); }
   Value f(unsigned index) { return b.load(arch.getF(index)); }
   Value csr(unsigned index) { return arch.getCSR(index); }

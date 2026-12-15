@@ -1,0 +1,24 @@
+// RUN: bir-opt --arch=riscv --riscv-isa=rv64iv --split-input-file --verify-diagnostics %s
+
+// expected-error @+1 {{expected 2, 4 or 8 vector registers}}
+riscv.group(v0, v1, v2) : ref<vector<3x16xi8>>
+
+// -----
+
+// expected-error @+1 {{expected one row per register in the group}}
+riscv.group(v0, v1) : ref<vector<4x16xi8>>
+
+// -----
+
+// expected-error @+1 {{expected equally sized vector registers}}
+riscv.group(v0, short : vector<8xi8>) : ref<vector<2x16xi8>>
+
+// -----
+
+// expected-error @+1 {{expected two equal-width halves and a double-width reference}}
+riscv.pair(x10, x11) : ref<i64>
+
+// -----
+
+// expected-error @+1 {{result must match the destination register}}
+riscv.vadd_vv(load(v4), load(v2), load(v3), vl, vtype, vstart) : vector<8xi8>

@@ -1,0 +1,17 @@
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64iv --hex %s | bir-opt --arch=riscv --riscv-isa=rv64iv --verify-roundtrip | FileCheck %s
+# RUN: echo '87 62 85 22' | not bir-lift --arch=riscv --riscv-isa=rv64iv --hex 2>&1 | FileCheck %s --check-prefix=MISALIGNED
+# RUN: echo '57 b4 50 9e' | not bir-lift --arch=riscv --riscv-isa=rv64iv --hex 2>&1 | FileCheck %s --check-prefix=MISALIGNED
+
+# MISALIGNED: error: invalid instruction
+# CHECK: riscv.group(v4, v5) : ref<vector<2x16xi8>> = riscv.vl2re32_v(
+# CHECK-SAME: [load(x10)] : i32, vstart)
+# CHECK-NEXT: riscv.group(v8, v9) : ref<vector<2x16xi8>> = riscv.vmv2r_v(
+# CHECK-SAME: load(riscv.group(v4, v5) : ref<vector<2x16xi8>>), vstart)
+# CHECK-NEXT: riscv.vs2r_v(load(riscv.group(v8, v9) : ref<vector<2x16xi8>>), [load(x11)] : i8, vstart)
+# CHECK-NEXT: riscv.group(v16, v17, v18, v19) : ref<vector<4x16xi8>> = riscv.vmv4r_v(
+# CHECK-NEXT: riscv.group(v24, v25, v26, v27, v28, v29, v30, v31) : ref<vector<8x16xi8>> = riscv.vmv8r_v(
+07 62 85 22  # vl2re32.v v4,(a0)
+57 b4 40 9e  # vmv2r.v v8,v4
+27 84 85 22  # vs2r.v v8,(a1)
+57 b8 81 9e  # vmv4r.v v16,v8
+57 bc 03 9f  # vmv8r.v v24,v16
