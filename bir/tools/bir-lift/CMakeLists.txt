@@ -5,11 +5,13 @@ add_bir_tool(bir-lift
 
   DEPENDS
   BIRArchitectureIncGen
+  BIRRISCVEnumsIncGen
   BIRX86IncGen
   )
 
 target_link_libraries(bir-lift PRIVATE
   BIRArchitectureRegistry
   BIRIR
+  BIRRISCV
   BIRX86
   )

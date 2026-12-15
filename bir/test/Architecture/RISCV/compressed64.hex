@@ -1,0 +1,16 @@
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64ic --hex %s | bir-opt --arch=riscv --riscv-isa=rv64ic --verify-roundtrip | FileCheck %s
+
+# CHECK: x10 = load([load(x11) + 248] : i64)
+# CHECK-NEXT: [load(x11) + 248] : i64 = load(x10)
+# CHECK-NEXT: x10 = sext(trunc(load(x10)) : i32 + -1) : i64
+# CHECK-NEXT: x10 = sext(trunc(load(x10)) : i32 - trunc(load(x11)) : i32) : i64
+# CHECK-NEXT: x10 = sext(trunc(load(x10)) : i32 + trunc(load(x11)) : i32) : i64
+# CHECK-NEXT: x10 = load([load(x2) + 504] : i64)
+# CHECK-NEXT: [load(x2) + 504] : i64 = load(x10)
+e8 7d  # c.ld a0,248(a1)
+e8 fd  # c.sd a0,248(a1)
+7d 35  # c.addiw a0,-1
+0d 9d  # c.subw a0,a1
+2d 9d  # c.addw a0,a1
+7e 75  # c.ldsp a0,504(sp)
+aa ff  # c.sdsp a0,504(sp)

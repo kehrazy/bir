@@ -1,0 +1,23 @@
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64im --hex %s | bir-opt --arch=riscv --riscv-isa=rv64im --verify-roundtrip | FileCheck %s
+# RUN: not bir-lift --arch=riscv --riscv-isa=rv64i_zmmul --hex %s 2>&1 | FileCheck %s --check-prefix=MUL
+
+# CHECK: x10 = load(x11) * load(x12)
+# CHECK-NEXT: x10 = mulsi_extended(load(x11), load(x12))#1
+# CHECK-NEXT: x10 = mului_extended(load(x11), load(x12))#1
+# CHECK-NEXT: x10 = trunc(sext(load(x11)) : i128 * zext(load(x12)) : i128 u>> 64) : i64
+33 85 c5 02  # mul a0,a1,a2
+33 95 c5 02  # mulh a0,a1,a2
+33 b5 c5 02  # mulhu a0,a1,a2
+33 a5 c5 02  # mulhsu a0,a1,a2
+
+# Zmmul decodes all four multiplies and stops at DIV.
+# MUL: loc(bytes<0x10, 4>): error: invalid instruction
+# CHECK: x10 = select(load(x12) == 0, -1 : i64, divsi(
+# CHECK-SAME: select(load(x12) == 0 | load(x11) == -9223372036854775808 & load(x12) == -1, 1 : i64, load(x12))
+# CHECK: divui(load(x11), select(load(x12) == 0, 1 : i64, load(x12))
+# CHECK: x10 = select(load(x12) == 0, load(x11), remsi(
+# CHECK: x10 = select(load(x12) == 0, load(x11), remui(
+33 c5 c5 02  # div a0,a1,a2
+33 d5 c5 02  # divu a0,a1,a2
+33 e5 c5 02  # rem a0,a1,a2
+33 f5 c5 02  # remu a0,a1,a2

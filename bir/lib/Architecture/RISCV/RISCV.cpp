@@ -86,8 +86,8 @@ RISCV::decode(ArrayRef<uint8_t> bytes, uint64_t address, Attribute view) const {
   ByteRangeLoc loc = location(size);
   for (const auto &pattern : decoder->groups[Decoder::getGroup(bits)])
     if ((bits & pattern.mask) == pattern.match)
-      return DecodedInstruction{this, loc, pattern.opcode, pattern.mnemonic,
-                                bits};
+      return riscv::decodeOperands(*this, loc, pattern.opcode, pattern.mnemonic,
+                                   bits);
   return emitError(loc, "invalid instruction for the selected RISC-V ISA");
 }
 

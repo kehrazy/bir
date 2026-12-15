@@ -1,0 +1,84 @@
+# RUN: bir-lift --arch=riscv --riscv-isa=rv32i --hex --base-address=4096 %s | bir-opt --arch=riscv --riscv-isa=rv32i --verify-roundtrip | FileCheck %s --check-prefix=RV32
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64i --hex --base-address=4096 %s | bir-opt --arch=riscv --riscv-isa=rv64i --verify-roundtrip | FileCheck %s --check-prefix=RV64
+
+# LUI sign-extends bit 31. AUIPC and JAL use the instruction address.
+# RV32: x10 = -2147483648
+# RV32-NEXT: x10 = 12292
+# RV32-NEXT: call 4112 : i32
+# RV32-NEXT: return
+# RV64: x10 = -2147483648
+# RV64-NEXT: x10 = 12292
+# RV64-NEXT: call 4112 : i64
+37 05 00 80  # lui a0,0x80000
+17 25 00 00  # auipc a0,2
+ef 00 80 00  # jal ra,8
+67 80 00 00  # jalr zero,0(ra)
+
+# RV32: scf.if (load(x11) == load(x12)) {
+# RV32-NEXT: jump 4120 : i32
+# RV32: scf.if (load(x11) == load(x12) ^ 1) {
+# RV32-NEXT: jump 4108 : i32
+# RV32: scf.if (load(x11) s< load(x12))
+# RV32: scf.if (load(x11) s< load(x12) ^ 1)
+# RV32: scf.if (load(x11) u< load(x12))
+# RV32: scf.if (load(x11) u< load(x12) ^ 1)
+63 84 c5 00  # beq a1,a2,8
+e3 9c c5 fe  # bne a1,a2,-8
+63 c4 c5 00  # blt a1,a2,8
+63 d4 c5 00  # bge a1,a2,8
+63 e4 c5 00  # bltu a1,a2,8
+63 f4 c5 00  # bgeu a1,a2,8
+
+# RV32: x10 = sext(load([load(x2) + -1] : i8)) : i32
+# RV32: x10 = load([load(x2) + 4] : i32)
+# RV32: x10 = zext(load([load(x2) + 2] : i16)) : i32
+# RV32: [load(x2) + -4] : i32 = load(x10)
+# RV64: x10 = sext(load([load(x2) + 4] : i32)) : i64
+# RV64: [load(x2) + -4] : i32 = trunc(load(x10)) : i32
+03 05 f1 ff  # lb a0,-1(sp)
+03 15 21 00  # lh a0,2(sp)
+03 25 41 00  # lw a0,4(sp)
+03 45 11 00  # lbu a0,1(sp)
+03 55 21 00  # lhu a0,2(sp)
+a3 0f a1 fe  # sb a0,-1(sp)
+23 1f a1 fe  # sh a0,-2(sp)
+23 2e a1 fe  # sw a0,-4(sp)
+
+# SLTIU still sign-extends the immediate before the unsigned comparison.
+# RV32: x10 = load(x11) + -2048
+# RV32-NEXT: x10 = zext(load(x11) s< -1) : i32
+# RV32-NEXT: x10 = zext(load(x11) u< -1) : i32
+# RV32: x10 = load(x11) s>> 7
+13 85 05 80  # addi a0,a1,-2048
+13 a5 f5 ff  # slti a0,a1,-1
+13 b5 f5 ff  # sltiu a0,a1,-1
+13 c5 f5 ff  # xori a0,a1,-1
+13 e5 75 00  # ori a0,a1,7
+13 f5 f5 00  # andi a0,a1,15
+13 95 75 00  # slli a0,a1,7
+13 d5 75 00  # srli a0,a1,7
+13 d5 75 40  # srai a0,a1,7
+
+# RV32: x10 = load(x11) + load(x12)
+# RV32-NEXT: x10 = load(x11) - load(x12)
+# RV32-NEXT: x10 = load(x11) << (load(x12) & 31)
+# RV64: x10 = load(x11) << (load(x12) & 63)
+# RV64: x10 = load(x11) u>> (load(x12) & 63)
+# RV64-NEXT: x10 = load(x11) s>> (load(x12) & 63)
+33 85 c5 00  # add a0,a1,a2
+33 85 c5 40  # sub a0,a1,a2
+33 95 c5 00  # sll a0,a1,a2
+33 a5 c5 00  # slt a0,a1,a2
+33 b5 c5 00  # sltu a0,a1,a2
+33 c5 c5 00  # xor a0,a1,a2
+33 d5 c5 00  # srl a0,a1,a2
+33 d5 c5 40  # sra a0,a1,a2
+33 e5 c5 00  # or a0,a1,a2
+33 f5 c5 00  # and a0,a1,a2
+
+# RV32: riscv.fence 0 : i8, 3 : i8, 3 : i8
+# RV32-NEXT: trap zext(? : i2) : i8 + 8
+# RV32-NEXT: trap 3 : i8
+0f 00 30 03  # fence rw,rw
+73 00 00 00  # ecall
+73 00 10 00  # ebreak

@@ -1,0 +1,10 @@
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64i_zicond_zifencei --hex %s | bir-opt --arch=riscv --riscv-isa=rv64i_zicond_zifencei --verify-roundtrip | FileCheck %s
+# RUN: not bir-lift --arch=riscv --riscv-isa=rv64i_zicond --hex %s 2>&1 | FileCheck %s --check-prefix=NOFENCE
+
+# CHECK: x10 = select(load(x12) == 0, 0 : i64, load(x11)) : i64
+# CHECK-NEXT: x10 = select(load(x12) == 0, load(x11), 0 : i64) : i64
+# CHECK-NEXT: riscv.fence_i
+# NOFENCE: loc(bytes<0x8, 4>): error: invalid instruction
+33 d5 c5 0e  # czero.eqz a0,a1,a2
+33 f5 c5 0e  # czero.nez a0,a1,a2
+0f 10 00 00  # fence.i

@@ -14,6 +14,10 @@
 namespace bir::riscv {
 #define GET_RISCV_OPCODES
 #include "bir/Architecture/RISCV/RISCVDecoder.inc"
+
+FailureOr<RISCV::DecodedInstruction>
+decodeOperands(const RISCV &arch, ByteRangeLoc loc, Opcode opcode,
+               StringRef mnemonic, uint32_t bits);
 } // namespace bir::riscv
 
 #endif // BIR_LIB_ARCHITECTURE_RISCV_RISCVDECODER_H

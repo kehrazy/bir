@@ -6,11 +6,13 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "bir/Architecture/RISCV/RISCVOptions.h"
 #include "bir/Architecture/X86/X86.h"
 #include "bir/Architecture/X86/X86Options.h"
 #include "bir/IR/Verifier.h"
 #include "bir/Tools/ArchitectureRegistry.h"
 #include "llvm/ADT/StringExtras.h"
+#include "llvm/ADT/TypeSwitch.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/InitLLVM.h"
 #include "llvm/Support/MemoryBuffer.h"
@@ -57,9 +59,10 @@ static LogicalResult readHex(llvm::SourceMgr &mgr, StringRef input,
 
 /// Keep one stream across instruction boundaries so that conditional effects
 /// see preceding flag writes. A decode failure has no reliable next address.
-static LogicalResult lift(X86 *arch, ArrayRef<uint8_t> bytes) {
+template <typename Arch, typename Lift>
+static LogicalResult liftStream(Arch *arch, ArrayRef<uint8_t> bytes,
+                                Lift lift) {
   OpBuilder builder(arch->getContext());
-  X86::InstructionStream stream(*arch);
   OpPrintingFlags flags;
   flags.assumeVerified()
       .printGenericOpForm(printGeneric)
@@ -68,12 +71,15 @@ static LogicalResult lift(X86 *arch, ArrayRef<uint8_t> bytes) {
     auto inst = arch->decode(bytes.drop_front(offset), baseAddress + offset);
     if (failed(inst))
       return failure();
-    auto root = stream.lift(*inst, builder);
+    auto root = lift(*inst, builder);
     if (failed(root) || failed(verify(*root)))
       return failure();
-    if (showInst)
-      llvm::outs() << "// " << inst->getMnemonic() << ' '
-                   << inst->getIFormName() << '\n';
+    if (showInst) {
+      llvm::outs() << "// " << inst->getMnemonic();
+      if constexpr (std::is_same_v<Arch, X86>)
+        llvm::outs() << ' ' << inst->getIFormName();
+      llvm::outs() << '\n';
+    }
     (*root)->print(llvm::outs(), flags);
     llvm::outs() << '\n';
     offset += inst->loc.getLength();
@@ -81,9 +87,29 @@ static LogicalResult lift(X86 *arch, ArrayRef<uint8_t> bytes) {
   return success();
 }
 
+static LogicalResult lift(Architecture *arch, ArrayRef<uint8_t> bytes) {
+  return llvm::TypeSwitch<Architecture *, LogicalResult>(arch)
+      .Case<X86>([&](X86 *x86) {
+        X86::InstructionStream stream(*x86);
+        return liftStream(x86, bytes, [&](const auto &inst, OpBuilder &b) {
+          return stream.lift(inst, b);
+        });
+      })
+      .Case<RISCV>([&](RISCV *riscv) {
+        return liftStream(riscv, bytes, [](const auto &inst, OpBuilder &b) {
+          return inst.lift(b);
+        });
+      })
+      .Default([](Architecture *arch) -> LogicalResult {
+        return emitError(UnknownLoc::get(arch->getContext()))
+               << "no lifter for architecture '" << arch->getName() << "'";
+      });
+}
+
 int main(int argc, char **argv) {
   llvm::InitLLVM init(argc, argv);
   registerX86Architecture();
+  registerRISCVArchitecture();
   ArchitectureCLParser architecture("arch", "Architecture to decode");
   cl::ParseCommandLineOptions(argc, argv, "BIR instruction lifter\n");
   BIRContext context;
@@ -91,7 +117,7 @@ int main(int argc, char **argv) {
   DialectRegistry registry;
   if (failed(architecture.addToRegistry(registry, loc, /*defaultArch=*/"x86")))
     return 1;
-  auto *arch = static_cast<X86 *>(registry.loadArchitecture(&context));
+  Architecture *arch = registry.loadArchitecture(&context);
   auto input = llvm::MemoryBuffer::getFileOrSTDIN(inputFilename);
   if (!input) {
     emitError(loc) << inputFilename.getValue() << ": "

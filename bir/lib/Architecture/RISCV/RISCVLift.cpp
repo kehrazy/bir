@@ -1,0 +1,344 @@
+//===- RISCVLift.cpp - Lift RISC-V instructions to BIR --------------------===//
+//
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+
+#include "RISCVDecoder.h"
+#include "bir/Architecture/RISCV/IL/RISCV.h"
+#include "bir/Dialect/SCF/IR/SCFOps.h"
+#include "bir/IR/BuiltinOps.h"
+
+using namespace bir;
+using namespace bir::riscv;
+
+namespace {
+/// Compressed and ordinary instructions share the same operand semantics.
+/// Keep address arithmetic at XLEN, even for narrow loads and word operations.
+class Lifter {
+public:
+  Lifter(const RISCV::DecodedInstruction &inst, OpBuilder &builder)
+      : inst(inst), b(inst.loc, builder),
+        word(b.getIntegerType(inst.arch->getISA().getXLen())) {}
+
+  Instruction *lift();
+
+private:
+  Value read(unsigned index) {
+    if (!index)
+      return b.constant(word, 0);
+    return b.load(inst.arch->getX(index));
+  }
+  Value lhs() { return read(inst.rs1); }
+  Value rhs() { return read(inst.rs2); }
+  Value imm() { return b.constant(word, inst.immediate); }
+  Value addImmediate() {
+    if (!inst.rs1)
+      return imm();
+    if (!inst.immediate)
+      return lhs();
+    return b.add(lhs(), imm());
+  }
+  Instruction *write(Value result) {
+    if (!inst.rd)
+      return b.nop();
+    return b.store(inst.arch->getX(inst.rd), result);
+  }
+
+  /// All RV64 word operations sign-extend their low 32 bits, including
+  /// the unsigned divides, remainders and logical shifts.
+  Instruction *writeWord(Value result) { return write(b.sext(word, result)); }
+
+  Instruction *load(unsigned width, bool signExtend = true) {
+    auto value = b.load(b.deref(b.getIntegerType(width), addImmediate()));
+    // A load to x0 can still fault or access a device.
+    if (!inst.rd)
+      return value;
+    if (width == word.getWidth())
+      return write(value);
+    if (signExtend)
+      return write(b.sext(word, value));
+    return write(b.zext(word, value));
+  }
+  Instruction *store(unsigned width) {
+    IntegerType element = b.getIntegerType(width);
+    Value value = rhs();
+    if (element != word)
+      value = b.trunc(element, value);
+    return b.store(b.deref(element, addImmediate()), value);
+  }
+
+  Value notBit(Value value) {
+    return b.bitXor(value, b.constant(b.getI1Type(), 1));
+  }
+  Value pcRelative() {
+    return b.constant(word, inst.loc.getOffset() + inst.immediate);
+  }
+  Instruction *branch(Value condition);
+  Instruction *jump();
+  Instruction *divide(bool isSigned, bool remainder, bool narrow);
+
+  const RISCV::DecodedInstruction &inst;
+  ImplicitLocOpBuilder b;
+  IntegerType word;
+};
+} // namespace
+
+Instruction *Lifter::branch(Value condition) {
+  return b.create<scf::If>(condition, [&](OpBuilder &, Location) {
+    // A misaligned target traps only on the taken path.
+    jump();
+  });
+}
+
+Instruction *Lifter::jump() {
+  bool indirect = inst.opcode == Opcode::JALR;
+  bool link = inst.opcode == Opcode::JAL || indirect;
+  if (indirect && !inst.rd && (inst.rs1 == 1 || inst.rs1 == 5) &&
+      !inst.immediate)
+    return b.ret();
+
+  bool compressed = inst.arch->getISA().hasExtension(Extension::Zca);
+  bool dynamic = indirect && inst.rs1;
+  Value target;
+  if (dynamic) {
+    target = b.bitAnd(addImmediate(), b.constant(word, -2));
+  } else {
+    uint64_t dest = indirect ? uint64_t(inst.immediate & ~1)
+                             : inst.loc.getOffset() + inst.immediate;
+    if (!compressed && (dest & 2))
+      return b.trap(b.constant(b.getI8Type(), 0));
+    target = b.constant(word, dest);
+  }
+
+  auto transfer = [&]() -> Instruction * {
+    if (!link || !inst.rd)
+      return b.jump(target);
+    if (inst.rd == 1 || inst.rd == 5)
+      return b.call(target);
+    // JAL and JALR can also write an arbitrary link register.
+    return b.create<scf::ExecuteRegion>([&](OpBuilder &, Location) {
+      write(b.constant(word, inst.loc.getOffset() + inst.loc.getLength()));
+      b.jump(target);
+    });
+  };
+  if (compressed || !dynamic)
+    return transfer();
+  Value aligned =
+      b.eq(b.bitAnd(target, b.constant(word, 2)), b.constant(word, 0));
+  return b.create<scf::If>(
+      aligned, [&](OpBuilder &, Location) { transfer(); },
+      [&](OpBuilder &, Location) { b.trap(b.constant(b.getI8Type(), 0)); });
+}
+
+/// The shared division operations are undefined for a zero divisor and
+/// signed overflow. Select a safe divisor before evaluating either operation.
+Instruction *Lifter::divide(bool isSigned, bool remainder, bool narrow) {
+  IntegerType type = narrow ? b.getI32Type() : word;
+  Value dividend = lhs(), divisor = rhs();
+  if (narrow) {
+    dividend = b.trunc(type, dividend);
+    divisor = b.trunc(type, divisor);
+  }
+  Value zero = b.constant(type, 0);
+  Value minusOne = b.constant(type, -1);
+  Value byZero = b.eq(divisor, zero);
+  Value exceptional = byZero;
+  if (isSigned) {
+    auto min = APInt::getSignedMinValue(type.getWidth());
+    Value overflow =
+        b.bitAnd(b.eq(dividend, b.constant(b.getIntegerAttr(type, min))),
+                 b.eq(divisor, minusOne));
+    exceptional = b.bitOr(exceptional, overflow);
+  }
+  Value safe = b.select(exceptional, b.constant(type, 1), divisor);
+  // Dividing the minimum signed integer by 1 also yields the specified
+  // overflow quotient and a remainder of zero.
+  Value result;
+  if (remainder)
+    result = isSigned ? b.remsi(dividend, safe).getResult()
+                      : b.remui(dividend, safe).getResult();
+  else
+    result = isSigned ? b.divsi(dividend, safe).getResult()
+                      : b.divui(dividend, safe).getResult();
+  result = b.select(byZero, remainder ? dividend : minusOne, result);
+  return narrow ? writeWord(result) : write(result);
+}
+
+Instruction *Lifter::lift() {
+  auto low = [&](Value value) -> Value {
+    return b.trunc(b.getI32Type(), value);
+  };
+  auto shift = [&]() -> Value {
+    return b.bitAnd(rhs(), b.constant(word, word.getWidth() - 1));
+  };
+  auto wordShift = [&]() -> Value {
+    return b.bitAnd(low(rhs()), b.constant(b.getI32Type(), 31));
+  };
+  auto wordImm = [&]() -> Value {
+    return b.constant(b.getI32Type(), inst.immediate);
+  };
+  switch (inst.opcode) {
+  case Opcode::LUI:
+    return write(imm());
+  case Opcode::AUIPC:
+    return write(pcRelative());
+  case Opcode::JAL:
+  case Opcode::JALR:
+    return jump();
+  case Opcode::BEQ:
+    return branch(b.eq(lhs(), rhs()));
+  case Opcode::BNE:
+    return branch(notBit(b.eq(lhs(), rhs())));
+  case Opcode::BLT:
+    return branch(b.slt(lhs(), rhs()));
+  case Opcode::BGE:
+    return branch(notBit(b.slt(lhs(), rhs())));
+  case Opcode::BLTU:
+    return branch(b.ult(lhs(), rhs()));
+  case Opcode::BGEU:
+    return branch(notBit(b.ult(lhs(), rhs())));
+  case Opcode::LB:
+    return load(8);
+  case Opcode::LH:
+    return load(16);
+  case Opcode::LW:
+    return load(32);
+  case Opcode::LD:
+    return load(64);
+  case Opcode::LBU:
+    return load(8, false);
+  case Opcode::LHU:
+    return load(16, false);
+  case Opcode::LWU:
+    return load(32, false);
+  case Opcode::SB:
+    return store(8);
+  case Opcode::SH:
+    return store(16);
+  case Opcode::SW:
+    return store(32);
+  case Opcode::SD:
+    return store(64);
+  case Opcode::ADD:
+    if (!inst.rs1)
+      return write(rhs());
+    return write(b.add(lhs(), rhs()));
+  case Opcode::ADDI:
+    return write(addImmediate());
+  case Opcode::SUB:
+    return write(b.sub(lhs(), rhs()));
+  case Opcode::SLT:
+    return write(b.zext(word, b.slt(lhs(), rhs())));
+  case Opcode::SLTI:
+    return write(b.zext(word, b.slt(lhs(), imm())));
+  case Opcode::SLTU:
+    return write(b.zext(word, b.ult(lhs(), rhs())));
+  case Opcode::SLTIU:
+    return write(b.zext(word, b.ult(lhs(), imm())));
+  case Opcode::AND:
+    return write(b.bitAnd(lhs(), rhs()));
+  case Opcode::ANDI:
+    return write(b.bitAnd(lhs(), imm()));
+  case Opcode::OR:
+    return write(b.bitOr(lhs(), rhs()));
+  case Opcode::ORI:
+    return write(b.bitOr(lhs(), imm()));
+  case Opcode::XOR:
+    return write(b.bitXor(lhs(), rhs()));
+  case Opcode::XORI:
+    return write(b.bitXor(lhs(), imm()));
+  case Opcode::SLL:
+    return write(b.shl(lhs(), shift()));
+  case Opcode::SLLI:
+    return write(b.shl(lhs(), imm()));
+  case Opcode::SRL:
+    return write(b.lshr(lhs(), shift()));
+  case Opcode::SRLI:
+    return write(b.lshr(lhs(), imm()));
+  case Opcode::SRA:
+    return write(b.ashr(lhs(), shift()));
+  case Opcode::SRAI:
+    return write(b.ashr(lhs(), imm()));
+  case Opcode::ADDW:
+    return writeWord(b.add(low(lhs()), low(rhs())));
+  case Opcode::ADDIW:
+    return writeWord(b.add(low(lhs()), wordImm()));
+  case Opcode::SUBW:
+    return writeWord(b.sub(low(lhs()), low(rhs())));
+  case Opcode::SLLW:
+    return writeWord(b.shl(low(lhs()), wordShift()));
+  case Opcode::SLLIW:
+    return writeWord(b.shl(low(lhs()), wordImm()));
+  case Opcode::SRLW:
+    return writeWord(b.lshr(low(lhs()), wordShift()));
+  case Opcode::SRLIW:
+    return writeWord(b.lshr(low(lhs()), wordImm()));
+  case Opcode::SRAW:
+    return writeWord(b.ashr(low(lhs()), wordShift()));
+  case Opcode::SRAIW:
+    return writeWord(b.ashr(low(lhs()), wordImm()));
+  case Opcode::MUL:
+    return write(b.mul(lhs(), rhs()));
+  case Opcode::MULW:
+    return writeWord(b.mul(low(lhs()), low(rhs())));
+  case Opcode::MULH:
+    return write(b.mulsiExtended(lhs(), rhs())->getResult(1));
+  case Opcode::MULHU:
+    return write(b.muluiExtended(lhs(), rhs())->getResult(1));
+  case Opcode::MULHSU: {
+    auto wide = b.getIntegerType(word.getWidth() * 2);
+    Value full = b.mul(b.sext(wide, lhs()), b.zext(wide, rhs()));
+    return write(
+        b.trunc(word, b.lshr(full, b.constant(wide, word.getWidth()))));
+  }
+  case Opcode::DIV:
+  case Opcode::DIVU:
+  case Opcode::DIVW:
+  case Opcode::DIVUW:
+  case Opcode::REM:
+  case Opcode::REMU:
+  case Opcode::REMW:
+  case Opcode::REMUW: {
+    Opcode op = inst.opcode;
+    bool isSigned = op == Opcode::DIV || op == Opcode::DIVW ||
+                    op == Opcode::REM || op == Opcode::REMW;
+    bool remainder = op == Opcode::REM || op == Opcode::REMU ||
+                     op == Opcode::REMW || op == Opcode::REMUW;
+    bool narrow = op == Opcode::DIVW || op == Opcode::DIVUW ||
+                  op == Opcode::REMW || op == Opcode::REMUW;
+    return divide(isSigned, remainder, narrow);
+  }
+  case Opcode::CZERO_EQZ:
+  case Opcode::CZERO_NEZ: {
+    Value zero = b.constant(word, 0);
+    Value cond = b.eq(rhs(), zero);
+    if (inst.opcode == Opcode::CZERO_EQZ)
+      return write(b.select(cond, zero, lhs()));
+    return write(b.select(cond, lhs(), zero));
+  }
+  case Opcode::ECALL:
+    return b.trap(b.add(b.zext(b.getI8Type(), b.unknown(b.getI2Type())), 8));
+  case Opcode::EBREAK:
+    return b.trap(b.constant(b.getI8Type(), 3));
+  case Opcode::FENCE: {
+    unsigned fields = inst.immediate;
+    return b.create<Fence>(b.getI8IntegerAttr((fields >> 8) & 15),
+                           b.getI8IntegerAttr((fields >> 4) & 15),
+                           b.getI8IntegerAttr(fields & 15));
+  }
+  case Opcode::FENCE_I:
+    return b.create<FenceI>();
+  default:
+    llvm_unreachable("unexpected RISC-V base opcode");
+  }
+}
+
+FailureOr<Instruction *>
+RISCV::DecodedInstruction::lift(OpBuilder &builder) const {
+  if (builder.getContext() != arch->getContext())
+    return emitError(loc, "cannot lift into a different context");
+  return Lifter(*this, builder).lift();
+}

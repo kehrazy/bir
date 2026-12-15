@@ -35,6 +35,9 @@ class X86 final : public Architecture {
 public:
   X86(BIRContext *context, x86::Mode mode, x86::Features features = {});
 
+  static bool classof(const Architecture *arch) {
+    return arch->getTypeID() == TypeID::get<X86>();
+  }
   static void profile(llvm::FoldingSetNodeID &id, x86::Mode mode,
                       x86::Features features = {}) {
     id.AddInteger(static_cast<unsigned>(mode));

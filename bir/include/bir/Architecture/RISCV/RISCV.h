@@ -26,6 +26,9 @@ public:
   explicit RISCV(BIRContext *context, riscv::ISA isa = {},
                  riscv::Features features = {});
   ~RISCV() override;
+  static bool classof(const Architecture *arch) {
+    return arch->getTypeID() == TypeID::get<RISCV>();
+  }
   static void profile(llvm::FoldingSetNodeID &id, const riscv::ISA &isa = {},
                       riscv::Features features = {});
   const riscv::ISA &getISA() const { return isa; }
@@ -39,9 +42,12 @@ public:
     ByteRangeLoc loc;
     riscv::Opcode opcode;
     StringRef mnemonic;
-    uint32_t bits;
+    /// Compressed instructions use the operands of their base expansion.
+    unsigned rd, rs1, rs2;
+    int32_t immediate;
 
     StringRef getMnemonic() const { return mnemonic; }
+    FailureOr<Instruction *> lift(OpBuilder &builder) const;
   };
 
   /// Decode one instruction at the given address. The result owns the

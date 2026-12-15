@@ -1,0 +1,20 @@
+# RUN: bir-lift --arch=riscv --riscv-isa=rv32imc --hex %s | bir-opt --arch=riscv --riscv-isa=rv32imc --verify-roundtrip | FileCheck %s --check-prefix=RV32
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64imc --hex %s | bir-opt --arch=riscv --riscv-isa=rv64imc --verify-roundtrip | FileCheck %s --check-prefix=RV64
+# RUN: not bir-lift --arch=riscv --riscv-isa=rv64im --hex %s 2>&1 | FileCheck %s --check-prefix=NOC
+# RUN: not bir-lift --arch=riscv --riscv-isa=rv64ic --hex %s 2>&1 | FileCheck %s --check-prefix=NOM
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64imc --riscv-abi-names --show-inst --hex %s | FileCheck %s --check-prefix=ABI
+
+# The first parcel encodes C.JAL on RV32 and C.ADDIW on RV64.
+# RV32: call 16 : i32
+# RV64: x16 = sext(trunc(load(x16)) : i32 + 0) : i64
+# RV64-NEXT: x10 = load(x11) * load(x12)
+# RV64-NEXT: return
+# ABI: // c.addiw
+# ABI-NEXT: a6 = sext(trunc(load(a6)) : i32 + 0) : i64
+# ABI-NEXT: // mul
+# ABI-NEXT: a0 = load(a1) * load(a2)
+# NOC: loc(bytes<0x0, 2>): error: invalid instruction
+# NOM: loc(bytes<0x2, 4>): error: invalid instruction
+01 28
+33 85 c5 02
+82 80

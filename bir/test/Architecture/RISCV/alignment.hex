@@ -1,0 +1,27 @@
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64i --hex %s | bir-opt --arch=riscv --riscv-isa=rv64i --verify-roundtrip | FileCheck %s
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64ic --hex %s | bir-opt --arch=riscv --riscv-isa=rv64ic --verify-roundtrip | FileCheck %s --check-prefix=HALF
+
+# Writing x0 discards the result but preserves memory reads.
+# CHECK: nop
+# CHECK-NEXT: load([load(x1)] : i32)
+13 00 00 00  # nop
+03 a0 00 00  # lw zero, 0(x1)
+
+# CHECK-NEXT: trap 0 : i8
+# CHECK-NEXT: scf.if (load(x11) == load(x12)) {
+# CHECK-NEXT: trap 0 : i8
+# HALF: jump 10 : i64
+# HALF: jump 14 : i64
+6f 00 20 00  # jal x0, 2
+63 81 c5 00  # beq a1,a2,2
+
+# JALR clears bit zero. Bit one is checked only without compressed instructions.
+# CHECK: scf.if ((load(x11) + 1 & -2 & 2) == 0)
+# CHECK: x10 = 20
+# CHECK-NEXT: jump load(x11) + 1 & -2
+# CHECK: jump 8 : i64
+# CHECK: scf.if ((load(x11) & -2 & 2) == 0)
+# HALF: jump load(x11) & -2
+67 85 15 00  # jalr a0, 1(a1)
+67 00 80 00  # jalr x0, 8(x0)
+67 80 05 00  # jalr x0, 0(a1)

@@ -1,0 +1,25 @@
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64i --hex %s | bir-opt --arch=riscv --riscv-isa=rv64i --verify-roundtrip | FileCheck %s
+
+# CHECK: x10 = zext(load([load(x2) + 4] : i32)) : i64
+# CHECK-NEXT: x10 = load([load(x2) + 8] : i64)
+# CHECK-NEXT: [load(x2) + -8] : i64 = load(x10)
+03 65 41 00  # lwu a0,4(sp)
+03 35 81 00  # ld a0,8(sp)
+23 3c a1 fe  # sd a0,-8(sp)
+
+# CHECK: x10 = sext(trunc(load(x11)) : i32 + -4) : i64
+# CHECK: x10 = sext(trunc(load(x11)) : i32 u>> 31) : i64
+# CHECK: x10 = sext(trunc(load(x11)) : i32 s>> 31) : i64
+1b 85 c5 ff  # addiw a0,a1,-4
+1b 95 f5 01  # slliw a0,a1,31
+1b d5 f5 01  # srliw a0,a1,31
+1b d5 f5 41  # sraiw a0,a1,31
+
+# CHECK: x10 = sext(trunc(load(x11)) : i32 + trunc(load(x12)) : i32) : i64
+# CHECK: x10 = sext(trunc(load(x11)) : i32 << (trunc(load(x12)) : i32 & 31)) : i64
+# CHECK: x10 = sext(trunc(load(x11)) : i32 s>> (trunc(load(x12)) : i32 & 31)) : i64
+3b 85 c5 00  # addw a0,a1,a2
+3b 85 c5 40  # subw a0,a1,a2
+3b 95 c5 00  # sllw a0,a1,a2
+3b d5 c5 00  # srlw a0,a1,a2
+3b d5 c5 40  # sraw a0,a1,a2

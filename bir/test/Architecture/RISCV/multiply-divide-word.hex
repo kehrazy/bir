@@ -1,0 +1,11 @@
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64im --hex %s | bir-opt --arch=riscv --riscv-isa=rv64im --verify-roundtrip | FileCheck %s
+
+# Unsigned word results are also sign-extended to XLEN.
+# CHECK: x10 = sext(trunc(load(x11)) : i32 * trunc(load(x12)) : i32) : i64
+# CHECK: x10 = sext(select(trunc(load(x12)) : i32 == 0, -1 : i32, divui(
+# CHECK: x10 = sext(select(trunc(load(x12)) : i32 == 0, trunc(load(x11)) : i32, remui(
+3b 85 c5 02  # mulw a0,a1,a2
+3b c5 c5 02  # divw a0,a1,a2
+3b d5 c5 02  # divuw a0,a1,a2
+3b e5 c5 02  # remw a0,a1,a2
+3b f5 c5 02  # remuw a0,a1,a2

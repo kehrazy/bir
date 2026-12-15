@@ -1,0 +1,11 @@
+# RUN: not bir-lift --arch=riscv --riscv-isa=rv64ic --base-address=4096 --hex %s 2>&1 | FileCheck %s
+# RUN: echo 13 | not bir-lift --arch=riscv --hex 2>&1 | FileCheck %s --check-prefix=SHORT
+# RUN: echo 130000 | not bir-lift --arch=riscv --hex 2>&1 | FileCheck %s --check-prefix=TRUNC
+# RUN: echo 1f00 | not bir-lift --arch=riscv --hex 2>&1 | FileCheck %s --check-prefix=LONG
+
+# CHECK: loc(bytes<0x1002, 2>): error: reserved encoding of c.addi4spn
+# SHORT: loc(bytes<0x0, 1>): error: incomplete RISC-V instruction parcel
+# TRUNC: loc(bytes<0x0, 3>): error: incomplete 32-bit RISC-V instruction
+# LONG: loc(bytes<0x0, 2>): error: unsupported RISC-V instruction length
+01 00
+00 00
