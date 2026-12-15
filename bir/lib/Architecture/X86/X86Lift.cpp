@@ -33,6 +33,8 @@ private:
   void setFloatEnvironment(Value result);
   enum class RoundKind { Integral, Scaled, Reduce };
   Instruction *liftRound(RoundKind kind);
+  enum class EstimateKind { Rcp, Rsqrt, Exp2 };
+  Instruction *liftEstimate(EstimateKind kind, Attribute accuracy);
   Instruction *writeFloatResult(Value result, Value previous = {});
   Value getStackSlot(Value offset);
   void push(Value value);
@@ -562,6 +564,40 @@ void X86::Lifter::setFloatEnvironment(Value result) {
     setFlushToZeroEnvironment(b, result);
   else if (operands.suppressExceptions)
     result.getOwner()->setAttr("x86.sae", b.getUnitAttr());
+}
+
+Instruction *X86::Lifter::liftEstimate(EstimateKind kind, Attribute accuracy) {
+  // XED omits MXCSR on instructions with fixed floating-point behavior.
+  // Reinterpret those bit vectors before reading a possibly masked source.
+  VectorType type = operands.vectorType;
+  if (isBitsLike(type)) {
+    auto fp = FloatType::get(
+        b.getContext(), cast<IntegerType>(type.getElementType()).getWidth());
+    operands.vectorType = b.getVectorType(type.getShape(), fp);
+    operands.setVectorMemoryType(b);
+  }
+  Value input = readOperand(operands.inputs.size() - 1);
+  Value result;
+  switch (kind) {
+  case EstimateKind::Rcp:
+    result = b.div(1.0, input);
+    break;
+  case EstimateKind::Rsqrt:
+    result = b.rsqrt(input);
+    break;
+  case EstimateKind::Exp2:
+    result = b.exp2(input);
+    break;
+  }
+  result.getOwner()->setAttr("x86.accuracy", accuracy);
+  if (isa<x86::SSEEstimateAttr>(accuracy))
+    setFlushToZeroEnvironment(b, result);
+  else if (isa<x86::Estimate14Attr>(accuracy))
+    result.getOwner()->setAttr("x86.sae", b.getUnitAttr());
+  else
+    result.getOwner()->setAttr("x86.denormals",
+                               b.getAttr<x86::PreserveSignAttr>());
+  return writeFloatResult(result);
 }
 
 Instruction *X86::Lifter::liftRound(RoundKind kind) {
@@ -3309,6 +3345,45 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     Value integral = b.nearbyint(input, b.constant(b.getI2Type(), 3));
     return writeFloatResult(b.sub(input, integral, getRoundingMode()));
   }
+  case XED_ICLASS_RCPPS:
+  case XED_ICLASS_RCPSS:
+  case XED_ICLASS_VRCPPS:
+  case XED_ICLASS_VRCPSS:
+    return liftEstimate(EstimateKind::Rcp, b.getAttr<x86::SSEEstimateAttr>());
+  case XED_ICLASS_RSQRTPS:
+  case XED_ICLASS_RSQRTSS:
+  case XED_ICLASS_VRSQRTPS:
+  case XED_ICLASS_VRSQRTSS:
+    return liftEstimate(EstimateKind::Rsqrt, b.getAttr<x86::SSEEstimateAttr>());
+  case XED_ICLASS_VRCP14PS:
+  case XED_ICLASS_VRCP14PD:
+  case XED_ICLASS_VRCP14SS:
+  case XED_ICLASS_VRCP14SD:
+  case XED_ICLASS_VRCPPH:
+  case XED_ICLASS_VRCPSH:
+  case XED_ICLASS_VRCPBF16:
+    return liftEstimate(EstimateKind::Rcp, b.getAttr<x86::Estimate14Attr>());
+  case XED_ICLASS_VRCP28PS:
+  case XED_ICLASS_VRCP28PD:
+  case XED_ICLASS_VRCP28SS:
+  case XED_ICLASS_VRCP28SD:
+    return liftEstimate(EstimateKind::Rcp, b.getAttr<x86::Estimate28Attr>());
+  case XED_ICLASS_VRSQRT14PS:
+  case XED_ICLASS_VRSQRT14PD:
+  case XED_ICLASS_VRSQRT14SS:
+  case XED_ICLASS_VRSQRT14SD:
+  case XED_ICLASS_VRSQRTPH:
+  case XED_ICLASS_VRSQRTSH:
+  case XED_ICLASS_VRSQRTBF16:
+    return liftEstimate(EstimateKind::Rsqrt, b.getAttr<x86::Estimate14Attr>());
+  case XED_ICLASS_VRSQRT28PS:
+  case XED_ICLASS_VRSQRT28PD:
+  case XED_ICLASS_VRSQRT28SS:
+  case XED_ICLASS_VRSQRT28SD:
+    return liftEstimate(EstimateKind::Rsqrt, b.getAttr<x86::Estimate28Attr>());
+  case XED_ICLASS_VEXP2PD:
+  case XED_ICLASS_VEXP2PS:
+    return liftEstimate(EstimateKind::Exp2, b.getAttr<x86::Estimate23Attr>());
   case XED_ICLASS_SQRTSS:
   case XED_ICLASS_SQRTPS:
   case XED_ICLASS_SQRTSD:

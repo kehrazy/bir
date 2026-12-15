@@ -1,0 +1,130 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# SSE flushes subnormals independently of MXCSR. Scalar VEX forms copy
+# the unmodified lanes from the first source, not the destination.
+# CHECK: 1.0 : vector<4xf32> /
+# CHECK-SAME: x86.accuracy = #x86.sse_estimate, x86.denormals = #x86.preserve_sign, x86.sae
+# CHECK: 1.0 : vector<1xf32> /
+# CHECK-SAME: x86.accuracy = #x86.sse_estimate, x86.denormals = #x86.preserve_sign, x86.sae
+# CHECK: 1.0 : vector<4xf32> /
+# CHECK-SAME: x86.accuracy = #x86.sse_estimate, x86.denormals = #x86.preserve_sign, x86.sae
+# CHECK: 1.0 : vector<1xf32> /
+# CHECK-SAME: x86.accuracy = #x86.sse_estimate, x86.denormals = #x86.preserve_sign, x86.sae
+# CHECK-SAME: bitcast(load(xmm2)) : vector<4xf32>
+0f 53 00
+f3 0f 53 00
+c5 f8 53 00
+c5 ea 53 cb
+
+# CHECK: rsqrt(
+# CHECK-SAME: vector<4xf32>
+# CHECK-SAME: x86.accuracy = #x86.sse_estimate, x86.denormals = #x86.preserve_sign, x86.sae
+# CHECK: rsqrt(
+# CHECK-SAME: vector<1xf32>
+# CHECK-SAME: x86.accuracy = #x86.sse_estimate, x86.denormals = #x86.preserve_sign, x86.sae
+# CHECK: rsqrt(
+# CHECK-SAME: vector<4xf32>
+# CHECK-SAME: x86.accuracy = #x86.sse_estimate, x86.denormals = #x86.preserve_sign, x86.sae
+# CHECK: rsqrt(
+# CHECK-SAME: vector<1xf32>
+# CHECK-SAME: x86.accuracy = #x86.sse_estimate, x86.denormals = #x86.preserve_sign, x86.sae
+0f 52 00
+f3 0f 52 00
+c5 f8 52 00
+c5 fa 52 00
+
+# CHECK: 1.0 : vector<16xf32> /
+# CHECK-SAME: x86.accuracy = #x86.estimate14, x86.sae
+# CHECK: 1.0 : vector<8xf64> /
+# CHECK-SAME: x86.accuracy = #x86.estimate14, x86.sae
+# CHECK: 1.0 : vector<1xf32> /
+# CHECK-SAME: x86.accuracy = #x86.estimate14, x86.sae
+# CHECK: 1.0 : vector<1xf64> /
+# CHECK-SAME: x86.accuracy = #x86.estimate14, x86.sae
+# CHECK: 1.0 : vector<8xf16> /
+# CHECK-SAME: x86.accuracy = #x86.estimate14, x86.sae
+# CHECK: 1.0 : vector<1xf16> /
+# CHECK-SAME: x86.accuracy = #x86.estimate14, x86.sae
+# CHECK: 1.0 : vector<8xbf16> /
+# CHECK-SAME: x86.accuracy = #x86.estimate14, x86.denormals = #x86.preserve_sign, x86.sae
+62 f2 7d 49 4c c0
+62 f2 fd 49 4c c0
+62 f2 7d 09 4d c0
+62 f2 fd 09 4d c0
+62 f6 7d 09 4c c0
+62 f6 7d 09 4d c0
+62 a6 7c 0f 4c f7
+
+# CHECK: 1.0 : vector<16xf32> /
+# CHECK-SAME: x86.accuracy = #x86.estimate28, x86.denormals = #x86.preserve_sign
+# CHECK: 1.0 : vector<8xf64> /
+# CHECK-SAME: x86.accuracy = #x86.estimate28, x86.denormals = #x86.preserve_sign
+# CHECK: 1.0 : vector<1xf32> /
+# CHECK-SAME: x86.accuracy = #x86.estimate28, x86.denormals = #x86.preserve_sign
+# CHECK: 1.0 : vector<1xf64> /
+# CHECK-SAME: x86.accuracy = #x86.estimate28, x86.denormals = #x86.preserve_sign
+62 f2 7d 49 ca c0
+62 f2 fd 49 ca c0
+62 f2 7d 09 cb c0
+62 f2 fd 09 cb c0
+
+# CHECK: rsqrt(
+# CHECK-SAME: vector<16xf32>
+# CHECK-SAME: x86.accuracy = #x86.estimate14, x86.sae
+# CHECK: rsqrt(
+# CHECK-SAME: vector<8xf64>
+# CHECK-SAME: x86.accuracy = #x86.estimate14, x86.sae
+# CHECK: rsqrt(
+# CHECK-SAME: vector<1xf32>
+# CHECK-SAME: x86.accuracy = #x86.estimate14, x86.sae
+# CHECK: rsqrt(
+# CHECK-SAME: vector<1xf64>
+# CHECK-SAME: x86.accuracy = #x86.estimate14, x86.sae
+# CHECK: rsqrt(
+# CHECK-SAME: vector<8xf16>
+# CHECK-SAME: x86.accuracy = #x86.estimate14, x86.sae
+# CHECK: rsqrt(
+# CHECK-SAME: vector<1xf16>
+# CHECK-SAME: x86.accuracy = #x86.estimate14, x86.sae
+# CHECK: rsqrt(
+# CHECK-SAME: vector<8xbf16>
+# CHECK-SAME: x86.accuracy = #x86.estimate14, x86.denormals = #x86.preserve_sign, x86.sae
+62 f2 7d 49 4e c0
+62 f2 fd 49 4e c0
+62 f2 7d 09 4f c0
+62 f2 fd 09 4f c0
+62 f6 7d 09 4e c0
+62 f6 7d 09 4f c0
+62 a6 7c 0f 4e f7
+
+# CHECK: rsqrt(
+# CHECK-SAME: vector<16xf32>
+# CHECK-SAME: x86.accuracy = #x86.estimate28, x86.denormals = #x86.preserve_sign
+# CHECK: rsqrt(
+# CHECK-SAME: vector<8xf64>
+# CHECK-SAME: x86.accuracy = #x86.estimate28, x86.denormals = #x86.preserve_sign
+# CHECK: rsqrt(
+# CHECK-SAME: vector<1xf32>
+# CHECK-SAME: x86.accuracy = #x86.estimate28, x86.denormals = #x86.preserve_sign
+# CHECK: rsqrt(
+# CHECK-SAME: vector<1xf64>
+# CHECK-SAME: x86.accuracy = #x86.estimate28, x86.denormals = #x86.preserve_sign
+62 f2 7d 49 cc c0
+62 f2 fd 49 cc c0
+62 f2 7d 09 cd c0
+62 f2 fd 09 cd c0
+
+# CHECK: exp2(
+# CHECK-SAME: vector<8xf64>
+# CHECK-SAME: x86.accuracy = #x86.estimate23, x86.denormals = #x86.preserve_sign
+# CHECK: exp2(
+# CHECK-SAME: vector<16xf32>
+# CHECK-SAME: x86.accuracy = #x86.estimate23, x86.denormals = #x86.preserve_sign
+62 f2 fd 49 c8 c0
+62 f2 7d 49 c8 c0
+
+# A broadcast still needs a single fault-suppressing load.
+# CHECK: vector.broadcast(vector.maskedload([load(rdx) - 256] : vector<1xf16>
+# CHECK-SAME: 0 : i8 u< trunc(load(k7)) : i8
+# CHECK-SAME: #x86.estimate14, x86.sae}), 0.0 : vector<8xf16>
+62 66 7d 9f 4c 72 80

@@ -67,6 +67,40 @@ def X86_ReadShared : AttrDef<X86, "ReadShared"> {
 // Floating-point environment
 //===----------------------------------------------------------------------===//
 
+def X86_SSEEstimate : AttrDef<X86, "SSEEstimate"> {
+  let mnemonic = "sse_estimate";
+  let summary = "SSE reciprocal or reciprocal square root estimate";
+  let description = [{
+    The relative error of a normal result is at most 1.5 times 2^-12.
+    Subnormal inputs and outputs are treated as signed zeros. No SIMD
+    floating-point exceptions are reported.
+  }];
+}
+
+def X86_Estimate14 : AttrDef<X86, "Estimate14"> {
+  let mnemonic = "estimate14";
+  let summary = "AVX-512 reciprocal or reciprocal square root estimate";
+  let description = [{
+    For normal results the maximum relative error is below 2^-14, with
+    an additional rounding error bound of 2^-11 for FP16 or 2^-8 for BF16.
+    FP32 and FP64 honor MXCSR denormal controls. FP16 retains subnormals.
+  }];
+}
+
+def X86_Estimate28 : AttrDef<X86, "Estimate28"> {
+  let mnemonic = "estimate28";
+  let summary = "AVX-512ER reciprocal or reciprocal square root estimate";
+  let description = [{
+    The relative error is below 2^-28 before final rounding to the
+    destination format. Exception suppression is controlled separately.
+  }];
+}
+
+def X86_Estimate23 : AttrDef<X86, "Estimate23"> {
+  let mnemonic = "estimate23";
+  let summary = "AVX-512ER base-two exponential with relative error below 2^-23";
+}
+
 def X86_PreserveSign : AttrDef<X86, "PreserveSign"> {
   let mnemonic = "preserve_sign";
   let summary = "Flush subnormal inputs and outputs to signed zero";

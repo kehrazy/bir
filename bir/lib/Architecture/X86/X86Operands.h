@@ -42,6 +42,7 @@ struct X86::Operands {
   using Storage = llvm::PointerUnion<Value, MemoryOperand *>;
 
   LogicalResult decode(const DecodedInstruction &inst);
+  void setVectorMemoryType(Builder &b);
 
   std::optional<uint8_t> getControlByte() const {
     if (!inputs.empty())

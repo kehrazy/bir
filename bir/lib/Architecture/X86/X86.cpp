@@ -835,14 +835,20 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
     // A writemask need not suppress reads of inactive source elements.
     memory.masked = mask && xed_decoded_inst_get_attribute(
                                 xed, XED_ATTRIBUTE_MEMORY_FAULT_SUPPRESSION);
-    if (broadcast) {
-      memory.elementType = vectorType.getElementType();
-      if (memory.masked)
-        memory.elementType = b.getVectorType({1}, memory.elementType);
-    } else if (!broadcast && haveSameBitWidth(memory.elementType, vectorType))
-      memory.elementType = vectorType;
+    setVectorMemoryType(b);
   }
   return success();
+}
+
+void X86::Operands::setVectorMemoryType(Builder &b) {
+  if (!memory.elementType)
+    return;
+  if (broadcast) {
+    memory.elementType = vectorType.getElementType();
+    if (memory.masked)
+      memory.elementType = b.getVectorType({1}, memory.elementType);
+  } else if (haveSameBitWidth(memory.elementType, vectorType))
+    memory.elementType = vectorType;
 }
 
 LogicalResult
