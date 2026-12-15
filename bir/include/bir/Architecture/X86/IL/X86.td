@@ -708,6 +708,24 @@ def X86_EndTransaction : X86_TransactionOp<"end_transaction"> {
   }];
 }
 
+def X86_SuspendTracking : X86_TransactionOp<"suspend_tracking"> {
+  let summary = "Suspend transactional load address tracking";
+  let description = [{
+    Stop adding subsequent loads to the transaction's read set. Abort
+    the current transaction if tracking was already suspended. Outside
+    RTM the instruction has no effect.
+  }];
+}
+
+def X86_ResumeTracking : X86_TransactionOp<"resume_tracking"> {
+  let summary = "Resume transactional load address tracking";
+  let description = [{
+    Add subsequent loads to the transaction's read set again. Abort
+    the current transaction if tracking was already active. Outside
+    RTM the instruction has no effect.
+  }];
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",

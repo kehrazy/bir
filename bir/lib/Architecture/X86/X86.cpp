@@ -176,6 +176,8 @@ std::optional<int32_t> X86::DecodedInstruction::getStackAdjustment() const {
 ControlFlow X86::DecodedInstruction::getControlFlow() const {
   switch (getIClass()) {
   case XED_ICLASS_XABORT:
+  case XED_ICLASS_XSUSLDTRK:
+  case XED_ICLASS_XRESLDTRK:
     return ControlFlow::getConditionalJump(std::nullopt);
   case XED_ICLASS_ERETS:
   case XED_ICLASS_ERETU:

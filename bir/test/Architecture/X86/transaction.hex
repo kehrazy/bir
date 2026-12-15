@@ -16,3 +16,10 @@ c7 f8 10 00 00 00
 # LEGACY-NEXT: x86.end_transaction
 c6 f8 ab
 0f 01 d5
+
+# LONG-NEXT: x86.suspend_tracking
+# LONG-NEXT: x86.resume_tracking
+# LEGACY-NEXT: x86.suspend_tracking
+# LEGACY-NEXT: x86.resume_tracking
+f2 0f 01 e8
+f2 0f 01 e9

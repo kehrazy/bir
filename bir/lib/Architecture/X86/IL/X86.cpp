@@ -46,6 +46,14 @@ ControlFlow x86::AbortTransaction::getControlFlow() {
   return ControlFlow::getConditionalJump(std::nullopt);
 }
 
+ControlFlow x86::SuspendTracking::getControlFlow() {
+  return ControlFlow::getConditionalJump(std::nullopt);
+}
+
+ControlFlow x86::ResumeTracking::getControlFlow() {
+  return ControlFlow::getConditionalJump(std::nullopt);
+}
+
 ControlFlow x86::EndTransaction::getControlFlow() {
   return ControlFlow::getConditionalJump(std::nullopt);
 }

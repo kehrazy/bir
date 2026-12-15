@@ -6450,6 +6450,10 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return b.create<x86::AbortTransaction>(readOperand(0)).getInstruction();
   case XED_ICLASS_XEND:
     return b.create<x86::EndTransaction>().getInstruction();
+  case XED_ICLASS_XSUSLDTRK:
+    return b.create<x86::SuspendTracking>().getInstruction();
+  case XED_ICLASS_XRESLDTRK:
+    return b.create<x86::ResumeTracking>().getInstruction();
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));
