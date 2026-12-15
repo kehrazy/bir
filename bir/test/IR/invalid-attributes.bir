@@ -86,3 +86,43 @@ nop {arg = #test.attr_with_optional_uint8<256>}
 
 // expected-error @+1 {{expected '>'}}
 nop {arg = #test.attr_with_optional_enum<"oops">}
+
+// -----
+
+// expected-error @+1 {{expected 'i32' or 'i64'}}
+nop {a = array<i8: 1>}
+
+// -----
+
+// expected-error @+1 {{expected a signed 64-bit integer}}
+nop {a = array<i64: ->}
+
+// -----
+
+// expected-error @+1 {{expected a signed 64-bit integer}}
+nop {a = array<i64: 0x8000000000000000>}
+
+// -----
+
+// expected-error @+1 {{expected a signed 32-bit integer}}
+nop {a = array<i32: -2147483649>}
+
+// -----
+
+// expected-error @+1 {{expected numeric literal}}
+nop {a = -true}
+
+// -----
+
+// expected-error @+1 {{expected valid attribute name}}
+nop {"" = 1 : i8}
+
+// -----
+
+// expected-error @+1 {{expected attribute name}}
+nop {17}
+
+// -----
+
+// expected-error @+1 {{integer width exceeds 16777215 bits}}
+nop {foo = i16777216}

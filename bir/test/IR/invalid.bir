@@ -152,3 +152,53 @@ nearbyint(x : i32) : i32
 
 // expected-error @+1 {{'rint' op operand #1 must be 2-bit string}}
 rint(x : f64, mode : i8) : f64
+
+// -----
+
+// expected-error @+1 {{expected '#<index>' to select a result}}
+eax = mulsi_extended(eax, ecx) + 1
+
+// -----
+
+// expected-error @+1 {{expected result number}}
+eax = mulsi_extended(eax, ecx)#bad
+
+// -----
+
+// expected-error @+1 {{result #2 out of range for 'mulsi_extended'}}
+eax = mulsi_extended(eax, ecx)#2
+
+// -----
+
+// expected-error @+1 {{result #1 out of range for 'load'}}
+eax = load(ecx)#1
+
+// -----
+
+// expected-error @+1 {{unregistered operation 'foo'}}
+eax = foo(ecx)
+
+// -----
+
+// expected-error @+2 {{expected expression}}
+eax =
+
+// -----
+
+// expected-error @+1 {{input 'eax' has type 'i32', expected 'i16'}}
+eax : i16 = 3
+
+// -----
+
+// expected-error @+1 {{successor outside of a region}}
+test.branches ^bb1 []
+
+// -----
+
+// expected-error @+1 {{expected block name}}
+test.regions { test.branches 0 [] }
+
+// -----
+
+// expected-error @+1 {{duplicate attribute 'value'}}
+nop {value} {value}

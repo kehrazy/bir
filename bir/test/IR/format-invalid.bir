@@ -334,3 +334,24 @@ test.parse_custom_operation_name_api(@foo) {}
 
 // expected-error @+1 {{expected bare identifier or keyword}}
 test.parse_custom_operation_name_api(42) {}
+
+// -----
+
+// expected-error @+1 {{expected valid '@'-identifier for symbol name}}
+test.format_symbol missing
+
+// -----
+
+// expected-error @+1 {{expected operation name in quotes}}
+test.wrapping_region wraps nop
+
+// -----
+
+// expected-error @+2 {{expected ']'}}
+// expected-error @+1 {{Failed parsing dimension list}}
+test.format_dimension_list [1]
+
+// -----
+
+// expected-error @+1 {{Did you mean an empty list?}}
+test.format_dimension_list foo
