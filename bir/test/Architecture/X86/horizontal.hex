@@ -1,0 +1,79 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# Encodings from Binary Ninja's X86 instruction class manifest.
+
+# Widen before reducing adjacent groups of signed or unsigned elements.
+# CHECK: vector.shuffle(sext({{.*}}xi8>)) : vector<16xi32>{{.*}} + (vector.shuffle({{.*}}vector<4xi32> {mask
+8f e9 78 c2 00  # VPHADDBD
+# CHECK-NEXT: vector.shuffle(sext({{.*}}xi8>)) : vector<16xi64>{{.*}} + (vector.shuffle({{.*}}vector<2xi64> {mask
+8f e9 78 c3 00  # VPHADDBQ
+# CHECK-NEXT: vector.shuffle(sext({{.*}}xi8>)) : vector<16xi16>{{.*}} + (vector.shuffle({{.*}}vector<8xi16> {mask
+8f e9 78 c1 00  # VPHADDBW
+# CHECK-NEXT: vector.shuffle(sext({{.*}}xi32>)) : vector<4xi64>{{.*}} + (vector.shuffle({{.*}}vector<2xi64> {mask
+8f e9 78 cb 00  # VPHADDDQ
+# CHECK-NEXT: vector.shuffle(zext({{.*}}xi8>)) : vector<16xi32>{{.*}} + (vector.shuffle({{.*}}vector<4xi32> {mask
+8f e9 78 d2 00  # VPHADDUBD
+# CHECK-NEXT: vector.shuffle(zext({{.*}}xi8>)) : vector<16xi64>{{.*}} + (vector.shuffle({{.*}}vector<2xi64> {mask
+8f e9 78 d3 00  # VPHADDUBQ
+# CHECK-NEXT: vector.shuffle(zext({{.*}}xi8>)) : vector<16xi16>{{.*}} + (vector.shuffle({{.*}}vector<8xi16> {mask
+8f e9 78 d1 00  # VPHADDUBW
+# CHECK-NEXT: vector.shuffle(zext({{.*}}xi32>)) : vector<4xi64>{{.*}} + (vector.shuffle({{.*}}vector<2xi64> {mask
+8f e9 78 db 00  # VPHADDUDQ
+# CHECK-NEXT: vector.shuffle(zext({{.*}}xi16>)) : vector<8xi32>{{.*}} + (vector.shuffle({{.*}}vector<4xi32> {mask
+8f e9 78 d6 00  # VPHADDUWD
+# CHECK-NEXT: vector.shuffle(zext({{.*}}xi16>)) : vector<8xi64>{{.*}} + (vector.shuffle({{.*}}vector<2xi64> {mask
+8f e9 78 d7 00  # VPHADDUWQ
+# CHECK-NEXT: vector.shuffle(sext({{.*}}xi16>)) : vector<8xi32>{{.*}} + (vector.shuffle({{.*}}vector<4xi32> {mask
+8f e9 78 c6 00  # VPHADDWD
+# CHECK-NEXT: vector.shuffle(sext({{.*}}xi16>)) : vector<8xi64>{{.*}} + (vector.shuffle({{.*}}vector<2xi64> {mask
+8f e9 78 c7 00  # VPHADDWQ
+# CHECK-NEXT: vector.shuffle(sext({{.*}}xi8>)) : vector<16xi16>{{.*}} - (vector.shuffle({{.*}}vector<8xi16> {mask
+8f e9 78 e1 00  # VPHSUBBW
+# CHECK-NEXT: vector.shuffle(sext({{.*}}xi32>)) : vector<4xi64>{{.*}} - (vector.shuffle({{.*}}vector<2xi64> {mask
+8f e9 78 e3 00  # VPHSUBDQ
+# CHECK-NEXT: vector.shuffle(sext({{.*}}xi16>)) : vector<8xi32>{{.*}} - (vector.shuffle({{.*}}vector<4xi32> {mask
+8f e9 78 e2 00  # VPHSUBWD
+
+# Combine even and odd lanes within each input.
+# CHECK: vector<2xi32> {mask = array<i64: 0, 2>}) + (vector.shuffle({{.*}}mask = array<i64: 1, 3>
+0f 38 02 00  # PHADDD
+# CHECK-NEXT: vector<4xi16> {mask = array<i64: 0, 2, 4, 6>}) + (vector.shuffle({{.*}}mask = array<i64: 1, 3, 5, 7>
+0f 38 03 00  # PHADDSW
+# CHECK-NEXT: vector<4xi16> {mask = array<i64: 0, 2, 4, 6>}) + (vector.shuffle({{.*}}mask = array<i64: 1, 3, 5, 7>
+0f 38 01 00  # PHADDW
+# CHECK-NEXT: vector<2xi32> {mask = array<i64: 0, 2>}) - (vector.shuffle({{.*}}mask = array<i64: 1, 3>
+0f 38 06 00  # PHSUBD
+# CHECK-NEXT: vector<4xi16> {mask = array<i64: 0, 2, 4, 6>}) - (vector.shuffle({{.*}}mask = array<i64: 1, 3, 5, 7>
+0f 38 07 00  # PHSUBSW
+# CHECK-NEXT: vector<4xi16> {mask = array<i64: 0, 2, 4, 6>}) - (vector.shuffle({{.*}}mask = array<i64: 1, 3, 5, 7>
+0f 38 05 00  # PHSUBW
+# CHECK-NEXT: vector<4xi32> {mask = array<i64: 0, 2, 4, 6>}) + (vector.shuffle({{.*}}mask = array<i64: 1, 3, 5, 7>
+c4 e2 79 02 00  # VPHADDD
+# CHECK-NEXT: vector<8xi16> {mask = array<i64: 0, 2, 4, 6, 8, 10, 12, 14>}) + (vector.shuffle({{.*}}mask = array<i64: 1, 3, 5, 7, 9, 11, 13, 15>
+c4 e2 79 03 00  # VPHADDSW
+# CHECK-NEXT: vector<8xi16> {mask = array<i64: 0, 2, 4, 6, 8, 10, 12, 14>}) + (vector.shuffle({{.*}}mask = array<i64: 1, 3, 5, 7, 9, 11, 13, 15>
+c4 e2 79 01 00  # VPHADDW
+# CHECK-NEXT: vector<4xi32> {mask = array<i64: 0, 2, 4, 6>}) - (vector.shuffle({{.*}}mask = array<i64: 1, 3, 5, 7>
+c4 e2 79 06 00  # VPHSUBD
+# CHECK-NEXT: vector<8xi16> {mask = array<i64: 0, 2, 4, 6, 8, 10, 12, 14>}) - (vector.shuffle({{.*}}mask = array<i64: 1, 3, 5, 7, 9, 11, 13, 15>
+c4 e2 79 07 00  # VPHSUBSW
+# CHECK-NEXT: vector<8xi16> {mask = array<i64: 0, 2, 4, 6, 8, 10, 12, 14>}) - (vector.shuffle({{.*}}mask = array<i64: 1, 3, 5, 7, 9, 11, 13, 15>
+c4 e2 79 05 00  # VPHSUBW
+
+# Floating-point reductions use the current MXCSR rounding mode.
+# CHECK: add((vector.shuffle({{.*}}), (vector.shuffle({{.*}}trunc(load(mxcsr) u>> 13) : i2) : vector<2xf64>
+66 0f 7c 00  # HADDPD
+# CHECK-NEXT: add((vector.shuffle({{.*}}), (vector.shuffle({{.*}}trunc(load(mxcsr) u>> 13) : i2) : vector<4xf32>
+f2 0f 7c 00  # HADDPS
+# CHECK-NEXT: sub((vector.shuffle({{.*}}), (vector.shuffle({{.*}}trunc(load(mxcsr) u>> 13) : i2) : vector<2xf64>
+66 0f 7d 00  # HSUBPD
+# CHECK-NEXT: sub((vector.shuffle({{.*}}), (vector.shuffle({{.*}}trunc(load(mxcsr) u>> 13) : i2) : vector<4xf32>
+f2 0f 7d 00  # HSUBPS
+# CHECK-NEXT: add((vector.shuffle({{.*}}), (vector.shuffle({{.*}}trunc(load(mxcsr) u>> 13) : i2) : vector<2xf64>
+c5 f9 7c 00  # VHADDPD
+# CHECK-NEXT: add((vector.shuffle({{.*}}), (vector.shuffle({{.*}}trunc(load(mxcsr) u>> 13) : i2) : vector<4xf32>
+c5 fb 7c 00  # VHADDPS
+# CHECK-NEXT: sub((vector.shuffle({{.*}}), (vector.shuffle({{.*}}trunc(load(mxcsr) u>> 13) : i2) : vector<2xf64>
+c5 f9 7d 00  # VHSUBPD
+# CHECK-NEXT: sub((vector.shuffle({{.*}}), (vector.shuffle({{.*}}trunc(load(mxcsr) u>> 13) : i2) : vector<4xf32>
+c5 fb 7d 00  # VHSUBPS

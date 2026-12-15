@@ -1,0 +1,39 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# Encodings from Binary Ninja's X86 instruction class manifest.
+
+# Extend the two multiplicands independently before reducing into dwords.
+# CHECK: xi32> + {{.*}}sext({{.*}}xi8>) : vector<{{.*}}xi32> * sext({{.*}}xi8>) : vector<{{.*}}xi32>
+c4 e2 7b 50 c0  # VPDPBSSD
+# CHECK-NEXT: xi32> + {{.*}}sext({{.*}}xi8>) : vector<{{.*}}xi32> * zext({{.*}}xi8>) : vector<{{.*}}xi32>
+c4 e2 7a 50 c0  # VPDPBSUD
+# CHECK-NEXT: xi32> + {{.*}}zext({{.*}}xi8>) : vector<{{.*}}xi32> * sext({{.*}}xi8>) : vector<{{.*}}xi32>
+c4 e2 79 50 c0  # VPDPBUSD
+# CHECK-NEXT: xi32> + {{.*}}zext({{.*}}xi8>) : vector<{{.*}}xi32> * zext({{.*}}xi8>) : vector<{{.*}}xi32>
+c4 e2 78 50 c0  # VPDPBUUD
+# CHECK-NEXT: xi32> + {{.*}}sext({{.*}}xi16>) : vector<{{.*}}xi32> * sext({{.*}}xi16>) : vector<{{.*}}xi32>
+c4 e2 79 52 c0  # VPDPWSSD
+# CHECK-NEXT: xi32> + {{.*}}sext({{.*}}xi16>) : vector<{{.*}}xi32> * zext({{.*}}xi16>) : vector<{{.*}}xi32>
+c4 e2 7a d2 c0  # VPDPWSUD
+# CHECK-NEXT: xi32> + {{.*}}zext({{.*}}xi16>) : vector<{{.*}}xi32> * sext({{.*}}xi16>) : vector<{{.*}}xi32>
+c4 e2 79 d2 c0  # VPDPWUSD
+# CHECK-NEXT: xi32> + {{.*}}zext({{.*}}xi16>) : vector<{{.*}}xi32> * zext({{.*}}xi16>) : vector<{{.*}}xi32>
+c4 e2 78 d2 c0  # VPDPWUUD
+
+# Saturating variants accumulate in i64 before clamping to the signed or unsigned dword range.
+# CHECK: trunc(select(2147483647 : vector<{{.*}}xi64> s< select(sext({{.*}}xi64> + {{.*}}sext({{.*}}xi8>) : vector<{{.*}}xi64> * sext({{.*}}-2147483648
+c4 e2 7b 51 c0  # VPDPBSSDS
+# CHECK-NEXT: trunc(select(2147483647 : vector<{{.*}}xi64> s< select(sext({{.*}}xi64> + {{.*}}sext({{.*}}xi8>) : vector<{{.*}}xi64> * zext({{.*}}-2147483648
+c4 e2 7a 51 c0  # VPDPBSUDS
+# CHECK-NEXT: trunc(select(2147483647 : vector<{{.*}}xi64> s< select(sext({{.*}}xi64> + {{.*}}zext({{.*}}xi8>) : vector<{{.*}}xi64> * sext({{.*}}-2147483648
+c4 e2 79 51 c0  # VPDPBUSDS
+# CHECK-NEXT: trunc(select(4294967295 : vector<{{.*}}xi64> u< zext({{.*}}xi64> + {{.*}}zext({{.*}}xi8>) : vector<{{.*}}xi64> * zext(
+c4 e2 78 51 c0  # VPDPBUUDS
+# CHECK-NEXT: trunc(select(2147483647 : vector<{{.*}}xi64> s< select(sext({{.*}}xi64> + {{.*}}sext({{.*}}xi16>) : vector<{{.*}}xi64> * sext({{.*}}-2147483648
+c4 e2 79 53 c0  # VPDPWSSDS
+# CHECK-NEXT: trunc(select(2147483647 : vector<{{.*}}xi64> s< select(sext({{.*}}xi64> + {{.*}}sext({{.*}}xi16>) : vector<{{.*}}xi64> * zext({{.*}}-2147483648
+c4 e2 7a d3 c0  # VPDPWSUDS
+# CHECK-NEXT: trunc(select(2147483647 : vector<{{.*}}xi64> s< select(sext({{.*}}xi64> + {{.*}}zext({{.*}}xi16>) : vector<{{.*}}xi64> * sext({{.*}}-2147483648
+c4 e2 79 d3 c0  # VPDPWUSDS
+# CHECK-NEXT: trunc(select(4294967295 : vector<{{.*}}xi64> u< zext({{.*}}xi64> + {{.*}}zext({{.*}}xi16>) : vector<{{.*}}xi64> * zext(
+c4 e2 78 d3 c0  # VPDPWUUDS
