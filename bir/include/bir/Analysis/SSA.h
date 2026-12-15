@@ -39,7 +39,6 @@ public:
   ControlFlowGraph &getGraph() const { return storage.getGraph(); }
   ArrayRef<SSAValue> getDefinitions() const { return definitions; }
   SSAValue getLiveIn(Value key) const { return liveIns.lookup(key); }
-  ArrayRef<SSABlockArgument> getArguments(CFGBlock *block) const;
 
   /// Operand i supplies argument i of the successor. A null predecessor
   /// represents entry from the caller, including entry into a loop header.
@@ -65,7 +64,6 @@ private:
   llvm::SpecificBumpPtrAllocator<SSAOperand> edgeUses;
   SmallVector<SSAValue, 0> definitions;
   llvm::DenseMap<Value, SSAValue> liveIns;
-  llvm::DenseMap<CFGBlock *, SmallVector<SSABlockArgument, 2>> arguments;
   llvm::DenseMap<std::pair<CFGBlock *, CFGBlock *>, SmallVector<SSAValue, 2>>
       operands;
   llvm::DenseMap<Instruction *, MutableArrayRef<SSAAccess>> accesses;

@@ -163,14 +163,14 @@ void ViewPrinter::printEdge(CFGBlock *from, CFGBlock *to) {
 
 void ViewPrinter::print() {
   auto &graph = ssa.getGraph();
-  if (!graph.empty() && !ssa.getArguments(&graph.front()).empty()) {
+  if (!graph.empty() && !graph.front().getArguments().empty()) {
     os << "entry -> ";
     printEdge(nullptr, &graph.front());
     os << '\n';
   }
   for (auto &block : graph) {
     block.printAsOperand(os);
-    auto arguments = ssa.getArguments(&block);
+    auto arguments = block.getArguments();
     if (!arguments.empty()) {
       os << '(';
       llvm::interleaveComma(arguments, os, [&](auto arg) {

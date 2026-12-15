@@ -146,10 +146,13 @@ SSAInfo::SSAInfo(ControlFlowGraph &graph, DominatorTree &tree)
 
   // Number definitions in program order, independent of dominator traversal.
   for (auto &block : graph) {
-    for (Value key : required.lookup(&block)) {
-      auto &args = arguments[&block];
-      args.emplace_back(create(Impl::BlockArgument, key, &block, args.size(),
-                               ++locations[key].version));
+    if (auto it = required.find(&block); it != required.end()) {
+      ArrayRef<Value> keys = it->second;
+      auto *args = allocator.Allocate<SSABlockArgument>(keys.size());
+      for (auto [index, key] : llvm::enumerate(keys))
+        new (args + index) SSABlockArgument(create(
+            Impl::BlockArgument, key, &block, index, ++locations[key].version));
+      block.arguments = {args, keys.size()};
     }
     for (auto *statement : block.getInstructions()) {
       auto it = accesses.find(statement);
@@ -208,7 +211,8 @@ void SSAInfo::attach(Instruction *statement) {
 
 SSAInfo::~SSAInfo() {
   assert(!mil && "destroy the MIL view before its SSA information");
-  for (auto &block : getGraph())
+  for (auto &block : getGraph()) {
+    block.arguments = {};
     for (auto *statement : block.getInstructions())
       for (auto *op : storage.getExpressions(statement)) {
         if (!op->ssa || op->ssa->info != this)
@@ -218,12 +222,13 @@ SSAInfo::~SSAInfo() {
         std::destroy(operands.begin(), operands.end());
         op->ssa = nullptr;
       }
+  }
 }
 
 void SSAInfo::rename(DominatorTree &tree) {
   auto current = liveIns;
   auto passArguments = [&](CFGBlock *from, CFGBlock *to) {
-    for (auto arg : getArguments(to)) {
+    for (auto arg : to->getArguments()) {
       auto def = current.lookup(arg.getStorage());
       operands[{from, to}].push_back(def);
       auto *terminator = from && !from->getInstructions().empty()
@@ -249,7 +254,7 @@ void SSAInfo::rename(DominatorTree &tree) {
       current[prev.getStorage()] = prev;
     }
     CFGBlock *block = node->getBlock();
-    for (auto arg : getArguments(block))
+    for (auto arg : block->getArguments())
       define(arg);
     for (auto *statement : block->getInstructions()) {
       auto it = accesses.find(statement);
@@ -271,11 +276,8 @@ void SSAInfo::rename(DominatorTree &tree) {
   }
 }
 
-ArrayRef<SSABlockArgument> SSAInfo::getArguments(CFGBlock *block) const {
-  auto it = arguments.find(block);
-  if (it == arguments.end())
-    return {};
-  return it->second;
+SSABlockArgument CFGBlock::getArgument(unsigned index) const {
+  return arguments[index];
 }
 
 ArrayRef<SSAValue> SSAInfo::getSuccessorOperands(CFGBlock *from,

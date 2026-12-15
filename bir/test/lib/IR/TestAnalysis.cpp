@@ -79,7 +79,8 @@ LogicalResult checkAnalysis(Block &block, BIRContext &context) {
           return owner->emitOpError("invalid SSA result");
         os << " result #" << result.getResultNumber();
       } else if (auto arg = dyn_cast<SSABlockArgument>(value)) {
-        if (info.getArguments(arg.getOwner())[arg.getArgNumber()] != arg)
+        if (arg.getArgNumber() >= arg.getOwner()->getNumArguments() ||
+            arg.getOwner()->getArgument(arg.getArgNumber()) != arg)
           return emitError(UnknownLoc::get(&context), "invalid block argument");
         os << " argument #" << arg.getArgNumber();
       }
@@ -104,6 +105,9 @@ LogicalResult checkAnalysis(Block &block, BIRContext &context) {
       }
     }
   }
+  for (auto &cfgBlock : graph)
+    if (cfgBlock.getNumArguments())
+      return emitError(UnknownLoc::get(&context), "stale block argument");
   for (auto *statement : statements)
     if (statement->getSSA() || statement->getMIL())
       return statement->emitOpError("stale SSA view");

@@ -18,6 +18,7 @@
 
 namespace bir {
 class ControlFlowGraph;
+class SSABlockArgument;
 
 /// A straight-line sequence of borrowed statements. Empty blocks represent
 /// control-flow joins, never synthetic instructions in the input program.
@@ -25,6 +26,10 @@ class CFGBlock {
 public:
   ControlFlowGraph *getParent() const { return parent; }
   unsigned getNumber() const { return number; }
+  /// Arguments are present only while an SSA interpretation is attached.
+  ArrayRef<SSABlockArgument> getArguments() const { return arguments; }
+  unsigned getNumArguments() const { return arguments.size(); }
+  SSABlockArgument getArgument(unsigned index) const;
   ArrayRef<Instruction *> getInstructions() const { return instructions; }
   ArrayRef<CFGBlock *> getPredecessors() const { return predecessors; }
   ArrayRef<CFGBlock *> getSuccessors() const { return successors; }
@@ -34,6 +39,8 @@ public:
 
 private:
   friend class ControlFlowGraph;
+  friend class SSAInfo;
+  ArrayRef<SSABlockArgument> arguments;
   ControlFlowGraph *parent = nullptr;
   unsigned number = 0;
   bool unknownSuccessor = false;
