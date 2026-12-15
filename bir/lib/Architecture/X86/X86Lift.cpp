@@ -6436,6 +6436,14 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VERR:
   case XED_ICLASS_VERW:
     return liftDescriptorQuery();
+  case XED_ICLASS_XTEST: {
+    Value active = b.load(inst.arch->transactional);
+    Value flags = inst.arch->rflags;
+    Value zero = b.constant(flags.getType(), 0);
+    Value zf = b.constant(flags.getType(), 1 << x86::ZFAttr::getBitPosition());
+    return b.store(flags, mergeArithmeticFlags(b.select(active, zero, zf)))
+        .getInstruction();
+  }
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));

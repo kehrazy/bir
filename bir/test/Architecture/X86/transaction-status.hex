@@ -1,0 +1,15 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# XTEST clears all arithmetic flags except ZF, which is set outside
+# transactional execution. Both branches consume the new flags.
+# CHECK: rflags = (load(rflags) & -2262 | select(load(transactional), 0 : i64, 64 : i64)
+# CHECK-SAME: {flags = #x86.arithmetic_bits}
+# CHECK-NEXT: scf.if (trunc(
+# CHECK-SAME: select(load(transactional)
+# CHECK-SAME: u>> 6) : i1
+# CHECK: scf.if (trunc(
+# CHECK-SAME: select(load(transactional)
+# CHECK-SAME: {flags = #x86.arithmetic_bits})) : i1
+0f 01 d6
+74 0a
+72 05

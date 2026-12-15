@@ -24,6 +24,7 @@ X86::X86(BIRContext *context, x86::Mode mode, x86::Features features)
 
   xinuse = addValue("xinuse", IntegerType::get(context, 64));
   pkru = addValue("pkru", IntegerType::get(context, 32));
+  transactional = addValue("transactional", IntegerType::get(context, 1));
   ldtDescriptor = addValue("ldt_descriptor", IntegerType::get(context, 128));
   taskDescriptor = addValue("task_descriptor", IntegerType::get(context, 128));
   gif = addValue("gif", IntegerType::get(context, 1));
@@ -85,6 +86,7 @@ Value X86::lookupInput(StringRef name) {
 #include "bir/Architecture/X86/X86Values.def"
       .Case("xinuse", xinuse)
       .Case("pkru", pkru)
+      .Case("transactional", transactional)
       .Case("ldt_descriptor", ldtDescriptor)
       .Case("task_descriptor", taskDescriptor)
       .Case("gif", gif)

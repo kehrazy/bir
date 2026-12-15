@@ -117,6 +117,8 @@ public:
   Value xinuse;
   /// User protection key rights, two bits for each of the 16 keys.
   Value pkru;
+  /// Set while executing in an RTM or HLE transaction.
+  Value transactional;
   /// Cached local descriptor table entry. A null selector invalidates it.
   Value ldtDescriptor;
   /// Cached task state segment descriptor after acquiring the busy bit.
