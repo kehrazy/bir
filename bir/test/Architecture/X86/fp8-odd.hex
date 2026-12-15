@@ -1,0 +1,18 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# VCVTROPS2HF8 keeps the low bit of exact results and jams inexact normals.
+# CHECK: xmm0 = zext(
+# CHECK-SAME: truncf(bitcast(load(xmm2)) : vector<4xf32>, -1 : i2) : vector<4xf8E4M3FN>
+# CHECK-SAME:  | zext(select(
+# CHECK-SAME: == extf(
+# CHECK-SAME: 0 : vector<4xi1>, (is_fpclass(
+# CHECK-SAME: 264 : i32
+62 f5 7d 08 38 c2
+
+# VCVTROPS2HF8S clamps the input before testing for discarded bits.
+# CHECK: xmm0 = bitcast(select(bitcast(trunc(load(k2))
+# CHECK-SAME: truncf(minimumf(maximumf(vector.maskedload(
+# CHECK-SAME: -448.0 : vector<16xf32>), 448.0 : vector<16xf32>), -1 : i2)
+# CHECK-SAME:  | zext(select(
+# CHECK-SAME: 0.0 : vector<16xf8E4M3FN>
+62 f5 7d ca 3a 00

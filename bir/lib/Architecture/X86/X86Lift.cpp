@@ -1054,7 +1054,7 @@ Instruction *X86::Lifter::liftInt4(bool isSigned) {
   return writeOperand(0, result);
 }
 
-Instruction *X86::Lifter::liftNarrowFloat(bool saturate) {
+Instruction *X86::Lifter::liftNarrowFloat(bool saturate, bool roundToOdd) {
   FloatType from = operands.conversionSource, to = operands.conversionResult;
   Value input = readNarrowingInput(from, to, operands.inputs.size() == 2);
   Type type = input.getType();
@@ -1090,9 +1090,23 @@ Instruction *X86::Lifter::liftNarrowFloat(bool saturate) {
       input = b.minimumf(input, b.constant(type, limit));
     }
   }
-  // The format fixes rounding to nearest, ties to even, independent of MXCSR.
-  Value result = b.truncf(operands.vectorType, input);
+  // Both rounding modes are independent of MXCSR. Round-to-odd truncates
+  // toward zero, then sets the low bit if any nonzero bits were lost.
+  Value mode;
+  if (roundToOdd)
+    mode = b.constant(b.getI2Type(), 3);
+  Value result = b.truncf(operands.vectorType, input, mode);
   result.getOwner()->setAttr("x86.sae", b.getUnitAttr());
+  if (roundToOdd) {
+    // An exact widening detects discarded bits even for subnormal results.
+    // FP32 subnormal inputs always convert to signed zero.
+    Value exact = b.eq(input, b.extf(type, result));
+    Value sticky = b.select(exact, b.constant(getMaskType(type), 0),
+                            b.isFPClass(input, llvm::fcNormal));
+    Type bits = getIntSameWidth(operands.vectorType);
+    result = b.bitcast(operands.vectorType,
+                       b.bitOr(b.bitcast(bits, result), b.zext(bits, sticky)));
+  }
   return writeOperand(0, result);
 }
 
@@ -3517,6 +3531,10 @@ FailureOr<Instruction *> X86::Lifter::lift() {
           }
         })
         .getInstruction();
+  case XED_ICLASS_VCVTROPS2HF8:
+    return liftNarrowFloat(/*saturate=*/false, /*roundToOdd=*/true);
+  case XED_ICLASS_VCVTROPS2HF8S:
+    return liftNarrowFloat(/*saturate=*/true, /*roundToOdd=*/true);
   case XED_ICLASS_VCVT2BF162BF8:
   case XED_ICLASS_VCVT2BF162HF8:
   case XED_ICLASS_VCVT2BF162UF8:
