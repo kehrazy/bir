@@ -1046,6 +1046,38 @@ def X86_ClearVMCS : X86_VMCSOp<"clear_vmcs"> {
   }];
 }
 
+def X86_ReadVMCS : X86_VMXOp<"read_vmcs", [
+    AllTypesMatch<["field", "value"]>]> {
+  let summary = "Read a VMCS component at the current operand width";
+  let description = [{
+    A field encoding can select the upper half of a 64-bit component.
+    In non-root operation the VMREAD bitmap controls access to the
+    shadow VMCS through the link pointer. A failed read yields a status
+    only. Consumers must guard the destination write on success.
+  }];
+  let arguments = (ins Bits<64>:$current, X86_Address:$field);
+  let results = (outs Bits<2>:$status, X86_Address:$value);
+  let assemblyFormat = "`(` $current `,` $field `)` `:` type($value) attr-dict";
+}
+
+def X86_VMCSInput : Type<Or<[X86_Address.predicate, BIR_Ref.predicate]>,
+                         "32- or 64-bit integer or memory reference", "::bir::Type">;
+
+def X86_WriteVMCS : X86_VMXOp<"write_vmcs", [
+    TypesMatchWith<"field and source widths must match",
+                   "source", "field", "::bir::getElementTypeOrSelf($_self)">]> {
+  let summary = "Update a VMCS component selected by its field encoding";
+  let description = [{
+    Resolve the current or shadow VMCS before accessing a memory source.
+    The memory read precedes validation of the field and its write
+    permissions. An invalid pointer or unsupported component leaves
+    the target field unchanged.
+  }];
+  let arguments = (ins Bits<64>:$current, X86_Address:$field,
+                       X86_VMCSInput:$source);
+  let assemblyFormat = "`(` $current `,` $field `,` $source `)` attr-dict";
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",

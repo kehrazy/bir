@@ -197,6 +197,7 @@ ControlFlow X86::DecodedInstruction::getControlFlow() const {
       return ControlFlow::getTrap();
     return ControlFlow::getFallThrough();
   case XED_ICLASS_BOUND:
+  case XED_ICLASS_VMREAD:
   case XED_ICLASS_SENDUIPI:
   case XED_ICLASS_ENQCMD:
   case XED_ICLASS_ENQCMDS:

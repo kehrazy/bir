@@ -6566,6 +6566,26 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VMXON:
   case XED_ICLASS_VMXOFF:
     return liftVMCSPointer();
+  case XED_ICLASS_VMREAD: {
+    Value field = readOperand(0);
+    auto read = b.create<x86::ReadVMCS>(b.getI2Type(), field.getType(),
+                                        b.load(inst.arch->vmcs), field);
+    // A failed field lookup must not even probe the destination.
+    Value ok = b.eq(read.getStatus(), b.constant(b.getI2Type(), 0));
+    return b
+        .create<scf::If>(
+            ok,
+            [&](OpBuilder &, Location) { writeOperand(0, read.getValue()); })
+        .getInstruction();
+  }
+  case XED_ICLASS_VMWRITE: {
+    Value source =
+        operands.memory.elementType ? getInputStorage(1) : readOperand(1);
+    return b
+        .create<x86::WriteVMCS>(b.getI2Type(), b.load(inst.arch->vmcs),
+                                readOperand(0), source)
+        .getInstruction();
+  }
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));
