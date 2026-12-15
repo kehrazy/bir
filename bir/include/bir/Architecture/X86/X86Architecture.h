@@ -112,6 +112,8 @@ public:
   Value xinuse;
   /// User protection key rights, two bits for each of the 16 keys.
   Value pkru;
+  /// Global interrupt flag used by AMD virtual machines.
+  Value gif;
 
   /// Aliases of TOP and the four condition codes in the x87 status word.
   Value ftop, fc0, fc1, fc2, fc3;

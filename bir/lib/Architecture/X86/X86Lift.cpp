@@ -6237,6 +6237,25 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_CLI:
   case XED_ICLASS_STI:
     return liftInterruptFlag(inst.getIClass() == XED_ICLASS_STI);
+  case XED_ICLASS_CLGI:
+  case XED_ICLASS_STGI:
+    return b
+        .store(inst.arch->gif,
+               b.constant(b.getI1Type(), inst.getIClass() == XED_ICLASS_STGI))
+        .getInstruction();
+  case XED_ICLASS_CLUI:
+  case XED_ICLASS_STUI:
+    return b
+        .store(inst.arch->uif,
+               b.constant(b.getI1Type(), inst.getIClass() == XED_ICLASS_STUI))
+        .getInstruction();
+  case XED_ICLASS_TESTUI: {
+    Value reg = inst.arch->rflags;
+    Value preserved = b.bitAnd(b.load(reg), b.constant(reg.getType(), -2));
+    Value bit = b.zext(reg.getType(), b.load(inst.arch->uif));
+    return b.store(reg, b.bitOr(preserved, bit, b.getAttr<x86::CarryBitAttr>()))
+        .getInstruction();
+  }
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));
