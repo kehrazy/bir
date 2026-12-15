@@ -249,3 +249,8 @@ nop {shape = #test.decimal_shape<18446744073709551616>}
 
 // expected-error @+1 {{expected result types to match operand types}}
 "test.format_types_match_variadic"(v, q) : (i8, i16) -> (i16, i8)
+
+// -----
+
+// expected-error @+1 {{mismatched type references}}
+test.format_type_refs : i8, f32 -> i2 type_refs_capture : i8 -> i2

@@ -67,6 +67,49 @@ static void printCustomDirectiveRegions(OpAsmPrinter &printer, Instruction *,
   }
 }
 
+static ParseResult
+parseCustomDirectiveResults(OpAsmParser &parser, Type &first, Type &optional,
+                            llvm::SmallVectorImpl<Type> &rest) {
+  if (parser.parseColonType(first))
+    return failure();
+  if (succeeded(parser.parseOptionalComma()) && parser.parseType(optional))
+    return failure();
+  return parser.parseArrowTypeList(rest);
+}
+
+template <typename TypeRange>
+static void printCustomDirectiveResults(OpAsmPrinter &printer, Instruction *,
+                                        Type first, Type optional,
+                                        TypeRange rest) {
+  printer << ": " << first;
+  if (optional)
+    printer << ", " << optional;
+  printer.printArrowTypeList(rest);
+}
+
+static ParseResult parseCustomDirectiveWithTypeRefs(OpAsmParser &parser,
+                                                    Type first, Type optional,
+                                                    ArrayRef<Type> rest) {
+  if (parser.parseKeyword("type_refs_capture"))
+    return failure();
+  Type firstCopy, optionalCopy;
+  SmallVector<Type> restCopy;
+  if (parseCustomDirectiveResults(parser, firstCopy, optionalCopy, restCopy))
+    return failure();
+  if (first != firstCopy || optional != optionalCopy ||
+      !llvm::equal(rest, restCopy))
+    return parser.emitError(parser.getNameLoc(), "mismatched type references");
+  return success();
+}
+
+template <typename TypeRange>
+static void printCustomDirectiveWithTypeRefs(OpAsmPrinter &printer,
+                                             Instruction *op, Type first,
+                                             Type optional, TypeRange rest) {
+  printer << "type_refs_capture ";
+  printCustomDirectiveResults(printer, op, first, optional, rest);
+}
+
 static ParseResult parseCustomDirectiveAttributes(OpAsmParser &parser,
                                                   IntegerAttr &attr,
                                                   IntegerAttr &optAttr) {

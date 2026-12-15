@@ -425,3 +425,19 @@ def FormatVariadicRegion : TEST_Op<"format_variadic_region"> {
   let regions = (region VariadicRegion<AnyRegion>:$bodies);
   let assemblyFormat = "($bodies^ `found_regions`)? attr-dict-with-keyword";
 }
+
+def FormatCustomDirectiveResultsWithTypeRefs :
+    TEST_Op<"format_type_refs",
+              [AttrSizedResultSegments]> {
+  let results = (outs AnyValue:$result, Optional<AnyValue>:$optResult,
+                      Variadic<AnyValue>:$varResults);
+  let assemblyFormat = [{
+    custom<CustomDirectiveResults>(
+      type($result), type($optResult), type($varResults)
+    )
+    custom<CustomDirectiveWithTypeRefs>(
+      ref(type($result)), ref(type($optResult)), ref(type($varResults))
+    )
+    attr-dict
+  }];
+}

@@ -50,3 +50,11 @@ test.format_types_match_optional
 
 // GENERIC: "test.format_types_match_optional"(v) : (i16) -> i16
 test.format_types_match_optional(v : i16)
+
+// CHECK: test.format_type_refs : i8 -> () type_refs_capture : i8 -> ()
+// GENERIC: "test.format_type_refs"() {{.*}}resultSegmentSizes = array<i32: 1, 0, 0>
+test.format_type_refs : i8 -> () type_refs_capture : i8 -> ()
+
+// CHECK: test.format_type_refs : i8, f32 -> (i1, i2) type_refs_capture : i8, f32 -> (i1, i2)
+// GENERIC: "test.format_type_refs"() {{.*}}resultSegmentSizes = array<i32: 1, 1, 2>
+test.format_type_refs : i8, f32 -> (i1, i2) type_refs_capture : i8, f32 -> (i1, i2)
