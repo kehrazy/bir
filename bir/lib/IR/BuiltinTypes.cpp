@@ -185,7 +185,7 @@ bool bir::isIntegerExtension(Type input, Type result) {
   return narrow && wide && narrow.getWidth() < wide.getWidth();
 }
 
-static std::optional<int64_t> getBitWidth(Type type) {
+std::optional<int64_t> bir::getBitWidth(Type type) {
   if (auto bits = dyn_cast<IntegerType>(type))
     return bits.getWidth();
   if (auto fp = dyn_cast<FloatType>(type))

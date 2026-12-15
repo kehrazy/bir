@@ -11,6 +11,7 @@
 
 #include "bir/IR/Types.h"
 #include "llvm/ADT/APFloat.h"
+#include <optional>
 
 #define GET_TYPEDEF_CLASSES
 #include "bir/IR/BuiltinTypes.h.inc"
@@ -40,6 +41,9 @@ Type getIntSameWidth(Type type);
 
 /// Return true if the shape is preserved and each element grows wider.
 bool isIntegerExtension(Type input, Type result);
+
+/// Return the statically known bit width of a scalar or fixed-size vector.
+std::optional<int64_t> getBitWidth(Type type);
 
 /// Require the same statically known number of bits.
 bool haveSameBitWidth(Type lhs, Type rhs);

@@ -39,6 +39,8 @@ public:
 
   /// Return zero for x0. RV32E and RV64E only expose x1 through x15.
   Value getX(unsigned index) const;
+  /// The standard RISC-V calling convention uses x2 as the stack pointer.
+  Value getStackPointer() const { return getX(2); }
   /// Floating-point registers hold FLEN bits, including NaN-boxing bits.
   Value getF(unsigned index) const { return fpRegisters[index]; }
   /// Vector registers have a fixed storage size. VTYPE selects the element

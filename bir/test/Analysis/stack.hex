@@ -1,0 +1,40 @@
+# RUN: bir-lift --arch=x86 --x86-mode=long64 --base-address=4096 --hex --view=stack %s | FileCheck %s
+# RUN: echo '48 89 e5 48 83 ec 20 89 45 f8 8b 4c 24 18' | bir-lift --arch=x86 --x86-mode=long64 --base-address=4096 --hex --view=stack | FileCheck %s --check-prefix=FRAME
+# RUN: echo '89 04 24 66 8b 44 24 02 89 44 24 04' | bir-lift --arch=x86 --x86-mode=long64 --base-address=4096 --hex --view=stack | FileCheck %s --check-prefix=OVERLAP
+# RUN: echo '48 89 e5 85 c0 74 03 48 89 e5 8b 45 00' | bir-lift --arch=x86 --x86-mode=long64 --base-address=4096 --hex --view=stack | FileCheck %s --check-prefix=JOIN
+# RUN: echo '89 04 24 85 ff 74 04 48 83 ec 10 89 04 24' | bir-lift --arch=x86 --x86-mode=long64 --base-address=4096 --hex --view=stack | FileCheck %s --check-prefix=UNKNOWN
+# RUN: echo '89 04 24 e8 00 00 00 00 8b 04 24' | bir-lift --arch=x86 --x86-mode=long64 --base-address=4096 --hex --view=stack | FileCheck %s --check-prefix=UNKNOWN
+# RUN: echo '89 04 24 48 89 cc 89 04 24' | bir-lift --arch=x86 --x86-mode=long64 --base-address=4096 --hex --view=stack | FileCheck %s --check-prefix=UNKNOWN
+# RUN: echo '13 01 01 ff 23 24 a1 00 83 25 81 00' | bir-lift --arch=riscv --riscv-isa=rv64i --base-address=4096 --hex --view=stack | FileCheck %s --check-prefix=RISCV
+# RUN: not bir-lift --arch=x86 --x86-mode=long64 --base-address=4096 --hex --view=stack --stack-pointer=missing %s 2>&1 | FileCheck %s --check-prefix=INVALID
+
+# CHECK: stack[-16, -12) : i32
+# CHECK-NEXT: 0x1004 write
+# CHECK-NEXT: 0x100c read
+48 83 ec 20  # sub rsp, 32
+89 44 24 10  # mov [rsp+16], eax
+48 83 c4 20  # add rsp, 32
+8b 44 24 f0  # mov eax, [rsp-16]
+
+# FRAME: stack[-8, -4) : i32
+# FRAME-NEXT: 0x1007 write
+# FRAME-NEXT: 0x100a read
+
+# OVERLAP: stack[0, 4) : i32 overlapping
+# OVERLAP: stack[2, 4) : i16 overlapping
+# OVERLAP: stack[4, 8) : i32{{$}}
+
+# Both incoming frame pointers denote the entry stack pointer.
+# JOIN: stack[0, 4) : i32
+# JOIN-NEXT: 0x100a read
+
+# Disagreeing edges, opaque calls and unrelated pointers lose the offset.
+# UNKNOWN: stack[0, 4) : i32
+# UNKNOWN-NEXT: 0x1000 write
+# UNKNOWN-NOT: {{.}}
+
+# RISCV: stack[-8, -4) : i32
+# RISCV-NEXT: 0x1004 write
+# RISCV-NEXT: 0x1008 read
+
+# INVALID: error: invalid stack pointer 'missing'

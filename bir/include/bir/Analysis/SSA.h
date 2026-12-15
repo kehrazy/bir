@@ -56,6 +56,9 @@ public:
 
   const StorageAnalysis &getStorage() const { return storage; }
   ControlFlowGraph &getGraph() const { return storage.getGraph(); }
+  auto getDefinitions() const {
+    return llvm::make_range(definitions.begin(), definitions.end());
+  }
   const SSADefinition *getLiveIn(Value key) const {
     return liveIns.lookup(key);
   }

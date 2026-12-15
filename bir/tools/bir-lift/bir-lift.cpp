@@ -6,7 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "bir/Analysis/SSA.h"
+#include "bir/Analysis/Stack.h"
 #include "bir/Architecture/RISCV/RISCVOptions.h"
 #include "bir/Architecture/X86/X86.h"
 #include "bir/Architecture/X86/X86Options.h"
@@ -24,13 +24,16 @@ using namespace bir;
 namespace cl = llvm::cl;
 
 namespace {
-enum class View { IL, CFG, SSA };
+enum class View { IL, CFG, SSA, Stack };
 cl::opt<View>
     view("view", cl::desc("Display an analysis view"),
          cl::values(clEnumValN(View::IL, "il", "Addressed instructions"),
+                    clEnumValN(View::Stack, "stack", "Stack-relative accesses"),
                     clEnumValN(View::SSA, "ssa", "Storage and memory SSA"),
                     clEnumValN(View::CFG, "cfg",
                                "Control flow, dominance and loops")));
+cl::opt<std::string> stackPointer("stack-pointer",
+                                  cl::desc("Override the entry stack pointer"));
 cl::opt<std::string> inputFilename(cl::Positional, cl::desc("<input file>"),
                                    cl::init("-"));
 cl::opt<bool>
@@ -140,7 +143,17 @@ static LogicalResult liftStream(Arch *arch, ArrayRef<uint8_t> bytes,
     else {
       DominatorTree tree(graph);
       SSAInfo ssa(graph, tree);
-      ssa.print(llvm::outs());
+      if (view == View::SSA) {
+        ssa.print(llvm::outs());
+        return success();
+      }
+      Value sp = stackPointer.empty() ? arch->getStackPointer()
+                                      : arch->lookupInput(stackPointer);
+      if (!sp || sp.getOwner() || !isa<IntegerType>(sp.getType()))
+        return emitError(UnknownLoc::get(arch->getContext()))
+               << "invalid stack pointer '" << stackPointer.getValue() << "'";
+      StackAnalysis stack(ssa, sp);
+      stack.print(llvm::outs());
     }
   }
   return success();

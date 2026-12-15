@@ -1,0 +1,185 @@
+//===- Stack.cpp - Recover stack-relative accesses ------------------------===//
+//
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+
+#include "bir/Analysis/Stack.h"
+#include "bir/IR/BuiltinOps.h"
+#include "llvm/Support/Format.h"
+#include "llvm/Support/MathExtras.h"
+
+using namespace bir;
+
+namespace {
+struct Address {
+  const SSADefinition *base = nullptr;
+  int64_t displacement = 0;
+};
+} // namespace
+
+/// Accept a chain of constant adjustments to one reaching value. A load
+/// through memory cannot establish the identity of the address it returns.
+static Address decompose(Value value) {
+  int64_t offset = 0;
+  while (Instruction *op = value.getOwner()) {
+    if (auto load = dyn_cast<Load>(op)) {
+      if (load.getSource().getOwner() || !op->getSSA())
+        return {};
+      return {op->getSSA().getRead(load.getSource()), offset};
+    }
+    if (!isa<Add, Sub>(op))
+      return {};
+    Value lhs = op->getOperand(0), rhs = op->getOperand(1);
+    if (isa<Add>(op) && lhs.getOwner<Constant>())
+      std::swap(lhs, rhs);
+    auto constant = rhs.getOwner<Constant>();
+    if (!constant)
+      return {};
+    auto integer = dyn_cast<IntegerAttr>(constant.getValue());
+    if (!integer || !integer.getValue().isSignedIntN(64))
+      return {};
+    int64_t amount = integer.getValue().getSExtValue();
+    if (isa<Sub>(op) ? llvm::SubOverflow(offset, amount, offset)
+                     : llvm::AddOverflow(offset, amount, offset))
+      return {};
+    value = lhs;
+  }
+  return {};
+}
+
+static std::optional<int64_t> adjust(std::optional<int64_t> base, int64_t delta,
+                                     unsigned width) {
+  int64_t result;
+  if (!base || llvm::AddOverflow(*base, delta, result) ||
+      !llvm::isIntN(width, result))
+    return std::nullopt;
+  return result;
+}
+
+StackAnalysis::StackAnalysis(const SSAInfo &ssa, Value stackPointer)
+    : stackPointer(stackPointer) {
+  if (!stackPointer || !ssa.getLiveIn(stackPointer))
+    return;
+  auto bits = dyn_cast<IntegerType>(stackPointer.getType());
+  if (!bits)
+    return;
+
+  // Each definition changes at most twice, from unvisited to a constant
+  // offset and then to unknown. This handles loop-carried adjustments and
+  // preserves a frame pointer copied before the stack pointer changes.
+  using Def = const SSADefinition *;
+  llvm::DenseMap<Def, SmallVector<std::pair<Def, int64_t>, 2>> users;
+  SmallVector<Def> worklist;
+  auto merge = [&](Def def, std::optional<int64_t> offset) {
+    auto [it, inserted] = offsets.try_emplace(def, offset);
+    if (!inserted) {
+      if (!it->second || it->second == offset)
+        return;
+      it->second.reset();
+    }
+    worklist.push_back(def);
+  };
+  for (const auto &def : ssa.getDefinitions()) {
+    if (def.getType() != bits)
+      continue;
+    for (const auto &use : ssa.getUses(&def))
+      if (use.argument)
+        users[&def].emplace_back(use.argument, 0);
+    if (def.kind == SSADefinition::BlockArgument)
+      continue;
+    if (&def == ssa.getLiveIn(stackPointer)) {
+      merge(&def, 0);
+      continue;
+    }
+    if (auto store = dyn_cast_if_present<Store>(def.operation)) {
+      auto [base, delta] = decompose(store.getSource());
+      if (base) {
+        users[base].emplace_back(&def, delta);
+        continue;
+      }
+    }
+    merge(&def, std::nullopt);
+  }
+  while (!worklist.empty()) {
+    Def def = worklist.pop_back_val();
+    for (auto [user, delta] : users[def])
+      merge(user, adjust(getOffset(def), delta, bits.getWidth()));
+  }
+
+  llvm::DenseMap<std::pair<int64_t, int64_t>, unsigned> ranges;
+  for (auto &block : ssa.getGraph()) {
+    for (auto *statement : block.getInstructions()) {
+      for (auto &entry : ssa.getAccesses(statement)) {
+        Value ref = entry.access.reference;
+        if (!ref)
+          continue;
+        auto deref = ref.getOwner<Deref>();
+        if (!deref)
+          continue;
+        auto [base, delta] = decompose(deref.getAddress());
+        if (!base)
+          continue;
+        auto offset = adjust(getOffset(base), delta, bits.getWidth());
+        Type type = getElementTypeOrSelf(ref.getType());
+        auto width = getBitWidth(type);
+        if (!offset || !width || *width <= 0 || *width % 8 ||
+            !adjust(offset, *width / 8, bits.getWidth()))
+          continue;
+        int64_t size = *width / 8;
+        auto [it, inserted] =
+            ranges.try_emplace({*offset, size}, objects.size());
+        unsigned index = it->second;
+        if (inserted)
+          objects.push_back({index, *offset, size, type, false, {}});
+        StackObject &object = objects[index];
+        if (object.type != type)
+          object.type = {};
+        object.accesses.push_back(&entry);
+        byReference[ref] = index;
+      }
+    }
+  }
+
+  // Sweep intervals in address order without changing discovery order.
+  SmallVector<StackObject *> sorted;
+  for (auto &object : objects)
+    sorted.push_back(&object);
+  llvm::sort(sorted, [](auto *a, auto *b) { return a->offset < b->offset; });
+  StackObject *furthest = nullptr;
+  for (auto *object : sorted) {
+    if (furthest && object->offset < furthest->offset + furthest->size)
+      object->overlaps = furthest->overlaps = true;
+    if (!furthest ||
+        object->offset + object->size > furthest->offset + furthest->size)
+      furthest = object;
+  }
+}
+
+const StackObject *StackAnalysis::getObject(Value reference) const {
+  auto it = byReference.find(reference);
+  return it == byReference.end() ? nullptr : &objects[it->second];
+}
+
+void StackAnalysis::print(raw_ostream &os) const {
+  for (auto &object : objects) {
+    os << "stack[" << object.offset << ", " << object.offset + object.size
+       << ")";
+    if (object.type)
+      os << " : " << object.type;
+    else
+      os << " mixed types";
+    if (object.overlaps)
+      os << " overlapping";
+    os << '\n';
+    for (auto *entry : object.accesses) {
+      auto *op = entry->access.operation;
+      os << "  ";
+      if (auto loc = dyn_cast<ByteRangeLoc>(op->getLoc()))
+        os << llvm::format_hex(loc.getOffset(), 0) << ' ';
+      os << (entry->output ? "write" : "read") << '\n';
+    }
+  }
+}
