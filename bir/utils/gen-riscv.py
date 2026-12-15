@@ -15,7 +15,7 @@ from riscv_opcodes.constants import arg_lut, causes
 from riscv_opcodes.shared_utils import create_inst_dict
 
 BASES = ("rv32i", "rv32e", "rv64i", "rv64e")
-EXTENSIONS = ("m", "c", "zicond", "zifencei", "zilx")
+EXTENSIONS = ("m", "c", "zicond", "zifencei", "zilx", "zicsr")
 
 
 def parse_set(parser, value, choices):

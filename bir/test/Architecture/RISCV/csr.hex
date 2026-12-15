@@ -1,0 +1,31 @@
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64i_zicsr --hex %s | bir-opt --arch=riscv --riscv-isa=rv64i_zicsr --verify-roundtrip | FileCheck %s
+# RUN: bir-lift --arch=riscv --riscv-isa=rv32e_zicsr --hex %s | bir-opt --arch=riscv --riscv-isa=rv32e_zicsr --verify-roundtrip | FileCheck %s --check-prefix=EMBEDDED
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64g --hex %s | bir-opt --arch=riscv --riscv-isa=rv64g --verify-roundtrip | FileCheck %s
+# RUN: not bir-lift --arch=riscv --riscv-isa=rv64i --hex %s 2>&1 | FileCheck %s --check-prefix=BASE
+
+# CSRRW to x0 only writes. CSRRS and CSRRC from x0 only read.
+# BASE: loc(bytes<0x0, 4>): error: invalid instruction
+# CHECK: (riscv.csr(832 : i16) : ref<i64>) = load(x10)
+# CHECK-NEXT: x10 = load((riscv.csr(3072 : i16) : ref<i64>))
+# CHECK-NEXT: load((riscv.csr(832 : i16) : ref<i64>))
+73 10 05 34  # csrrw x0, 0x340, a0
+73 25 00 c0  # csrrs a0, 0xc00, zero
+73 30 00 34  # csrrc x0, 0x340, zero
+
+# The old value comes from the same atomic update, including when discarded.
+# CHECK-NEXT: x10 = riscv.csr_swap(
+# CHECK-NEXT: x10 = riscv.csr_set(
+# CHECK-NEXT: riscv.csr_clear(
+73 95 05 34  # csrrw a0, 0x340, a1
+73 a5 05 34  # csrrs a0, 0x340, a1
+73 b0 05 34  # csrrc x0, 0x340, a1
+
+# All five immediate bits remain available with sixteen registers.
+# EMBEDDED: x10 = riscv.csr_swap((riscv.csr(832 : i16) : ref<i32>), 31 : i32) : i32
+# CHECK: riscv.csr_set((riscv.csr(832 : i16) : ref<i64>), 2 : i64)
+# CHECK-NEXT: x10 = riscv.csr_clear((riscv.csr(832 : i16) : ref<i64>), 4 : i64)
+# CHECK-NEXT: x10 = load((riscv.csr(832 : i16) : ref<i64>))
+73 d5 0f 34  # csrrwi a0, 0x340, 31
+73 65 01 34  # csrrsi a0, 0x340, 2
+73 75 02 34  # csrrci a0, 0x340, 4
+73 75 00 34  # csrrci a0, 0x340, 0

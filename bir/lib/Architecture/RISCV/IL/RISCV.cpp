@@ -15,6 +15,13 @@
 
 using namespace bir;
 
+LogicalResult riscv::CSR::verify() {
+  if (getIndex().getType().getWidth() != 16 ||
+      !getIndex().getValue().isIntN(12))
+    return emitOpError("expected a 12-bit CSR number stored as i16");
+  return success();
+}
+
 LogicalResult riscv::Fence::verify() {
   for (IntegerAttr field : {getMode(), getPredecessor(), getSuccessor()})
     if (field.getType().getWidth() != 8 || !field.getValue().isIntN(4))

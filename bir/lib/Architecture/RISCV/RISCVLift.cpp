@@ -93,6 +93,7 @@ private:
   Instruction *trap(ExceptionCode cause) {
     return b.trap(b.constant(b.getI8Type(), static_cast<unsigned>(cause)));
   }
+  Instruction *accessCSR();
   Instruction *environmentCall();
   Instruction *branch(Value condition);
   Instruction *jump();
@@ -103,6 +104,35 @@ private:
   IntegerType word;
 };
 } // namespace
+
+Instruction *Lifter::accessCSR() {
+  Opcode op = inst.opcode;
+  auto csr = b.create<CSR>(RefType::get(word),
+                           b.getI16IntegerAttr(inst.immediate & 0xfff));
+  bool swap = op == Opcode::CSRRW || op == Opcode::CSRRWI;
+  // CSRRS/CSRRC suppress the write only for an encoded zero source.
+  // A nonzero source register whose contents happen to be zero still writes.
+  if (!swap && !inst.rs1) {
+    auto value = b.load(csr);
+    if (!inst.rd)
+      return value;
+    return write(value);
+  }
+  bool immediate =
+      op == Opcode::CSRRWI || op == Opcode::CSRRSI || op == Opcode::CSRRCI;
+  Value input = immediate ? b.constant(word, inst.rs1).getResult() : lhs();
+  // CSRRW to x0 suppresses the read, including its side effects.
+  if (swap && !inst.rd)
+    return b.store(csr, input);
+  Instruction *update;
+  if (swap)
+    update = b.create<CSRSwap>(word, csr, input);
+  else if (op == Opcode::CSRRS || op == Opcode::CSRRSI)
+    update = b.create<CSRSet>(word, csr, input);
+  else
+    update = b.create<CSRClear>(word, csr, input);
+  return inst.rd ? write(update->getResult(0)) : update;
+}
 
 Instruction *Lifter::environmentCall() {
   switch (inst.arch->getPrivilege()) {
@@ -393,6 +423,13 @@ Instruction *Lifter::lift() {
       return write(b.select(cond, zero, lhs()));
     return write(b.select(cond, lhs(), zero));
   }
+  case Opcode::CSRRW:
+  case Opcode::CSRRS:
+  case Opcode::CSRRC:
+  case Opcode::CSRRWI:
+  case Opcode::CSRRSI:
+  case Opcode::CSRRCI:
+    return accessCSR();
   case Opcode::ECALL:
     return environmentCall();
   case Opcode::EBREAK:

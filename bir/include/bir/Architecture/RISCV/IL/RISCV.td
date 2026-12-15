@@ -9,12 +9,49 @@
 #ifndef BIR_ARCHITECTURE_RISCV_IL_RISCV_TD
 #define BIR_ARCHITECTURE_RISCV_IL_RISCV_TD
 
-include "bir/IR/OpBase.td"
+include "bir/IR/BuiltinTypes.td"
 include "bir/Interfaces/SideEffectInterfaces.td"
 
 def RISCV : Dialect {
   let name = "riscv";
   let cppNamespace = "::bir::riscv";
+}
+
+def RISCV_XLen : Type<Or<[Bits<32>.predicate, Bits<64>.predicate]>,
+                         "i32 or i64", "::bir::IntegerType">;
+
+def RISCV_CSR : Op<RISCV, "csr", [NoMemoryEffect,
+    PredOpTrait<"expected a reference to i32 or i64",
+      SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",
+                  RISCV_XLen.predicate>>]> {
+  let summary = "Select a control and status register by its 12-bit number";
+  let arguments = (ins BIR_IntegerAttr:$index);
+  let results = (outs BIR_Ref:$result);
+  let assemblyFormat = "`(` $index `)` `:` type($result) attr-dict";
+  let hasVerifier = 1;
+}
+
+// A read-modify-write returns the value from a single CSR read. The mask
+// matters even when the new value equals the old value, since individual
+// fields can have write side effects.
+class RISCV_CSRUpdate<string name> : Op<RISCV, name, [
+    PredOpTrait<"expected the CSR, input and result to have the same width",
+      CPred<"::bir::getElementTypeOrSelf($csr.getType()) == $input.getType() && "
+            "$input.getType() == $result.getType()">>]> {
+  let arguments = (ins Arg<BIR_Ref, "control and status register",
+                           [MemRead, MemWrite]>:$csr, RISCV_XLen:$input);
+  let results = (outs RISCV_XLen:$result);
+  let assemblyFormat = "`(` $csr `,` $input `)` `:` type($result) attr-dict";
+}
+
+def RISCV_CSRSwap : RISCV_CSRUpdate<"csr_swap"> {
+  let summary = "Atomically replace a CSR and return its previous contents";
+}
+def RISCV_CSRSet : RISCV_CSRUpdate<"csr_set"> {
+  let summary = "Atomically set the masked CSR bits and return the previous contents";
+}
+def RISCV_CSRClear : RISCV_CSRUpdate<"csr_clear"> {
+  let summary = "Atomically clear the masked CSR bits and return the previous contents";
 }
 
 // Conservatively order accesses to the default resource. Each mask
