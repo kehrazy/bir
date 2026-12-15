@@ -9,6 +9,7 @@
 #ifndef BIR_ARCHITECTURE_RISCV_IL_RISCV_H
 #define BIR_ARCHITECTURE_RISCV_IL_RISCV_H
 
+#include "bir/Interfaces/ControlFlowInterfaces.h"
 #include "bir/Interfaces/SideEffectInterfaces.h"
 
 #define GET_OP_CLASSES

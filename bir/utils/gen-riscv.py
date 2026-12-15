@@ -19,6 +19,27 @@ from riscv_opcodes.shared_utils import create_inst_dict
 
 BASES = ("rv32i", "rv32e", "rv64i", "rv64e")
 BASE_SOURCES = ("i", "m", "c", "zicond", "zifencei", "zilx", "zicsr")
+SYSTEM_SOURCES = (
+    "system",
+    "s",
+    "h",
+    "sdext",
+    "smrnmi",
+    "ssctr",
+    "svinval",
+    "svinval_h",
+    "zicbo",
+    "zicfilp",
+    "zicfiss",
+    "zicntr",
+    "zihintntl",
+    "zimop",
+    "zcmop",
+    "zcmp",
+    "zcmt",
+    "c_zicfiss",
+    "c_zihintntl",
+)
 FLOAT_SOURCES = (
     "f",
     "d",
@@ -66,6 +87,7 @@ VECTOR_SOURCES = (
     "zvksh",
 )
 GROUPS = [
+    "System",
     "Float",
     "FloatConvert",
     "ScalarCrypto",
@@ -81,6 +103,11 @@ EXTENSIONS = (
     *VECTOR_SOURCES,
     *ATOMIC_SOURCES,
     *BIT_SOURCES,
+    *SYSTEM_SOURCES,
+    "zicbom",
+    "zicboz",
+    "zicbop",
+    "zihintpause",
     "f",
     "d",
     "q",
@@ -131,6 +158,7 @@ class Operation:
     destination: str = ""
     traits: list = field(default_factory=list)
     optional_mask: bool = False
+    returns_control: bool = False
 
     def arg(self, name, kind, value, effects=""):
         if effects:
@@ -159,6 +187,8 @@ class Operation:
         if self.result:
             syntax += " `:` type($result)"
         traits = self.traits.copy()
+        if self.returns_control:
+            traits.append("DeclareOpInterfaceMethods<ControlFlowInterface>")
         if not any("Mem" in kind for _, kind, _ in self.operands) and not any(
             "Memory" in t for t in traits
         ):
@@ -279,6 +309,100 @@ def float_op(name, record):
         op.returns(f"Bits<{size}>", f"b.getIntegerType({size})", "writeFP(rd, {})")
     else:
         op.returns(X, "word", "writeX({})")
+    return op
+
+
+def system_op(name, record):
+    fields = record["variable_fields"]
+    if name.startswith("ssamoswap"):
+        return atomic_op(name, 64)
+    if name.startswith("mop_"):
+        return Expansion("System", name, "writeX(imm(0))")
+    if name == "c_mop_N":
+        return Expansion("System", name, "b.nop()")
+    if name == "cm_jalt":
+        return Expansion("System", name, "tableJump()")
+    op = Operation(
+        "System",
+        name,
+        "Preserve the architectural system operation and its implicit state.",
+    )
+    if name in ("sret", "mret", "mnret", "dret"):
+        pc, status = {
+            "sret": (0x141, 0x100),
+            "mret": (0x341, 0x300),
+            "mnret": (0x741, 0x744),
+            "dret": (0x7B1, 0x7B0),
+        }[name]
+        op.control("pc", pc)
+        op.control("status", status, UPDATE)
+        op.returns_control = True
+    elif name.startswith(("hlv", "hsv")):
+        size = SIZES[name.split("_")[1][0]]
+        load = name.startswith("hlv")
+        op.arg(
+            "guestAddress",
+            f"RISCV_Memory<{size}>",
+            f"b.deref(b.getIntegerType({size}),x(rs1))",
+            READ if load else WRITE,
+        )
+        if load:
+            op.returns(X, "word", "writeX({})")
+        else:
+            op.arg("data", X, "x(rs2)")
+    elif name.startswith(("sfence", "hfence", "sinval", "hinval")):
+        op.traits.append("MemoryEffects<[MemRead, MemWrite]>")
+        if "rs1" in fields:
+            op.arg("address", X, "x(rs1)")
+            op.arg("addressSpace", X, "x(rs2)")
+    elif name.startswith("cbo_"):
+        op.arg(
+            "block",
+            REF,
+            "b.deref(b.getI8Type(),x(rs1))",
+            WRITE if name == "cbo_zero" else UPDATE,
+        )
+    elif name.startswith("prefetch_"):
+        op.arg(
+            "address", X, "b.add(x(rs1),imm(llvm::SignExtend32<12>(field(31,25) << 5)))"
+        )
+    elif name == "lpad":
+        op.arg("label", "BIR_IntegerAttr", "b.getI32IntegerAttr(field(31,12))")
+        op.arg("expected", X, "x(7)")
+    elif name == "ssrdp":
+        op.control("pointer", 0x011)
+        op.returns(X, "word", "writeX({})")
+    elif name.startswith(("sspush", "sspop", "c_sspush", "c_sspop")):
+        op.control("pointer", 0x011, UPDATE)
+        op.arg("link", X, "x(1)" if name.endswith("_x1") else "x(5)")
+        effect = WRITE if "push" in name else READ
+        op.traits.append(f"MemoryEffects<[{effect}]>")
+    elif name.startswith(("cm_push", "cm_pop")):
+        push = name == "cm_push"
+        op.arg("sp", X, "arch.getX(2)", UPDATE)
+        op.arg("adjustment", X, "stackAdjustment()")
+        if name == "cm_popretz":
+            op.arg("zeroed", X, "arch.getX(10)", WRITE)
+        op.arg(
+            "registers",
+            "Variadic<RISCV_XLen>",
+            "savedRegisters()",
+            READ if push else WRITE,
+        )
+        op.traits.append(
+            "MemoryEffects<[MemWrite]>" if push else "MemoryEffects<[MemRead]>"
+        )
+        op.returns_control = name.startswith("cm_popret")
+    elif name.startswith("cm_mv"):
+        to_saved = name == "cm_mvsa01"
+        op.arg("a0", X, "arch.getX(10)", READ if to_saved else WRITE)
+        op.arg("a1", X, "arch.getX(11)", READ if to_saved else WRITE)
+        op.arg("first", X, "saved(field(9,7))", WRITE if to_saved else READ)
+        op.arg("second", X, "saved(field(4,2))", WRITE if to_saved else READ)
+    elif name == "sctrclr":
+        op.traits.append("MemoryEffects<[MemWrite]>")
+    elif name not in ("wfi", "pause") and not name.startswith(("ntl_", "c_ntl_")):
+        raise ValueError(f"unhandled system operation: {name}")
     return op
 
 
@@ -519,6 +643,12 @@ def emit_group(group, operations, out, directory):
         prefix = "bir/Architecture/RISCV/IL/" + group + "Ops"
         for suffix in ("h", "cpp"):
             print(f'#define GET_OP_CLASSES\n#include "{prefix}.{suffix}.inc"', file=out)
+        for op in operations.values():
+            if isinstance(op, Operation) and op.returns_control:
+                print(
+                    f"bir::ControlFlow bir::riscv::{op.cpp_name}::getControlFlow() {{ return ControlFlow::getReturn(); }}",
+                    file=out,
+                )
         print(
             f"""
 namespace bir::riscv {{
@@ -603,6 +733,36 @@ def generate(output, directory, bases, extensions):
                 elif source == "m" and name.startswith("mul"):
                     feature = "zmmul"
                 add(width, () if feature == "i" else (feature,), name, record)
+
+    for width in widths:
+        for source in SYSTEM_SOURCES:
+            for name, record in create_inst_dict(
+                [f"rv_{source}", f"rv{width}_{source}"]
+            ).items():
+                features = tuple(source.split("_"))
+                if source == "system":
+                    features = ()
+                elif source == "zicbo":
+                    features = (
+                        "zicbop"
+                        if name.startswith("prefetch")
+                        else "zicboz"
+                        if name == "cbo_zero"
+                        else "zicbom",
+                    )
+                elif source.startswith("c_"):
+                    features = ("zca", features[1])
+                if source not in extensions and (
+                    not features or not set(features).issubset(extensions)
+                ):
+                    continue
+                if source == "zicntr":
+                    add(width, features, name, record, alias="csrrs")
+                else:
+                    add(width, features, name, record, system_op(name, record))
+        if "zihintpause" in extensions:
+            record = create_inst_dict(["rv_i"], include_pseudo_ops=["pause"])["pause"]
+            add(width, ("zihintpause",), "pause", record, system_op("pause", record))
 
     # Floating-point register and integer-register variants share the
     # computational encodings. Moves and memory transfers require the F file.
@@ -736,6 +896,29 @@ def generate(output, directory, bases, extensions):
     )
     for group in sorted(operations):
         print(f"riscv::register{group}(registry);", file=output)
+    print("#endif", file=output)
+    # Constraints that cannot be represented by fixed mask bits.
+    print("#ifdef GET_RISCV_CHECKS\n#undef GET_RISCV_CHECKS", file=output)
+    constraints = {
+        (
+            "CM_PUSH",
+            "CM_POP",
+            "CM_POPRET",
+            "CM_POPRETZ",
+        ): "list >= 4 && (!embedded || list <= 6)",
+        ("CM_MVSA01",): "first != second && (!embedded || (first < 2 && second < 2))",
+        ("CM_MVA01S",): "!embedded || (first < 2 && second < 2)",
+        ("C_LDSP_PAIR",): "firstReg != 0 && (!embedded || firstReg < 16)",
+        ("C_SDSP_PAIR",): "!embedded || ((bits >> 2) & 31) < 16",
+        ("AES64KS1I",): "((bits >> 20) & 15) <= 10",
+        ("SSRDP",): "firstReg != 0",
+    }
+    for names, check in constraints.items():
+        enabled = sorted(opcodes.intersection(names))
+        for name in enabled:
+            print(f"case Opcode::{name}:", file=output)
+        if enabled:
+            print(f"  return {check};", file=output)
     print("#endif", file=output)
     print("#ifdef GET_RISCV_DECODER\n#undef GET_RISCV_DECODER", file=output)
     for width in sorted(widths):

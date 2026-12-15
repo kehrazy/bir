@@ -513,6 +513,7 @@ string_list_flag(
 )
 
 RISCV_OP_GROUPS = [
+    "System",
     "Float",
     "FloatConvert",
     "ScalarCrypto",
@@ -565,6 +566,7 @@ gentbl_cc_library(
         td_srcs = ["include/bir/Architecture/RISCV/IL/RISCVBase.td"],
         deps = [
             ":BuiltinTypesTdFiles",
+            ":ControlFlowInterfacesTdFiles",
             ":SideEffectInterfacesTdFiles",
         ],
     )

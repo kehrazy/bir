@@ -29,6 +29,8 @@ def samples(sources):
         "fs2": 24,
         "fs3": 4,
         "vm": 1,
+        "c_rlist": 6,
+        "c_sreg2": 2,
     }
     for source in sources:
         records = create_inst_dict([source])

@@ -112,6 +112,12 @@ public:
   }
 
   Instruction *transfer(unsigned size, bool store, bool integerPair = false);
+  SmallVector<Value, 13> savedRegisters() const;
+  Value stackAdjustment();
+  Value saved(unsigned field) const {
+    return arch.getX(field < 2 ? 8 + field : 16 + field);
+  }
+  Instruction *tableJump();
   Value v(unsigned index) { return b.load(arch.getV(index)); }
   Value f(unsigned index) { return b.load(arch.getF(index)); }
   Value csr(unsigned index) { return arch.getCSR(index); }

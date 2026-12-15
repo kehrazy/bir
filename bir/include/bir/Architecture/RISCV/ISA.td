@@ -45,7 +45,8 @@ defset list<I32EnumCase> extensions = {
   def RV_Zbc : RISCVExtension<16>;
   def RV_Zbs : RISCVExtension<17>;
   def RV_B : RISCVExtension<18, 1, 0, [RV_Zba, RV_Zbb, RV_Zbs]>;
-  def RV_H : RISCVExtension<19, 1, 0, [RV_Zicsr]>;
+  def RV_S : RISCVExtension<111, 1, 0, [RV_Zicsr]>;
+  def RV_H : RISCVExtension<19, 1, 0, [RV_S]>;
 
   def RV_Zicntr : RISCVExtension<20, 2, 0, [RV_Zicsr]>;
   def RV_Zihpm : RISCVExtension<21, 2, 0, [RV_Zicsr]>;
@@ -147,6 +148,8 @@ defset list<I32EnumCase> extensions = {
   def RV_Sstc : RISCVExtension<108>;
   def RV_Smstateen : RISCVExtension<109>;
   def RV_Sscofpmf : RISCVExtension<110>;
+  def RV_Sdext : RISCVExtension<112>;
+  def RV_Ssctr : RISCVExtension<113, 1, 0, [RV_S]>;
 }
 
 def Extension : I32Enum<"Extension", "RISC-V ISA extension", extensions> {

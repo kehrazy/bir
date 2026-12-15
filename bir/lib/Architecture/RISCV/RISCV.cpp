@@ -44,6 +44,20 @@ struct RISCV::Decoder {
     return 32 + 8 * quadrant + ((bits >> 13) & 7);
   }
 
+  static bool validOperands(riscv::Opcode opcode, uint32_t bits,
+                            bool embedded) {
+    using riscv::Opcode;
+    [[maybe_unused]] unsigned list = (bits >> 4) & 15;
+    [[maybe_unused]] unsigned firstReg = (bits >> 7) & 31;
+    [[maybe_unused]] unsigned first = firstReg & 7, second = (bits >> 2) & 7;
+    switch (opcode) {
+#define GET_RISCV_CHECKS
+#include "bir/Architecture/RISCV/RISCVDecoder.inc"
+    default:
+      return true;
+    }
+  }
+
   explicit Decoder(const riscv::ISA &isa) {
     using riscv::Extension;
     using riscv::Opcode;
@@ -96,6 +110,9 @@ RISCV::decode(ArrayRef<uint8_t> bytes, uint64_t address, Attribute view) const {
   for (const auto &pattern : decoder->groups[Decoder::getGroup(bits)]) {
     if ((bits & pattern.mask) != pattern.match)
       continue;
+    if (!Decoder::validOperands(pattern.opcode, bits,
+                                isa.getNumRegisters() == 16))
+      continue;
     if (pattern.lift)
       return DecodedInstruction{this,
                                 loc,
@@ -134,6 +151,25 @@ RISCV::RISCV(BIRContext *context, riscv::ISA isa, riscv::Features features,
   auto addCSR = [&](unsigned number, StringRef name) {
     csrs.emplace_back(number, addValue(name, RefType::get(type)));
   };
+  using riscv::Extension;
+  addCSR(0x300, "mstatus");
+  addCSR(0x341, "mepc");
+  if (this->isa.hasExtension(Extension::S)) {
+    addCSR(0x100, "sstatus");
+    addCSR(0x141, "sepc");
+  }
+  if (this->isa.hasExtension(Extension::Sdext)) {
+    addCSR(0x7b0, "dcsr");
+    addCSR(0x7b1, "dpc");
+  }
+  if (this->isa.hasExtension(Extension::Smrnmi)) {
+    addCSR(0x741, "mnepc");
+    addCSR(0x744, "mnstatus");
+  }
+  if (this->isa.hasExtension(Extension::Zicfiss))
+    addCSR(0x011, "ssp");
+  if (this->isa.hasExtension(Extension::Zcmt))
+    addCSR(0x017, "jvt");
   if (this->isa.getFLen() || this->isa.hasExtension(riscv::Extension::Zfinx)) {
     addCSR(0x001, "fflags");
     addCSR(0x002, "frm");

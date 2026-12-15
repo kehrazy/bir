@@ -49,3 +49,29 @@ Instruction *ExtensionLifter::transfer(unsigned size, bool store,
     return value.getOwner();
   return b.store(pair(reg), value);
 }
+
+/// Zcmp encodes a prefix of ra, s0, ..., s11. The last code point
+/// includes both s10 and s11. There is no list ending in s10.
+SmallVector<Value, 13> ExtensionLifter::savedRegisters() const {
+  unsigned list = field(7, 4);
+  unsigned count = list == 15 ? 13 : list - 3;
+  SmallVector<Value, 13> regs{arch.getX(1)};
+  for (unsigned index = 0; index + 1 < count; ++index)
+    regs.push_back(saved(index));
+  return regs;
+}
+
+Value ExtensionLifter::stackAdjustment() {
+  unsigned bytes = savedRegisters().size() * (word.getWidth() / 8);
+  return imm(llvm::alignTo(bytes, 16u) + field(3, 2) * 16);
+}
+
+Instruction *ExtensionLifter::tableJump() {
+  unsigned index = field(9, 2);
+  Value base = b.bitAnd(b.load(csr(0x017)), imm(-64));
+  Value address = b.add(base, imm(index * (word.getWidth() / 8)));
+  Value target = b.load(b.deref(word, address));
+  if (index < 32)
+    return b.jump(target);
+  return b.call(target);
+}

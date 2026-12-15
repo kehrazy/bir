@@ -1,5 +1,6 @@
 llvm_add_library(BIRRISCV
   IL/RISCV.cpp
+  IL/System.cpp
   IL/Float.cpp
   IL/FloatConvert.cpp
   IL/ScalarCrypto.cpp

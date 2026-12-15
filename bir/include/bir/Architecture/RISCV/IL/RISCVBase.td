@@ -10,6 +10,7 @@
 #define BIR_ARCHITECTURE_RISCV_IL_RISCVBASE_TD
 
 include "bir/IR/BuiltinTypes.td"
+include "bir/Interfaces/ControlFlowInterfaces.td"
 include "bir/Interfaces/SideEffectInterfaces.td"
 
 def RISCV : Dialect {

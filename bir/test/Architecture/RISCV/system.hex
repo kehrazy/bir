@@ -1,0 +1,25 @@
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64ich_zcmp_zcmt_zicfiss_zihintpause --hex %s | bir-opt --arch=riscv --riscv-isa=rv64ich_zcmp_zcmt_zicfiss_zihintpause --verify-roundtrip | FileCheck %s
+# RUN: echo '00 b8' | not bir-lift --arch=riscv --riscv-isa=rv64i_zcmp --hex 2>&1 | FileCheck %s --check-prefix=RESERVED
+# RUN: echo '74 b8' | not bir-lift --arch=riscv --riscv-isa=rv32e_zcmp --hex 2>&1 | FileCheck %s --check-prefix=RESERVED
+
+# RESERVED: error: invalid instruction
+# CHECK: riscv.cm_push(x2, 48 : i64, x1, x8, x9)
+# CHECK-NEXT: riscv.cm_popretz(x2, 48 : i64, x10, x1, x8, x9)
+66 b8  # cm.push {ra, s0-s1}, -48
+66 bc  # cm.popretz {ra, s0-s1}, 48
+
+# CHECK-NEXT: jump load([(load(jvt) & -64) + 8] : i64)
+# CHECK-NEXT: call load([(load(jvt) & -64) + 256] : i64)
+06 a0  # cm.jt 1
+82 a0  # cm.jalt 32
+
+# CHECK-NEXT: riscv.mret(mepc, mstatus)
+# CHECK-NEXT: riscv.sret(sepc, sstatus)
+# CHECK-NEXT: x8 = riscv.hlv_b([load(x16)] : i8) : i64
+# CHECK-NEXT: riscv.c_sspush_x1(ssp, load(x1))
+# CHECK-NEXT: riscv.pause
+73 00 20 30  # mret
+73 00 20 10  # sret
+73 44 08 60  # hlv.b s0, (a6)
+81 60        # c.sspush ra
+0f 00 00 01  # pause
