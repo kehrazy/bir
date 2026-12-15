@@ -38,6 +38,16 @@ def X86_Locked : AttrDef<X86, "Locked"> {
   }];
 }
 
+def X86_InterruptShadow : AttrDef<X86, "InterruptShadow"> {
+  let mnemonic = "interrupt_shadow";
+  let summary = "Delay interrupt recognition when enabling IF";
+  let description = [{
+    When the store changes IF from zero to one, maskable interrupts remain
+    inhibited at this instruction boundary. Executing the next instruction
+    or delivering an intervening event ends the inhibition.
+  }];
+}
+
 def X86_AfterLoads : AttrDef<X86, "AfterLoads"> {
   let mnemonic = "after_loads";
   let summary = "Wait for preceding instructions and loads before sampling";

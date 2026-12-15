@@ -160,3 +160,50 @@ Instruction *X86::Lifter::liftPopFlags() {
   Value next = b.add(offset, operands.stackType.getWidth() / 8);
   return b.parallelStore({sp, inst.arch->rflags}, {next, result});
 }
+
+Instruction *X86::Lifter::liftInterruptFlag(bool enable) {
+  Value flags = inst.arch->rflags, old = b.load(flags);
+  auto update = [&](Attribute flag) -> Instruction * {
+    int64_t bit = 1LL << x86::FlagsAttr::getRFlagsBit(flag);
+    SmallVector<Attribute, 2> reads;
+    if (!inst.arch->isRealMode())
+      reads.push_back(b.getAttr<x86::IOPLAttr>());
+    if (enable && isa<x86::VIFAttr>(flag))
+      reads.push_back(b.getAttr<x86::VIPAttr>());
+    auto effects =
+        x86::FlagsAttr::get(b.getContext(), reads, {flag}, {}, false);
+    if (!enable)
+      return b.store(flags,
+                     b.bitAnd(old, b.constant(old.getType(), ~bit), effects));
+    Value next = b.bitOr(old, b.constant(old.getType(), bit), effects);
+    auto store = b.store(flags, next);
+    if (isa<x86::IFAttr>(flag))
+      store->setAttr("x86.interrupt_shadow",
+                     b.getAttr<x86::InterruptShadowAttr>());
+    return store;
+  };
+
+  auto interrupt = b.getAttr<x86::IFAttr>();
+  if (inst.arch->isRealMode())
+    return update(interrupt);
+
+  // Protected-mode virtual interrupts redirect an unprivileged update
+  // to VIF. STI must fault if a virtual interrupt is already pending.
+  Value cpl = getPrivilegeLevel();
+  Value restricted = b.ult(getIOPrivilegeLevel(old), cpl);
+  return b.create<scf::If>(
+      restricted,
+      [&](OpBuilder &, Location) {
+        Value cr4 = b.load(inst.arch->cr4);
+        Value pvi =
+            b.trunc(b.getI1Type(), b.lshr(cr4, b.constant(cr4.getType(), 1)));
+        Value allowed = b.bitAnd(b.eq(cpl, b.constant(b.getI2Type(), 3)), pvi);
+        if (enable) {
+          Value pending = x86::extractFlag(b, old, b.getAttr<x86::VIPAttr>());
+          allowed =
+              b.bitAnd(allowed, b.eq(pending, b.constant(b.getI1Type(), 0)));
+        }
+        guardTransfer(b, allowed, [&] { update(b.getAttr<x86::VIFAttr>()); });
+      },
+      [&](OpBuilder &, Location) { update(interrupt); });
+}

@@ -6234,6 +6234,9 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return b.create<x86::WBINVD>().getInstruction();
   case XED_ICLASS_WBNOINVD:
     return b.create<x86::WBNOINVD>().getInstruction();
+  case XED_ICLASS_CLI:
+  case XED_ICLASS_STI:
+    return liftInterruptFlag(inst.getIClass() == XED_ICLASS_STI);
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));

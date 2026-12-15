@@ -1,0 +1,23 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s --check-prefix=LONG
+# RUN: bir-lift --mode=real16 --hex %s | bir-opt --arch=x86 --mode=real16 --verify-roundtrip | FileCheck %s --check-prefix=REAL
+
+# CLI may change VIF at CPL 3 when CR4.PVI is set.
+# LONG: scf.if (trunc(load(rflags) u>> 12) : i2 u< trunc(load(cs)) : i2)
+# LONG-NEXT: if (trunc(load(cs)) : i2 == -1 & trunc(load(cr4) u>> 1) : i1)
+# LONG-NEXT: rflags = (load(rflags) & -524289 { read = [iopl], written = [vif] })
+# LONG: trap 13 : i8
+# LONG: rflags = (load(rflags) & -513 { read = [iopl], written = [if] })
+# REAL: rflags = (load(rflags) & -513 { written = [if] })
+fa
+
+# A pending virtual interrupt prevents STI from setting VIF. Only the
+# architectural IF transition can create an interrupt shadow.
+# LONG: trunc(load(rflags) u>> 20) : i1 == 0
+# LONG-NEXT: rflags = (load(rflags) | 524288 { read = [iopl, vip], written = [vif] })
+# LONG-NOT: interrupt_shadow
+# LONG: trap 13 : i8
+# LONG: rflags = (load(rflags) | 512 { read = [iopl], written = [if] })
+# LONG-SAME: #x86.interrupt_shadow
+# REAL-NEXT: rflags = (load(rflags) | 512 { written = [if] })
+# REAL-SAME: #x86.interrupt_shadow
+fb
