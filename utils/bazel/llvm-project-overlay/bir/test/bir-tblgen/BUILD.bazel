@@ -17,6 +17,7 @@ licenses(["notice"])
             "//bir:ArchitectureBaseTdFiles",
             "//bir:InterfaceTdFiles",
             "//bir:OpBaseTdFiles",
+            "//bir:RISCVISATdFiles",
             "//bir:SideEffectInterfacesTdFiles",
             "//bir:bir-tblgen",
             "//bir/test:lit_data",
