@@ -500,6 +500,7 @@ cc_library(
     hdrs = ["include/bir/Architecture/RISCV/RISCV.h"],
     includes = ["include"],
     deps = [
+        ":ArchitectureIncGen",
         ":IR",
         "//llvm:RISCVISAInfo",
         "//llvm:Support",

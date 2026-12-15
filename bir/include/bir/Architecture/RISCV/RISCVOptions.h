@@ -19,10 +19,10 @@ namespace bir {
 
 inline LogicalResult RISCVOptions::addToRegistry(DialectRegistry &registry,
                                                  Location loc) const {
-  auto parsed = riscv::ISA::parse(loc, isa);
+  auto parsed = riscv::ISA::parse(loc, isa, experimentalExtensions);
   if (failed(parsed))
     return failure();
-  registry.addArchitecture<RISCV>(std::move(*parsed));
+  registry.addArchitecture<RISCV>(std::move(*parsed), getFeatures());
   return success();
 }
 } // namespace bir

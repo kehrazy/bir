@@ -5,6 +5,7 @@ llvm_add_library(BIRRISCV
   ${BIR_SOURCE_DIR}/include/bir/Architecture/RISCV
 
   DEPENDS
+  BIRArchitectureIncGen
   BIRBuiltinOpsIncGen
 
   LINK_COMPONENTS

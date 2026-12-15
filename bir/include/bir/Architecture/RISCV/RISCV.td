@@ -10,8 +10,15 @@ include "bir/Architecture/ArchitectureBase.td"
 
 def RISCV : Architecture<"riscv"> {
   let summary = "RISC-V";
+  let cppNamespace = "::bir::riscv";
   let options = [
     Option<"isa", "isa", "std::string", [{ "rv64i" }],
-           "Base ISA and extensions, e.g. rv32im or rv64imc">
+           "Base ISA and extensions, e.g. rv32im or rv64imc">,
+    Option<"experimentalExtensions", "experimental-extensions", "bool", "false",
+           "Accept experimental extensions with explicit versions">
+  ];
+  let features = [
+    Option<"abiNames", "abi-names", "bool", "false",
+           "Print integer registers by ABI name (sp, ra, a0)">
   ];
 }
