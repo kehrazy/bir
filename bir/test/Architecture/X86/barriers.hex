@@ -1,0 +1,19 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# The load, store and full fences impose different orderings.
+# CHECK: x86.lfence
+# CHECK-NEXT: x86.sfence
+# CHECK-NEXT: x86.mfence
+# CHECK-NEXT: x86.serialize
+# CHECK-NEXT: x86.mcommit
+0f ae e8
+0f ae f8
+0f ae f0
+0f 01 e8
+f3 0f 01 fa
+
+# PAUSE uses the F3 prefix on NOP.
+# CHECK: x86.pause
+# CHECK-NEXT: nop
+f3 90
+90

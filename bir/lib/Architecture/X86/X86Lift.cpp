@@ -6169,6 +6169,18 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return writeOperand(0,
                         b.create<x86::RDSEED>(type, b.getI1Type()).getWord());
   }
+  case XED_ICLASS_LFENCE:
+    return b.create<x86::LFence>().getInstruction();
+  case XED_ICLASS_SFENCE:
+    return b.create<x86::SFence>().getInstruction();
+  case XED_ICLASS_MFENCE:
+    return b.create<x86::MFence>().getInstruction();
+  case XED_ICLASS_SERIALIZE:
+    return b.create<x86::Serialize>().getInstruction();
+  case XED_ICLASS_MCOMMIT:
+    return b.create<x86::MCommit>().getInstruction();
+  case XED_ICLASS_PAUSE:
+    return b.create<x86::Pause>().getInstruction();
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));

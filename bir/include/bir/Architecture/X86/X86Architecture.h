@@ -32,6 +32,7 @@ struct Features {
   bool tzcnt = true;
   bool prefetchIT = true;
   bool movrs = true;
+  bool pause = true;
 };
 } // namespace x86
 
@@ -46,6 +47,7 @@ public:
     id.AddBoolean(features.tzcnt);
     id.AddBoolean(features.prefetchIT);
     id.AddBoolean(features.movrs);
+    id.AddBoolean(features.pause);
   }
   x86::Mode getMode() const { return mode; }
   bool is64Bit() const { return mode == x86::Mode::Long64; }

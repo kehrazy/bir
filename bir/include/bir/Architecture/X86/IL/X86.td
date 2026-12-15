@@ -313,6 +313,62 @@ def X86_Greater : X86_Condition<"Greater", "g", [X86_ZF, X86_SF, X86_OF]>;
 // System instructions
 //===----------------------------------------------------------------------===//
 
+// As with MLIR's MPI barrier, conservatively order accesses to the
+// default resource. A fence does not name a particular memory operand.
+class X86_Barrier<string name> : X86_Op<name, [MemoryEffects<[MemRead, MemWrite]>]> {
+  let assemblyFormat = "attr-dict";
+}
+
+def X86_LFence : X86_Barrier<"lfence"> {
+  let summary = "Wait for earlier loads and local instruction completion";
+  let description = [{
+    Later instructions wait until the fence completes. Earlier stores
+    may still be buffered.
+  }];
+}
+
+def X86_SFence : X86_Barrier<"sfence"> {
+  let summary = "Order earlier stores before later stores";
+  let description = [{
+    Earlier stores must become globally visible before later stores.
+    Loads can pass the fence in either direction.
+  }];
+}
+
+def X86_MFence : X86_Barrier<"mfence"> {
+  let summary = "Order earlier loads and stores before later memory accesses";
+  let description = [{
+    All preceding loads and stores become globally visible before any
+    subsequent load or store. The fence does not serialize instruction fetch.
+  }];
+}
+
+def X86_Serialize : X86_Barrier<"serialize"> {
+  let summary = "Serialize instruction execution";
+  let description = [{
+    Complete preceding instructions, drain buffered writes and finish
+    changes to processor state before fetching the next instruction.
+  }];
+}
+
+def X86_MCommit : X86_Barrier<"mcommit"> {
+  let summary = "Wait for outstanding persistent stores and check for errors";
+  let description = [{
+    Complete pending commits to persistent memory on the issuing processor
+    and report outstanding write errors. Dirty cache lines still require
+    explicit writeback.
+  }];
+}
+
+def X86_Pause : X86_Op<"pause", [NoMemoryEffect]> {
+  let summary = "Hint that the processor is executing a spin loop";
+  let description = [{
+    Execution can be delayed for an implementation-defined interval.
+    The hint preserves register values and imposes no memory ordering.
+  }];
+  let assemblyFormat = "attr-dict";
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",
