@@ -1,0 +1,42 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s --check-prefix=LONG
+# RUN: bir-lift --mode=legacy32 --hex %s | bir-opt --arch=x86 --mode=legacy32 --verify-roundtrip | FileCheck %s --check-prefix=LEGACY
+
+
+# Initial construction, launch, removal and debug access.
+# LONG: index_switch(load(eax))
+# LONG: x86.create_enclave [load(rbx)] : i8 into [load(rcx)] : i8
+# LONG: x86.add_enclave_page
+# LONG: x86.initialize_enclave([load(rbx)] : i8, [load(rcx)] : i8, [load(rdx)] : i8)
+# LONG: x86.remove_enclave_page([load(rcx)]
+# LONG: parallel_store(rax, rbx) = (zext(x86.read_debug_page([load(rcx)] : i8, load(rbx)) : i64#0)
+# LONG-SAME: : i64#1
+# LONG: x86.write_debug_page([load(rcx)] : i8, load(rbx))
+# LONG: x86.extend_measurement [load(rbx)] : i8, [load(rcx)] : i8
+# LEGACY: parallel_store(eax, ebx) = (x86.read_debug_page([load(dsbase) + load(ecx)] : i8, load(ebx)) : i32#0
+
+# ELDB and ELDU restore either a blocked or an unblocked page.
+# LONG: x86.load_enclave_page({{.*}}[load(rdx)] : i8, 1 : i1, 0 : i1)
+# LONG: x86.load_enclave_page({{.*}}[load(rdx)] : i8, 0 : i1, 0 : i1)
+# LONG: x86.block_enclave_page
+# LONG-NEXT: rflags = {{.*}}select(load(eax) == 3 | load(eax) == 5 | load(eax) == 18, 1 : i64
+# LONG: if (load(rbx) == 3)
+# LONG-NEXT: x86.allocate_version_array
+# LONG: x86.evict_enclave_page
+# LONG-NEXT: rflags = {{.*}}select(load(eax) == 12, 1 : i64
+# LONG: x86.track_enclave([load(rcx)] : i8, 0 : i1)
+
+# Page changes need SGX2. Oversubscription uses conflict-reporting forms.
+# LONG: x86.cpuid(18 : i32, 0 : i32)#0 u>> 1)
+# LONG-NEXT: x86.augment_enclave
+# LONG: x86.restrict_page
+# LONG: x86.change_page_type
+# LONG: x86.read_page_info
+# LONG-NEXT: rflags = {{.*}}select(load(eax) == 6 | load(eax) == 26, 1 : i64
+# LONG: x86.track_enclave([load(rcx)] : i8, 1 : i1)
+# LONG: x86.load_enclave_page({{.*}}[load(rdx)] : i8, 1 : i1, 1 : i1)
+# LONG: x86.load_enclave_page({{.*}}[load(rdx)] : i8, 0 : i1, 1 : i1)
+# LONG: x86.update_security_version()
+# LONG-NEXT: rflags = {{.*}}select(load(eax) == 31, 1 : i64
+# LONG: default {
+# LONG-NEXT: trap 13
+0f 01 cf

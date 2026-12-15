@@ -1604,6 +1604,144 @@ def X86_PopEnclaveFrame : X86_Op<"pop_enclave_frame", [
   let assemblyFormat = "attr-dict";
 }
 
+// PAGEINFO names additional buffers that are inaccessible through
+// ordinary loads from the enclave page cache (EPC). Account for these
+// indirect accesses as well as the explicit page references.
+class X86_InstallPage<string name> : X86_Op<name, [MemoryEffects<[MemRead]>]> {
+  let arguments = (ins Arg<X86_ByteRef, "PAGEINFO", [MemRead]>:$info,
+                       Arg<X86_ByteRef, "EPC page", [MemWrite]>:$page);
+  let assemblyFormat = "$info `into` $page attr-dict";
+}
+
+def X86_CreateEnclave : X86_InstallPage<"create_enclave"> {
+  let summary = "Install an SECS and initialize the enclave measurement";
+}
+def X86_AddEnclavePage : X86_InstallPage<"add_enclave_page"> {
+  let summary = "Copy an untrusted page into the EPC and measure its metadata";
+}
+def X86_AugmentEnclave : X86_InstallPage<"augment_enclave"> {
+  let summary = "Allocate a pending zeroed page for a running enclave";
+}
+
+def X86_InitializeEnclave : X86_Op<"initialize_enclave"> {
+  let summary = "Validate a signature and launch token against the final measurement";
+  let arguments = (ins Arg<X86_ByteRef, "SIGSTRUCT", [MemRead]>:$signature,
+                       Arg<X86_ByteRef, "SECS", [MemRead, MemWrite]>:$secs,
+                       Arg<X86_ByteRef, "EINITTOKEN", [MemRead]>:$token);
+  let results = (outs Bits<32>:$status);
+  let assemblyFormat = "`(` $signature `,` $secs `,` $token `)` attr-dict";
+}
+
+def X86_ExtendMeasurement : X86_Op<"extend_measurement"> {
+  let summary = "Extend MRENCLAVE with a 256-byte chunk and its enclave offset";
+  let arguments = (ins Arg<X86_ByteRef, "SECS", [MemRead, MemWrite]>:$secs,
+                       Arg<X86_ByteRef, "measured bytes", [MemRead]>:$chunk);
+  let assemblyFormat = "$secs `,` $chunk attr-dict";
+}
+
+def X86_ReadDebugPage : X86_Op<"read_debug_page", [
+    AllTypesMatch<["previous", "value"]>]> {
+  let summary = "Read a debug enclave word and retain the old value on failure";
+  let arguments = (ins Arg<X86_ByteRef, "EPC address", [MemRead]>:$address,
+                       X86_Address:$previous);
+  let results = (outs Bits<32>:$status, X86_Address:$value);
+  let assemblyFormat = "`(` $address `,` $previous `)` attr-dict `:` type($value)";
+}
+
+def X86_WriteDebugPage : X86_Op<"write_debug_page"> {
+  let summary = "Write a word to a debug enclave after checking its page type";
+  let arguments = (ins Arg<X86_ByteRef, "EPC address", [MemWrite]>:$address,
+                       X86_Address:$value);
+  let results = (outs Bits<32>:$status);
+  let assemblyFormat = "`(` $address `,` $value `)` attr-dict";
+}
+
+def X86_AllocateVersionArray : X86_Op<"allocate_version_array"> {
+  let summary = "Initialize a free EPC page as a zeroed version array";
+  let arguments = (ins Arg<X86_ByteRef, "version array", [MemWrite]>:$page);
+  let assemblyFormat = "$page attr-dict";
+}
+
+class X86_PageStatus<string name> : X86_Op<name> {
+  let arguments = (ins Arg<X86_ByteRef, "EPC page", [MemRead, MemWrite]>:$page);
+  let results = (outs Bits<32>:$status);
+  let assemblyFormat = "`(` $page `)` attr-dict";
+}
+
+def X86_RemoveEnclavePage : X86_PageStatus<"remove_enclave_page"> {
+  let summary = "Detach a removable page from its enclave and free the EPC slot";
+}
+def X86_BlockEnclavePage : X86_PageStatus<"block_enclave_page"> {
+  let summary = "Block new translations for an enclave page before eviction";
+}
+
+def X86_TrackEnclave : X86_Op<"track_enclave"> {
+  let summary = "Start a translation tracking cycle for the owning enclave";
+  let arguments = (ins Arg<X86_ByteRef, "SECS or child", [MemRead, MemWrite]>:$page,
+                       Bits<1>:$reportConflicts);
+  let results = (outs Bits<32>:$status);
+  let assemblyFormat = "`(` $page `,` $reportConflicts `)` attr-dict";
+}
+
+class X86_ModifyPage<string name> : X86_Op<name> {
+  let arguments = (ins Arg<X86_ByteRef, "SECINFO", [MemRead]>:$info,
+                       Arg<X86_ByteRef, "EPC page", [MemRead, MemWrite]>:$page);
+  let results = (outs Bits<32>:$status);
+  let assemblyFormat = "`(` $info `,` $page `)` attr-dict";
+}
+
+def X86_RestrictPage : X86_ModifyPage<"restrict_page"> {
+  let summary = "Restrict EPC page permissions and mark them for acceptance";
+}
+def X86_ChangePageType : X86_ModifyPage<"change_page_type"> {
+  let summary = "Mark a page for a transition to a TCS or trimmed page";
+}
+
+def X86_LoadEnclavePage : X86_Op<"load_enclave_page", [MemoryEffects<[MemRead]>]> {
+  let summary = "Authenticate and reload an evicted page using its version slot";
+  let description = [{
+    Verify the encrypted page against its paging metadata. Consume the
+    version on success and set the specified blocked state. The conflict
+    reporting forms return an SGX code instead of raising #GP on contention.
+  }];
+  let arguments = (ins Arg<X86_ByteRef, "PAGEINFO", [MemRead]>:$info,
+                       Arg<X86_ByteRef, "EPC page", [MemWrite]>:$page,
+                       Arg<X86_ByteRef, "version slot", [MemRead, MemWrite]>:$slot,
+                       Bits<1>:$blocked, Bits<1>:$reportConflicts);
+  let results = (outs Bits<32>:$status);
+  let assemblyFormat = [{
+    `(` $info `,` $page `,` $slot `,` $blocked `,` $reportConflicts `)` attr-dict
+  }];
+}
+
+def X86_EvictEnclavePage : X86_Op<"evict_enclave_page", [MemoryEffects<[MemWrite]>]> {
+  let summary = "Encrypt and evict a tracked EPC page, recording its version";
+  let arguments = (ins Arg<X86_ByteRef, "PAGEINFO", [MemRead, MemWrite]>:$info,
+                       Arg<X86_ByteRef, "EPC page", [MemRead, MemWrite]>:$page,
+                       Arg<X86_ByteRef, "version slot", [MemRead, MemWrite]>:$slot);
+  let results = (outs Bits<32>:$status);
+  let assemblyFormat = "`(` $info `,` $page `,` $slot `)` attr-dict";
+}
+
+def X86_ReadPageInfo : X86_Op<"read_page_info"> {
+  let summary = "Report EPC page attributes and the owning enclave context";
+  let arguments = (ins Arg<X86_ByteRef, "RDINFO", [MemWrite]>:$dest,
+                       Arg<X86_ByteRef, "EPC page", [MemRead]>:$page);
+  let results = (outs Bits<32>:$status);
+  let assemblyFormat = "`(` $dest `,` $page `)` attr-dict";
+}
+
+def X86_UpdateSecurityVersion : X86_Op<"update_security_version", [
+    MemoryEffects<[MemRead, MemWrite]>]> {
+  let summary = "Advance the SGX security version and replace the paging key";
+  let description = [{
+    Refuse to rotate the key while valid EPC pages remain. A current
+    security version returns SGX_NO_UPDATE without rotating the key.
+  }];
+  let results = (outs Bits<32>:$status);
+  let assemblyFormat = "`(` `)` attr-dict";
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",

@@ -208,6 +208,7 @@ ControlFlow X86::DecodedInstruction::getControlFlow() const {
   case XED_ICLASS_GETSEC:
   case XED_ICLASS_ENCLV:
   case XED_ICLASS_ENCLU:
+  case XED_ICLASS_ENCLS:
   case XED_ICLASS_BOUND:
   case XED_ICLASS_VMRUN:
   case XED_ICLASS_VMLOAD:
@@ -335,7 +336,7 @@ x86::FlagsAttr X86::DecodedInstruction::getFlags() const {
   // XED omits the flag effects of these instructions.
   if (getIClass() == XED_ICLASS_SAVEPREVSSP)
     return x86::FlagsAttr::get(ctx, {x86::CFAttr::get(ctx)}, {}, {}, false);
-  if (getIClass() == XED_ICLASS_ENCLU)
+  if (getIClass() == XED_ICLASS_ENCLU || getIClass() == XED_ICLASS_ENCLS)
     return x86::FlagsAttr::get(
         ctx, {}, x86::ArithmeticBitsAttr::get(ctx).getWrittenFlags(), {}, true);
   if (getIClass() == XED_ICLASS_ENCLV || getIClass() == XED_ICLASS_PBNDKB ||

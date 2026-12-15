@@ -59,6 +59,9 @@ private:
   Value getCacheLineAddress();
   Instruction *writeEDXEAX(Value value, Value auxiliary = {});
   Instruction *liftMSR(bool write, bool user);
+  Instruction *liftEnclaveSupervisor();
+  void liftEnclaveSupervisorLeaf(int64_t leaf);
+  void writeEnclaveFlags(ArrayRef<unsigned> carryCodes);
   Value getSGXFeature(unsigned bit);
   Instruction *liftEnclaveUser();
   void liftEnclaveUserLeaf(int64_t leaf);
