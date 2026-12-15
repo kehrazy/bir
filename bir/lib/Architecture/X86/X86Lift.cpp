@@ -37,6 +37,8 @@ private:
   Instruction *liftEstimate(EstimateKind kind, Attribute accuracy);
   Instruction *writeFloatResult(Value result, Value previous = {});
   Value getStackSlot(Value offset);
+  Value getFrameRegister();
+  Instruction *liftEnter();
   void push(Value value);
   Instruction *liftPop(bool leave);
   Instruction *liftStackTransfer();
@@ -336,6 +338,56 @@ void X86::Lifter::push(Value value) {
   b.store(sp, next);
 }
 
+/// ENTER and LEAVE transfer a frame register at operand size even when
+/// the stack address wraps at a different width.
+Value X86::Lifter::getFrameRegister() {
+  if (operands.stackType == b.getI16Type())
+    return inst.arch->bp;
+  if (operands.stackType == b.getI32Type())
+    return inst.arch->ebp;
+  return inst.arch->rbp;
+}
+
+Instruction *X86::Lifter::liftEnter() {
+  unsigned level = *operands.getControlByte() & 31;
+  unsigned allocation =
+      std::get<IntegerAttr>(operands.inputs.front()).getValue().getZExtValue();
+  unsigned size = operands.stackType.getWidth() / 8;
+  return b.create<scf::ExecuteRegion>([&](OpBuilder &, Location) {
+    Value sp = inst.arch->getStackPointer();
+    Value fp = getFrameRegister();
+    Value top = b.load(sp);
+    Value start = b.sub(top, size);
+    b.store(getStackSlot(start), b.load(fp));
+
+    Value frame = start;
+    unsigned stackBits = cast<IntegerType>(sp.getType()).getWidth();
+    if (operands.stackType.getWidth() < stackBits)
+      frame = b.trunc(operands.stackType, frame);
+    else if (operands.stackType.getWidth() > stackBits) {
+      // A 32-bit push on a 16-bit stack changes only the low half of ESP.
+      Value upper = b.bitAnd(b.load(inst.arch->esp),
+                             b.constant(operands.stackType, -65536));
+      frame = b.bitOr(upper, b.zext(operands.stackType, start));
+    }
+
+    // Build the display from the previous frame, in push order. Keep
+    // SP unchanged until all references to the original top are consumed.
+    if (level > 1) {
+      Value base = b.load(inst.arch->getFramePointer());
+      for (unsigned i = 1; i < level; ++i) {
+        Value source = getStackSlot(b.sub(base, i * size));
+        Value slot = getStackSlot(b.sub(top, (i + 1) * size));
+        b.store(slot, b.load(source));
+      }
+    }
+    if (level)
+      b.store(getStackSlot(b.sub(top, (level + 1) * size)), frame);
+    b.store(fp, frame);
+    b.store(sp, b.sub(top, (level + 1) * size + allocation));
+  });
+}
+
 /// The load observes the incoming stack pointer. Evaluate both sources
 /// before updating SP so that re-parsing the tree cannot move the load
 /// to the next stack slot. POP SP gives the popped value precedence.
@@ -343,13 +395,8 @@ Instruction *X86::Lifter::liftPop(bool leave) {
   Value sp = inst.arch->getStackPointer();
   Value offset = b.load(leave ? inst.arch->getFramePointer() : sp);
   Value value = b.load(getStackSlot(offset));
-  Value dest;
-  if (leave)
-    dest = operands.stackType == b.getI16Type()   ? inst.arch->bp
-           : operands.stackType == b.getI32Type() ? inst.arch->ebp
-                                                  : inst.arch->rbp;
-  else
-    dest = getStorage(operands.outputs.front());
+  Value dest =
+      leave ? getFrameRegister() : getStorage(operands.outputs.front());
   if (dest == sp)
     return b.store(dest, value);
   Value next = b.add(offset, operands.stackType.getWidth() / 8);
@@ -4749,6 +4796,8 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_POP:
   case XED_ICLASS_POPP:
     return liftPop(/*leave=*/false);
+  case XED_ICLASS_ENTER:
+    return liftEnter();
   case XED_ICLASS_LEAVE:
     return liftPop(/*leave=*/true);
   case XED_ICLASS_LEA: {

@@ -792,6 +792,7 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
   case XED_ICLASS_POPP:
   case XED_ICLASS_POP2:
   case XED_ICLASS_POP2P:
+  case XED_ICLASS_ENTER:
   case XED_ICLASS_LEAVE:
     stackType = b.getIntegerType(xed_decoded_inst_get_operand_width(xed));
     break;
