@@ -547,6 +547,14 @@ static bool isStringOperation(const xed_decoded_inst_t *inst) {
 static bool isImplicitDataOperand(const xed_decoded_inst_t *inst,
                                   const xed_operand_t *operand) {
   auto kind = xed_operand_name(operand);
+  // SSE4.2 string compares name their lengths and result registers
+  // implicitly. XED distinguishes the VEX forms with the STTNI category.
+  if ((xed_decoded_inst_get_category(inst) == XED_CATEGORY_STTNI ||
+       xed_decoded_inst_get_isa_set(inst) == XED_ISA_SET_SSE42) &&
+      xed_operand_is_register(kind)) {
+    auto reg = xed_reg_class(xed_decoded_inst_get_reg(inst, kind));
+    return reg == XED_REG_CLASS_GPR || reg == XED_REG_CLASS_XMM;
+  }
   if (xed_decoded_inst_get_category(inst) == XED_CATEGORY_X87_ALU &&
       xed_operand_is_register(kind))
     return xed_reg_class(xed_decoded_inst_get_reg(inst, kind)) ==

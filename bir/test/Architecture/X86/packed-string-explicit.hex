@@ -1,0 +1,61 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# Equal any. Each valid input byte enables one row of comparisons.
+# Checking both signed directions avoids negating INT_MIN.
+# CHECK-LABEL: parallel_store(ecx, rflags) = (zext(cttz(
+# CHECK-SAME: vector.step() : vector<16xi32> s< vector.broadcast(load(edx))
+# CHECK-SAME: s< 0 - vector.step()
+# CHECK-SAME: vector.reduction<or>(
+# CHECK-SAME: load(eax)
+# CHECK-SAME: vector<16x16xi8> == vector.broadcast(load([load(rax)] : vector<16xi8>))
+# CHECK-SAME: load(rflags) & -2262
+# CHECK-SAME: select(0 : i16 u<
+# CHECK-SAME: 1 : i64, 0 : i64
+# CHECK-SAME: 2048 : i64, 0 : i64
+# CHECK-SAME: u< -1, 128 : i64
+# CHECK-SAME: u< -1, 64 : i64
+# CHECK-SAME: {flags = #x86.arithmetic_bits}
+66 0f 3a 61 08 00
+
+# Signed word ranges. Use both inclusive bounds of each complete pair.
+# CHECK-LABEL: parallel_store(rcx, rflags) = (zext(cttz(
+# CHECK-SAME: load(rdx)
+# CHECK-SAME: load(rax)
+# CHECK-SAME: vector<8x8xi16> s<
+# CHECK-SAME: array<i64: 0, 2, 4, 6>
+# CHECK-SAME: vector<8x8xi16> s<
+# CHECK-SAME: array<i64: 1, 3, 5, 7>
+66 48 0f 3a 61 ca 07
+
+# Equal each, negative polarity, expanded word mask.
+# CHECK-LABEL: parallel_store(xmm0, rflags) = (bitcast(sext(
+# CHECK-SAME: vector<8xi16> == bitcast(load(xmm2))
+# CHECK-SAME: ^ -1) ^ -1
+# CHECK-SAME: vector<8xi1>) : vector<8xi16>
+66 0f 3a 60 ca 59
+
+# Equal ordered. Align mismatches by the pattern index, then invert
+# the bits of valid candidates for masked negative polarity.
+# CHECK-LABEL: parallel_store(xmm0, rflags) = (zext((vector.reduction<or>(
+# CHECK-SAME: vector<16x16xi8> ==
+# CHECK-SAME: ^ -1) u>> vector.step() : vector<16xi16>
+# CHECK-SAME: ^ -1 ^ bitcast(vector.step()
+# CHECK-SAME: load(rdx)
+66 48 0f 3a 60 08 3c
+
+# VEX forms with most-significant index and compact mask selection.
+# CHECK-LABEL: parallel_store(ecx, rflags) = (zext(select(
+# CHECK-SAME: == 0, 16 : i16, 15 : i16 - ctlz(
+c4 e3 79 61 ca 40
+# CHECK-LABEL: parallel_store(rcx, rflags) = (zext(select(
+# CHECK-SAME: vector<16x16xi8> u<
+# CHECK-SAME: ^ -1) == 0, 16 : i16
+c4 e3 f9 61 ca 54
+# CHECK-LABEL: parallel_store(xmm0, rflags) = (zext(bitcast(
+# CHECK-SAME: vector<16x16xi8> == vector.broadcast(load([load(rax)]
+c4 e3 79 60 08 22
+# CHECK-NEXT: parallel_store(xmm0, rflags) = (zext(bitcast(
+# CHECK-SAME: load(rax)
+# CHECK-SAME: load(rdx)
+# CHECK-SAME: vector<8xi16> == bitcast(load(xmm2))
+c4 e3 f9 60 ca 09

@@ -150,6 +150,10 @@ private:
   Instruction *liftRange(bool minMax);
   Instruction *liftScalarCompare(FloatType type, bool quiet, bool enhanced);
   Instruction *liftPackedCompare(bool isSigned, bool xop = false);
+  Instruction *liftPackedStringCompare();
+  Value getStringValidity(Value data, Value length);
+  Value compareStrings(Value lhs, Value rhs, Value validLhs, Value validRhs,
+                       unsigned control);
   Instruction *liftTernaryLogic();
   Instruction *liftMove(Attribute hint = {});
   Instruction *liftMaskMove(unsigned maskIndex);

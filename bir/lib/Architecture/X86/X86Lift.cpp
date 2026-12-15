@@ -1027,6 +1027,143 @@ std::pair<Value, Value> X86::Lifter::broadcastRowsAndColumns(Value lhs,
           b.create<vector::Broadcast>(matrix, rhs)};
 }
 
+/// Return one valid bit per byte or word. An implicit string ends before
+/// the first zero. When there is no zero, subtracting one from the isolated
+/// low bit produces an all-ones mask.
+Value X86::Lifter::getStringValidity(Value data, Value length) {
+  auto type = operands.vectorType;
+  unsigned n = type.getShape().front();
+  auto bits = b.getIntegerType(n);
+  if (!length) {
+    Value zeros = b.bitcast(bits, b.eq(data, b.constant(type, 0)));
+    return b.sub(b.bitAnd(zeros, b.sub(0, zeros)), 1);
+  }
+
+  // i < abs(length) is equivalent to i < length || length < -i.
+  // This saturates at n without overflowing on the most negative length.
+  auto wide = b.getVectorType({n}, length.getType());
+  Value indices = b.create<vector::Step>(wide);
+  Value count = b.create<vector::Broadcast>(wide, length);
+  Value positive = b.slt(indices, count);
+  Value negative = b.slt(count, b.sub(0, indices));
+  return b.bitcast(bits, b.bitOr(positive, negative));
+}
+
+/// Compute IntRes1. A bit at position j describes a match starting at
+/// element j of the second string. Pack each row of comparisons into an
+/// integer so that shifts and reductions act on all candidates at once.
+Value X86::Lifter::compareStrings(Value lhs, Value rhs, Value validLhs,
+                                  Value validRhs, unsigned control) {
+  unsigned n = operands.vectorType.getShape().front();
+  Type bits = validLhs.getType();
+  unsigned mode = (control >> 2) & 3;
+  if (mode == 2) {
+    // Equal each. Two invalid elements compare equal.
+    Value equal = b.bitcast(bits, b.eq(lhs, rhs));
+    Value valid = b.bitAnd(validLhs, validRhs);
+    Value invalid = b.bitXor(b.bitOr(validLhs, validRhs), b.constant(bits, -1));
+    return b.bitOr(b.bitAnd(valid, equal), invalid);
+  }
+
+  auto rows = b.getVectorType({n}, bits);
+  auto [left, right] = broadcastRowsAndColumns(lhs, rhs);
+  Value enabled = b.sext(rows, b.bitcast(getMaskType(rows), validLhs));
+  auto any = [&](Value tests) -> Value {
+    return b.create<vector::Reduction>(vector::CombiningKind::OR, tests);
+  };
+  if (mode == 1) {
+    // Ranges. Each pair of valid left elements gives inclusive bounds.
+    auto less = [&](Value x, Value y) -> Value {
+      if (control & 2)
+        return b.slt(x, y);
+      return b.ult(x, y);
+    };
+    auto within = [&](Value outside, bool odd) {
+      Value inside = b.bitXor(b.bitcast(rows, outside), b.constant(rows, -1));
+      return selectFromPairs(b.bitAnd(enabled, inside), odd);
+    };
+    Value low = within(less(right, left), /*odd=*/false);
+    Value high = within(less(left, right), /*odd=*/true);
+    return b.bitAnd(validRhs, any(b.bitAnd(low, high)));
+  }
+
+  Value equal = b.bitcast(rows, b.eq(left, right));
+  if (mode == 0) // Equal any.
+    return b.bitAnd(validRhs, any(b.bitAnd(enabled, equal)));
+
+  // Equal ordered. Row i must match at j + i. Align failures at j,
+  // dropping positions beyond the end of the physical fragment. An invalid
+  // left element imposes no constraint, including for the empty pattern.
+  Value valid = b.create<vector::Broadcast>(rows, validRhs);
+  Value failed = b.bitXor(b.bitAnd(equal, valid), b.constant(rows, -1));
+  Value aligned = b.lshr(failed, b.create<vector::Step>(rows));
+  return b.bitXor(any(b.bitAnd(enabled, aligned)), b.constant(bits, -1));
+}
+
+Instruction *X86::Lifter::liftPackedStringCompare() {
+  // The immediate precedes the optional implicit length registers.
+  unsigned control =
+      std::get<IntegerAttr>(operands.inputs[2]).getValue().getZExtValue();
+  unsigned n = control & 1 ? 8 : 16;
+  auto type = b.getVectorType({n}, b.getIntegerType(128 / n));
+  operands.vectorType = type;
+  Value lhs = readOperand(0, type), rhs = readOperand(1, type);
+  auto length = [&](unsigned index) -> Value {
+    if (operands.inputs.size() == 3)
+      return {};
+    return b.load(
+        getStorage(std::get<Operands::Storage>(operands.inputs[3 + index])));
+  };
+  Value validLhs = getStringValidity(lhs, length(0));
+  Value validRhs = getStringValidity(rhs, length(1));
+  Value matches = compareStrings(lhs, rhs, validLhs, validRhs, control);
+  Type bits = matches.getType();
+  Value all = b.constant(bits, -1);
+  // Negative polarity complements every bit, or just valid positions
+  // in the second string when masked polarity is requested.
+  if (control & 16)
+    matches = b.bitXor(matches, control & 32 ? validRhs : all);
+
+  Value dest = getStorage(operands.outputs.front());
+  Value result;
+  if (cast<IntegerType>(dest.getType()).getWidth() == 128) {
+    if (control & 64) {
+      Value units = b.sext(type, b.bitcast(getMaskType(type), matches));
+      result = b.bitcast(dest.getType(), units);
+    } else {
+      result = b.zext(dest.getType(), matches);
+    }
+  } else {
+    // Both index directions return the fragment capacity on no match.
+    Value index;
+    if (control & 64) {
+      Value last = b.sub(n - 1, b.ctlz(matches));
+      index = b.select(b.eq(matches, b.constant(bits, 0)), b.constant(bits, n),
+                       last);
+    } else {
+      index = b.cttz(matches);
+    }
+    result = b.zext(dest.getType(), index);
+  }
+
+  // CF reports any match, OF the first bit. SF and ZF report short
+  // fragments independently of the comparison. AF and PF are cleared.
+  Value reg = inst.arch->rflags;
+  auto flag = [&](Value condition, unsigned position) -> Value {
+    return b.select(condition, b.constant(reg.getType(), 1u << position),
+                    b.constant(reg.getType(), 0));
+  };
+  Value cf =
+      flag(b.ult(b.constant(bits, 0), matches), x86::CFAttr::getBitPosition());
+  Value of =
+      flag(b.trunc(b.getI1Type(), matches), x86::OFAttr::getBitPosition());
+  Value sf = flag(b.ult(validLhs, all), x86::SFAttr::getBitPosition());
+  Value zf = flag(b.ult(validRhs, all), x86::ZFAttr::getBitPosition());
+  Value status =
+      mergeArithmeticFlags(b.bitOr(b.bitOr(cf, of), b.bitOr(sf, zf)));
+  return b.parallelStore({dest, reg}, {result, status});
+}
+
 Instruction *X86::Lifter::liftConflict() {
   auto type = operands.vectorType;
   Value input = readOperand(0);
@@ -4317,6 +4454,21 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return writeOperand(
         0, b.select(b.slt(input, zero), b.sub(zero, input), input));
   }
+  case XED_ICLASS_PCMPESTRI:
+  case XED_ICLASS_PCMPESTRI64:
+  case XED_ICLASS_PCMPESTRM:
+  case XED_ICLASS_PCMPESTRM64:
+  case XED_ICLASS_PCMPISTRI:
+  case XED_ICLASS_PCMPISTRI64:
+  case XED_ICLASS_PCMPISTRM:
+  case XED_ICLASS_VPCMPESTRI:
+  case XED_ICLASS_VPCMPESTRI64:
+  case XED_ICLASS_VPCMPESTRM:
+  case XED_ICLASS_VPCMPESTRM64:
+  case XED_ICLASS_VPCMPISTRI:
+  case XED_ICLASS_VPCMPISTRI64:
+  case XED_ICLASS_VPCMPISTRM:
+    return liftPackedStringCompare();
   case XED_ICLASS_PCMPEQB:
   case XED_ICLASS_PCMPEQW:
   case XED_ICLASS_PCMPEQD:
