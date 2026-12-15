@@ -1,0 +1,32 @@
+# RUN: bir-lift --arch=x86 --x86-mode=long64 --base-address=4096 --hex --view=types %s | FileCheck %s
+# RUN: echo '85 ff 74 03 48 89 f0 8b 08' | bir-lift --arch=x86 --x86-mode=long64 --base-address=4096 --hex --view=types | FileCheck %s --check-prefix=JOIN
+# RUN: echo '48 89 f8 48 83 c0 01 75 fa 8b 08' | bir-lift --arch=x86 --x86-mode=long64 --base-address=4096 --hex --view=types | FileCheck %s --check-prefix=LOOP
+# RUN: echo 'e8 00 00 00 00 8b 08' | bir-lift --arch=x86 --x86-mode=long64 --base-address=4096 --hex --view=types | FileCheck %s --check-prefix=CALL
+# RUN: echo '0f be c1 0f b6 d1' | bir-lift --arch=x86 --x86-mode=long64 --base-address=4096 --hex --view=types | FileCheck %s --check-prefix=EXT
+# RUN: echo '33 26 b5 00 b3 36 b5 00' | bir-lift --arch=riscv --riscv-isa=rv64i --hex --view=types | FileCheck %s --check-prefix=CMP
+
+# Only the version copied from rdi supplies the address.
+# CHECK: rdi.0 : i64 address
+# CHECK-NEXT: rax.0 : i64{{$}}
+# CHECK: rax.1 : i64 address
+# CHECK: ecx.1 : i32{{$}}
+48 89 f8  # mov rax, rdi
+8b 48 04  # mov ecx, [rax+4]
+
+# JOIN: rsi.0 : i64 address
+# JOIN: rax.0 : i64 address
+# JOIN: rax.1 : i64 address
+# JOIN: rax.2 : i64 address
+
+# LOOP: rdi.0 : i64 address
+# LOOP: rax.1 : i64 address
+# LOOP: rax.2 : i64 address
+# LOOP: rax.3 : i64 address
+
+# CALL: rax.0 : i64{{$}}
+# CALL: rax.1 : i64 address
+
+# Both interpretations of the same bit string are observable.
+# EXT: cl.0 : i8 signed unsigned
+# CMP: x10.0 : i64 signed unsigned
+# CMP-NEXT: x11.0 : i64 signed unsigned

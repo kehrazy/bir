@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/Analysis/Stack.h"
+#include "bir/Analysis/TypeInference.h"
 #include "bir/Architecture/RISCV/RISCVOptions.h"
 #include "bir/Architecture/X86/X86.h"
 #include "bir/Architecture/X86/X86Options.h"
@@ -24,10 +25,12 @@ using namespace bir;
 namespace cl = llvm::cl;
 
 namespace {
-enum class View { IL, CFG, SSA, Stack };
+enum class View { IL, CFG, SSA, Stack, Types };
 cl::opt<View>
     view("view", cl::desc("Display an analysis view"),
          cl::values(clEnumValN(View::IL, "il", "Addressed instructions"),
+                    clEnumValN(View::Types, "types",
+                               "Observed types and inferred roles"),
                     clEnumValN(View::Stack, "stack", "Stack-relative accesses"),
                     clEnumValN(View::SSA, "ssa", "Storage and memory SSA"),
                     clEnumValN(View::CFG, "cfg",
@@ -145,6 +148,10 @@ static LogicalResult liftStream(Arch *arch, ArrayRef<uint8_t> bytes,
       SSAInfo ssa(graph, tree);
       if (view == View::SSA) {
         ssa.print(llvm::outs());
+        return success();
+      }
+      if (view == View::Types) {
+        TypeInference(ssa).print(llvm::outs());
         return success();
       }
       Value sp = stackPointer.empty() ? arch->getStackPointer()

@@ -1,9 +1,10 @@
 llvm_add_library(BIRAnalysis
   ControlFlowGraph.cpp
   Dominance.cpp
-  Stack.cpp
   SSA.cpp
+  Stack.cpp
   Storage.cpp
+  TypeInference.cpp
   ViewPrinter.cpp
 
   ADDITIONAL_HEADER_DIRS
