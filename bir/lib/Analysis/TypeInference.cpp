@@ -7,11 +7,17 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/Analysis/TypeInference.h"
+#include "bir/Analysis/Stack.h"
 #include "bir/Interfaces/DataFlowInterfaces.h"
 
 using namespace bir;
 
-TypeInference::TypeInference(const SSAInfo &ssa) : ssa(ssa) {
+InferredType TypeInference::getType(const StackObject &object) const {
+  return {object.type, locals.lookup(&object)};
+}
+
+TypeInference::TypeInference(const SSAInfo &ssa, const StackAnalysis *stack)
+    : ssa(ssa) {
   using Role = InferredType::Role;
   SmallVector<std::pair<Value, Role>> worklist;
   auto observe = [&](Value value, Role role) {
@@ -49,9 +55,25 @@ TypeInference::TypeInference(const SSAInfo &ssa) : ssa(ssa) {
         if (Value base = model.getBaseAndOffset().base)
           observe(base, role);
     auto load = dyn_cast<LoadOpInterface>(op);
-    if (!load || load.getSource().getOwner() || !op->getSSA())
+    if (!load || !op->getSSA())
       continue;
-    auto input = op->getSSA().getRead(load.getSource());
+    Value source = load.getSource();
+    if (source.getOwner()) {
+      if (!stack)
+        continue;
+      const auto *object = stack->getObject(source);
+      if (!object || !object->hasUniqueType())
+        continue;
+      locals[object] |= role;
+      // Preserve the distinction between different values spilled to the
+      // same slot. Only the stores reaching this particular load contribute.
+      for (const SSAAccess &read : op->getSSA().getAccesses())
+        if (read.access.getReference() == source)
+          for (auto store : stack->getReachingStores(read))
+            observe(store.getOwner<StoreOpInterface>().getSource(), role);
+      continue;
+    }
+    auto input = op->getSSA().getRead(source);
     if (!input || (definitions[input] & role))
       continue;
     definitions[input] |= role;

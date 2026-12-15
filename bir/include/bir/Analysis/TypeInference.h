@@ -12,6 +12,9 @@
 #include "bir/Analysis/SSA.h"
 
 namespace bir {
+class StackAnalysis;
+struct StackObject;
+
 /// The observed type is exact. Roles describe uses, which may disagree
 /// about the interpretation of a bit string without changing its width.
 struct InferredType {
@@ -25,7 +28,10 @@ struct InferredType {
 /// transparent copies and successor operands. Never change a BIR type.
 class TypeInference {
 public:
-  explicit TypeInference(const SSAInfo &ssa);
+  explicit TypeInference(const SSAInfo &ssa,
+                         const StackAnalysis *stack = nullptr);
+  /// Roles observed on loads of this stack object, across its lifetimes.
+  InferredType getType(const StackObject &object) const;
   InferredType getType(Value value) const {
     return {value.getType(), expressions.lookup(value)};
   }
@@ -38,6 +44,7 @@ private:
   const SSAInfo &ssa;
   llvm::DenseMap<Value, unsigned> expressions;
   llvm::DenseMap<SSAValue, unsigned> definitions;
+  llvm::DenseMap<const StackObject *, unsigned> locals;
 };
 } // namespace bir
 

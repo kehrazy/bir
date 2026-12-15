@@ -13,7 +13,7 @@ using namespace bir;
 
 MILInfo::MILInfo(SSAInfo &ssa, ArrayRef<Value> arguments,
                  const StackAnalysis *stack)
-    : ssa(ssa), types(ssa), stack(stack) {
+    : ssa(ssa), types(ssa, stack), stack(stack) {
   assert(!ssa.mil && "SSA already has an attached MIL view");
   for (auto [index, input] : llvm::enumerate(arguments)) {
     auto def = ssa.getLiveIn(input);
@@ -68,7 +68,7 @@ MILInfo::MILInfo(SSAInfo &ssa, ArrayRef<Value> arguments,
       unsigned number = locals.size();
       locals[&object] = variables.size();
       variables.push_back(
-          {Variable::Local, number, {object.type, 0}, {}, {}, &object});
+          {Variable::Local, number, types.getType(object), {}, {}, &object});
     }
   }
   ssa.mil = this;

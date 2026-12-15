@@ -122,11 +122,6 @@ static LogicalResult printAnalysis(Architecture *arch,
     ssa.print(llvm::outs());
     return success();
   }
-  if (view == View::Types) {
-    TypeInference(ssa).print(llvm::outs());
-    return success();
-  }
-
   auto loc = UnknownLoc::get(arch->getContext());
   std::optional<StackAnalysis> stack;
   if (auto model = dyn_cast<HasStackInterface>(arch->getAsObject())) {
@@ -139,6 +134,10 @@ static LogicalResult printAnalysis(Architecture *arch,
   } else if (view == View::Stack || !stackPointer.empty()) {
     return emitError(loc) << "architecture '" << arch->getName()
                           << "' does not implement HasStackInterface";
+  }
+  if (view == View::Types) {
+    TypeInference(ssa, stack ? &*stack : nullptr).print(llvm::outs());
+    return success();
   }
   if (view == View::Stack) {
     stack->print(llvm::outs());
