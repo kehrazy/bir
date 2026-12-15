@@ -91,7 +91,7 @@ static void printBlock(Block &block, raw_ostream &os, bool generic,
 LogicalResult bir::BirOptMain(
     int argc, char **argv, StringRef toolName,
     llvm::function_ref<LogicalResult(DialectRegistry &, Location)> configure,
-    llvm::function_ref<LogicalResult(Block &, BIRContext &)> process) {
+    llvm::function_ref<LogicalResult(Block &, const ParserConfig &)> process) {
   llvm::InitLLVM init(argc, argv);
   cl::ParseCommandLineOptions(argc, argv, toolName);
   BIRContext driverContext;
@@ -154,7 +154,7 @@ LogicalResult bir::BirOptMain(
     Block block;
     LogicalResult parsed = parseSourceFile(mgr, &block, config);
     if (succeeded(parsed) && process)
-      parsed = process(block, context);
+      parsed = process(block, config);
     if (verifier)
       return success(verifier->verify(llvm::errs(), mgr));
     if (failed(parsed))

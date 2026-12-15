@@ -8,6 +8,7 @@
 
 #include "bir/Analysis/MIL.h"
 #include "bir/IR/Architecture.h"
+#include "bir/IR/AsmState.h"
 #include "bir/Interfaces/ArchitectureInterfaces.h"
 #include "llvm/ADT/DepthFirstIterator.h"
 #include "llvm/ADT/SmallPtrSet.h"
@@ -20,6 +21,8 @@ namespace {
 cl::opt<bool> testSSA("test-ssa", cl::Hidden,
                       cl::desc("Check SSA ownership and use lists"));
 
+cl::opt<bool> testMIL("test-mil", cl::Hidden, cl::desc("Check MIL bindings"));
+
 class Stackless : public Architecture {
 public:
   MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(Stackless)
@@ -29,12 +32,14 @@ public:
 } // namespace
 
 namespace test {
-LogicalResult checkAnalysis(Block &block, BIRContext &context) {
-  if (!testSSA)
+LogicalResult checkAnalysis(Block &block, const ParserConfig &config) {
+  if (!testSSA && !testMIL)
     return success();
-  auto *arch = context.getOrLoadArchitecture<Stackless>();
-  if (isa<HasStackInterface>(arch->getAsObject()))
-    return emitError(UnknownLoc::get(&context), "unexpected stack interface");
+  auto &context = *config.getContext();
+  auto architectures = config.getArchitectures();
+  Architecture *arch = architectures.size() == 1
+                           ? architectures.front()
+                           : context.getOrLoadArchitecture<Stackless>();
 
   SmallVector<Instruction *> statements;
   for (Instruction &op : block)
@@ -58,11 +63,15 @@ LogicalResult checkAnalysis(Block &block, BIRContext &context) {
   }
   auto &os = llvm::errs();
   {
-    SSAInfo info(graph, tree);
-    info.print(os);
+    SSAInfo info(graph, tree, arch->getAsObject());
+    if (testSSA)
+      info.print(os);
     MILInfo mil(info);
-    if (&mil.getSSA() != &info || mil.getStack())
-      return emitError(UnknownLoc::get(&context), "invalid stackless MIL view");
+    if (testMIL)
+      mil.print(os);
+    if (&mil.getSSA() != &info ||
+        bool(mil.getStack()) != isa<HasStackInterface>(arch->getAsObject()))
+      return emitError(UnknownLoc::get(&context), "invalid MIL view");
     for (const Variable &var : mil.getVariables()) {
       if (var.expression &&
           var.type.type != mil.getTypes().getType(var.expression).type)
@@ -98,13 +107,23 @@ LogicalResult checkAnalysis(Block &block, BIRContext &context) {
               return op->emitOpError("invalid temporary binding");
           for (auto result : view.getSSA().getResults()) {
             auto *var = view.getResult(result.getResultNumber());
-            if (var && (var->definition != result ||
-                        var->type.type != result.getType()))
+            if (result.isMemory()) {
+              if (var != mil.getLocal(result.getAccess().access.getReference()))
+                return op->emitOpError("invalid local result");
+            } else if (var && (var->definition != result ||
+                               var->type.type != result.getType()))
               return op->emitOpError("invalid result binding");
           }
-          for (auto [i, input] : llvm::enumerate(view.getSSA().getOperands()))
-            if (view.getOperand(i) != mil.getVariable(input))
+          for (auto [i, operand] :
+               llvm::enumerate(view.getSSA().getOpOperands())) {
+            auto *expected = mil.getVariable(operand.get());
+            const auto &access = operand.getAccess()->access;
+            if (operand.get().isMemory() &&
+                access.getKind() == StorageAccess::Read)
+              expected = mil.getLocal(access.getReference());
+            if (view.getOperand(i) != expected)
               return op->emitOpError("invalid operand binding");
+          }
         }
       }
     }

@@ -13,10 +13,10 @@
 #include "llvm/ADT/STLFunctionalExtras.h"
 
 namespace bir {
-class BIRContext;
 class Block;
 class DialectRegistry;
 class Location;
+class ParserConfig;
 
 /// Run the assembly driver, using the registry for each input chunk. The
 /// optional callback runs once per successfully parsed chunk, before printing
@@ -24,7 +24,8 @@ class Location;
 LogicalResult BirOptMain(
     int argc, char **argv, StringRef toolName,
     llvm::function_ref<LogicalResult(DialectRegistry &, Location)> configure,
-    llvm::function_ref<LogicalResult(Block &, BIRContext &)> process = {});
+    llvm::function_ref<LogicalResult(Block &, const ParserConfig &)> process =
+        {});
 } // namespace bir
 
 #endif // BIR_TOOLS_BIR_OPT_BIROPTMAIN_H

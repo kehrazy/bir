@@ -439,6 +439,7 @@ public:
     return dialectInterfaces.lookup(name);
   }
   const DialectRegistry *getRegistry() const { return registry; }
+  ArrayRef<Architecture *> getArchitectures() const { return architectures; }
   bool hasInputResolver() const { return !architectures.empty(); }
   const DialectRegistry::FlagAssembly *getFlagAssembly() const;
   Value lookupInput(StringRef name) const;

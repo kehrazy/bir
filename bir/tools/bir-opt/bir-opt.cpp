@@ -12,6 +12,7 @@
 #include "bir/Architecture/X86/X86Options.h"
 #include "bir/Dialect/SCF/IR/SCFOps.h"
 #include "bir/Dialect/Vector/IR/VectorOps.h"
+#include "bir/IR/AsmState.h"
 #include "bir/IR/DialectRegistry.h"
 #include "bir/Tools/ArchitectureRegistry.h"
 #include "bir/Tools/bir-opt/BirOptMain.h"
@@ -26,7 +27,7 @@ using namespace bir;
 namespace test {
 void registerTestDialect(DialectRegistry &);
 LogicalResult applyPatterns(Block &, BIRContext &);
-LogicalResult checkAnalysis(Block &, BIRContext &);
+LogicalResult checkAnalysis(Block &, const ParserConfig &);
 LogicalResult checkUseLists(Block &);
 } // namespace test
 
@@ -49,9 +50,9 @@ int main(int argc, char **argv) {
     return architecture.addToRegistry(registry, loc);
   };
 #ifdef BIR_INCLUDE_TESTS
-  auto process = [](Block &block, BIRContext &context) {
-    if (failed(test::applyPatterns(block, context)) ||
-        failed(test::checkAnalysis(block, context)))
+  auto process = [](Block &block, const ParserConfig &config) {
+    if (failed(test::applyPatterns(block, *config.getContext())) ||
+        failed(test::checkAnalysis(block, config)))
       return failure();
     return test::checkUseLists(block);
   };
