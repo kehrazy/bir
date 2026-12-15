@@ -91,6 +91,23 @@ def BIR_Store : BIR_Expression<"store", [
                        AnyValue:$source);
 }
 
+def BIR_ParallelStore : BIR_Op<"parallel_store", [AttrSizedOperandSegments]> {
+  let summary = "Assign several locations using the same incoming state";
+  let description = [{
+    Evaluate every destination address and source expression before the
+    first write. Commit the writes in operand order, so the last assignment
+    wins when two destinations coincide. This evaluation order alone does
+    not make memory accesses atomic.
+  }];
+  let arguments = (ins
+    Arg<Variadic<AnyValue>, "destinations", [MemWrite]>:$destinations,
+    Variadic<AnyValue>:$sources);
+  let assemblyFormat = [{
+    `(` $destinations `)` `=` `(` $sources `)` attr-dict
+  }];
+  let hasVerifier = 1;
+}
+
 def BIR_Exchange : BIR_Op<"exchange", [
     PredOpTrait<"expected locations with the same element type",
       CPred<"::bir::getElementTypeOrSelf($lhs.getType()) == "

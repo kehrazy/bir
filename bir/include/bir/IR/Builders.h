@@ -48,6 +48,7 @@ class MulSIExtended;
 class MulUIExtended;
 class Nop;
 class Or;
+class ParallelStore;
 class RemSI;
 class RemUI;
 class Return;
@@ -251,6 +252,7 @@ public:
   Deref deref(Type elementType, Value address);
   Load load(Value source);
   Store store(Value destination, Value source);
+  ParallelStore parallelStore(ValueRange destinations, ValueRange sources);
   Exchange exchange(Value lhs, Value rhs);
 
   Add add(Value lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);

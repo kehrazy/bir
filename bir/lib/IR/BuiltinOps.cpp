@@ -99,6 +99,20 @@ void Store::print(OpAsmPrinter &printer) {
   printer.printOptionalAttrDict(getInstruction()->getAttrs());
 }
 
+LogicalResult ParallelStore::verify() {
+  auto destinations = getDestinations();
+  auto sources = getSources();
+  if (destinations.empty())
+    return emitOpError("expected at least one destination");
+  if (destinations.size() != sources.size())
+    return emitOpError("expected one source per destination");
+  for (auto [i, dest, source] : llvm::enumerate(destinations, sources))
+    if (getElementTypeOrSelf(dest.getType()) != source.getType())
+      return emitOpError("source #")
+             << i << " must have the destination element type";
+  return success();
+}
+
 static std::optional<uint64_t> getConstantTarget(Value target) {
   if (auto constant = target.getOwner<Constant>()) {
     const APInt &address = cast<IntegerAttr>(constant.getValue()).getValue();
@@ -142,6 +156,11 @@ Deref OpBuilder::deref(Type elementType, Value address) {
 
 Store OpBuilder::store(Value destination, Value source) {
   return Store::create(*this, destination, source);
+}
+
+ParallelStore OpBuilder::parallelStore(ValueRange destinations,
+                                       ValueRange sources) {
+  return ParallelStore::create(*this, destinations, sources);
 }
 
 Exchange OpBuilder::exchange(Value lhs, Value rhs) {

@@ -107,3 +107,18 @@ eax = (eax + 1 {written = [cf], flags = #x86.flags<read = [], written = [#x86.cf
 
 // expected-error @+1 {{'fshr' op operand #2 has type 'i8', expected 'i32'}}
 "fshr"(eax, ebx, cl) : (i32, i32, i8) -> i32
+
+// -----
+
+// expected-error @+1 {{'parallel_store' op expected at least one destination}}
+parallel_store() = ()
+
+// -----
+
+// expected-error @+1 {{'parallel_store' op expected one source per destination}}
+parallel_store(eax, al) = (load(ecx))
+
+// -----
+
+// expected-error @+1 {{'parallel_store' op source #1 must have the destination element type}}
+parallel_store(eax, al) = (load(eax), load(ecx))
