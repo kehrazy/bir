@@ -133,13 +133,41 @@ static Value getParity(OpBuilder &b, Value value) {
   return b.eq(odd, b.constant(b.getI1Type(), 0));
 }
 
+/// Double shifts update ZF even when the source and destination coincide.
+/// Rotates use the same operations but only update CF and OF.
+bool x86::isDoubleShift(Instruction *shift) {
+  return isa<FShl, FShr>(shift) &&
+         llvm::is_contained(cast<FlagsInterface>(shift).getWrittenFlags(),
+                            ZFAttr::get(shift->getContext()));
+}
+
+/// A word-sized SHLD or SHRD masks its count to five bits. Unlike an LLVM
+/// funnel shift, a count of 16 copies the source and larger counts leave
+/// the result undefined. Apply this rule to both writeback and lazy flags.
+Value x86::getDoubleShiftResult(OpBuilder &b, Instruction *shift) {
+  Value result = shift->getResult(0);
+  if (result.getType() != b.getI16Type())
+    return result;
+  Value count = shift->getOperand(2);
+  if (auto imm = count.getOwner<Constant>())
+    if (cast<IntegerAttr>(imm.getValue()).getValue().ult(16))
+      return result;
+  Value source = shift->getOperand(isa<FShl>(shift) ? 1 : 0);
+  Value width = b.constant(b.getI16Type(), 16);
+  Value full = b.select(b.eq(count, width), source, b.unknown(b.getI16Type()));
+  return b.select(b.ult(count, width), result, full);
+}
+
 Value x86::getShiftFlag(OpBuilder &b, Instruction *shift, Attribute flag) {
-  Value input = shift->getOperand(0);
+  Value input = shift->getOperand(isa<FShr>(shift) ? 1 : 0);
   Value count = shift->getOperand(shift->getNumOperands() - 1);
   Value result = shift->getResult(0);
   auto type = cast<IntegerType>(input.getType());
   auto sign = [&](Value x) -> Value { return b.slt(x, b.constant(type, 0)); };
-  if (isa<FShl, FShr>(shift)) {
+  if (isDoubleShift(shift)) {
+    if (!isa<CFAttr>(flag))
+      result = getDoubleShiftResult(b, shift);
+  } else if (isa<FShl, FShr>(shift)) {
     // RCL and RCR rotate the carry together with the data. In that case
     // the sign bit of the architectural result lies one bit below CF.
     bool throughCarry = type.getWidth() % 2;
@@ -169,10 +197,10 @@ Value x86::getShiftFlag(OpBuilder &b, Instruction *shift, Attribute flag) {
 
   // The carry is the last bit shifted out.
   Value previous = b.sub(count, 1);
-  if (isa<Shl>(shift))
+  if (isa<Shl, FShl>(shift))
     return sign(b.shl(input, previous));
-  Value bits = isa<LShr>(shift) ? Value(b.lshr(input, previous))
-                                : Value(b.ashr(input, previous));
+  Value bits = isa<LShr, FShr>(shift) ? Value(b.lshr(input, previous))
+                                      : Value(b.ashr(input, previous));
   return b.trunc(b.getI1Type(), bits);
 }
 

@@ -242,6 +242,8 @@ x86::FlagsAttr X86::DecodedInstruction::getFlags() const {
   case XED_ICLASS_ROR:
   case XED_ICLASS_RCL:
   case XED_ICLASS_RCR:
+  case XED_ICLASS_SHLD:
+  case XED_ICLASS_SHRD:
   case XED_ICLASS_SHL:
   case XED_ICLASS_SHR:
   case XED_ICLASS_SAR:
@@ -251,6 +253,9 @@ x86::FlagsAttr X86::DecodedInstruction::getFlags() const {
                        (width == 64 ? 63 : 31);
       if (!count)
         return {};
+      if (count > width &&
+          (getIClass() == XED_ICLASS_SHLD || getIClass() == XED_ICLASS_SHRD))
+        undefined = writes;
       if (count == 1)
         llvm::erase_if(undefined,
                        [](Attribute flag) { return isa<x86::OFAttr>(flag); });
@@ -727,6 +732,9 @@ static Value applyConditionalShift(OpBuilder &builder, Instruction *shift,
              type.getWidth() < 32) {
     Value inRange = b.ult(count, b.constant(type, type.getWidth()));
     value = b.select(inRange, value, b.unknown(b.getI1Type()));
+  } else if (type.getWidth() == 16 && x86::isDoubleShift(shift)) {
+    Value outOfRange = b.ult(b.constant(type, 16), count);
+    value = b.select(outOfRange, b.unknown(b.getI1Type()), value);
   }
   return b.select(b.eq(count, b.constant(type, 0)), previous, value);
 }

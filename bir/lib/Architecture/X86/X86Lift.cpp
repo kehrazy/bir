@@ -6,10 +6,13 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "IL/X86Flags.h"
 #include "X86Operands.h"
 #include "bir/Dialect/SCF/IR/SCFOps.h"
 #include "bir/Dialect/Vector/IR/VectorOps.h"
 #include "bir/IR/BuiltinOps.h"
+#include "bir/IR/InstructionGraphTraits.h"
+#include "llvm/ADT/DepthFirstIterator.h"
 #include "llvm/ADT/Sequence.h"
 #include "llvm/Support/MathExtras.h"
 
@@ -2563,6 +2566,15 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return writeOperand(0, b.ctlz(readOperand(0), flags));
   case XED_ICLASS_TZCNT:
     return writeOperand(0, b.cttz(readOperand(0), flags));
+  case XED_ICLASS_SHLD:
+  case XED_ICLASS_SHRD: {
+    Value dst = readOperand(0), src = readOperand(1);
+    Value count = readScalarShiftCount(cast<IntegerType>(dst.getType()), 2);
+    Value shift = inst.getIClass() == XED_ICLASS_SHLD
+                      ? Value(b.fshl(dst, src, count, flags))
+                      : Value(b.fshr(src, dst, count, flags));
+    return writeOperand(0, x86::getDoubleShiftResult(b, shift.getOwner()));
+  }
   case XED_ICLASS_ROL:
   case XED_ICLASS_ROR:
   case XED_ICLASS_RCL:
@@ -3732,11 +3744,19 @@ X86::InstructionStream::lift(const DecodedInstruction &inst,
     return result;
 
   conditions.clear();
-  Instruction *expression = *result;
-  if (auto store = dyn_cast<Store>(expression))
-    expression = store.getSource().getOwner();
-  if (auto trunc = dyn_cast_if_present<Trunc>(expression))
-    expression = trunc.getInput().getOwner();
+  // Carry rotates truncate a wider result and word-sized double shifts
+  // select the source at the width boundary. Look through either wrapper
+  // for the shift that actually carries this instruction's flag effects.
+  Instruction *conditionalShift = nullptr;
+  if (flags.isConditional()) {
+    for (Instruction *op : llvm::depth_first(*result)) {
+      if (isa<Shl, LShr, AShr, FShl, FShr>(op) &&
+          cast<FlagsInterface>(op).getFlagsAttr() == flags) {
+        conditionalShift = op;
+        break;
+      }
+    }
+  }
 
   // A group of unconditional stores can consume multiple results of the
   // same outer expression. Only expressions in the enclosing scope can
@@ -3755,9 +3775,8 @@ X86::InstructionStream::lift(const DecodedInstruction &inst,
     auto &state = writers[flag];
     // A runtime shift count may be zero. Preserve the previous writer
     // without materializing either expression until a condition uses it.
-    if (flags.isConditional() &&
-        llvm::isa_and_present<Shl, LShr, AShr, FShl, FShr>(expression)) {
-      state.conditional.push_back(expression);
+    if (conditionalShift) {
+      state.conditional.push_back(conditionalShift);
       return;
     }
     state.conditional.clear();
