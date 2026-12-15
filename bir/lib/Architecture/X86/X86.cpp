@@ -523,6 +523,7 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
            inst.getIClass() != XED_ICLASS_PABSD;
   vectorLength = xed_decoded_inst_vector_length_bits(xed);
   suppressExceptions = xed3_operand_get_sae(xed);
+  threeDNow = xed_decoded_inst_get_category(xed) == XED_CATEGORY_3DNOW;
   if (unsigned control = xed3_operand_get_roundc(xed))
     roundingMode = b.getIntegerAttr(b.getI2Type(), control - 1);
   for (unsigned i = 0, e = xed_inst_noperands(instruction); i != e; ++i) {
@@ -616,11 +617,17 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
         if (!bits || width % bits)
           return emitError(inst.loc)
                  << "invalid element width for " << inst.getIFormName();
+        // XED describes all 3DNow operands as opaque MMX quadwords.
+        // getElementWidth already handled the integer instructions.
+        bool packedFloat = threeDNow && bits == 64;
+        if (packedFloat)
+          bits = 32;
         Type element = b.getIntegerType(bits);
         if (xed_decoded_inst_operand_element_type(xed, i) ==
             XED_OPERAND_ELEMENT_TYPE_BFLOAT16)
           element = b.getBF16Type();
-        else if (xed_decoded_inst_get_attribute(xed, XED_ATTRIBUTE_MXCSR) &&
+        else if ((packedFloat ||
+                  xed_decoded_inst_get_attribute(xed, XED_ATTRIBUTE_MXCSR)) &&
                  (bits == 16 || bits == 32 || bits == 64))
           element = FloatType::get(b.getContext(), bits);
         vectorType = b.getVectorType({scalar ? 1u : width / bits}, element);

@@ -418,8 +418,9 @@ static bool isBFloat(Type type) {
 }
 
 Value X86::Lifter::getRoundingMode() {
-  // AVX10.2 BF16 arithmetic always rounds to nearest, ties to even.
-  if (operands.vectorType && isBFloat(operands.vectorType))
+  // Neither AMD 3DNow arithmetic nor AVX10.2 BF16 consults MXCSR.
+  if (operands.threeDNow ||
+      (operands.vectorType && isBFloat(operands.vectorType)))
     return {};
   if (operands.roundingMode)
     return b.constant(operands.roundingMode);
@@ -427,7 +428,7 @@ Value X86::Lifter::getRoundingMode() {
   return b.trunc(b.getI2Type(), b.lshr(mxcsr, b.constant(b.getI32Type(), 13)));
 }
 
-static void setBFloatEnvironment(OpBuilder &b, Value result) {
+static void setFlushToZeroEnvironment(OpBuilder &b, Value result) {
   result.getOwner()->setAttr("x86.denormals",
                              b.getAttr<x86::PreserveSignAttr>());
   result.getOwner()->setAttr("x86.sae", b.getUnitAttr());
@@ -436,10 +437,18 @@ static void setBFloatEnvironment(OpBuilder &b, Value result) {
 /// Apply the floating-point environment to the computation before merging
 /// inactive lanes. A masked-off subnormal must survive an ordinary merge.
 Instruction *X86::Lifter::writeFloatResult(Value result, Value previous) {
-  if (isBFloat(result.getType()))
-    setBFloatEnvironment(b, result);
+  if (isBFloat(result.getType()) || operands.threeDNow)
+    setFlushToZeroEnvironment(b, result);
   else if (operands.suppressExceptions)
     result.getOwner()->setAttr("x86.sae", b.getUnitAttr());
+  // AMD saturates overflowing finite results to the largest finite value
+  // of the same sign. The adjacent binary32 encoding below infinity is
+  // exactly that value for either sign.
+  if (operands.threeDNow) {
+    auto bits = b.getVectorType({2}, b.getI32Type());
+    Value overflow = b.isFPClass(result, llvm::fcInf);
+    result = b.sub(b.bitcast(bits, result), b.zext(bits, overflow));
+  }
   return writeOperand(0, result, previous);
 }
 
@@ -685,9 +694,9 @@ Instruction *X86::Lifter::liftBFloatDotProduct() {
     return b.bitcast(floats, b.shl(value, b.constant(packed, 16)));
   };
   Value partial = b.fma(high(lhs), high(rhs), acc);
-  setBFloatEnvironment(b, partial);
+  setFlushToZeroEnvironment(b, partial);
   Value result = b.fma(low(lhs), low(rhs), partial);
-  setBFloatEnvironment(b, result);
+  setFlushToZeroEnvironment(b, result);
   operands.vectorType = floats;
   return writeOperand(0, result, acc);
 }
@@ -1008,9 +1017,11 @@ Instruction *X86::Lifter::liftHorizontal(bool subtract, bool saturate) {
   if (saturate)
     return writeSaturated(even, odd, /*isSigned=*/true, subtract);
   if (isFloatLike(type)) {
+    if (inst.getIClass() == XED_ICLASS_PFPNACC)
+      odd = negateAlternating(odd, /*even=*/true);
     if (subtract)
-      return writeOperand(0, b.sub(even, odd, getRoundingMode()));
-    return writeOperand(0, b.add(even, odd, getRoundingMode()));
+      return writeFloatResult(b.sub(even, odd, getRoundingMode()));
+    return writeFloatResult(b.add(even, odd, getRoundingMode()));
   }
   if (subtract)
     return writeOperand(0, b.sub(even, odd));
@@ -2497,6 +2508,7 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VFMSUBADDPS:
   case XED_ICLASS_VFMSUBADDPD:
     return liftFMA(FMAKind::SubAdd, 0, 1, 2);
+  case XED_ICLASS_PFADD:
   case XED_ICLASS_ADDSS:
   case XED_ICLASS_ADDPS:
   case XED_ICLASS_ADDSD:
@@ -2510,6 +2522,9 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VADDPD:
     return writeFloatResult(
         b.add(readOperand(0), readOperand(1), getRoundingMode()));
+  case XED_ICLASS_PFSUBR:
+    return writeFloatResult(b.sub(readOperand(1), readOperand(0)));
+  case XED_ICLASS_PFSUB:
   case XED_ICLASS_SUBSS:
   case XED_ICLASS_SUBPS:
   case XED_ICLASS_SUBSD:
@@ -2523,6 +2538,7 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VSUBPD:
     return writeFloatResult(
         b.sub(readOperand(0), readOperand(1), getRoundingMode()));
+  case XED_ICLASS_PFMUL:
   case XED_ICLASS_MULSS:
   case XED_ICLASS_MULPS:
   case XED_ICLASS_MULSD:
@@ -3358,6 +3374,8 @@ FailureOr<Instruction *> X86::Lifter::lift() {
                         b.add(readOperand(0),
                               negateAlternating(readOperand(1), /*even=*/true),
                               getRoundingMode()));
+  case XED_ICLASS_PFPNACC:
+  case XED_ICLASS_PFACC:
   case XED_ICLASS_PHADDW:
   case XED_ICLASS_PHADDD:
   case XED_ICLASS_HADDPS:
@@ -3367,6 +3385,7 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VHADDPS:
   case XED_ICLASS_VHADDPD:
     return liftHorizontal(/*subtract=*/false);
+  case XED_ICLASS_PFNACC:
   case XED_ICLASS_PHSUBW:
   case XED_ICLASS_PHSUBD:
   case XED_ICLASS_HSUBPS:

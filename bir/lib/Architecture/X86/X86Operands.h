@@ -65,6 +65,7 @@ struct X86::Operands {
   bool zeroing = false;
   bool broadcast = false;
   bool suppressExceptions = false;
+  bool threeDNow = false;
 };
 } // namespace bir
 
