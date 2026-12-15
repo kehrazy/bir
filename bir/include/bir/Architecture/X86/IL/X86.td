@@ -142,6 +142,11 @@ def X86_StatusBits : FlagWriteAttr<X86, "StatusBits", "status_bits",
   let summary = "Restore the five arithmetic flags in the low byte of RFLAGS";
 }
 
+def X86_ArithmeticBits : FlagWriteAttr<X86, "ArithmeticBits", "arithmetic_bits",
+    [X86_CF, X86_PF, X86_AF, X86_ZF, X86_SF, X86_OF]> {
+  let summary = "Restore the six arithmetic flags from their RFLAGS positions";
+}
+
 def X86_BitTestFlags : FlagWriteAttr<X86, "BitTestFlags", "bit_test_flags",
     [X86_CF], [X86_PF, X86_AF, X86_SF, X86_OF]> {
   let summary = "Copy the selected bit of a bit string into carry";

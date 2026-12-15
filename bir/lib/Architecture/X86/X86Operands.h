@@ -51,6 +51,8 @@ struct X86::Operands {
   SmallVector<Storage, 1> outputs;
   MemoryOperand memory, secondMemory;
   Attribute ordering;
+  FlagConditionAttrInterface sourceCondition;
+  IntegerAttr defaultFlags;
   IntegerAttr roundingMode;
   IntegerType stackType;
   IntegerType maskType;

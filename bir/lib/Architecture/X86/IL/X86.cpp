@@ -294,6 +294,15 @@ FailureOr<Value> x86::StatusBitsAttr::materializeCondition(
   return materializeFlagBits(*this, builder, producer, condition);
 }
 
+bool x86::ArithmeticBitsAttr::supportsProducer(Instruction *producer) const {
+  return isFlagWord(producer) && isa<Or>(producer);
+}
+
+FailureOr<Value> x86::ArithmeticBitsAttr::materializeCondition(
+    OpBuilder &builder, Instruction *producer, Attribute condition) const {
+  return materializeFlagBits(*this, builder, producer, condition);
+}
+
 static bool isScalarCompare(Instruction *producer) {
   return llvm::isa_and_present<Lt>(producer) &&
          producer->getNumOperands() == 2 &&

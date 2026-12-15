@@ -177,6 +177,46 @@ ControlFlow X86::DecodedInstruction::getControlFlow() const {
   }
 }
 
+/// APX source conditions use the ordinary condition-code assignments except
+/// that the two parity codes denote unconditional true and false.
+static FlagConditionAttrInterface
+getSourceCondition(BIRContext *context, const xed_decoded_inst_t *inst) {
+  switch (xed3_operand_get_scc(inst)) {
+  case 0:
+    return x86::OverflowAttr::get(context);
+  case 1:
+    return x86::NoOverflowAttr::get(context);
+  case 2:
+    return x86::BelowAttr::get(context);
+  case 3:
+    return x86::AboveEqualAttr::get(context);
+  case 4:
+    return x86::EqualAttr::get(context);
+  case 5:
+    return x86::NotEqualAttr::get(context);
+  case 6:
+    return x86::BelowEqualAttr::get(context);
+  case 7:
+    return x86::AboveAttr::get(context);
+  case 8:
+    return x86::SignAttr::get(context);
+  case 9:
+    return x86::NoSignAttr::get(context);
+  case 10:
+  case 11:
+    return {};
+  case 12:
+    return x86::LessAttr::get(context);
+  case 13:
+    return x86::GreaterEqualAttr::get(context);
+  case 14:
+    return x86::LessEqualAttr::get(context);
+  case 15:
+    return x86::GreaterAttr::get(context);
+  }
+  llvm_unreachable("invalid four-bit source condition");
+}
+
 x86::FlagsAttr X86::DecodedInstruction::getFlags() const {
   const xed_simple_flag_t *info = xed_decoded_inst_get_rflags_info(&xed);
   if (!info)
@@ -231,6 +271,16 @@ x86::FlagsAttr X86::DecodedInstruction::getFlags() const {
   };
   auto writes = collect(xed_simple_flag_get_written_flag_set(info));
   auto undefined = collect(xed_simple_flag_get_undefined_flag_set(info));
+  if (xed_decoded_inst_get_attribute(&xed, XED_ATTRIBUTE_DEFAULT_FLAGS)) {
+    // XED reports the effects of the comparison alone. Only an
+    // unconditional TEST is guaranteed to leave AF undefined.
+    ArrayRef<Attribute> reads;
+    if (auto condition = getSourceCondition(ctx, &xed))
+      reads = condition.getFlagEffects().getReadFlags();
+    if (getIClass() != XED_ICLASS_CTESTT)
+      undefined.clear();
+    return x86::FlagsAttr::get(ctx, reads, writes, undefined, false);
+  }
   switch (getIClass()) {
   case XED_ICLASS_BEXTR:
     // Both encodings clear CF and OF. XED marks them undefined for BMI1.
@@ -540,6 +590,17 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
   vectorLength = xed_decoded_inst_vector_length_bits(xed);
   suppressExceptions = xed3_operand_get_sae(xed);
   threeDNow = xed_decoded_inst_get_category(xed) == XED_CATEGORY_3DNOW;
+  if (xed_decoded_inst_get_attribute(xed, XED_ATTRIBUTE_DEFAULT_FLAGS)) {
+    sourceCondition = getSourceCondition(b.getContext(), xed);
+    // Expand DFV into RFLAGS positions. PF mirrors CF and AF is clear.
+    unsigned dfv = xed3_operand_get_dfv(xed);
+    unsigned bits = (dfv & 1) << x86::CFAttr::getBitPosition() |
+                    (dfv & 1) << x86::PFAttr::getBitPosition() |
+                    ((dfv >> 1) & 1) << x86::ZFAttr::getBitPosition() |
+                    ((dfv >> 2) & 1) << x86::SFAttr::getBitPosition() |
+                    (dfv >> 3) << x86::OFAttr::getBitPosition();
+    defaultFlags = b.getIntegerAttr(inst.arch->rflags.getType(), bits);
+  }
   if (unsigned control = xed3_operand_get_roundc(xed))
     roundingMode = b.getIntegerAttr(b.getI2Type(), control - 1);
   for (unsigned i = 0, e = xed_inst_noperands(instruction); i != e; ++i) {

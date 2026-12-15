@@ -40,6 +40,7 @@ private:
   Instruction *liftMultiply();
   Value join(Value high, Value low);
   Instruction *liftCompareExchange(bool pair);
+  FailureOr<Instruction *> liftConditionalCompare(bool test);
   FailureOr<Instruction *> liftCompareAdd(FlagConditionAttrInterface predicate);
   Instruction *liftDivide(bool isSigned);
   Value getMask();
@@ -2076,6 +2077,47 @@ Instruction *X86::Lifter::liftBlend() {
   return writeOperand(0, b.create<vector::Shuffle>(lhs, rhs, indices));
 }
 
+FailureOr<Instruction *> X86::Lifter::liftConditionalCompare(bool test) {
+  // Both paths access a memory operand. Share its address expression,
+  // but keep each load in the block in which it executes.
+  Value memory;
+  if (operands.memory.elementType)
+    memory = getStorage(&operands.memory);
+  auto setDefaults = [&](OpBuilder &, Location) {
+    if (memory)
+      b.load(memory);
+    auto effects = b.getAttr<x86::ArithmeticBitsAttr>();
+    int64_t mask = 0;
+    for (Attribute flag : effects.getWrittenFlags())
+      mask |= 1LL << x86::FlagsAttr::getRFlagsBit(flag);
+    Value reg = inst.arch->rflags;
+    Value other = b.bitAnd(b.load(reg), b.constant(reg.getType(), ~mask));
+    b.store(reg, b.bitOr(other, b.constant(operands.defaultFlags), effects));
+  };
+  // The unconditional true forms lower directly to CMP and TEST.
+  if (!operands.sourceCondition)
+    return b.create<scf::ExecuteRegion>(setDefaults).getInstruction();
+
+  auto condition = stream.getCondition(b, operands.sourceCondition);
+  if (failed(condition))
+    return b.emitError("cannot resolve condition for ") << inst.getIFormName();
+  auto compare = [&](OpBuilder &, Location) {
+    auto writes = inst.getFlags().getWrittenFlags();
+    SmallVector<Attribute, 1> undefined;
+    if (test)
+      undefined.push_back(b.getAttr<x86::AFAttr>());
+    auto flags =
+        x86::FlagsAttr::get(b.getContext(), {}, writes, undefined, false);
+    Value lhs = readOperand(0);
+    Value rhs = readOperand(1);
+    if (test)
+      b.bitAnd(lhs, rhs, flags);
+    else
+      b.sub(lhs, rhs, flags);
+  };
+  return b.create<scf::If>(*condition, compare, setDefaults).getInstruction();
+}
+
 FailureOr<Instruction *>
 X86::Lifter::liftConditionalFaultingMove(FlagConditionAttrInterface predicate) {
   auto condition = stream.getCondition(b, predicate);
@@ -3222,6 +3264,23 @@ FailureOr<Instruction *> X86::Lifter::lift() {
         .bitOr(readOperand(0), readOperand(1),
                b.getAttr<x86::MaskTestFlagsAttr>())
         .getInstruction();
+  case XED_ICLASS_CTESTO:
+  case XED_ICLASS_CTESTNO:
+  case XED_ICLASS_CTESTB:
+  case XED_ICLASS_CTESTNB:
+  case XED_ICLASS_CTESTZ:
+  case XED_ICLASS_CTESTNZ:
+  case XED_ICLASS_CTESTBE:
+  case XED_ICLASS_CTESTNBE:
+  case XED_ICLASS_CTESTS:
+  case XED_ICLASS_CTESTNS:
+  case XED_ICLASS_CTESTF:
+  case XED_ICLASS_CTESTL:
+  case XED_ICLASS_CTESTNL:
+  case XED_ICLASS_CTESTLE:
+  case XED_ICLASS_CTESTNLE:
+    return liftConditionalCompare(/*test=*/true);
+  case XED_ICLASS_CTESTT:
   case XED_ICLASS_TEST:
     return b.bitAnd(readOperand(0), readOperand(1), flags).getInstruction();
   case XED_ICLASS_PADDSB:
@@ -3676,6 +3735,23 @@ FailureOr<Instruction *> X86::Lifter::lift() {
         .store(inst.arch->rdx,
                b.ashr(b.load(inst.arch->rax), b.constant(b.getI64Type(), 63)))
         .getInstruction();
+  case XED_ICLASS_CCMPO:
+  case XED_ICLASS_CCMPNO:
+  case XED_ICLASS_CCMPB:
+  case XED_ICLASS_CCMPNB:
+  case XED_ICLASS_CCMPZ:
+  case XED_ICLASS_CCMPNZ:
+  case XED_ICLASS_CCMPBE:
+  case XED_ICLASS_CCMPNBE:
+  case XED_ICLASS_CCMPS:
+  case XED_ICLASS_CCMPNS:
+  case XED_ICLASS_CCMPF:
+  case XED_ICLASS_CCMPL:
+  case XED_ICLASS_CCMPNL:
+  case XED_ICLASS_CCMPLE:
+  case XED_ICLASS_CCMPNLE:
+    return liftConditionalCompare(/*test=*/false);
+  case XED_ICLASS_CCMPT:
   case XED_ICLASS_CMP:
     return b.sub(readOperand(0), readOperand(1), flags).getInstruction();
   case XED_ICLASS_INC_LOCK:

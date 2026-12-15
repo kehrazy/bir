@@ -1,0 +1,91 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# A false CCMP still reads the memory operand. DFV sets OF, SF, ZF and
+# CF here. PF mirrors CF, AF clears and all other bits keep their values.
+# CHECK: scf.if (load(eax) == load(ecx)) {
+# CHECK-NEXT: (load([load(rax)] : i64) - load(rcx) { written = [cf, pf, af, zf, sf, of] })
+# CHECK-NEXT: } else {
+# CHECK-NEXT: load([load(rax)] : i64)
+# CHECK-NEXT: rflags = (load(rflags) & -2262 | 2245 {flags = #x86.arithmetic_bits})
+# CHECK-NEXT: }
+# CHECK-NEXT: scf.if (trunc(load(rflags) u>> 6) : i1)
+39 c8
+62 f4 fc 04 39 08
+74 00
+
+# Only the true arm leaves AF undefined. DFV.CF also sets PF.
+# CHECK: scf.if ({{.*}}u>> 6) : i1 ^ 1)
+# CHECK-NEXT: (load(ecx) & load(eax) {{.*}}undefined = [af]
+# CHECK-NEXT: } else {
+# CHECK-NEXT: rflags = (load(rflags) & -2262 | 5
+62 f4 0c 05 85 c1
+
+# PF and !PF encodings instead mean always and never.
+# CHECK: (load(cl) - load(al) { written =
+# CHECK-NEXT: (load(cl) & load(al) { written =
+# CHECK-NEXT: scf.execute_region {
+# CHECK-NEXT: load([load(r8) + load(rax) * 4 + 123] : i8)
+# CHECK-NEXT: rflags = (load(rflags) & -2262 | 2048
+# CHECK: scf.execute_region {
+# CHECK-NEXT: rflags = (load(rflags) & -2262 | 0
+62 f4 04 0a 38 c1
+62 f4 04 0a 84 c1
+62 d4 44 0b 80 7c 80 7b 7b
+62 f4 04 0b 84 c1
+
+# Compare and test share the same source-condition encoding.
+# CHECK-COUNT-2: scf.if ({{.*}}u>> 11) : i1) {
+62 f4 04 00 38 c1  # CCMPO
+62 f4 04 00 84 c1  # CTESTO
+
+# CHECK-COUNT-2: scf.if ({{.*}}u>> 11) : i1 ^ 1) {
+62 f4 04 01 38 c1  # CCMPNO
+62 f4 04 01 84 c1  # CTESTNO
+
+# CHECK-COUNT-2: scf.if ({{.*}}trunc(load(rflags)) : i1) {
+62 f4 04 02 38 c1  # CCMPB
+62 f4 04 02 84 c1  # CTESTB
+
+# CHECK-COUNT-2: scf.if ({{.*}}trunc(load(rflags)) : i1 ^ 1) {
+62 f4 04 03 38 c1  # CCMPNB
+62 f4 04 03 84 c1  # CTESTNB
+
+# CHECK-COUNT-2: scf.if ({{.*}}u>> 6) : i1) {
+62 f4 04 04 38 c1  # CCMPZ
+62 f4 04 04 84 c1  # CTESTZ
+
+# CHECK-COUNT-2: scf.if ({{.*}}u>> 6) : i1 ^ 1) {
+62 f4 04 05 38 c1  # CCMPNZ
+62 f4 04 05 84 c1  # CTESTNZ
+
+# CHECK-COUNT-2: scf.if ({{.*}}: i1 | trunc(load(rflags) u>> 6) : i1) {
+62 f4 04 06 38 c1  # CCMPBE
+62 f4 04 06 84 c1  # CTESTBE
+
+# CHECK-COUNT-2: scf.if ({{.*}}: i1 | trunc(load(rflags) u>> 6) : i1) ^ 1) {
+62 f4 04 07 38 c1  # CCMPNBE
+62 f4 04 07 84 c1  # CTESTNBE
+
+# CHECK-COUNT-2: scf.if ({{.*}}u>> 7) : i1) {
+62 f4 04 08 38 c1  # CCMPS
+62 f4 04 08 84 c1  # CTESTS
+
+# CHECK-COUNT-2: scf.if ({{.*}}u>> 7) : i1 ^ 1) {
+62 f4 04 09 38 c1  # CCMPNS
+62 f4 04 09 84 c1  # CTESTNS
+
+# CHECK-COUNT-2: scf.if ({{.*}}: i1 ^ trunc(load(rflags) u>> 11) : i1) {
+62 f4 04 0c 38 c1  # CCMPL
+62 f4 04 0c 84 c1  # CTESTL
+
+# CHECK-COUNT-2: scf.if ({{.*}}: i1 ^ trunc(load(rflags) u>> 11) : i1 ^ 1) {
+62 f4 04 0d 38 c1  # CCMPNL
+62 f4 04 0d 84 c1  # CTESTNL
+
+# CHECK-COUNT-2: scf.if ({{.*}}u>> 11) : i1 | trunc(load(rflags) u>> 6) : i1) {
+62 f4 04 0e 38 c1  # CCMPLE
+62 f4 04 0e 84 c1  # CTESTLE
+
+# CHECK-COUNT-2: scf.if ({{.*}}u>> 11) : i1 | trunc(load(rflags) u>> 6) : i1) ^ 1) {
+62 f4 04 0f 38 c1  # CCMPNLE
+62 f4 04 0f 84 c1  # CTESTNLE
