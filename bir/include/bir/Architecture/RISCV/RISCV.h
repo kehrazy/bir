@@ -12,6 +12,7 @@
 #include "bir/Architecture/RISCV/ISA.h"
 #include "bir/IR/Architecture.h"
 #include "bir/IR/Location.h"
+#include "bir/Interfaces/ArchitectureInterfaces.h"
 
 namespace bir {
 namespace riscv {
@@ -24,6 +25,9 @@ enum class Privilege { Unknown, User, Supervisor, VirtualSupervisor, Machine };
 
 class RISCV final : public Architecture {
 public:
+#define GEN_ARCH_RISCV_INTERFACES
+#include "bir/Architecture/Architectures.h.inc"
+
   explicit RISCV(BIRContext *context, riscv::ISA isa = {},
                  riscv::Features features = {},
                  riscv::Privilege privilege = riscv::Privilege::Unknown);

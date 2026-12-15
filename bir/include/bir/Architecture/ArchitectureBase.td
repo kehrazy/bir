@@ -9,6 +9,7 @@
 #ifndef BIR_ARCHITECTURE_ARCHITECTUREBASE_TD
 #define BIR_ARCHITECTURE_ARCHITECTUREBASE_TD
 
+include "bir/Interfaces/ArchitectureInterfaces.td"
 include "mlir/Pass/PassBase.td"
 
 // The record name identifies the C++ architecture. Each option uses the
@@ -18,6 +19,7 @@ class Architecture<string arg> {
   string argument = arg;
   string summary = "";
   string cppNamespace = "";
+  list<ObjectInterface> interfaces = [];
   list<Option> options = [];
 
   // Scalar features belong to the architecture configuration. Emit a plain

@@ -24,6 +24,7 @@ llvm_add_library(BIRIR
   ${BIR_SOURCE_DIR}/include/bir/IR
 
   DEPENDS
+  BIRArchitectureInterfacesIncGen
   BIRBuiltinOpsIncGen
   BIRBuiltinTypesIncGen
   BIRControlFlowInterfacesIncGen

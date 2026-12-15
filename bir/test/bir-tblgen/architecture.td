@@ -4,6 +4,7 @@ include "bir/Architecture/ArchitectureBase.td"
 
 // The same local argument is scoped independently by both architectures.
 def Native : Architecture<"native"> {
+  let interfaces = [HasStackInterface];
   let cppNamespace = "::bir::native";
   let features = [Option<"width", "width", "unsigned", "64", "Address width">,
                   Option<"packed", "packed", "bool", "false", "Packed data">];
@@ -13,6 +14,8 @@ def VM : Architecture<"vm"> {
                  ListOption<"features", "features", "std::string", "Features">];
 }
 
+// CHECK-LABEL: #ifdef GEN_ARCH_NATIVE_INTERFACES
+// CHECK: using Interfaces = InterfaceList<::bir::HasStackInterface>;
 // CHECK-LABEL: #ifdef GEN_ARCH_NATIVE_FEATURES
 // CHECK: unsigned width = 64;
 // CHECK: bool packed = false;
@@ -24,6 +27,8 @@ def VM : Architecture<"vm"> {
 // CHECK: ::bir::native::Features getFeatures() const
 // CHECK-NEXT: return {width.getValue(), packed.getValue()};
 // CHECK: registerNativeArchitecture()
+// CHECK-LABEL: #ifdef GEN_ARCH_VM_INTERFACES
+// CHECK: using Interfaces = InterfaceList<>;
 // CHECK-LABEL: struct VMOptions
 // CHECK: Option<unsigned> width{{.*}}"vm-width"
 // CHECK-SAME: ::llvm::cl::init(32)

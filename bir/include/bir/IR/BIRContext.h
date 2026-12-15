@@ -57,7 +57,10 @@ public:
     llvm::FoldingSetNodeID id;
     T::profile(id, args...);
     return static_cast<T *>(getOrLoadArchitecture(TypeID::get<T>(), id, [&] {
-      return std::make_unique<T>(this, std::forward<Args>(args)...);
+      auto arch = std::make_unique<T>(this, std::forward<Args>(args)...);
+      arch->object = bind(*arch);
+      T::Interfaces::template registerModels<T>(*this, arch->object);
+      return arch;
     }));
   }
 

@@ -71,6 +71,15 @@ static void emitArchitecture(const Record &def, raw_ostream &os,
                              llvm::StringSet<> &flags) {
   StringRef name = def.getName();
   StringRef arg = def.getValueAsString("argument");
+  auto interfaces = def.getValueAsListOfDefs("interfaces");
+  os << "#ifdef GEN_ARCH_" << name.upper() << "_INTERFACES\n"
+     << "#undef GEN_ARCH_" << name.upper() << "_INTERFACES\n"
+     << "using Interfaces = InterfaceList<";
+  llvm::interleaveComma(interfaces, os, [&](const Record *iface) {
+    os << iface->getValueAsString("cppNamespace")
+       << "::" << iface->getValueAsString("cppInterfaceName");
+  });
+  os << ">;\n#endif\n\n";
   auto options = def.getValueAsListOfDefs("options");
   auto features = def.getValueAsListOfDefs("features");
   if (!features.empty()) {

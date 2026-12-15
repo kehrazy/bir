@@ -9,6 +9,7 @@
 #ifndef BIR_IR_ARCHITECTURE_H
 #define BIR_IR_ARCHITECTURE_H
 
+#include "bir/IR/BIRContext.h"
 #include "bir/IR/Value.h"
 #include <string>
 
@@ -16,6 +17,24 @@ namespace bir {
 /// An architecture's context-local state.
 class Architecture {
 public:
+  /// Bind the models declared on the architecture record once per context.
+  /// A client-supplied external model takes precedence across configurations.
+  template <typename... Interfaces>
+  struct InterfaceList {
+    template <typename Concrete>
+    static void registerModels(BIRContext &context, Object object) {
+      (
+          [&] {
+            if (!object.getInterface<Interfaces>())
+              context.attachInterface<
+                  typename Interfaces::template Model<Concrete>>();
+          }(),
+          ...);
+    }
+  };
+  using Interfaces = InterfaceList<>;
+  Object getAsObject() const { return object; }
+
   virtual ~Architecture();
   Architecture(const Architecture &) = delete;
   Architecture &operator=(const Architecture &) = delete;
@@ -35,6 +54,8 @@ protected:
   Value addValue(StringRef name, Type type);
 
 private:
+  friend class BIRContext;
+  Object object;
   BIRContext *context;
   std::string name;
   TypeID typeID;

@@ -11,6 +11,7 @@
 
 #include "bir/Architecture/X86/IL/X86.h"
 #include "bir/IR/Architecture.h"
+#include "bir/Interfaces/ArchitectureInterfaces.h"
 #include "bir/Interfaces/ControlFlowInterfaces.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/SmallVector.h"
@@ -33,6 +34,9 @@ enum class Mode {
 
 class X86 final : public Architecture {
 public:
+#define GEN_ARCH_X86_INTERFACES
+#include "bir/Architecture/Architectures.h.inc"
+
   X86(BIRContext *context, x86::Mode mode, x86::Features features = {});
 
   static bool classof(const Architecture *arch) {
