@@ -757,7 +757,10 @@ Value X86::Lifter::selectFromPairs(Value value, bool odd) {
   SmallVector<int64_t, 32> indices;
   for (unsigned i = odd ? 1 : 0; i < lanes; i += 2)
     indices.push_back(i);
-  return b.create<vector::Shuffle>(value, value, indices);
+  // All indices address the first input. Avoid duplicating an entire
+  // reduction subtree in the unused input at every level.
+  return b.create<vector::Shuffle>(value, b.constant(value.getType(), 0),
+                                   indices);
 }
 
 std::pair<Value, Value> X86::Lifter::splitPairs(Value value) {

@@ -3,6 +3,7 @@
 # DPPD multiplies both elements, sums them and clears the high result.
 # CHECK: xmm1 = bitcast((vector.shuffle(add(
 # CHECK-SAME: mul(bitcast(load(xmm1)) : vector<2xf64>, bitcast(load(xmm2)) : vector<2xf64>, trunc(load(mxcsr) u>> 13)
+# CHECK-SAME: : vector<2xf64>, 0.0 : vector<2xf64>) : vector<1xf64> {mask = array<i64: 0>}
 # CHECK-SAME: vector<1xf64>, 0.0 : vector<2xf64>) : vector<2xf64> {mask = array<i64: 0, 1>}
 66 0f 3a 41 ca 31
 
