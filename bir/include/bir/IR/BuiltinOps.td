@@ -26,7 +26,7 @@ class BIR_Expression<string mnemonic, list<Trait> traits = [],
   }] # declarations;
 }
 
-def BIR_Unknown : BIR_Expression<"unknown"> {
+def BIR_Unknown : BIR_Expression<"unknown", [NoMemoryEffect]> {
   let summary = "A value whose origin is unknown";
   let results = (outs AnyValue:$value);
 }
@@ -851,14 +851,14 @@ def BIR_Call : BIR_Op<"call", [
   let assemblyFormat = "$target attr-dict";
 }
 
-def BIR_Jump : BIR_Op<"jump", [
+def BIR_Jump : BIR_Op<"jump", [NoMemoryEffect,
     DeclareOpInterfaceMethods<ControlFlowInterface>]> {
   let summary = "Transfer control to a target address";
   let arguments = (ins AnyBits:$target);
   let assemblyFormat = "$target attr-dict";
 }
 
-def BIR_Return : BIR_Op<"return", [
+def BIR_Return : BIR_Op<"return", [NoMemoryEffect,
     DeclareOpInterfaceMethods<ControlFlowInterface>]> {
   let summary = "Return to the caller with an optional result";
   let description = [{
