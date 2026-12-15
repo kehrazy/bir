@@ -185,8 +185,6 @@ Instruction *Lifter::jump() {
       [&](OpBuilder &, Location) { trap(ExceptionCode::MISALIGNED_FETCH); });
 }
 
-/// The shared division operations are undefined for a zero divisor and
-/// signed overflow. Select a safe divisor before evaluating either operation.
 Instruction *Lifter::divide(bool isSigned, bool remainder, bool narrow) {
   IntegerType type = narrow ? b.getI32Type() : word;
   Value dividend = lhs(), divisor = rhs();
@@ -194,15 +192,37 @@ Instruction *Lifter::divide(bool isSigned, bool remainder, bool narrow) {
     dividend = b.trunc(type, dividend);
     divisor = b.trunc(type, divisor);
   }
+  Value result = LifterBase::divide(dividend, divisor, isSigned, remainder);
+  return narrow ? writeWord(result) : write(result);
+}
+
+/// For a runtime element width, counting leading zeros in zero gives SEW.
+Value LifterBase::elementWidthMask(Type type) {
+  Type element = type;
+  if (auto vec = dyn_cast<VectorType>(type))
+    element = vec.getElementType();
+  if (auto bits = dyn_cast<IntegerType>(element))
+    return b.constant(type, bits.getWidth() - 1);
+  return b.sub(b.ctlz(b.constant(type, 0)), 1);
+}
+
+/// Guard the shared quotient and remainder operations against zero divisors
+/// and signed overflow before evaluating them, independently for each lane.
+Value LifterBase::divide(Value dividend, Value divisor, bool isSigned,
+                         bool remainder) {
+  Type type = dividend.getType();
   Value zero = b.constant(type, 0);
   Value minusOne = b.constant(type, -1);
   Value byZero = b.eq(divisor, zero);
   Value exceptional = byZero;
   if (isSigned) {
-    auto min = APInt::getSignedMinValue(type.getWidth());
-    Value overflow =
-        b.bitAnd(b.eq(dividend, b.constant(b.getIntegerAttr(type, min))),
-                 b.eq(divisor, minusOne));
+    Value min;
+    if (auto integer = dyn_cast<IntegerType>(type))
+      min = b.constant(b.getIntegerAttr(
+          integer, APInt::getSignedMinValue(integer.getWidth())));
+    else
+      min = b.shl(b.constant(type, 1), elementWidthMask(type));
+    Value overflow = b.bitAnd(b.eq(dividend, min), b.eq(divisor, minusOne));
     exceptional = b.bitOr(exceptional, overflow);
   }
   Value safe = b.select(exceptional, b.constant(type, 1), divisor);
@@ -215,8 +235,7 @@ Instruction *Lifter::divide(bool isSigned, bool remainder, bool narrow) {
   else
     result = isSigned ? b.divsi(dividend, safe).getResult()
                       : b.divui(dividend, safe).getResult();
-  result = b.select(byZero, remainder ? dividend : minusOne, result);
-  return narrow ? writeWord(result) : write(result);
+  return b.select(byZero, remainder ? dividend : minusOne, result);
 }
 
 Instruction *Lifter::lift() {

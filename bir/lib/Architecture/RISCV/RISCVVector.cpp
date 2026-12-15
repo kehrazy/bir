@@ -129,6 +129,30 @@ Value LifterBase::vectorMask(unsigned index) {
   return b.load(arch.getInputView(arch.getV(index), getMaskType(vectorType())));
 }
 
+Value LifterBase::highSignedUnsigned(Value lhs, Value rhs) {
+  // A negative signed factor is its unsigned value minus 2^SEW. That
+  // correction subtracts one copy of rhs from the high half alone.
+  Value zero = b.constant(lhs.getType(), 0);
+  Value high = b.muluiExtended(lhs, rhs).getHigh();
+  return b.sub(high, b.select(b.slt(lhs, zero), rhs, zero));
+}
+
+Value LifterBase::carryOut(Value lhs, Value rhs, Value carry, bool subtract) {
+  Value result = subtract ? lhs : Value(b.add(lhs, rhs));
+  Value overflow = b.ult(result, subtract ? rhs : lhs);
+  if (!carry)
+    return overflow;
+  // A carry-in only changes the outgoing bit at the unsigned boundary.
+  Value boundary = subtract ? rhs : Value(b.constant(lhs.getType(), -1));
+  return b.bitOr(overflow, b.bitAnd(carry, b.eq(result, boundary)));
+}
+
+Value LifterBase::rotate(Value input, Value count, bool left) {
+  if (left)
+    return b.fshl(input, input, count);
+  return b.fshr(input, input, count);
+}
+
 Instruction *LifterBase::assign(Value place, Value value, bool masked) {
   auto store = b.store(place, value);
   if (masked) {

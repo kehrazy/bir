@@ -91,6 +91,11 @@ protected:
   }
   Value scalarRead(unsigned index, Type type);
   Value vectorMask(unsigned index = 0);
+  Value elementWidthMask(Type type);
+  Value divide(Value dividend, Value divisor, bool isSigned, bool remainder);
+  Value highSignedUnsigned(Value lhs, Value rhs);
+  Value carryOut(Value lhs, Value rhs, Value carry, bool subtract);
+  Value rotate(Value input, Value count, bool left);
   Instruction *assign(Value place, Value value, bool masked);
   Instruction *writeVector(Value value, bool predicated = true) {
     return assign(arch.getInputView(arch.getV(rd), value.getType()), value,

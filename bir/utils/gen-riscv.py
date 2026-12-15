@@ -637,6 +637,9 @@ def vector_expression(name, fields):
         "vmslt": "slt",
         "vmsltu": "ult",
     }
+    unary = {"vclz": "ctlz", "vctz": "cttz", "vcpop": "ctpop", "vbrev": "bitReverse"}
+    if form == "v" and op in unary:
+        return f"writeVector(b.{unary[op]}(vectorRead(rs2)))"
     if form not in ("vv", "vx", "vi", "v_v", "v_i", "v_x", "vvm", "vxm", "vim", "mm"):
         return None
     masked = "" if "vm" in fields else ", false"
@@ -647,6 +650,10 @@ def vector_expression(name, fields):
         rhs = "vectorRead(rs1)"
     elif "rs1" in fields:
         rhs = "scalarRead(rs1, vectorType())"
+    elif "zimm5" in fields:
+        rhs = "b.constant(vectorType(), rs1)"
+    elif "zimm6lo" in fields:
+        rhs = "b.constant(vectorType(), (field(26,26) << 5) | rs1)"
     elif "simm5" in fields:
         rhs = "b.constant(vectorType(), llvm::SignExtend32<5>(rs1))"
     else:
@@ -656,6 +663,28 @@ def vector_expression(name, fields):
         expr = "addImmediateVector(llvm::SignExtend32<5>(rs1))"
     elif op in binary:
         expr = f"b.{binary[op]}({lhs}, {rhs})"
+    elif op in ("vsll", "vsrl", "vsra"):
+        fn = {"vsll": "shl", "vsrl": "lshr", "vsra": "ashr"}[op]
+        expr = f"b.{fn}({lhs}, b.bitAnd({rhs}, elementWidthMask(vectorType())))"
+    elif op in ("vrol", "vror"):
+        left = "true" if op == "vrol" else "false"
+        expr = f"rotate({lhs}, {rhs}, {left})"
+    elif op in ("vmulh", "vmulhu"):
+        fn = "mulsiExtended" if op == "vmulh" else "muluiExtended"
+        expr = f"b.{fn}({lhs}, {rhs}).getHigh()"
+    elif op == "vmulhsu":
+        expr = f"highSignedUnsigned({lhs}, {rhs})"
+    elif op in ("vdiv", "vdivu", "vrem", "vremu"):
+        signed = "false" if op.endswith("u") else "true"
+        remainder = "true" if op.startswith("vrem") else "false"
+        expr = f"divide({lhs}, {rhs}, {signed}, {remainder})"
+    elif op in ("vadc", "vsbc"):
+        fn = "addCarry" if op == "vadc" else "subBorrow"
+        expr = f"b.{fn}({lhs}, {rhs}, vectorMask())"
+    elif op in ("vmadc", "vmsbc"):
+        carry = "vectorMask()" if form.endswith("m") else "Value()"
+        subtract = "true" if op == "vmsbc" else "false"
+        expr = f"carryOut({lhs}, {rhs}, {carry}, {subtract})"
     elif op == "vrsub":
         expr = f"b.sub({rhs}, {lhs})"
     elif op == "vmv":
