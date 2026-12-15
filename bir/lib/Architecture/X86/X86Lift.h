@@ -22,6 +22,8 @@ public:
   FailureOr<Instruction *> lift();
 
 private:
+  Value getInitialScales();
+  Instruction *liftBlockScales();
   Instruction *configureTiles(Value config);
   Instruction *liftTileConfig();
   Value clearTileStart(Value config);

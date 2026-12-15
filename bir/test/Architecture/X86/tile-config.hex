@@ -9,10 +9,12 @@
 # CHECK-SAME: u>> 384) : i64) : vector<8xi8> u< 17
 # CHECK-SAME: vector<8xi16> == 0 ==
 # CHECK-SAME: vector<8xi8> == 0
-# CHECK-NEXT: parallel_store(tilecfg, tmm0, tmm1, tmm2, tmm3, tmm4, tmm5, tmm6, tmm7)
+# CHECK-SAME: load([load(rax)] : i512) == 2
+# CHECK-NEXT: parallel_store(tilecfg, tmm0, tmm1, tmm2, tmm3, tmm4, tmm5, tmm6, tmm7, bsr0)
 # CHECK-SAME: select(
 # CHECK-SAME: 0 : i512, load([load(rax)] : i512)
 # CHECK-SAME: 0 : vector<16x64xi8>
+# CHECK-SAME: bitcast(127 : vector<128xi8>) : i1024
 # CHECK-NEXT: } else {
 # CHECK-NEXT: trap 13 : i8
 c4 e2 78 49 00
@@ -26,5 +28,6 @@ c4 e2 79 49 00
 c4 e2 7b 49 f8
 
 # TILERELEASE clears configuration and data together.
-# CHECK-NEXT: parallel_store(tilecfg, tmm0, tmm1, tmm2, tmm3, tmm4, tmm5, tmm6, tmm7) = (0 : i512, 0 : vector<16x64xi8>
+# CHECK-NEXT: parallel_store(tilecfg, tmm0, tmm1, tmm2, tmm3, tmm4, tmm5, tmm6, tmm7, bsr0) = (0 : i512, 0 : vector<16x64xi8>
+# CHECK-SAME: bitcast(127 : vector<128xi8>) : i1024
 c4 e2 78 49 c0

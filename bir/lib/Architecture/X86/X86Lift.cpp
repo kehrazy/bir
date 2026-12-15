@@ -3442,6 +3442,11 @@ FailureOr<Instruction *> X86::Lifter::lift() {
 
   auto flags = inst.getFlags();
   switch (inst.getIClass()) {
+  case XED_ICLASS_BSRINIT:
+  case XED_ICLASS_BSRMOVF:
+  case XED_ICLASS_BSRMOVH:
+  case XED_ICLASS_BSRMOVL:
+    return liftBlockScales();
   case XED_ICLASS_LDTILECFG:
   case XED_ICLASS_STTILECFG:
   case XED_ICLASS_TILERELEASE:

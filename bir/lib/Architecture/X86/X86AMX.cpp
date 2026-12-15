@@ -13,16 +13,49 @@
 
 using namespace bir;
 
+/// An E8M0 exponent of 127 represents a scale of one.
+Value X86::Lifter::getInitialScales() {
+  Value bytes = b.constant(b.getVectorType({128}, b.getI8Type()), 127);
+  return b.bitcast(inst.arch->bsr0.getType(), bytes);
+}
+
+Instruction *X86::Lifter::liftBlockScales() {
+  Value scales = inst.arch->bsr0;
+  auto kind = inst.getIClass();
+  if (kind == XED_ICLASS_BSRINIT)
+    return b.store(scales, getInitialScales());
+  if (kind == XED_ICLASS_BSRMOVF)
+    return b.store(scales, join(readOperand(0), readOperand(1)));
+
+  // The high half contains row scales, the low half column scales.
+  auto half = b.getIntegerType(512);
+  auto extract = [&](bool high) -> Value {
+    Value value = b.load(scales);
+    if (high)
+      value = b.lshr(value, b.constant(scales.getType(), 512));
+    return b.trunc(half, value);
+  };
+  bool high = kind == XED_ICLASS_BSRMOVH;
+  if (getStorage(operands.outputs.front()) != scales)
+    return writeOperand(0, extract(high));
+  Value input = readOperand(0);
+  Value result =
+      high ? join(input, extract(false)) : join(extract(true), input);
+  return b.store(scales, result);
+}
+
 /// A successful configuration change clears every byte of tile data,
 /// even if the new palette and dimensions match the previous configuration.
 Instruction *X86::Lifter::configureTiles(Value config) {
-  SmallVector<Value, 9> dests{inst.arch->tilecfg};
-  SmallVector<Value, 9> values{config};
+  SmallVector<Value, 10> dests{inst.arch->tilecfg};
+  SmallVector<Value, 10> values{config};
   Value zero = b.constant(inst.arch->tmm[0].getType(), 0);
   for (Value tile : inst.arch->tmm) {
     dests.push_back(tile);
     values.push_back(zero);
   }
+  dests.push_back(inst.arch->bsr0);
+  values.push_back(getInitialScales());
   return b.parallelStore(dests, values);
 }
 
@@ -60,6 +93,9 @@ Instruction *X86::Lifter::liftTileConfig() {
   Value mask = b.constant(b.getIntegerAttr(type, reserved));
   Value clear = b.eq(b.bitAnd(config, mask), init);
   valid = b.bitAnd(valid, b.bitAnd(shapes, clear));
+  // ACE uses fixed 16 by 64-byte tiles. Its only nonzero field is
+  // the palette byte, so compare the entire image.
+  valid = b.bitOr(valid, b.eq(config, b.constant(type, 2)));
   // Palette zero ignores the rest of the image. A failing load must
   // preserve the old configuration and all eight data registers.
   return guardTransfer(b.bitOr(release, valid), [&] {
@@ -92,8 +128,11 @@ std::pair<Value, Value> X86::Lifter::getTileShape(Value config, Value tile) {
   auto it = llvm::find(tiles, tile);
   assert(it != tiles.end() && "expected a tile register");
   unsigned i = it - tiles.begin();
-  return {getTileField(config, 48 + i, 8),
-          getTileField(config, 16 + 2 * i, 16)};
+  Value fixed = b.eq(config, b.constant(config.getType(), 2));
+  Value rows = getTileField(config, 48 + i, 8);
+  Value bytes = getTileField(config, 16 + 2 * i, 16);
+  return {b.select(fixed, b.constant(b.getI8Type(), 16), rows),
+          b.select(fixed, b.constant(b.getI16Type(), 64), bytes)};
 }
 
 Instruction *X86::Lifter::liftTileTransfer() {

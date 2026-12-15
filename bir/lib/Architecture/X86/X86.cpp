@@ -864,6 +864,10 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
       case XED_REG_CLASS_XMM:
       case XED_REG_CLASS_YMM:
       case XED_REG_CLASS_ZMM: {
+        // Tile instructions can mix a full ZMM, tile storage, block
+        // scales and a scalar index. Each has its own element layout.
+        if (category == XED_CATEGORY_AMX_TILE)
+          break;
         // Widening instructions and broadcasts read a narrower source.
         // The first vector operand determines the result shape.
         if (vectorType)
