@@ -62,6 +62,7 @@ private:
   Instruction *liftWidenHalf(FloatType from, HalfSelection selection);
   Instruction *liftNarrowBFloat(bool pair);
   Instruction *liftBFloatDotProduct();
+  Instruction *liftComplexMultiply(bool accumulate, bool conjugate);
   Instruction *liftPackedConversion(Type from, Type to,
                                     Conversion kind = Conversion::Signed,
                                     unsigned lanes = 0);
@@ -706,6 +707,56 @@ Instruction *X86::Lifter::liftWidenHalf(FloatType from,
   Value wide = b.zext(dwords, b.bitcast(words, input));
   Value shifted = b.shl(wide, b.constant(dwords, 16));
   return writeOperand(0, b.bitcast(result, shifted));
+}
+
+/// A complex pair is one dword for memory accesses and writemasking.
+/// Only split the real and imaginary halves for the two arithmetic steps.
+Instruction *X86::Lifter::liftComplexMultiply(bool accumulate, bool conjugate) {
+  unsigned pairs = operands.scalar ? 1 : operands.vectorLength / 32;
+  auto packed = b.getVectorType({pairs}, b.getI32Type());
+  auto halves = b.getVectorType({2 * pairs}, b.getF16Type());
+  operands.vectorType = packed;
+  auto &mem = operands.memory;
+  if (mem.elementType) {
+    mem.elementType = packed;
+    if (operands.broadcast)
+      mem.elementType = mem.masked ? Type(b.getVectorType({1}, b.getI32Type()))
+                                   : Type(b.getI32Type());
+  }
+  unsigned first = accumulate ? 1 : 0;
+  if (operands.scalar)
+    operands.upperSource =
+        getStorage(std::get<Operands::Storage>(operands.inputs[first]));
+  Value acc = accumulate ? readOperand(0) : Value();
+  Value lhs = b.bitcast(halves, readOperand(first));
+  Value rhs = b.bitcast(halves, readOperand(first + 1));
+  SmallVector<int64_t, 32> real, imag, swap;
+  for (unsigned i = 0; i < 2 * pairs; ++i) {
+    real.push_back(i & ~1u);
+    imag.push_back(i | 1);
+    swap.push_back(i ^ 1);
+  }
+  Value zero = b.constant(halves, 0);
+  Value re = b.create<vector::Shuffle>(rhs, zero, real);
+  Value im = b.create<vector::Shuffle>(rhs, zero, imag);
+  Value swapped = b.create<vector::Shuffle>(lhs, zero, swap);
+
+  // Round the real-source product first. The second FMA subtracts
+  // ai * bi in the real lane, or ar * bi in the conjugate imaginary lane.
+  Value mode = getRoundingMode();
+  Value partial;
+  if (accumulate)
+    partial = b.fma(lhs, re, b.bitcast(halves, acc), mode);
+  else
+    partial = b.mul(lhs, re, mode);
+  Value signs = b.constant(packed, conjugate ? 0x80000000u : 0x8000u);
+  Value signedIm = b.bitcast(halves, b.bitXor(b.bitcast(packed, im), signs));
+  Value result = b.fma(swapped, signedIm, partial, mode);
+  if (operands.suppressExceptions) {
+    partial.getOwner()->setAttr("x86.sae", b.getUnitAttr());
+    result.getOwner()->setAttr("x86.sae", b.getUnitAttr());
+  }
+  return writeOperand(0, b.bitcast(packed, result), acc);
 }
 
 /// VDPBF16PS accumulates the high pair first. Each FMA rounds separately
@@ -2247,6 +2298,18 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VCVTTPS2UQQS:
     return liftPackedConversion(b.getF32Type(), b.getI64Type(),
                                 Conversion::SatTruncUnsigned);
+  case XED_ICLASS_VFMULCPH:
+  case XED_ICLASS_VFMULCSH:
+    return liftComplexMultiply(/*accumulate=*/false, /*conjugate=*/false);
+  case XED_ICLASS_VFCMULCPH:
+  case XED_ICLASS_VFCMULCSH:
+    return liftComplexMultiply(/*accumulate=*/false, /*conjugate=*/true);
+  case XED_ICLASS_VFMADDCPH:
+  case XED_ICLASS_VFMADDCSH:
+    return liftComplexMultiply(/*accumulate=*/true, /*conjugate=*/false);
+  case XED_ICLASS_VFCMADDCPH:
+  case XED_ICLASS_VFCMADDCSH:
+    return liftComplexMultiply(/*accumulate=*/true, /*conjugate=*/true);
   case XED_ICLASS_VCVTNE2PS2BF16:
     return liftNarrowBFloat(/*pair=*/true);
   case XED_ICLASS_VCVTNEPS2BF16:
