@@ -11,6 +11,7 @@
 #include "bir/IR/BuiltinOps.h"
 #include "bir/IR/DialectRegistry.h"
 #include "bir/IR/Verifier.h"
+#include <optional>
 
 #define GET_ATTRDEF_CLASSES
 #include "bir/Architecture/X86/IL/X86Attributes.cpp.inc"
@@ -19,6 +20,37 @@
 #include "bir/Architecture/X86/IL/X86Ops.cpp.inc"
 
 using namespace bir;
+
+static std::optional<uint64_t> getMaskBits(Value mask) {
+  if (auto cst = mask.getOwner<Constant>())
+    return cast<IntegerAttr>(cst.getValue()).getValue().getZExtValue();
+  return std::nullopt;
+}
+
+static LogicalResult verifyComponentLayout(Instruction *op, Value layout,
+                                           Value selected) {
+  auto bits = getMaskBits(layout);
+  if (!bits || !*bits)
+    return success();
+  constexpr uint64_t compact = uint64_t{1} << 63;
+  if (!(*bits & compact))
+    return op->emitOpError("expected a zero layout or bit 63 set");
+  if (auto mask = getMaskBits(selected); mask && (*mask & ~(*bits & ~compact)))
+    return op->emitOpError("selected component missing from compact layout");
+  return success();
+}
+
+LogicalResult x86::SaveComponents::verify() {
+  return verifyComponentLayout(*this, getLayout(), getSelected());
+}
+
+LogicalResult x86::RestoreComponents::verify() {
+  auto loaded = getMaskBits(getLoaded());
+  auto initialized = getMaskBits(getInitialized());
+  if (loaded && initialized && (*loaded & *initialized))
+    return emitOpError("cannot load and initialize the same component");
+  return verifyComponentLayout(*this, getLayout(), getLoaded());
+}
 
 LogicalResult x86::Port::verify() {
   Type element = cast<RefType>(getResult().getType()).getElementType();

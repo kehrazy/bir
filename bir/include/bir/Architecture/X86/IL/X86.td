@@ -455,6 +455,56 @@ def X86_WBNOINVD : X86_Barrier<"wbnoinvd"> {
   }];
 }
 
+// The processor enumerates state component sizes and offsets through
+// CPUID leaf 0xD. The masks and XSAVE header remain ordinary BIR values.
+class X86_ComponentOp<string name> : X86_Op<name, [
+    PredOpTrait<"expected a byte reference to the save area",
+      SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($base.getType())",
+                  Bits<8>.predicate>>]>;
+
+def X86_SaveComponents : X86_ComponentOp<"save_components"> {
+  let summary = "Write selected processor state components to a save area";
+  let description = [{
+    The selected bits specify the payloads to write. A zero layout uses
+    the CPU's standard offsets. With bit 63 set, pack the components in
+    layout order, applying their individual alignment requirements even
+    when a write is omitted. Leave the header and software area untouched.
+    The modified optimization allows the processor to omit unchanged
+    components when saving back to the area from which it restored them.
+    Standard-format MXCSR and its mask are transferred separately.
+    Wide pointers select the 64-bit FIP and FDP fields in the x87 payload.
+  }];
+  let arguments = (ins Arg<BIR_Ref, "save area", [MemWrite]>:$base,
+                       Bits<64>:$selected, Bits<64>:$layout,
+                       BIR_UnitAttr:$modified, BIR_UnitAttr:$widePointers);
+  let assemblyFormat = [{
+    `(` $base `,` $selected `,` $layout `)` (`modified` $modified^)?
+    (`wide` $widePointers^)? attr-dict
+  }];
+  let hasVerifier = 1;
+}
+
+def X86_RestoreComponents : X86_ComponentOp<"restore_components"> {
+  let summary = "Load or initialize selected processor state components";
+  let description = [{
+    Load components in the first mask using the layout from XCOMP_BV.
+    Reset components in the second mask to their architectural initial
+    values. Preserve all remaining components. The two masks are disjoint.
+    In standard format, requesting either SSE or AVX also restores MXCSR
+    from the legacy area. Reject reserved MXCSR bits before installation.
+    Wide pointers select the 64-bit FIP and FDP fields in the x87 payload.
+    Update the processor's in-use and modified tracking for this area.
+  }];
+  let arguments = (ins Arg<BIR_Ref, "save area", [MemRead]>:$base,
+                       Bits<64>:$loaded, Bits<64>:$initialized, Bits<64>:$layout,
+                       BIR_UnitAttr:$widePointers);
+  let assemblyFormat = [{
+    `(` $base `,` $loaded `,` $initialized `,` $layout `)`
+    (`wide` $widePointers^)? attr-dict
+  }];
+  let hasVerifier = 1;
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",

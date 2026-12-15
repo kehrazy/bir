@@ -1,0 +1,19 @@
+// RUN: bir-opt --arch=x86 --mode=long64 --split-input-file --verify-diagnostics %s
+
+// expected-error @+1 {{expected a byte reference to the save area}}
+x86.save_components([rax] : i64, 3 : i64, 0 : i64)
+
+// -----
+
+// expected-error @+1 {{expected a zero layout or bit 63 set}}
+x86.save_components([rax] : i8, 3 : i64, 1 : i64)
+
+// -----
+
+// expected-error @+1 {{cannot load and initialize the same component}}
+x86.restore_components([rax] : i8, 2 : i64, 3 : i64, 0 : i64)
+
+// -----
+
+// expected-error @+1 {{selected component missing from compact layout}}
+x86.restore_components([rax] : i8, 2 : i64, 1 : i64, -9223372036854775807 : i64)
