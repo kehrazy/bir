@@ -28,6 +28,7 @@ private:
   Instruction *liftX87Trigonometric();
   Instruction *liftX87Decimal(bool store);
   Instruction *liftX87Remainder(bool nearest);
+  Instruction *liftX87Environment(bool save, bool includeStack);
   Instruction *liftX87Constant(StringRef spelling, bool nearestIsUpper = true);
   Value getStorage(Operands::Storage storage);
   Value getRoundingMode();

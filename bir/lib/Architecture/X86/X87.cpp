@@ -63,6 +63,15 @@ public:
     set(tag(dest), b.load(tag(src)));
   }
 
+  /// FNINIT and FNSAVE leave the data slots intact but mark them empty.
+  void reset() {
+    set(arch.fcw, b.constant(b.getI16Type(), 0x037f));
+    set(arch.fsw, b.constant(b.getI16Type(), 0));
+    set(arch.ftw, b.constant(b.getI16Type(), 0xffff));
+    for (Value reg : {arch.fop, arch.fip, arch.fdp, arch.fcs, arch.fds})
+      set(reg, b.constant(reg.getType(), 0));
+  }
+
   void clearC1() { set(arch.fc1, b.constant(b.getI1Type(), 0)); }
 
   void free(Value slot) { set(tag(slot), b.constant(b.getI2Type(), 3)); }
@@ -347,6 +356,107 @@ Instruction *X86::Lifter::liftX87Remainder(bool nearest) {
       special);
 }
 
+/// Lay out the seven environment words in units of bits. Real mode splits
+/// each pointer around the opcode or a reserved field. Protected mode
+/// stores an offset and a selector instead. Both directions use the same
+/// layout, including the 16-bit operand-size override in long mode.
+Instruction *X86::Lifter::liftX87Environment(bool save, bool includeStack) {
+  const X86 &arch = *inst.arch;
+  auto type = cast<IntegerType>(operands.memory.elementType);
+  unsigned header = type.getWidth() - (includeStack ? 8 * 80 : 0);
+  assert((header == 112 || header == 224) && "invalid x87 environment size");
+  unsigned word = header / 7;
+  struct Field {
+    Value reg;
+    unsigned offset, width;
+    // The high part of a real-mode address begins at bit 12 of the
+    // following word. The 14-byte image retains 20 address bits.
+    unsigned highWidth = 0;
+  };
+  SmallVector<Field, 8> fields = {
+      {arch.fcw, 0, 16}, {arch.fsw, word, 16}, {arch.ftw, 2 * word, 16}};
+  if (arch.isRealMode()) {
+    unsigned highWidth = word == 16 ? 4 : 16;
+    fields.push_back({arch.fip, 3 * word, 16, highWidth});
+    fields.push_back({arch.fop, 4 * word, 11});
+    fields.push_back({arch.fdp, 5 * word, 16, highWidth});
+  } else {
+    fields.push_back({arch.fip, 3 * word, word});
+    fields.push_back({arch.fcs, 4 * word, 16});
+    if (word == 32)
+      fields.push_back({arch.fop, 4 * word + 16, 11});
+    fields.push_back({arch.fdp, 5 * word, word});
+    fields.push_back({arch.fds, 6 * word, 16});
+  }
+
+  Value memory = getStorage(&operands.memory);
+  StackUpdate update(b, arch);
+  if (save) {
+    Value image;
+    auto insert = [&](Value value, unsigned offset, unsigned width) {
+      auto part = b.getIntegerType(width);
+      if (value.getType() != part)
+        value = b.trunc(part, value);
+      value = b.zext(type, value);
+      if (offset)
+        value = b.shl(value, b.constant(type, offset));
+      if (image)
+        value = b.bitOr(image, value);
+      image = value;
+    };
+    for (auto field : fields) {
+      Value value = b.load(field.reg);
+      insert(value, field.offset, field.width);
+      if (field.highWidth)
+        insert(b.lshr(value, b.constant(value.getType(), 16)),
+               field.offset + word + 12, field.highWidth);
+    }
+    if (includeStack)
+      for (unsigned i = 0; i < 8; ++i)
+        insert(b.bitcast(b.getIntegerType(80), b.load(arch.st[i])),
+               header + 80 * i, 80);
+    update.set(memory, image);
+    if (includeStack)
+      update.reset();
+    else
+      update.set(arch.fcw,
+                 b.bitOr(b.load(arch.fcw), b.constant(b.getI16Type(), 0x3f)));
+    return update.commit();
+  }
+
+  Value image = b.load(memory);
+  auto extract = [&](unsigned offset, unsigned width) -> Value {
+    Value value = image;
+    if (offset)
+      value = b.lshr(value, b.constant(type, offset));
+    return b.trunc(b.getIntegerType(width), value);
+  };
+  for (auto field : fields) {
+    Type dest = field.reg.getType();
+    Value value = extract(field.offset, field.width);
+    if (value.getType() != dest)
+      value = b.zext(dest, value);
+    if (field.highWidth) {
+      Value high = extract(field.offset + word + 12, field.highWidth);
+      value = b.bitOr(value, b.shl(b.zext(dest, high), b.constant(dest, 16)));
+    }
+    update.set(field.reg, value);
+  }
+  if (!includeStack)
+    return update.commit();
+
+  // The data area is in logical stack order. Restore TOP before resolving
+  // the eight destinations, while retaining the tags from the image.
+  return b.create<scf::ExecuteRegion>([&](OpBuilder &, Location) {
+    update.commit();
+    StackUpdate slots(b, arch);
+    for (unsigned i = 0; i < 8; ++i)
+      slots.set(arch.st[i],
+                b.bitcast(b.getF80Type(), extract(header + 80 * i, 80)));
+    slots.commit();
+  });
+}
+
 FailureOr<Instruction *> X86::Lifter::liftX87() {
   const X86 &arch = *inst.arch;
   StackUpdate update(b, arch);
@@ -611,18 +721,17 @@ FailureOr<Instruction *> X86::Lifter::liftX87() {
                b.bitAnd(b.load(status), b.constant(status.getType(), 0x7f00)))
         .getInstruction();
   }
-  case XED_ICLASS_FNINIT: {
-    // Mark all eight slots empty without destroying their contents.
-    return b
-        .parallelStore(
-            {arch.fcw, arch.fsw, arch.ftw, arch.fop, arch.fip, arch.fdp},
-            {b.constant(b.getI16Type(), 0x037f), b.constant(b.getI16Type(), 0),
-             b.constant(b.getI16Type(), 0xffff),
-             b.constant(arch.fop.getType(), 0),
-             b.constant(arch.fip.getType(), 0),
-             b.constant(arch.fdp.getType(), 0)})
-        .getInstruction();
-  }
+  case XED_ICLASS_FNINIT:
+    update.reset();
+    return update.commit();
+  case XED_ICLASS_FNSTENV:
+    return liftX87Environment(/*save=*/true, /*includeStack=*/false);
+  case XED_ICLASS_FLDENV:
+    return liftX87Environment(/*save=*/false, /*includeStack=*/false);
+  case XED_ICLASS_FNSAVE:
+    return liftX87Environment(/*save=*/true, /*includeStack=*/true);
+  case XED_ICLASS_FRSTOR:
+    return liftX87Environment(/*save=*/false, /*includeStack=*/true);
   case XED_ICLASS_FDECSTP:
   case XED_ICLASS_FINCSTP: {
     // A three-bit add wraps at the physical register file boundary.

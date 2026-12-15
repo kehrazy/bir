@@ -1,8 +1,8 @@
 # RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
 
 # FNINIT empties the register file. FNCLEX preserves TOP and C0..C3.
-# CHECK-LABEL: parallel_store(fcw, fsw, ftw, fop, fip, fdp)
-# CHECK-SAME: = (895 : i16, 0 : i16, -1 : i16, 0 : i11, 0 : i64, 0 : i64)
+# CHECK-LABEL: parallel_store(fcw, fsw, ftw, fop, fip, fdp, fcs, fds)
+# CHECK-SAME: = (895 : i16, 0 : i16, -1 : i16, 0 : i11, 0 : i64, 0 : i64, 0 : i16, 0 : i16)
 # CHECK-NEXT: fsw = load(fsw) & 32512
 db e3
 db e2
