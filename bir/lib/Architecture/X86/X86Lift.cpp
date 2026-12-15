@@ -124,6 +124,8 @@ private:
   Instruction *liftFloatClass();
   Value testFloatClass(Value input, llvm::FPClassTest test);
   Instruction *liftGetExponent();
+  Instruction *liftGetMantissa();
+  Value propagateNaN(Value input, Value result);
   Value prepareCompareOperand(Value value);
   Instruction *liftScalarCompare(FloatType type, bool quiet, bool enhanced);
   Instruction *liftPackedCompare(bool isSigned, bool xop = false);
@@ -1771,11 +1773,74 @@ Instruction *X86::Lifter::liftGetExponent() {
                           b.constant(type, -inf), exponent);
   result =
       b.select(b.isFPClass(input, llvm::fcInf), b.constant(type, inf), result);
+  return writeOperand(0, propagateNaN(input, result));
+}
+
+Value X86::Lifter::propagateNaN(Value input, Value result) {
   // Quiet a signaling NaN without discarding the payload.
   Value quiet = b.add(input, 0.0);
   setFloatEnvironment(quiet);
-  result = b.select(b.isFPClass(input, llvm::fcNan), quiet, result);
-  return writeOperand(0, result);
+  return b.select(b.isFPClass(input, llvm::fcNan), quiet, result);
+}
+
+Instruction *X86::Lifter::liftGetMantissa() {
+  unsigned control = *operands.getControlByte();
+  Value input = readOperand(operands.inputs.size() - 2);
+  Type type = input.getType();
+  Type bits = getIntSameWidth(type);
+  auto parts = b.frexp(input);
+  Value fraction = parts.getFraction();
+  setFloatEnvironment(fraction);
+
+  // frexp supplies a signed fraction of magnitude [0.5, 1). The interval
+  // control selects which elements need their exponent raised by one.
+  Value one = b.constant(type, 1.0);
+  Value result = fraction;
+  switch (control & 3) {
+  case 0:
+    result = b.mul(fraction, 2.0);
+    break;
+  case 1: {
+    // The unbiased exponent is even when the frexp exponent is odd.
+    Value odd = b.trunc(getMaskType(type), parts.getExponent());
+    result = b.mul(fraction, b.select(odd, b.constant(type, 2.0), one));
+    break;
+  }
+  case 2:
+    break;
+  case 3: {
+    // Fold magnitudes below 0.75 into [1, 1.5).
+    auto fp = cast<FloatType>(getLiteralType(type));
+    unsigned precision = APFloat::semanticsPrecision(fp.getFloatSemantics());
+    Value leading = b.bitAnd(b.bitcast(bits, fraction),
+                             b.constant(bits, int64_t(1) << (precision - 2)));
+    Value small = b.eq(leading, b.constant(bits, 0));
+    result = b.mul(fraction, b.select(small, b.constant(type, 2.0), one));
+    break;
+  }
+  }
+  bool clearSign = control & 4;
+  bool rejectNegative = control & 8;
+  Value negative;
+  if (!clearSign || rejectNegative)
+    negative = b.slt(b.bitcast(bits, input), b.constant(bits, 0));
+  if (clearSign) {
+    auto magnitude = APInt::getSignedMaxValue(getFloatWidth(type));
+    result =
+        b.bitcast(type, b.bitAnd(b.bitcast(bits, result),
+                                 b.constant(bits, magnitude.getZExtValue())));
+  } else {
+    one = b.select(negative, b.constant(type, -1.0), one);
+  }
+  result = b.select(b.isFPClass(input, llvm::fcInf), one, result);
+  if (rejectNegative) {
+    Value indefinite =
+        b.constant(type, -std::numeric_limits<double>::quiet_NaN());
+    result = b.select(negative, indefinite, result);
+  }
+  // Negative zero maps to a signed unit even when negatives are invalid.
+  result = b.select(testFloatClass(input, llvm::fcZero), one, result);
+  return writeOperand(0, propagateNaN(input, result));
 }
 
 Instruction *X86::Lifter::liftFloatCompare(unsigned predicate) {
@@ -4032,6 +4097,14 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_CMPSS:
   case XED_ICLASS_CMPSD_XMM:
     return liftFloatCompare(*operands.getControlByte() & 7);
+  case XED_ICLASS_VGETMANTBF16:
+  case XED_ICLASS_VGETMANTPH:
+  case XED_ICLASS_VGETMANTPS:
+  case XED_ICLASS_VGETMANTPD:
+  case XED_ICLASS_VGETMANTSH:
+  case XED_ICLASS_VGETMANTSS:
+  case XED_ICLASS_VGETMANTSD:
+    return liftGetMantissa();
   case XED_ICLASS_VGETEXPBF16:
   case XED_ICLASS_VGETEXPPH:
   case XED_ICLASS_VGETEXPPS:
