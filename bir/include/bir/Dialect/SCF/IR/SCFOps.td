@@ -73,6 +73,34 @@ def SCF_If : SCF_Op<"if", [OpAsmOpInterface, RecursiveMemoryEffects,
   }];
 }
 
+def SCF_Condition : SCF_Op<"condition", [NoMemoryEffect, Terminator]> {
+  let summary = "Continue a while loop when the condition is true";
+  let arguments = (ins Bits<1>:$condition);
+  let assemblyFormat = "`(` $condition `)` attr-dict";
+}
+
+def SCF_While : SCF_Op<"while", [OpAsmOpInterface, RecursiveMemoryEffects,
+    DeclareOpInterfaceMethods<ControlFlowInterface>]> {
+  let summary = "Repeat a pair of regions until the condition is false";
+  let description = [{
+    Execute the before region and evaluate its scf.condition. A false
+    condition exits the loop. Otherwise, execute the after region and
+    return to the before region on scf.yield. Each iteration evaluates
+    its loads anew. Stores carry state between iterations.
+  }];
+  let regions = (region SizedRegion<1>:$before, SizedRegion<1>:$after);
+  let skipDefaultBuilders = 1;
+  let builders = [
+    OpBuilder<(ins
+      "::llvm::function_ref<void(::bir::OpBuilder &, ::bir::Location)>":$beforeBuilder,
+      "::llvm::function_ref<void(::bir::OpBuilder &, ::bir::Location)>":$afterBuilder)>
+  ];
+  let hasCustomAssemblyFormat = 1;
+  let extraClassDeclaration = [{
+    static ::llvm::StringRef getDefaultDialect() { return "scf"; }
+  }];
+}
+
 def SCF_Yield : SCF_Op<"yield", [NoMemoryEffect, Terminator]> {
   let summary = "Return expressions to the enclosing structured operation";
   let arguments = (ins Variadic<AnyValue>:$values);

@@ -1,0 +1,29 @@
+// RUN: bir-opt --arch=x86 --mode=long64 --split-input-file --verify-diagnostics %s
+
+// expected-error @+1 {{expected the before region of scf.while}}
+scf.condition(0 : i1)
+
+// -----
+
+// expected-error @+1 {{expected the before region to end with scf.condition}}
+scf.while { nop } do {}
+
+// -----
+
+// expected-error @+1 {{expected the before region of scf.while}}
+scf.while { condition(0 : i1) } do { condition(0 : i1) }
+
+// -----
+
+// expected-error @+1 {{operand #0 must be 1-bit string, but got 'i32'}}
+scf.while { condition(eax) } do {}
+
+// -----
+
+// expected-error @+1 {{expected scf.yield without operands}}
+scf.while { condition(0 : i1) } do { yield eax }
+
+// -----
+
+// expected-error @+1 {{expected the after region to end with scf.yield}}
+"scf.while"() ({ "scf.condition"(x) : (i1) -> () }, { "nop"() : () -> () }) : () -> ()

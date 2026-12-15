@@ -44,3 +44,25 @@ scf.execute_region {
   nop
   yield loc(bytes<0x40, 4>)
 }
+
+// CHECK: scf.while {
+// CHECK-NEXT: condition(0 : i64 u< load(rcx))
+// CHECK-NEXT: } do {
+// CHECK-NEXT: rcx = load(rcx) - 1
+// CHECK-NEXT: }
+// GENERIC: "scf.while"() ({
+// GENERIC-NEXT: "scf.condition"("ult"
+// GENERIC-NEXT: }, {
+// GENERIC-NEXT: "store"(rcx
+// GENERIC-NEXT: "scf.yield"() : () -> ()
+scf.while {
+  condition(0 : i64 u< load(rcx))
+} do {
+  rcx = load(rcx) - 1
+}
+
+// CHECK: scf.while {
+// CHECK-NEXT: condition(0 : i1)
+// CHECK-NEXT: } do {
+// CHECK-NEXT: } {test}
+scf.while { condition(0 : i1) } do {} {test}

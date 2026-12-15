@@ -178,10 +178,59 @@ void If::print(OpAsmPrinter &printer) {
   printer.printOptionalAttrDict(getInstruction()->getAttrs());
 }
 
+LogicalResult Condition::verify() {
+  auto parent = dyn_cast_if_present<While>(getInstruction()->getParentOp());
+  if (!parent || getInstruction()->getParentRegion() != &parent.getBefore())
+    return emitOpError("expected the before region of scf.while");
+  return success();
+}
+
+void While::build(
+    OpBuilder &builder, InstructionState &state,
+    llvm::function_ref<void(OpBuilder &, Location)> beforeBuilder,
+    llvm::function_ref<void(OpBuilder &, Location)> afterBuilder) {
+  buildBody(builder, state, beforeBuilder);
+  buildBody(builder, state, afterBuilder);
+}
+
+ParseResult While::parse(OpAsmParser &parser, InstructionState &result) {
+  Region *before = result.addRegion();
+  Region *after = result.addRegion();
+  if (parser.parseRegion(*before) || parser.parseKeyword("do") ||
+      parser.parseRegion(*after) ||
+      parser.parseOptionalAttrDict(result.attributes))
+    return failure();
+  ensureTerminator(*after, parser.getBuilder());
+  return success();
+}
+
+void While::print(OpAsmPrinter &printer) {
+  printer << ' ';
+  printer.printRegion(getBefore());
+  printer << " do ";
+  printer.printRegion(getAfter(), /*printBlockTerminators=*/false);
+  printer.printOptionalAttrDict(getInstruction()->getAttrs());
+}
+
+LogicalResult While::verify() {
+  Block &before = getBefore().front();
+  if (before.empty() || !isa<Condition>(before.back()))
+    return emitOpError("expected the before region to end with scf.condition");
+  Block &after = getAfter().front();
+  if (after.empty() || !isa<Yield>(after.back()))
+    return emitOpError("expected the after region to end with scf.yield");
+  if (after.back().getNumOperands())
+    return emitOpError("expected scf.yield without operands");
+  return success();
+}
+
+ControlFlow While::getControlFlow() { return ControlFlow::getStructured(); }
+
 LogicalResult Yield::verify() {
   Instruction *parent = getInstruction()->getParentOp();
-  if (!parent || !isa<If, ExecuteRegion>(parent))
-    return emitOpError("expected a parent scf.if or scf.execute_region");
+  if (!parent || !isa<If, ExecuteRegion, While>(parent))
+    return emitOpError(
+        "expected a parent scf.if, scf.while or scf.execute_region");
   return success();
 }
 
