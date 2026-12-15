@@ -775,6 +775,21 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
       auto &mem = second ? secondMemory : memory;
       if (failed(mem.decode(inst, second)))
         return failure();
+      if (x87) {
+        switch (xed_decoded_inst_operand_element_type(xed, i)) {
+        case XED_OPERAND_ELEMENT_TYPE_SINGLE:
+          mem.elementType = b.getF32Type();
+          break;
+        case XED_OPERAND_ELEMENT_TYPE_DOUBLE:
+          mem.elementType = b.getF64Type();
+          break;
+        case XED_OPERAND_ELEMENT_TYPE_LONGDOUBLE:
+          mem.elementType = b.getF80Type();
+          break;
+        default:
+          break;
+        }
+      }
       storage = &mem;
     } else {
       return emitError(inst.loc)

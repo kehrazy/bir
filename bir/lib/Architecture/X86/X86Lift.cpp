@@ -441,6 +441,9 @@ static bool isBFloat(Type type) {
 }
 
 Value X86::Lifter::getRoundingMode() {
+  if (operands.x87)
+    return b.trunc(b.getI2Type(), b.lshr(b.load(inst.arch->fcw),
+                                         b.constant(b.getI16Type(), 10)));
   // Neither AMD 3DNow arithmetic nor AVX10.2 BF16 consults MXCSR.
   if (operands.threeDNow ||
       (operands.vectorType && isBFloat(operands.vectorType)))

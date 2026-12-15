@@ -34,6 +34,28 @@ public:
     return arch.ftag[it - std::begin(arch.st)];
   }
 
+  /// New values use tag 00 for normal, 01 for zero and 10 for special.
+  void write(Value slot, Value value) {
+    set(slot, value);
+    auto code = [&](unsigned bits) { return b.constant(b.getI2Type(), bits); };
+    Value special =
+        b.select(b.isFPClass(value, llvm::fcZero), code(1), code(2));
+    set(tag(slot),
+        b.select(b.isFPClass(value, llvm::fcNormal), code(0), special));
+  }
+
+  void push(Value value, Value knownTag = {}) {
+    // The slot below the old top becomes ST(0) after the store.
+    if (knownTag) {
+      set(arch.st[7], value);
+      set(arch.ftag[7], knownTag);
+    } else {
+      write(arch.st[7], value);
+    }
+    set(arch.ftop, b.sub(b.load(arch.ftop), 1));
+    clearC1();
+  }
+
   void copy(Value dest, Value src) {
     set(dest, b.load(src));
     set(tag(dest), b.load(tag(src)));
@@ -61,10 +83,53 @@ private:
 };
 } // namespace
 
+/// All signed integer memory operands fit exactly in the 64-bit significand.
+Value X86::Lifter::readX87Operand(unsigned index) {
+  Value value = readOperand(index);
+  if (isa<IntegerType>(value.getType()))
+    return b.sitofp(b.getF80Type(), value);
+  if (value.getType() != b.getF80Type())
+    return b.extf(b.getF80Type(), value);
+  return value;
+}
+
 FailureOr<Instruction *> X86::Lifter::liftX87() {
   const X86 &arch = *inst.arch;
   StackUpdate update(b, arch);
   switch (inst.getIClass()) {
+  case XED_ICLASS_FLD:
+  case XED_ICLASS_FILD: {
+    auto src = std::get<Operands::Storage>(operands.inputs[0]);
+    Value tag;
+    if (auto slot = dyn_cast<Value>(src))
+      tag = b.load(update.tag(slot));
+    update.push(readX87Operand(0), tag);
+    return update.commit();
+  }
+  case XED_ICLASS_FST:
+  case XED_ICLASS_FSTP:
+  case XED_ICLASS_FSTPNCE:
+  case XED_ICLASS_FIST:
+  case XED_ICLASS_FISTP:
+  case XED_ICLASS_FISTTP: {
+    Value dest = getStorage(operands.outputs[0]);
+    if (auto ref = dyn_cast<RefType>(dest.getType())) {
+      Type type = ref.getElementType();
+      Value value = b.load(arch.st[0]);
+      if (isa<IntegerType>(type)) {
+        bool truncate = inst.getIClass() == XED_ICLASS_FISTTP;
+        value = b.fptosi(type, value, truncate ? Value() : getRoundingMode());
+        if (truncate)
+          update.clearC1();
+      } else if (type != value.getType()) {
+        value = b.truncf(type, value, getRoundingMode());
+      }
+      update.set(dest, value);
+    } else {
+      update.copy(dest, arch.st[0]);
+    }
+    return update.commit(operands.x87Pops);
+  }
   case XED_ICLASS_FFREE:
   case XED_ICLASS_FFREEP:
     update.free(getStorage(std::get<Operands::Storage>(operands.inputs[0])));
