@@ -479,9 +479,20 @@ static IntegerType getMaskOperandType(Builder &b, xed_iclass_enum_t iclass) {
 /// XED's stack bookkeeping to the lifter.
 static bool isImplicitDataOperand(const xed_decoded_inst_t *inst,
                                   const xed_operand_t *operand) {
+  auto kind = xed_operand_name(operand);
+  auto isGPR = [&]() {
+    return kind >= XED_OPERAND_REG0 && kind <= XED_OPERAND_REG8 &&
+           xed_reg_class(xed_decoded_inst_get_reg(inst, kind)) ==
+               XED_REG_CLASS_GPR;
+  };
+  if (xed_decoded_inst_get_category(inst) == XED_CATEGORY_STRINGOP) {
+    // The address and segment registers are part of the memory operands.
+    // Keep only the references, accumulator and optional repeat count.
+    return kind == XED_OPERAND_MEM0 || kind == XED_OPERAND_MEM1 || isGPR();
+  }
   switch (xed_decoded_inst_get_iclass(inst)) {
   case XED_ICLASS_MOVDIR64B:
-    return xed_operand_name(operand) == XED_OPERAND_MEM1;
+    return kind == XED_OPERAND_MEM1;
   case XED_ICLASS_CMPXCHG:
   case XED_ICLASS_CMPXCHG_LOCK:
   case XED_ICLASS_CMPXCHG8B:
@@ -496,12 +507,8 @@ static bool isImplicitDataOperand(const xed_decoded_inst_t *inst,
   case XED_ICLASS_PUSHA:
   case XED_ICLASS_PUSHAD:
   case XED_ICLASS_POPA:
-  case XED_ICLASS_POPAD: {
-    auto kind = xed_operand_name(operand);
-    return kind >= XED_OPERAND_REG0 && kind <= XED_OPERAND_REG8 &&
-           xed_reg_class(xed_decoded_inst_get_reg(inst, kind)) ==
-               XED_REG_CLASS_GPR;
-  }
+  case XED_ICLASS_POPAD:
+    return isGPR();
   default:
     return xed_decoded_inst_get_category(inst) == XED_CATEGORY_RDWRFSGS;
   }
@@ -590,6 +597,11 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
       if (!value)
         return emitError(inst.loc)
                << "cannot lift register " << StringRef(xed_reg_enum_t2str(reg));
+      if (xed_decoded_inst_get_category(xed) == XED_CATEGORY_STRINGOP &&
+          xed_get_largest_enclosing_register(reg) == XED_REG_RCX) {
+        counter = value;
+        continue;
+      }
       // The EVEX writemask qualifies the access. It does not occupy a
       // source slot, even in the unmasked (k0) encoding.
       if (i == 1 &&

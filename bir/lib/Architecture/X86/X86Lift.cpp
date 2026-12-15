@@ -34,6 +34,7 @@ private:
   void push(Value value);
   Value pop(Value offset);
   Instruction *liftStackTransfer();
+  Instruction *liftStringTransfer();
   Instruction *liftMultiply();
   Value join(Value high, Value low);
   Instruction *liftCompareExchange(bool pair);
@@ -201,6 +202,44 @@ Value X86::Lifter::getStorage(Operands::Storage storage) {
     mem->reference = b.deref(mem->elementType, address);
   }
   return mem->reference;
+}
+
+/// Evaluate each address before updating its index. REP repeats this
+/// transfer in program order, including when source and destination overlap.
+Instruction *X86::Lifter::liftStringTransfer() {
+  Value count = operands.counter;
+  auto transfer = [&]() -> Instruction * {
+    Value flags = b.load(inst.arch->rflags);
+    Value direction =
+        b.bitAnd(flags, b.constant(flags.getType(), 1 << 10), inst.getFlags());
+    Value forward = b.eq(direction, b.constant(flags.getType(), 0));
+    auto &memory = operands.memory;
+    int64_t bytes = cast<IntegerType>(memory.elementType).getWidth() / 8;
+    Value step = b.select(forward, b.constant(memory.offsetType, bytes),
+                          b.constant(memory.offsetType, -bytes));
+    SmallVector<Value, 4> destinations{getStorage(operands.outputs.front())};
+    SmallVector<Value, 4> sources{readOperand(0)};
+    for (Value index : {memory.base, operands.secondMemory.base}) {
+      if (!index)
+        continue;
+      destinations.push_back(index);
+      sources.push_back(b.add(b.load(index), step));
+    }
+    if (count) {
+      destinations.push_back(count);
+      sources.push_back(b.sub(b.load(count), 1));
+    }
+    return b.parallelStore(destinations, sources);
+  };
+  if (!count)
+    return transfer();
+
+  return b.create<scf::While>(
+      [&](OpBuilder &, Location) {
+        Value nonzero = b.ult(b.constant(count.getType(), 0), b.load(count));
+        b.create<scf::Condition>(nonzero);
+      },
+      [&](OpBuilder &, Location) { transfer(); });
 }
 
 Value X86::Lifter::getStackSlot(Value offset) {
@@ -2237,6 +2276,31 @@ FailureOr<Instruction *> X86::Lifter::lift() {
 
   auto flags = inst.getFlags();
   switch (inst.getIClass()) {
+  case XED_ICLASS_MOVSB:
+  case XED_ICLASS_MOVSW:
+  case XED_ICLASS_MOVSD:
+  case XED_ICLASS_MOVSQ:
+  case XED_ICLASS_REP_MOVSB:
+  case XED_ICLASS_REP_MOVSW:
+  case XED_ICLASS_REP_MOVSD:
+  case XED_ICLASS_REP_MOVSQ:
+  case XED_ICLASS_LODSB:
+  case XED_ICLASS_LODSW:
+  case XED_ICLASS_LODSD:
+  case XED_ICLASS_LODSQ:
+  case XED_ICLASS_REP_LODSB:
+  case XED_ICLASS_REP_LODSW:
+  case XED_ICLASS_REP_LODSD:
+  case XED_ICLASS_REP_LODSQ:
+  case XED_ICLASS_STOSB:
+  case XED_ICLASS_STOSW:
+  case XED_ICLASS_STOSD:
+  case XED_ICLASS_STOSQ:
+  case XED_ICLASS_REP_STOSB:
+  case XED_ICLASS_REP_STOSW:
+  case XED_ICLASS_REP_STOSD:
+  case XED_ICLASS_REP_STOSQ:
+    return liftStringTransfer();
   case XED_ICLASS_VZEROALL:
   case XED_ICLASS_VZEROUPPER:
     return b
