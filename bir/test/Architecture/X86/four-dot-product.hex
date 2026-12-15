@@ -1,0 +1,34 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# VP4DPWSSD broadcasts one pair of signed words per source register.
+# Any active output requires the entire tuple. Inactive lanes keep zmm0.
+# CHECK-LABEL: zmm0 = bitcast(select(
+# CHECK-SAME: bitcast(load(zmm0)) : vector<16xi32> +
+# CHECK-SAME: sext(bitcast(bitcast(load(zmm4))
+# CHECK-SAME: vector<32xi16>) : vector<32xi32> * sext(
+# CHECK-SAME: vector.maskedload([load(rax)] : vector<4xi32>
+# CHECK-SAME: vector.reduction<or>(bitcast(trunc(load(k1)) : i16)
+# CHECK-SAME: array<i64: 0, 0,
+# CHECK-SAME: array<i64: 0, 2, 4,
+# CHECK-SAME: array<i64: 1, 3, 5,
+# CHECK-SAME: load(zmm5)
+# CHECK-SAME: array<i64: 1, 1,
+# CHECK-SAME: load(zmm6)
+# CHECK-SAME: array<i64: 2, 2,
+# CHECK-SAME: load(zmm7)
+# CHECK-SAME: array<i64: 3, 3,
+# CHECK-SAME: , bitcast(load(zmm0)) : vector<16xi32>
+62 f2 57 49 52 00
+
+# VP4DPWSSDS saturates all four updates, even when later products have
+# the opposite sign. Zero masking applies only to the final write.
+# CHECK-LABEL: zmm0 = bitcast(select(
+# CHECK-SAME: trunc(minsi(2147483647 : vector<16xi64>, maxsi(sext(
+# CHECK-SAME: trunc(minsi(2147483647 : vector<16xi64>, maxsi(sext(
+# CHECK-SAME: trunc(minsi(2147483647 : vector<16xi64>, maxsi(sext(
+# CHECK-SAME: trunc(minsi(2147483647 : vector<16xi64>, maxsi(sext(bitcast(load(zmm0))
+# CHECK-SAME: load(zmm4)
+# CHECK-SAME: , -2147483648 : vector<16xi64>))) : vector<16xi32>
+# CHECK-SAME: load(zmm7)
+# CHECK-SAME: , -2147483648 : vector<16xi64>))) : vector<16xi32>, 0 : vector<16xi32>
+62 f2 57 c9 53 00

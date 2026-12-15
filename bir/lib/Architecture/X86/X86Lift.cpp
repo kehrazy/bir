@@ -95,6 +95,9 @@ private:
   Instruction *liftSumAbsoluteDifferences(SADKind kind);
   Instruction *liftDotProduct(unsigned width, bool lhsSigned, bool rhsSigned,
                               bool saturate);
+  Instruction *liftFourDotProduct(bool saturate);
+  Value accumulateDotProduct(Value acc, Value lhs, Value rhs, unsigned width,
+                             bool lhsSigned, bool rhsSigned, bool saturate);
   Value negateAlternating(Value value, bool even);
   Instruction *liftHorizontal(bool subtract, bool saturate = false);
   Instruction *liftFMA(FMAKind kind, unsigned x, unsigned y, unsigned z);
@@ -1308,6 +1311,28 @@ Instruction *X86::Lifter::liftMultiplyAccumulate(unsigned width, MACLanes lanes,
 
 Instruction *X86::Lifter::liftDotProduct(unsigned width, bool lhsSigned,
                                          bool rhsSigned, bool saturate) {
+  Value acc = readOperand(0);
+  Value result = accumulateDotProduct(acc, readOperand(1), readOperand(2),
+                                      width, lhsSigned, rhsSigned, saturate);
+  return writeOperand(0, result, acc);
+}
+
+Instruction *X86::Lifter::liftFourDotProduct(bool saturate) {
+  Value acc = readOperand(0);
+  Value tuple = loadFourElements();
+  Value result = acc;
+  // Each pair of signed words updates the dword accumulator. In the
+  // saturating form the next pair adds to the already clamped sum.
+  for (unsigned i = 0; i < 4; ++i)
+    result = accumulateDotProduct(
+        result, readOperand(i + 1), splatElement(tuple, i), 16,
+        /*lhsSigned=*/true, /*rhsSigned=*/true, saturate);
+  return writeOperand(0, result, acc);
+}
+
+Value X86::Lifter::accumulateDotProduct(Value acc, Value lhs, Value rhs,
+                                        unsigned width, bool lhsSigned,
+                                        bool rhsSigned, bool saturate) {
   VectorType type = operands.vectorType;
   unsigned group = 32 / width;
   unsigned count = type.getShape().front() * group;
@@ -1315,20 +1340,19 @@ Instruction *X86::Lifter::liftDotProduct(unsigned width, bool lhsSigned,
   // Saturation occurs once, after accumulating every product in the group.
   IntegerType element = saturate ? b.getI64Type() : b.getI32Type();
   auto productType = b.getVectorType({count}, element);
-  auto read = [&](unsigned index, bool isSigned) -> Value {
-    Value value = b.bitcast(source, readOperand(index));
+  auto extend = [&](Value input, bool isSigned) -> Value {
+    Value value = b.bitcast(source, input);
     if (isSigned)
       return b.sext(productType, value);
     return b.zext(productType, value);
   };
-  Value acc = readOperand(0);
-  Value products = b.mul(read(1, lhsSigned), read(2, rhsSigned));
+  Value products = b.mul(extend(lhs, lhsSigned), extend(rhs, rhsSigned));
   for (unsigned size = group; size > 1; size /= 2) {
     auto [even, odd] = splitPairs(products);
     products = b.add(even, odd);
   }
   if (!saturate)
-    return writeOperand(0, b.add(acc, products), acc);
+    return b.add(acc, products);
 
   Type wide = products.getType();
   Value result;
@@ -1339,7 +1363,7 @@ Instruction *X86::Lifter::liftDotProduct(unsigned width, bool lhsSigned,
     Value max = b.constant(wide, UINT32_MAX);
     result = b.minui(max, result);
   }
-  return writeOperand(0, b.trunc(type, result), acc);
+  return b.trunc(type, result);
 }
 
 /// The four consecutive source registers share a single 128-bit memory
@@ -4498,6 +4522,10 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return liftMultiplyAdd52(/*high=*/true);
   case XED_ICLASS_VPMADD52LUQ:
     return liftMultiplyAdd52(/*high=*/false);
+  case XED_ICLASS_VP4DPWSSD:
+    return liftFourDotProduct(/*saturate=*/false);
+  case XED_ICLASS_VP4DPWSSDS:
+    return liftFourDotProduct(/*saturate=*/true);
   case XED_ICLASS_VPDPBSSD:
     return liftDotProduct(8, /*lhsSigned=*/true, /*rhsSigned=*/true,
                           /*saturate=*/false);
