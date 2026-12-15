@@ -1251,14 +1251,15 @@ Instruction *X86::Lifter::liftExtension(bool isSigned, unsigned sourceWidth) {
   return writeOperand(0, b.zext(type, input));
 }
 
-/// BF16 comparisons treat subnormals as signed zeros. Apply this to
+/// BF16 and 3DNow comparisons treat subnormals as signed zeros. Apply this to
 /// the inputs so subsequent flag queries and min/max selections see
 /// the same values, including the sign of a zero returned on a tie.
 Value X86::Lifter::prepareCompareOperand(Value value) {
   Type type = value.getType();
-  if (!isBFloat(type))
+  if (!isBFloat(type) && !operands.threeDNow)
     return value;
-  Type bits = b.getI16Type();
+  unsigned width = getFloatWidth(type);
+  Type bits = b.getIntegerType(width);
   if (auto vec = dyn_cast<VectorType>(type))
     bits = b.getVectorType(vec.getShape(), bits);
   Value raw = value;
@@ -1266,8 +1267,9 @@ Value X86::Lifter::prepareCompareOperand(Value value) {
     raw = cast.getInput();
   if (raw.getType() != bits)
     raw = b.bitcast(bits, raw);
-  Value exponent = b.bitAnd(raw, b.constant(bits, 0x7f80));
-  Value sign = b.bitAnd(raw, b.constant(bits, 0x8000));
+  // Both formats have eight exponent bits directly below the sign.
+  Value exponent = b.bitAnd(raw, b.constant(bits, 0xffu << (width - 9)));
+  Value sign = b.bitAnd(raw, b.constant(bits, 1u << (width - 1)));
   Value zeroExponent = b.eq(exponent, b.constant(bits, 0));
   return b.bitcast(type, b.select(zeroExponent, sign, raw));
 }
@@ -3034,6 +3036,12 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return liftScalarCompare(b.getF32Type(), /*quiet=*/true, /*enhanced=*/true);
   case XED_ICLASS_VUCOMXSD:
     return liftScalarCompare(b.getF64Type(), /*quiet=*/true, /*enhanced=*/true);
+  case XED_ICLASS_PFCMPEQ:
+    return liftFloatCompare(/*eq=*/0);
+  case XED_ICLASS_PFCMPGE:
+    return liftFloatCompare(/*ge=*/13);
+  case XED_ICLASS_PFCMPGT:
+    return liftFloatCompare(/*gt=*/14);
   case XED_ICLASS_CMPPS:
   case XED_ICLASS_CMPPD:
   case XED_ICLASS_CMPSS:
@@ -3055,6 +3063,7 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VCMPSS:
   case XED_ICLASS_VCMPSD:
     return liftFloatCompare(*operands.getControlByte() & 31);
+  case XED_ICLASS_PFMIN:
   case XED_ICLASS_MINPS:
   case XED_ICLASS_MINPD:
   case XED_ICLASS_MINSS:
@@ -3072,6 +3081,7 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     // returns the second operand unchanged.
     return writeOperand(0, b.select(b.lt(lhs, rhs), lhs, rhs));
   }
+  case XED_ICLASS_PFMAX:
   case XED_ICLASS_MAXPS:
   case XED_ICLASS_MAXPD:
   case XED_ICLASS_MAXSS:
