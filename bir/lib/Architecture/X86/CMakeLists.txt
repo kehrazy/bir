@@ -20,6 +20,7 @@ llvm_add_library(BIRX86
   X86.cpp
   X86Crypto.cpp
   X86Lift.cpp
+  X86System.cpp
   X87.cpp
 
   ADDITIONAL_HEADER_DIRS
