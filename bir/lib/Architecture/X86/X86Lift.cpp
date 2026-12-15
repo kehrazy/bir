@@ -4648,6 +4648,9 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_PCLMULQDQ:
   case XED_ICLASS_VPCLMULQDQ:
     return liftCarrylessMultiply();
+  case XED_ICLASS_GF2P8MULB:
+  case XED_ICLASS_VGF2P8MULB:
+    return liftGFMultiply();
   case XED_ICLASS_PMULLW:
   case XED_ICLASS_PMULLD:
   case XED_ICLASS_VPMULLW:

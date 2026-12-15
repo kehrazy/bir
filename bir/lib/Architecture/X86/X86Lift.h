@@ -114,6 +114,7 @@ private:
   Instruction *liftHighMultiply(bool isSigned, unsigned roundBits = 0);
   Instruction *liftEvenMultiply(bool isSigned);
   Instruction *liftCarrylessMultiply();
+  Instruction *liftGFMultiply();
   Instruction *liftCRC32();
   std::pair<Value, Value> broadcastRowsAndColumns(Value lhs, Value rhs);
   Instruction *liftConflict();

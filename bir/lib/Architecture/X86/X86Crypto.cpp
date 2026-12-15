@@ -85,3 +85,37 @@ Instruction *X86::Lifter::liftCarrylessMultiply() {
   Value y = selectFromPairs(readOperand(1, words), control & 16);
   return b.store(dest, carrylessMultiply(b, x, y));
 }
+
+/// Apply a byte lookup independently to each lane. The table is a value,
+/// so no memory access is introduced by the substitution.
+static Value lookupBytes(ImplicitLocOpBuilder &b, Value indices,
+                         const APInt &table) {
+  auto packed = b.getIntegerType(table.getBitWidth());
+  auto bytes = b.getVectorType({table.getBitWidth() / 8}, b.getI8Type());
+  auto data = b.bitcast(bytes, b.constant(b.getIntegerAttr(packed, table)));
+  return b.create<vector::Shuffle>(data, b.constant(bytes, 0), indices);
+}
+
+/// Reduce a polynomial modulo x^8 + x^4 + x^3 + x + 1.
+static constexpr uint8_t reduceGF(uint16_t polynomial) {
+  for (int i = 7; i >= 0; --i)
+    if (polynomial & (0x100 << i))
+      polynomial ^= 0x11b << i;
+  return polynomial;
+}
+
+Instruction *X86::Lifter::liftGFMultiply() {
+  auto bytes = operands.vectorType;
+  auto words = b.getVectorType(bytes.getShape(), b.getI16Type());
+  Value product = carrylessMultiply(b, readOperand(0), readOperand(1));
+  Value wide = b.bitcast(words, product);
+  Value low = b.trunc(bytes, wide);
+  Value high = b.trunc(bytes, b.lshr(wide, b.constant(words, 8)));
+
+  // The product has degree at most 14. Only the seven high coefficients
+  // need reducing. The low byte contributes directly to the remainder.
+  APInt table(128 * 8, 0);
+  for (unsigned i = 0; i < 128; ++i)
+    table.insertBits(reduceGF(i << 8), 8 * i, 8);
+  return writeOperand(0, b.bitXor(low, lookupBytes(b, high, table)));
+}
