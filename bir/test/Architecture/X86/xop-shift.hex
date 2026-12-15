@@ -1,0 +1,40 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# A count of -1 rotates right by one in each lane.
+# CHECK: fshl({{.*}}, 7 : vector<16xi8>)
+# CHECK-NEXT: fshl({{.*}}, 15 : vector<8xi16>)
+# CHECK-NEXT: fshl({{.*}}, 31 : vector<4xi32>)
+# CHECK-NEXT: fshl({{.*}}, 63 : vector<2xi64>)
+8f e8 78 c0 00 ff
+8f e8 78 c1 00 ff
+8f e8 78 c2 00 ff
+8f e8 78 c3 00 ff
+
+# Variable rotates mask the counts supplied by the third operand.
+# CHECK: fshl(bitcast(load(xmm1)) : vector<2xi64>
+# CHECK-SAME: bitcast(load(xmm2)) : vector<2xi64> & 63
+8f e9 68 93 c1
+
+# XOP.W chooses which operand can reside in memory. Shift direction
+# depends only on the sign of the low byte of each count.
+# CHECK: select(bitcast(load(xmm2)) : vector<16xi8> s< 0, bitcast(load(xmm1)) : vector<16xi8> s>> 0 -
+# CHECK-SAME: << bitcast(load(xmm2))
+# CHECK-NEXT: select(sext(trunc(load([load(rcx)] : vector<8xi16>)) : vector<8xi8>) : vector<8xi16> s< 0,
+# CHECK-SAME: bitcast(load(xmm2)) : vector<8xi16> s>> 0 -
+# CHECK-NEXT: select(sext(trunc(bitcast(load(xmm2)) : vector<4xi32>) : vector<4xi8>) : vector<4xi32> s< 0,
+# CHECK-SAME: load([load(rcx)] : vector<4xi32>) s>> 0 -
+# CHECK-NEXT: vector<2xi64> s< 0, {{.*}} s>> 0 -
+8f e9 68 98 c1
+8f e9 e8 99 01
+8f e9 68 9a 01
+8f e9 68 9b c1
+
+# Logical variants zero-fill right shifts.
+# CHECK: vector<16xi8> s< 0, {{.*}} u>> 0 -
+# CHECK-NEXT: vector<8xi16> s< 0, {{.*}} u>> 0 -
+# CHECK-NEXT: vector<4xi32> s< 0, {{.*}} u>> 0 -
+# CHECK-NEXT: vector<2xi64> s< 0, {{.*}} u>> 0 -
+8f e9 68 94 c1
+8f e9 68 95 c1
+8f e9 68 96 c1
+8f e9 68 97 c1

@@ -109,6 +109,7 @@ private:
   Instruction *liftLaneShuffle(unsigned groupSize);
   Instruction *liftShuffle(unsigned groupSize, unsigned start = 0);
   Value readShiftCount();
+  Instruction *liftSignedShift(bool arithmetic);
   Value readScalarShiftCount(IntegerType type, unsigned index);
   Value getMaskedCount(unsigned index, Type type, unsigned width);
   Instruction *liftBitTest();
@@ -1537,6 +1538,23 @@ Instruction *X86::Lifter::liftFunnelShift(bool left, bool rotate) {
   return writeOperand(0, b.fshr(other, input, count));
 }
 
+Instruction *X86::Lifter::liftSignedShift(bool arithmetic) {
+  Value input = readOperand(0), count = readOperand(1);
+  auto type = operands.vectorType;
+  // Only the low byte of each count lane participates. The magnitude
+  // is an unsigned shift amount, including 128 when the byte is -128.
+  if (type.getElementType() != b.getI8Type()) {
+    auto bytes = b.getVectorType(type.getShape(), b.getI8Type());
+    count = b.sext(type, b.trunc(bytes, count));
+  }
+  Value zero = b.constant(type, 0);
+  Value magnitude = b.sub(zero, count);
+  Value right = arithmetic ? Value(b.ashr(input, magnitude))
+                           : Value(b.lshr(input, magnitude));
+  return writeOperand(0,
+                      b.select(b.slt(count, zero), right, b.shl(input, count)));
+}
+
 Value X86::Lifter::readShiftCount() {
   if (auto imm = operands.getControlByte()) {
     if (operands.maskType)
@@ -2632,6 +2650,12 @@ FailureOr<Instruction *> X86::Lifter::lift() {
       return writeOperand(0, b.lshr(input, count));
     return writeOperand(0, b.ashr(input, count));
   }
+  // XOP uses a signed byte count. Reducing it modulo a power-of-two
+  // element width turns a negative count into the equivalent left rotate.
+  case XED_ICLASS_VPROTB:
+  case XED_ICLASS_VPROTW:
+  case XED_ICLASS_VPROTD:
+  case XED_ICLASS_VPROTQ:
   case XED_ICLASS_VPROLD:
   case XED_ICLASS_VPROLQ:
   case XED_ICLASS_VPROLVD:
@@ -2657,6 +2681,16 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VPSHRDVD:
   case XED_ICLASS_VPSHRDVQ:
     return liftFunnelShift(/*left=*/false, /*rotate=*/false);
+  case XED_ICLASS_VPSHAB:
+  case XED_ICLASS_VPSHAW:
+  case XED_ICLASS_VPSHAD:
+  case XED_ICLASS_VPSHAQ:
+    return liftSignedShift(/*arithmetic=*/true);
+  case XED_ICLASS_VPSHLB:
+  case XED_ICLASS_VPSHLW:
+  case XED_ICLASS_VPSHLD:
+  case XED_ICLASS_VPSHLQ:
+    return liftSignedShift(/*arithmetic=*/false);
   case XED_ICLASS_PSLLW:
   case XED_ICLASS_PSLLD:
   case XED_ICLASS_PSLLQ:
