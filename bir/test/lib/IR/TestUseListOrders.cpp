@@ -68,7 +68,7 @@ static void printUses(Value value) {
 }
 
 namespace test {
-LogicalResult runTestPasses(Block &block, BIRContext &) {
+LogicalResult checkUseLists(Block &block) {
   if (!verifyUseListOrder && !printDefUse)
     return success();
 

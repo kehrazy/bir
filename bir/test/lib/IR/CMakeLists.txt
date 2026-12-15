@@ -1,4 +1,5 @@
 llvm_add_library(BIRTestIR
+  TestPatterns.cpp
   TestUseListOrders.cpp
 
   LINK_COMPONENTS
@@ -6,4 +7,5 @@ llvm_add_library(BIRTestIR
 
   LINK_LIBS PUBLIC
   BIRIR
+  BIRRewrite
   )
