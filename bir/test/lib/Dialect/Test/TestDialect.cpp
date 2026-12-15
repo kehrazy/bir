@@ -408,6 +408,37 @@ void DeclarationOp::print(OpAsmPrinter &p) {
                           {"sym_name", "alias", "value", "metadata"});
 }
 
+ParseResult FormatOperandPairOp::parse(OpAsmParser &parser,
+                                       InstructionState &result) {
+  SmallVector<OpAsmParser::UnresolvedOperand> inputs;
+  SmallVector<Type> types;
+  SMLoc loc = parser.getCurrentLocation();
+  if (parser.parseOperandList(inputs, 2, OpAsmParser::Delimiter::Square) ||
+      parser.parseTrailingOperandList(inputs) ||
+      parser.parseColonTypeList(types) || parser.parseArrow() ||
+      parser.parseTypeListParens(result.types) ||
+      parser.parseOptionalAttrDict(result.attributes))
+    return failure();
+  return parser.resolveOperands(inputs, types, loc, result.operands);
+}
+
+void FormatOperandPairOp::print(OpAsmPrinter &p) {
+  Instruction *op = getInstruction();
+  p << " [";
+  p.printOperands(op->getOperands().take_front(2), /*printType=*/false);
+  p << "]";
+  if (!getExtra().empty()) {
+    p << ", ";
+    p.printOperands(getExtra(), /*printType=*/false);
+  }
+  p << " : ";
+  llvm::interleaveComma(op->getOperandTypes(), p);
+  p << " -> (";
+  llvm::interleaveComma(op->getResultTypes(), p);
+  p << ")";
+  p.printOptionalAttrDict(op->getAttrs());
+}
+
 ParseResult ParseB64BytesOp::parse(OpAsmParser &parser,
                                    InstructionState &result) {
   std::vector<char> bytes;

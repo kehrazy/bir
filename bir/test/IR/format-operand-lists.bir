@@ -13,3 +13,11 @@ test.format_operand_lists (a, b)[i]<p>{x, y} : (i1, i2, i3, i4, i5, i6) -> ()
 // CHECK: test.format_operand_lists ()[i]<>{x} : (i3, i5) -> ()
 // GENERIC: operandSegmentSizes = array<i32: 0, 1, 0, 1>
 test.format_operand_lists [i]{x} : (i3, i5) -> ()
+
+// CHECK: test.format_operand_pair [lhs, rhs] : i8, i16 -> ()
+// GENERIC: "test.format_operand_pair"(lhs, rhs) : (i8, i16) -> ()
+test.format_operand_pair [lhs, rhs] : i8, i16 -> ()
+
+// CHECK: test.format_operand_pair [lhs, rhs], u, v : i8, i16, i32, i64 -> (i1, i8)
+// GENERIC: "test.format_operand_pair"(lhs, rhs, u, v) : (i8, i16, i32, i64) -> (i1, i8)
+test.format_operand_pair [lhs, rhs], u, v : i8, i16, i32, i64 -> (i1, i8)

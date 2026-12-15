@@ -597,3 +597,10 @@ def CompleteOp : TEST_Op<"complete"> {
   let assemblyFormat = "$source attr-dict";
   let hasVerifier = 1;
 }
+
+def FormatOperandPairOp : TEST_Op<"format_operand_pair"> {
+  let summary = "A pair of operands followed by an optional trailing list";
+  let arguments = (ins AnyValue:$lhs, AnyValue:$rhs, Variadic<AnyValue>:$extra);
+  let results = (outs Variadic<AnyValue>:$outputs);
+  let hasCustomAssemblyFormat = 1;
+}
