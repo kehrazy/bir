@@ -1792,6 +1792,92 @@ def X86_ReturnFromSEAM : X86_VMXOp<"return_from_seam", [
   let assemblyFormat = "`(` $current `,` $loader `)` attr-dict";
 }
 
+def X86_SEAMCapabilities : X86_Op<"seam_capabilities", [NoMemoryEffect]> {
+  let summary = "Query the supported SEAM operation numbers";
+  let results = (outs Bits<64>:$mask);
+  let assemblyFormat = "`(` `)` attr-dict";
+}
+
+def X86_SEAMFeatures : X86_Op<"seam_features", [NoMemoryEffect]> {
+  let summary = "Query supported sealing key sizes and cache controls";
+  let results = (outs Bits<64>:$mask);
+  let assemblyFormat = "`(` `)` attr-dict";
+}
+
+def X86_ClearSEAMDatabase : X86_Op<"clear_seam_database", [MemoryEffects<[MemWrite]>]> {
+  let summary = "Discard all installed module records and reset the insertion index";
+  let assemblyFormat = "attr-dict";
+}
+
+def X86_InsertSEAMRecord : X86_Op<"insert_seam_record", [MemoryEffects<[MemRead, MemWrite]>]> {
+  let summary = "Record the current module measurement, attributes and a fresh nonce";
+  let description = [{
+    Append to the SEAM database and refresh the pending report key
+    under the security version lock. A full database, unavailable
+    entropy or contention returns an error code without inserting.
+  }];
+  let results = (outs Bits<64>:$status);
+  let assemblyFormat = "`(` `)` attr-dict";
+}
+
+def X86_SEAMDatabaseReference : X86_Op<"seam_database_reference", [MemoryEffects<[MemRead]>]> {
+  let summary = "Query the last installed module record and database capacity";
+  let description = [{
+    Always return the database capacity. An empty database reports an
+    error and provides no valid index or nonce.
+  }];
+  let results = (outs Bits<64>:$status, Bits<64>:$index,
+                      Bits<256>:$nonce, Bits<64>:$capacity);
+  let assemblyFormat = "`(` `)` attr-dict";
+}
+
+class X86_SEAMReportOp<string name> : X86_Op<name, [MemoryEffects<[MemRead]>]> {
+  let results = (outs Bits<64>:$status);
+}
+
+def X86_SEAMReport : X86_SEAMReportOp<"seam_report"> {
+  let summary = "Authenticate the current module's measurements and guest report data";
+  let arguments = (ins Arg<X86_ByteRef, "report", [MemWrite]>:$dest,
+                       Bits<64>:$kind, Arg<X86_ByteRef, "data", [MemRead]>:$data,
+                       Arg<X86_ByteRef, "TEE information hash", [MemRead]>:$hash);
+  let assemblyFormat = "`(` $dest `,` $kind `,` $data `,` $hash `)` attr-dict";
+}
+
+def X86_SEAMDatabaseReport : X86_SEAMReportOp<"seam_database_report"> {
+  let summary = "Report a previously installed module after checking its index and nonce";
+  let arguments = (ins Arg<X86_ByteRef, "report", [MemWrite]>:$dest,
+                       Bits<64>:$kind, Arg<X86_ByteRef, "data", [MemRead]>:$data,
+                       Arg<X86_ByteRef, "TEE information hash", [MemRead]>:$hash,
+                       Bits<64>:$index, Bits<256>:$nonce);
+  let assemblyFormat = [{
+    `(` $dest `,` $kind `,` $data `,` $hash `,` $index `,` $nonce `)` attr-dict
+  }];
+}
+
+def X86_VerifySEAMReport : X86_SEAMReportOp<"verify_seam_report"> {
+  let summary = "Verify the processor version and MAC of a SEAM report";
+  let arguments = (ins Bits<2048>:$report);
+  let assemblyFormat = "`(` $report `)` attr-dict";
+}
+
+def X86_UpdateReportKey : X86_Op<"update_report_key", [MemoryEffects<[MemRead, MemWrite]>]> {
+  let summary = "Publish the SEAM report key and security versions to the security engine";
+  let assemblyFormat = "attr-dict";
+}
+
+def X86_GetSEAMKey : X86_Op<"get_seam_key", [MemoryEffects<[MemRead]>]> {
+  let summary = "Derive a module or loader sealing key for the requested version";
+  let description = [{
+    Validate the key request, including its reserved fields and security
+    version. On success write the 256-bit sealing key. A failed request
+    leaves the destination unchanged.
+  }];
+  let arguments = (ins Arg<X86_ByteRef, "key request", [MemRead]>:$request,
+                       Arg<X86_ByteRef, "key", [MemWrite]>:$dest);
+  let results = (outs Bits<64>:$status);
+  let assemblyFormat = "`(` $request `into` $dest `)` attr-dict";
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",

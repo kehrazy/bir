@@ -59,6 +59,11 @@ private:
   Value getCacheLineAddress();
   Instruction *writeEDXEAX(Value value, Value auxiliary = {});
   Instruction *liftMSR(bool write, bool user);
+  Instruction *liftSEAMOps();
+  void liftSEAMFunction(int64_t leaf);
+  void transferTDState(bool save);
+  void getSEAMDatabaseReference();
+  void createSEAMReport(bool database);
   Instruction *guardSEAMRoot(llvm::function_ref<void()> body);
   Instruction *liftSEAMCall();
   Instruction *liftTDCall();

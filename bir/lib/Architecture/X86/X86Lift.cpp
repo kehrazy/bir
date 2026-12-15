@@ -6694,6 +6694,8 @@ FailureOr<Instruction *> X86::Lifter::lift() {
       b.create<x86::ReturnFromSEAM>(b.getI2Type(), b.load(inst.arch->vmcs),
                                     b.load(inst.arch->seam_loader));
     });
+  case XED_ICLASS_SEAMOPS:
+    return liftSEAMOps();
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));

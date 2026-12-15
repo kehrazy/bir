@@ -212,6 +212,7 @@ ControlFlow X86::DecodedInstruction::getControlFlow() const {
   case XED_ICLASS_ENCLV:
   case XED_ICLASS_ENCLU:
   case XED_ICLASS_ENCLS:
+  case XED_ICLASS_SEAMOPS:
   case XED_ICLASS_BOUND:
   case XED_ICLASS_VMRUN:
   case XED_ICLASS_VMLOAD:

@@ -1671,3 +1671,222 @@ Instruction *X86::Lifter::liftSEAMCall() {
     });
   });
 }
+
+Instruction *X86::Lifter::liftSEAMOps() {
+  const X86 &arch = *inst.arch;
+  return guardSEAMRoot([&] {
+    auto type = b.getI64Type();
+    static constexpr int64_t functions[] = {0, 1, 2, 3,  4,  5, 6,
+                                            7, 8, 9, 10, 11, 15};
+    b.create<scf::IndexSwitch>(
+        b.load(arch.rax), functions,
+        [&](int64_t leaf) {
+          if (!leaf)
+            return liftSEAMFunction(leaf);
+          Value mask = b.create<x86::SEAMCapabilities>(type);
+          Value enabled =
+              b.trunc(b.getI1Type(), b.lshr(mask, b.constant(type, leaf)));
+          if (leaf == 2 || leaf == 3 || leaf == 10)
+            enabled = b.bitAnd(enabled, b.load(arch.seam_loader));
+          guardTransfer(enabled, [&] { liftSEAMFunction(leaf); });
+        },
+        [&] { b.trap(b.constant(b.getI8Type(), 13)); });
+  });
+}
+
+void X86::Lifter::liftSEAMFunction(int64_t leaf) {
+  const X86 &arch = *inst.arch;
+  auto word = b.getI64Type();
+  auto aligned = [&](Value address, unsigned alignment) {
+    return b.eq(b.bitAnd(address, b.constant(word, alignment - 1)),
+                b.constant(word, 0));
+  };
+  switch (leaf) {
+  case 0:
+    b.store(arch.rax, b.create<x86::SEAMCapabilities>(word));
+    break;
+  case 1:
+  case 5:
+    createSEAMReport(leaf == 5);
+    break;
+  case 2:
+    b.create<x86::ClearSEAMDatabase>();
+    writePlatformStatus(b.constant(word, 0));
+    break;
+  case 3:
+    writePlatformStatus(b.create<x86::InsertSEAMRecord>(word));
+    break;
+  case 4:
+    getSEAMDatabaseReference();
+    break;
+  case 6: {
+    Value address = b.load(arch.rbx);
+    guardTransfer(aligned(address, 256), [&] {
+      Value report = b.load(b.deref(b.getIntegerType(2048), address));
+      writePlatformStatus(b.create<x86::VerifySEAMReport>(word, report));
+    });
+    break;
+  }
+  case 7:
+    // Version zero contains twelve consecutive qwords.
+    b.store(arch.rax, b.constant(word, 12 << 8));
+    break;
+  case 8:
+  case 9:
+    guardTransfer(aligned(b.load(arch.rcx), 8),
+                  [&] { transferTDState(leaf == 9); });
+    break;
+  case 10:
+    b.create<x86::UpdateReportKey>();
+    break;
+  case 11: {
+    Value request = b.load(arch.rcx);
+    Value key = b.load(arch.rdx);
+    guardTransfer(b.bitAnd(aligned(request, 128), aligned(key, 32)), [&] {
+      writePlatformStatus(b.create<x86::GetSEAMKey>(
+          word, b.deref(b.getI8Type(), request), b.deref(b.getI8Type(), key)));
+    });
+    break;
+  }
+  case 15: {
+    Value zero = b.constant(word, 0);
+    Value features = b.create<x86::SEAMFeatures>(word);
+    b.parallelStore({arch.rax, arch.rbx, arch.rcx, arch.rdx, arch.rflags},
+                    {features, zero, zero, zero, mergeArithmeticFlags(zero)});
+    break;
+  }
+  default:
+    llvm_unreachable("unknown SEAMOPS leaf");
+  }
+}
+
+void X86::Lifter::createSEAMReport(bool database) {
+  const X86 &arch = *inst.arch;
+  auto word = b.getI64Type();
+  Value dest = b.load(arch.rcx);
+  Value data = b.load(arch.r8);
+  Value hash = b.load(arch.r9);
+  Value low = b.bitAnd(b.bitOr(data, hash), b.constant(word, 63));
+  Value offset = b.bitAnd(dest, b.constant(word, 1023));
+  guardTransfer(b.eq(b.bitOr(low, offset), b.constant(word, 0)), [&] {
+    Value kind = b.load(arch.rdx);
+    Value type = b.bitAnd(kind, b.constant(word, ~0xffff7fLL));
+    // Invalid report types report SEAMERR_BAD_INPUT without touching
+    // either source. Alignment faults have priority over this status.
+    b.create<scf::If>(
+        b.eq(type, b.constant(word, 128)),
+        [&](OpBuilder &, Location) {
+          Value report = b.deref(b.getI8Type(), dest);
+          Value bytes = b.deref(b.getI8Type(), data);
+          Value info = b.deref(b.getI8Type(), hash);
+          if (!database)
+            return writePlatformStatus(
+                b.create<x86::SEAMReport>(word, report, kind, bytes, info));
+          Value nonce = join(join(b.load(arch.r14), b.load(arch.r13)),
+                             join(b.load(arch.r12), b.load(arch.r11)));
+          writePlatformStatus(b.create<x86::SEAMDatabaseReport>(
+              word, report, kind, bytes, info, b.load(arch.r10), nonce));
+        },
+        [&](OpBuilder &, Location) {
+          writePlatformStatus(b.constant(word, 1));
+        });
+  });
+}
+
+void X86::Lifter::getSEAMDatabaseReference() {
+  const X86 &arch = *inst.arch;
+  auto word = b.getI64Type();
+  auto wide = b.getIntegerType(256);
+  auto record = b.create<x86::SEAMDatabaseReference>(word, word, wide, word);
+  Value ok = b.eq(record.getStatus(), b.constant(word, 0));
+  SmallVector<Value> dests{arch.rax, arch.r15, arch.r10};
+  SmallVector<Value> values{record.getStatus(), record.getCapacity(),
+                            b.select(ok, record.getIndex(), b.load(arch.r10))};
+  // The capacity is defined even for an empty database. In that case
+  // preserve the index and all four pieces of the nonce.
+  unsigned shift = 0;
+  for (Value reg : {arch.r11, arch.r12, arch.r13, arch.r14}) {
+    Value part =
+        b.trunc(word, b.lshr(record.getNonce(), b.constant(wide, shift)));
+    dests.push_back(reg);
+    values.push_back(b.select(ok, part, b.load(reg)));
+    shift += 64;
+  }
+  b.parallelStore(dests, values);
+  Value failed = b.ult(b.constant(word, 0), b.load(arch.rax));
+  b.store(arch.rflags, getFailureFlags(failed));
+}
+
+/// Transfer the version-zero TDSTATE layout. Save-and-clear reads all
+/// source registers before committing their reset values.
+void X86::Lifter::transferTDState(bool save) {
+  const X86 &arch = *inst.arch;
+  auto word = b.getI64Type();
+  Value base = b.load(arch.rcx);
+  auto msr = [&](uint32_t index) -> Value {
+    return b.create<x86::MSR>(RefType::get(word),
+                              b.constant(b.getI32Type(), index));
+  };
+  Value la57;
+  if (!save) {
+    // Canonicalization uses the CPU's maximum width even when the
+    // current page tables use fewer bits.
+    auto type = b.getI32Type();
+    auto features =
+        b.create<x86::CPUID>(b.constant(type, 7), b.constant(type, 0));
+    la57 =
+        b.trunc(b.getI1Type(), b.lshr(features.getEcx(), b.constant(type, 16)));
+  }
+  SmallVector<Value, 24> dests, values;
+  auto transfer = [&](unsigned offset, Value reg) {
+    Value slot = b.deref(word, b.add(base, offset));
+    auto type = getElementTypeOrSelf(reg.getType());
+    if (save) {
+      Value old = b.load(reg);
+      if (type != word)
+        old = b.zext(word, old);
+      dests.append({slot, reg});
+      values.append({old, b.constant(type, reg == arch.dr6 ? 0xffff0ff0 : 0)});
+      return;
+    }
+    Value data = b.load(slot);
+    switch (offset) {
+    case 32:
+      // DR6 bit 12 and the upper dword are reserved zero. Preserve
+      // BLD and RTM along with the breakpoint and debug status bits.
+      data = b.bitOr(b.bitAnd(data, b.constant(word, 0x1e80f)),
+                     b.constant(word, 0xfffe07f0));
+      break;
+    case 48:
+    case 64:
+    case 72: {
+      auto canonical = [&](unsigned width) {
+        return b.sext(word, b.trunc(b.getIntegerType(width), data));
+      };
+      data = b.select(la57, canonical(57), canonical(48));
+      break;
+    }
+    case 80:
+      data = b.trunc(type, data);
+      break;
+    case 88:
+      data = b.bitAnd(data, b.constant(word, 0xffffffff));
+      break;
+    }
+    dests.push_back(reg);
+    values.push_back(data);
+  };
+  transfer(0, arch.dr0);
+  transfer(8, arch.dr1);
+  transfer(16, arch.dr2);
+  transfer(24, arch.dr3);
+  transfer(32, arch.dr6);
+  transfer(40, arch.cr2);
+  transfer(48, msr(0x600));
+  transfer(56, msr(0xc0000081));
+  transfer(64, msr(0xc0000082));
+  transfer(72, msr(0xc0000102));
+  transfer(80, arch.tsc_aux);
+  transfer(88, msr(0xc0000084));
+  b.parallelStore(dests, values);
+}
