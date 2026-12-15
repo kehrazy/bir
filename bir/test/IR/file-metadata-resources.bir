@@ -16,12 +16,12 @@
 // CHECK-NEXT:       string: "string"
 // CHECK-NEXT:     },
 // CHECK-NEXT:     other_stuff: {
-// CHECK-NEXT:       bool: true
+// CHECK-NEXT:       bool: false
 // CHECK-NEXT:     }
 // CHECK-NEXT:   }
 // CHECK-NEXT: #-}
 
-nop {ref = #test.blob<blob1>}
+nop {ref = #test.blob<blob1>, same = #test.blob<"blob1">}
 
 {-#
   dialect_resources: {
@@ -37,7 +37,7 @@ nop {ref = #test.blob<blob1>}
       string: "string"
     },
     other_stuff: {
-      bool: true
+      bool: false
     }
   }
 #-}
