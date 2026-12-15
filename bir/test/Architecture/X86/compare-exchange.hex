@@ -1,0 +1,48 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# The accumulator is the left operand of the comparison. Success changes
+# only the destination, failure changes the accumulator.
+# CHECK: scf.if ((load(eax) - load(ebx) {written = [cf, pf, af, zf, sf, of]}) == 0)
+# CHECK: ebx = load(ecx)
+# CHECK: } else {
+# CHECK: eax = load(ebx)
+# CHECK: scf.if (load(eax) u< load(ebx))
+0f b1 cb
+72 00
+
+# LOCK includes the write cycle on failure, even when AL aliases the base.
+# CHECK: scf.if ((load(al) - load([load(rax)] : i8)
+# CHECK: [load(rax)] : i8 = load(cl)
+# CHECK: } else {
+# CHECK: parallel_store([load(rax)] : i8, al) = (load([load(rax)] : i8), load([load(rax)] : i8))
+# CHECK: } {x86.ordering = #x86.locked}
+f0 0f b0 08
+
+# CMPXCHG8B reads EDX:EAX and ECX:EBX in high-to-low order.
+# CHECK: scf.if (((zext(load(edx)) : i64 << 32 | zext(load(eax)) : i64)
+# CHECK-SAME: {written = [zf]}
+# CHECK: [load(rax)] : i64 = zext(load(ecx)) : i64 << 32 | zext(load(ebx)) : i64
+# CHECK: parallel_store([load(rax)] : i64, edx, eax)
+# CHECK-SAME: trunc(load([load(rax)] : i64) u>> 32) : i32, trunc(load([load(rax)] : i64)) : i32
+# CHECK-NOT: x86.ordering
+# CHECK: scf.if ((zext(load(edx)) : i64 << 32 | zext(load(eax)) : i64) == load([load(rax)] : i64))
+0f c7 08
+74 00
+
+# The 16-byte variant compares the complete 128-bit pair.
+# CHECK: scf.if (((zext(load(rdx)) : i128 << 64 | zext(load(rax)) : i128)
+# CHECK-SAME: {written = [zf]}
+# CHECK: [load(rax)] : i128 = zext(load(rcx)) : i128 << 64 | zext(load(rbx)) : i128
+# CHECK: parallel_store([load(rax)] : i128, rdx, rax)
+# CHECK-SAME: u>> 64) : i64, trunc(load([load(rax)] : i128)) : i64
+# CHECK: } {x86.ordering = #x86.locked}
+# CHECK: scf.if ((zext(load(rdx)) : i128 << 64 | zext(load(rax)) : i128) == load([load(rax)] : i128))
+f0 48 0f c7 08
+74 00
+
+# CHECK: parallel_store([load(rax)] : i64, edx, eax)
+# CHECK: } {x86.ordering = #x86.locked}
+# CHECK: parallel_store([load(rax)] : i128, rdx, rax)
+# CHECK-NOT: x86.ordering
+f0 0f c7 08
+48 0f c7 08

@@ -29,7 +29,9 @@ def X86_Locked : AttrDef<X86, "Locked"> {
   let mnemonic = "locked";
   let summary = "A locked memory read-modify-write";
   let description = [{
-    The store and the read of its destination form one indivisible access.
+    The operation's read and write of the destination form one indivisible
+    access. On a conditional exchange this includes the initial comparison
+    and the writeback on either path.
     The access orders earlier and later loads and stores. Memory exchanges
     have this ordering even in the absence of an explicit LOCK prefix.
   }];

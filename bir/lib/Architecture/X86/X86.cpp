@@ -476,6 +476,12 @@ static bool isImplicitDataOperand(const xed_decoded_inst_t *inst,
   switch (xed_decoded_inst_get_iclass(inst)) {
   case XED_ICLASS_MOVDIR64B:
     return xed_operand_name(operand) == XED_OPERAND_MEM1;
+  case XED_ICLASS_CMPXCHG:
+  case XED_ICLASS_CMPXCHG_LOCK:
+  case XED_ICLASS_CMPXCHG8B:
+  case XED_ICLASS_CMPXCHG8B_LOCK:
+  case XED_ICLASS_CMPXCHG16B:
+  case XED_ICLASS_CMPXCHG16B_LOCK:
   case XED_ICLASS_DIV:
   case XED_ICLASS_IDIV:
   case XED_ICLASS_IMUL:

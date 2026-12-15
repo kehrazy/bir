@@ -83,6 +83,12 @@ bool x86::FlagsAttr::supportsProducer(Instruction *producer) const {
   if (!type)
     return false;
   unsigned width = type.getWidth();
+  // CMPXCHG16B compares the entire register pair but only updates ZF.
+  if (width == 128)
+    return isa<Sub>(producer) && getReadFlags().empty() &&
+           getWrittenFlags().size() == 1 &&
+           isa<ZFAttr>(getWrittenFlags().front()) &&
+           getUndefinedFlags().empty() && !isConditional();
   if (isa<FShl, FShr>(producer) &&
       llvm::is_contained(getReadFlags(), CFAttr::get(getContext())))
     return width == 9 || width == 17 || width == 33 || width == 65;

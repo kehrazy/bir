@@ -35,6 +35,8 @@ private:
   Value pop(Value offset);
   Instruction *liftStackTransfer();
   Instruction *liftMultiply();
+  Value join(Value high, Value low);
+  Instruction *liftCompareExchange(bool pair);
   Instruction *liftDivide(bool isSigned);
   Value getMask();
   Value getPassThru(Value dest);
@@ -293,15 +295,51 @@ Instruction *X86::Lifter::liftMultiply() {
   });
 }
 
+Value X86::Lifter::join(Value high, Value low) {
+  unsigned width = cast<IntegerType>(low.getType()).getWidth();
+  auto pair = b.getIntegerType(2 * width);
+  Value shifted = b.shl(b.zext(pair, high), b.constant(pair, width));
+  return b.bitOr(shifted, b.zext(pair, low));
+}
+
+Instruction *X86::Lifter::liftCompareExchange(bool pair) {
+  Value dst = getStorage(operands.outputs[0]);
+  Value old = readOperand(0);
+  // The implicit comparison and replacement pairs are each high half first.
+  Value expected = pair ? join(readOperand(1), readOperand(2)) : readOperand(2);
+  Value replacement =
+      pair ? join(readOperand(3), readOperand(4)) : readOperand(1);
+  Value difference = b.sub(expected, old, inst.getFlags());
+  Value equal = b.eq(difference, b.constant(old.getType(), 0));
+  auto update = b.create<scf::If>(
+      equal, [&](OpBuilder &, Location) { b.store(dst, replacement); },
+      [&](OpBuilder &, Location) {
+        // A failed memory comparison still writes the old value back.
+        // Evaluate the address before replacing any accumulator registers.
+        Value first = getStorage(operands.outputs[1]);
+        if (!pair) {
+          if (isa<RefType>(dst.getType()))
+            b.parallelStore({dst, first}, {old, old});
+          else
+            b.store(first, old);
+          return;
+        }
+        Value second = getStorage(operands.outputs[2]);
+        auto half = cast<IntegerType>(first.getType());
+        Value high = b.lshr(old, b.constant(old.getType(), half.getWidth()));
+        b.parallelStore({dst, first, second},
+                        {old, b.trunc(half, high), b.trunc(half, old)});
+      });
+  if (operands.ordering)
+    update->setAttr("x86.ordering", operands.ordering);
+  return update.getInstruction();
+}
+
 Instruction *X86::Lifter::liftDivide(bool isSigned) {
   Value divisor = readOperand(0);
   auto type = cast<IntegerType>(divisor.getType());
   unsigned width = type.getWidth();
   auto pair = b.getIntegerType(2 * width);
-  auto join = [&](Value high, Value low) -> Value {
-    Value shifted = b.shl(b.zext(pair, high), b.constant(pair, width));
-    return b.bitOr(shifted, b.zext(pair, low));
-  };
   // The byte form reads AX directly. Wider dividends are split between
   // two registers, with the low half first in the decoded operands.
   Value dividend = readOperand(1);
@@ -3584,6 +3622,14 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VMOVNTPD:
   case XED_ICLASS_VMOVNTPS:
     return liftMove(b.getAttr<x86::NonTemporalAttr>());
+  case XED_ICLASS_CMPXCHG:
+  case XED_ICLASS_CMPXCHG_LOCK:
+    return liftCompareExchange(/*pair=*/false);
+  case XED_ICLASS_CMPXCHG8B:
+  case XED_ICLASS_CMPXCHG8B_LOCK:
+  case XED_ICLASS_CMPXCHG16B:
+  case XED_ICLASS_CMPXCHG16B_LOCK:
+    return liftCompareExchange(/*pair=*/true);
   case XED_ICLASS_XADD:
   case XED_ICLASS_XADD_LOCK: {
     Value dst = getStorage(operands.outputs[0]);
