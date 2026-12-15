@@ -116,6 +116,8 @@ Parser::parseDimensionListRanked(llvm::SmallVectorImpl<int64_t> &dimensions,
 }
 
 ParseResult Parser::parseIntegerInDimensionList(int64_t &value) {
+  if (!getToken().is(Token::integer))
+    return emitError("expected dimension");
   // Hexadecimal integer literals (starting with `0x`) are not allowed in
   // aggregate type declarations.  Therefore, `0xf32` should be processed as
   // a sequence of separate elements `0`, `x`, `f32`.
@@ -241,8 +243,10 @@ ParseResult Parser::parseType(Type &type) {
 
   if (getToken().is(Token::inttype)) {
     auto width = getToken().getIntTypeBitwidth();
-    if (!width || !*width || getToken().getIntTypeSignedness())
+    if (!width || !*width)
       return emitError("expected a positive bit width");
+    if (getToken().getIntTypeSignedness())
+      return emitError("expected a signless integer type");
     if (*width >= 1u << 24)
       return emitError("integer width exceeds 16777215 bits");
     type = IntegerType::get(context, *width);

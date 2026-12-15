@@ -778,10 +778,8 @@ ParseResult parseDimensionList(OpAsmParser &parser,
                                DenseI64ArrayAttr &dimensions) {
   // Empty list case denoted by "[]".
   if (succeeded(parser.parseOptionalLSquare())) {
-    if (failed(parser.parseRSquare())) {
-      return parser.emitError(parser.getCurrentLocation())
-             << "Failed parsing dimension list.";
-    }
+    if (failed(parser.parseRSquare()))
+      return failure();
     dimensions =
         DenseI64ArrayAttr::get(parser.getContext(), ArrayRef<int64_t>());
     return success();
@@ -789,10 +787,8 @@ ParseResult parseDimensionList(OpAsmParser &parser,
 
   // Non-empty list case.
   SmallVector<int64_t> shapeArr;
-  if (failed(parser.parseDimensionList(shapeArr, true, false))) {
-    return parser.emitError(parser.getCurrentLocation())
-           << "Failed parsing dimension list.";
-  }
+  if (failed(parser.parseDimensionList(shapeArr, true, false)))
+    return failure();
   if (shapeArr.empty()) {
     return parser.emitError(parser.getCurrentLocation())
            << "Failed parsing dimension list. Did you mean an empty list? It "

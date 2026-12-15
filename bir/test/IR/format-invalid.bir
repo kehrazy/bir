@@ -347,8 +347,7 @@ test.wrapping_region wraps nop
 
 // -----
 
-// expected-error @+2 {{expected ']'}}
-// expected-error @+1 {{Failed parsing dimension list}}
+// expected-error @+1 {{expected ']'}}
 test.format_dimension_list [1]
 
 // -----
