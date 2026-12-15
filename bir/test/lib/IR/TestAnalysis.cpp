@@ -9,6 +9,8 @@
 #include "bir/Analysis/MIL.h"
 #include "bir/IR/Architecture.h"
 #include "bir/Interfaces/ArchitectureInterfaces.h"
+#include "llvm/ADT/DepthFirstIterator.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/Support/CommandLine.h"
 
 using namespace bir;
@@ -40,11 +42,36 @@ LogicalResult checkAnalysis(Block &block, BIRContext &context) {
       statements.push_back(&op);
   ControlFlowGraph graph(statements);
   DominatorTree tree(graph);
+  // Check forward reachability against both the dominator tree and
+  // reverse traversal. Unreachable blocks remain visible in nodes().
+  llvm::SmallPtrSet<const CFGBlock *, 8> reachable;
+  if (!graph.empty()) {
+    const CFGBlock *entry = &graph.front();
+    for (auto *node : llvm::depth_first(entry))
+      reachable.insert(node);
+  }
+  for (auto *node : llvm::nodes(&graph)) {
+    if (reachable.contains(node) != (tree.getNode(node) != nullptr) ||
+        reachable.contains(node) !=
+            llvm::is_contained(llvm::inverse_depth_first(node), &graph.front()))
+      return emitError(UnknownLoc::get(&context), "inconsistent reachability");
+  }
   auto &os = llvm::errs();
   {
     SSAInfo info(graph, tree);
     info.print(os);
     MILInfo mil(info);
+    if (&mil.getSSA() != &info || mil.getStack())
+      return emitError(UnknownLoc::get(&context), "invalid stackless MIL view");
+    for (const Variable &var : mil.getVariables()) {
+      if (var.expression &&
+          var.type.type != mil.getTypes().getType(var.expression).type)
+        return emitError(UnknownLoc::get(&context),
+                         "inconsistent temporary type");
+      if (var.definition && mil.getVariable(var.definition) != &var)
+        return emitError(UnknownLoc::get(&context),
+                         "inconsistent variable identity");
+    }
     for (auto &cfgBlock : graph) {
       for (auto *statement : cfgBlock.getInstructions()) {
         for (auto *op : info.getStorage().getExpressions(statement)) {
@@ -76,6 +103,7 @@ LogicalResult checkAnalysis(Block &block, BIRContext &context) {
         auto *owner = result.getOwner();
         auto view = owner->getSSA();
         if (view.getIL() != owner ||
+            result.getResultNumber() >= view.getNumResults() ||
             view.getResult(result.getResultNumber()) != value ||
             view.getBlock() != graph.getBlock(view.getStatement()))
           return owner->emitOpError("invalid SSA result");
@@ -101,7 +129,7 @@ LogicalResult checkAnalysis(Block &block, BIRContext &context) {
         auto *owner = use.getOwner();
         auto view = owner->getSSA();
         if (view.getOperand(number) != value ||
-            view.getOperands()[number] != value ||
+            view.getOperands().drop_front(number).front() != value ||
             view.getOperands().size() != view.getNumOperands() ||
             *std::next(view.getOperands().getTypes().begin(), number) !=
                 value.getType() ||
