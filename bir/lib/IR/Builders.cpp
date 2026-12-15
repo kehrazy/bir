@@ -11,6 +11,20 @@
 
 using namespace bir;
 
+FloatType Builder::getF4E2M1FNType() { return FloatType::getF4E2M1FN(context); }
+
+FloatType Builder::getF6E2M3FNType() { return FloatType::getF6E2M3FN(context); }
+
+FloatType Builder::getF6E3M2FNType() { return FloatType::getF6E3M2FN(context); }
+
+FloatType Builder::getF8E4M3FNType() { return FloatType::getF8E4M3FN(context); }
+
+FloatType Builder::getF8E5M2Type() { return FloatType::getF8E5M2(context); }
+
+FloatType Builder::getF8E5M3FNUType() {
+  return FloatType::getF8E5M3FNU(context);
+}
+
 FloatType Builder::getBF16Type() { return FloatType::getBF16(context); }
 
 FloatType Builder::getF16Type() { return FloatType::get(context, 16); }

@@ -52,6 +52,30 @@ void RefType::print(AsmPrinter &printer) const {
   printer << getMnemonic() << '<' << getElementType() << '>';
 }
 
+FloatType FloatType::getF4E2M1FN(BIRContext *context) {
+  return Base::get(context, APFloat::S_Float4E2M1FN);
+}
+
+FloatType FloatType::getF6E2M3FN(BIRContext *context) {
+  return Base::get(context, APFloat::S_Float6E2M3FN);
+}
+
+FloatType FloatType::getF6E3M2FN(BIRContext *context) {
+  return Base::get(context, APFloat::S_Float6E3M2FN);
+}
+
+FloatType FloatType::getF8E4M3FN(BIRContext *context) {
+  return Base::get(context, APFloat::S_Float8E4M3FN);
+}
+
+FloatType FloatType::getF8E5M2(BIRContext *context) {
+  return Base::get(context, APFloat::S_Float8E5M2);
+}
+
+FloatType FloatType::getF8E5M3FNU(BIRContext *context) {
+  return Base::get(context, APFloat::S_Float8E5M3FNU);
+}
+
 FloatType FloatType::getBF16(BIRContext *context) {
   return Base::get(context, APFloat::S_BFloat);
 }
@@ -65,11 +89,32 @@ const llvm::fltSemantics &FloatType::getFloatSemantics() const {
 }
 
 void FloatType::print(AsmPrinter &printer) const {
-  if (getFormat() == APFloat::S_BFloat) {
+  switch (getFormat()) {
+  case APFloat::S_Float4E2M1FN:
+    printer << "f4E2M1FN";
+    return;
+  case APFloat::S_Float6E2M3FN:
+    printer << "f6E2M3FN";
+    return;
+  case APFloat::S_Float6E3M2FN:
+    printer << "f6E3M2FN";
+    return;
+  case APFloat::S_Float8E4M3FN:
+    printer << "f8E4M3FN";
+    return;
+  case APFloat::S_Float8E5M2:
+    printer << "f8E5M2";
+    return;
+  case APFloat::S_Float8E5M3FNU:
+    printer << "f8E5M3FNU";
+    return;
+  case APFloat::S_BFloat:
     printer << "bf16";
     return;
+  default:
+    printer << getMnemonic() << getWidth();
+    return;
   }
-  printer << getMnemonic() << getWidth();
 }
 
 void VectorType::print(AsmPrinter &printer) const {

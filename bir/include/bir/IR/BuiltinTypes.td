@@ -54,6 +54,12 @@ def BIR_Float : TypeDef<BIR, "Float"> {
   let mnemonic = "f";
   let typeName = "float";
   let extraClassDeclaration = [{
+    static FloatType getF4E2M1FN(::bir::BIRContext *context);
+    static FloatType getF6E2M3FN(::bir::BIRContext *context);
+    static FloatType getF6E3M2FN(::bir::BIRContext *context);
+    static FloatType getF8E4M3FN(::bir::BIRContext *context);
+    static FloatType getF8E5M2(::bir::BIRContext *context);
+    static FloatType getF8E5M3FNU(::bir::BIRContext *context);
     static FloatType getBF16(::bir::BIRContext *context);
     unsigned getWidth() const;
     const ::llvm::fltSemantics &getFloatSemantics() const;

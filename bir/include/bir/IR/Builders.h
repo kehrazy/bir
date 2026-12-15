@@ -103,6 +103,12 @@ public:
 
   Location getUnknownLoc() const { return UnknownLoc::get(context); }
 
+  FloatType getF4E2M1FNType();
+  FloatType getF6E2M3FNType();
+  FloatType getF6E3M2FNType();
+  FloatType getF8E4M3FNType();
+  FloatType getF8E5M2Type();
+  FloatType getF8E5M3FNUType();
   FloatType getBF16Type();
   FloatType getF16Type();
   FloatType getF32Type();

@@ -23,6 +23,12 @@ OptionalParseResult Parser::parseOptionalType(Type &type) {
   case Token::kw_ref:
   case Token::inttype:
   case Token::kw_bf16:
+  case Token::kw_f4E2M1FN:
+  case Token::kw_f6E2M3FN:
+  case Token::kw_f6E3M2FN:
+  case Token::kw_f8E4M3FN:
+  case Token::kw_f8E5M2:
+  case Token::kw_f8E5M3FNU:
   case Token::kw_f16:
   case Token::kw_f32:
   case Token::kw_f64:
@@ -253,6 +259,18 @@ ParseResult Parser::parseType(Type &type) {
     type = IntegerType::get(context, *width);
   } else if (getToken().is(Token::kw_bf16)) {
     type = FloatType::getBF16(context);
+  } else if (getToken().is(Token::kw_f4E2M1FN)) {
+    type = FloatType::getF4E2M1FN(context);
+  } else if (getToken().is(Token::kw_f6E2M3FN)) {
+    type = FloatType::getF6E2M3FN(context);
+  } else if (getToken().is(Token::kw_f6E3M2FN)) {
+    type = FloatType::getF6E3M2FN(context);
+  } else if (getToken().is(Token::kw_f8E4M3FN)) {
+    type = FloatType::getF8E4M3FN(context);
+  } else if (getToken().is(Token::kw_f8E5M2)) {
+    type = FloatType::getF8E5M2(context);
+  } else if (getToken().is(Token::kw_f8E5M3FNU)) {
+    type = FloatType::getF8E5M3FNU(context);
   } else if (getToken().is(Token::kw_f16)) {
     type = FloatType::get(context, 16);
   } else if (getToken().is(Token::kw_f32)) {
