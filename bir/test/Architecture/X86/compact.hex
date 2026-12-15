@@ -1,0 +1,42 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# VCOMPRESSPS and VEXPANDPD advance memory only for active lanes.
+# CHECK-LABEL: vector.compressstore([load(rax)] : vector<16xi32>
+# CHECK-SAME: trunc(load(k1)) : i16
+# CHECK-SAME: bitcast(load(zmm2))
+62 f2 7d 49 8a 10
+
+# CHECK-LABEL: zmm1 = bitcast(vector.expandload([load(rax)] : vector<8xi64>
+# CHECK-SAME: trunc(load(k1)) : i8
+# CHECK-SAME: bitcast(load(zmm1))
+62 f2 fd 49 88 08
+
+# VPCOMPRESSB merges the high lanes from the old destination. VPEXPANDW
+# with zeroing takes a zero pass-through vector.
+# CHECK-LABEL: xmm3 = bitcast(vector.compress(bitcast(load(xmm2)) : vector<16xi8>
+# CHECK-SAME: bitcast(load(xmm3)) : vector<16xi8>
+62 f2 7d 09 63 d3
+# CHECK-LABEL: xmm4 = bitcast(vector.expand(bitcast(load(xmm5)) : vector<8xi16>
+# CHECK-SAME: trunc(load(k2)) : i8
+# CHECK-SAME: 0 : vector<8xi16>
+62 f2 fd 8a 62 e5
+
+# Without a mask, all lanes transfer in order.
+# CHECK-LABEL: [load(rax)] : vector<16xi32> = bitcast(load(zmm3))
+# CHECK-NEXT: zmm3 = bitcast(bitcast(load(zmm2)) : vector<8xi64>)
+62 f2 7d 48 8b 18
+62 f2 fd 48 89 da
+
+# The remaining packed element widths use the same memory semantics.
+# CHECK: vector.compressstore({{.*}}vector<8xi64>
+# CHECK: vector.compressstore({{.*}}vector<8xi16>
+# CHECK: vector.compressstore({{.*}}vector<8xi64>
+# CHECK: vector.expandload({{.*}}vector<16xi32>
+# CHECK: vector.expandload({{.*}}vector<16xi8>
+# CHECK: vector.expandload({{.*}}vector<16xi32>
+62 f2 fd 49 8a 00
+62 f2 fd 09 63 00
+62 f2 fd 49 8b 00
+62 f2 7d 49 88 00
+62 f2 7d 09 62 00
+62 f2 7d 49 89 00

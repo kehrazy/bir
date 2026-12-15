@@ -78,6 +78,7 @@ private:
   Instruction *liftTernaryLogic();
   Instruction *liftMove(Attribute hint = {});
   Instruction *liftMaskMove(unsigned maskIndex);
+  Instruction *liftCompact(bool expand);
   Instruction *liftInsert(unsigned width, unsigned count = 1);
   Instruction *liftExtract(unsigned width, unsigned count = 1);
   Instruction *liftInsertPS();
@@ -1621,6 +1622,29 @@ Instruction *X86::Lifter::liftLowMove(unsigned width) {
   return b.store(dest, value);
 }
 
+/// A compaction mask selects lanes of the unpacked vector. The packed
+/// side always uses consecutive lanes, including for a memory operand.
+Instruction *X86::Lifter::liftCompact(bool expand) {
+  if (!operands.mask)
+    return liftMove();
+  Value active = getMask();
+  Value dest = getStorage(operands.outputs.front());
+  if (isa<RefType>(dest.getType()))
+    return b.create<vector::CompressStore>(dest, active, readOperand(0));
+
+  Value passThru = getPassThru(dest);
+  Value result;
+  if (operands.memory.elementType)
+    result = b.create<vector::ExpandLoad>(getStorage(&operands.memory), active,
+                                          passThru);
+  else if (expand)
+    result = b.create<vector::Expand>(readOperand(0), active, passThru);
+  else
+    result = b.create<vector::Compress>(readOperand(0), active, passThru);
+  // The compaction operation has already merged the pass-through lanes.
+  return b.store(dest, b.bitcast(dest.getType(), result));
+}
+
 Instruction *X86::Lifter::liftMaskMove(unsigned maskIndex) {
   Value zero = b.constant(operands.vectorType, 0);
   Value active = b.slt(readOperand(maskIndex), zero);
@@ -2897,6 +2921,20 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VPERMT2PS:
   case XED_ICLASS_VPERMT2PD:
     return liftPermute(/*index=*/1);
+  case XED_ICLASS_VCOMPRESSPS:
+  case XED_ICLASS_VCOMPRESSPD:
+  case XED_ICLASS_VPCOMPRESSB:
+  case XED_ICLASS_VPCOMPRESSW:
+  case XED_ICLASS_VPCOMPRESSD:
+  case XED_ICLASS_VPCOMPRESSQ:
+    return liftCompact(/*expand=*/false);
+  case XED_ICLASS_VEXPANDPS:
+  case XED_ICLASS_VEXPANDPD:
+  case XED_ICLASS_VPEXPANDB:
+  case XED_ICLASS_VPEXPANDW:
+  case XED_ICLASS_VPEXPANDD:
+  case XED_ICLASS_VPEXPANDQ:
+    return liftCompact(/*expand=*/true);
   case XED_ICLASS_VBLENDMPS:
   case XED_ICLASS_VBLENDMPD:
   case XED_ICLASS_VPBLENDMB:
