@@ -1277,6 +1277,34 @@ def X86_AdjustPage : X86_RMPOp<"adjust_page"> {
   }];
 }
 
+def X86_DWordRef : Type<And<[BIR_Ref.predicate, SubstLeaves<"$_self",
+    "::bir::getElementTypeOrSelf($_self)", Bits<32>.predicate>]>,
+    "reference to a 32-bit word", "::bir::RefType">;
+
+def X86_MontgomeryMultiply : X86_Op<"montgomery_multiply"> {
+  let summary = "Resume a variable-length PadLock Montgomery product";
+  let description = [{
+    The inputs are little-endian arrays of size n bits. Each iteration
+    adds the next word of the left operand times the right operand to
+    the accumulator, then adds a multiple of the modulus chosen using
+    its negated inverse modulo 2^32 and discards the low zero word.
+    The accumulator has n + 128 bits. The caller performs the final
+    conditional subtraction. Progress and the accumulator start at zero
+    and survive interruption along with the 32-byte scratch area.
+  }];
+  let arguments = (ins
+      Arg<X86_DWordRef, "left operand", [MemRead]>:$lhs,
+      Arg<X86_DWordRef, "right operand", [MemRead]>:$rhs,
+      Arg<X86_DWordRef, "modulus", [MemRead]>:$modulus,
+      Arg<X86_DWordRef, "partial product", [MemRead, MemWrite]>:$product,
+      Arg<X86_DWordRef, "scratch", [MemRead, MemWrite]>:$scratch,
+      Bits<32>:$inverse, Bits<32>:$n, Bits<32>:$progress);
+  let assemblyFormat = [{
+    $lhs `,` $rhs `mod` $modulus `into` $product `using` $scratch
+    `,` $inverse `,` $n `,` $progress attr-dict
+  }];
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",

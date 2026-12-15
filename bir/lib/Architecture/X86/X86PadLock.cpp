@@ -26,10 +26,8 @@ Instruction *X86::Lifter::liftPadLockRandom() {
   bool repeat = inst.getIClass() == XED_ICLASS_REP_XSTORE;
   auto word = b.getI32Type();
   Value config = b.trunc(word, loadMSR(0x110b));
-  Value cr4 = b.load(arch.cr4);
-  Value osfxsr = b.lshr(cr4, b.constant(cr4.getType(), 9));
   Value enabled =
-      b.bitAnd(b.trunc(b.getI1Type(), osfxsr),
+      b.bitAnd(isPadLockEnabled(),
                b.trunc(b.getI1Type(), b.lshr(config, b.constant(word, 6))));
   return guardFeature(enabled, [&] {
     Value quality = b.trunc(b.getI2Type(), b.load(arch.edx));
@@ -77,5 +75,35 @@ Instruction *X86::Lifter::liftPadLockRandom() {
               b.ult(b.constant(regs.cx.getType(), 0), b.load(regs.cx)));
         },
         [&](OpBuilder &, Location) { poll(); });
+  });
+}
+
+Value X86::Lifter::isPadLockEnabled() {
+  Value cr4 = b.load(inst.arch->cr4);
+  return b.trunc(b.getI1Type(), b.lshr(cr4, b.constant(cr4.getType(), 9)));
+}
+
+Instruction *X86::Lifter::liftMontgomeryMultiply() {
+  const X86 &arch = *inst.arch;
+  return guardFeature(isPadLockEnabled(), [&] {
+    // The address size selects the context pointer only. All five
+    // offsets in that context and both progress registers are dwords.
+    Value context = getPadLockAddress(operands.padLock.si);
+    auto word = b.getI32Type();
+    auto buffer = [&](unsigned offset) -> Value {
+      Value address = b.load(b.deref(word, b.add(context, offset)));
+      if (address.getType() != context.getType())
+        address = b.zext(context.getType(), address);
+      if (arch.esbase)
+        address = b.add(b.load(arch.esbase), address);
+      return b.deref(word, address);
+    };
+    Value inverse = b.load(b.deref(word, context));
+    b.create<x86::MontgomeryMultiply>(buffer(4), buffer(8), buffer(16),
+                                      buffer(12), buffer(20), inverse,
+                                      b.load(arch.ecx), b.load(arch.eax));
+    // EAX is unspecified on completion. Choose the initial progress.
+    Value zero = b.constant(word, 0);
+    b.parallelStore({arch.ecx, arch.edx, arch.eax}, {zero, zero, zero});
   });
 }
