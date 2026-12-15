@@ -988,6 +988,8 @@ static FailureOr<Value> materializeFlag(OpBuilder &b, Instruction *producer,
     test = b.getAttr<x86::SignAttr>();
   else if (isa<x86::OFAttr>(flag))
     test = b.getAttr<x86::OverflowAttr>();
+  else if (isa<x86::AFAttr>(flag))
+    test = b.getAttr<x86::AuxiliaryCarryAttr>();
   else
     test = b.getAttr<x86::ParityAttr>();
   return cast<FlagsInterface>(producer).materializeCondition(b, test);

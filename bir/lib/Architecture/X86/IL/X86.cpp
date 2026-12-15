@@ -125,6 +125,8 @@ x86::buildCondition(OpBuilder &b, Attribute condition,
     bit = sf();
   else if (isa<ParityAttr, NoParityAttr>(condition))
     bit = read(b.getAttr<PFAttr>());
+  else if (isa<AuxiliaryCarryAttr>(condition))
+    bit = read(b.getAttr<AFAttr>());
   else if (isa<LessAttr, GreaterEqualAttr, LessEqualAttr, GreaterAttr>(
                condition)) {
     bit = b.bitXor(sf(), of());
@@ -173,6 +175,10 @@ Value x86::getDoubleShiftResult(OpBuilder &b, Instruction *shift) {
 }
 
 Value x86::getShiftFlag(OpBuilder &b, Instruction *shift, Attribute flag) {
+  // Shifts leave AF undefined for every nonzero count. The stream
+  // selects the previous value when the effective count is zero.
+  if (isa<AFAttr>(flag))
+    return b.unknown(b.getI1Type());
   Value input = shift->getOperand(isa<FShr>(shift) ? 1 : 0);
   Value count = shift->getOperand(shift->getNumOperands() - 1);
   Value result = shift->getResult(0);
@@ -265,6 +271,19 @@ static bool isFlagWord(Instruction *producer) {
   return producer && producer->getNumResults() == 1 &&
          producer->getResult(0).getType() ==
              IntegerType::get(producer->getContext(), 64);
+}
+
+bool x86::ASCIIAdjustAttr::supportsProducer(Instruction *producer) const {
+  return producer && isa<Or>(producer) && producer->getNumResults() == 1 &&
+         producer->getResult(0).getType() == IntegerType::get(getContext(), 1);
+}
+
+FailureOr<Value> x86::ASCIIAdjustAttr::materializeCondition(
+    OpBuilder &builder, Instruction *producer, Attribute condition) const {
+  if (!canMaterialize(*this, builder, producer, condition))
+    return failure();
+  return buildCondition(builder, condition,
+                        [&](Attribute) { return producer->getResult(0); });
 }
 
 bool x86::CarryBitAttr::supportsProducer(Instruction *producer) const {
@@ -513,6 +532,12 @@ FailureOr<Value> x86::buildArithmeticCondition(OpBuilder &b,
       return getParity(b, result);
     if (isa<And, Or, Xor>(producer))
       return b.constant(b.getI1Type(), 0);
+    if (isa<AFAttr>(flag)) {
+      // The carry or borrow into bit four is the difference between
+      // its actual value and the sum of just the two input bits.
+      Value carry = b.bitXor(b.bitXor(lhs, rhs), result);
+      return extractFlag(b, carry, flag);
+    }
     // ADOX uses OF for an independent unsigned carry chain.
     if (isa<CFAttr>(flag) ||
         (withCarry &&

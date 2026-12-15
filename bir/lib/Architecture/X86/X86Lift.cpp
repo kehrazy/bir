@@ -2658,6 +2658,14 @@ Instruction *X86::Lifter::liftBlend() {
   return writeOperand(0, b.create<vector::Shuffle>(lhs, rhs, indices));
 }
 
+Value X86::Lifter::getLowDigitAdjust(Value input,
+                                     FlagWriteAttrInterface flags) {
+  auto aux = stream.getCondition(b, b.getAttr<x86::AuxiliaryCarryAttr>());
+  Value carry = succeeded(aux) ? *aux : Value(b.unknown(b.getI1Type()));
+  Value digit = b.bitAnd(input, b.constant(input.getType(), 15));
+  return b.bitOr(b.ult(b.constant(input.getType(), 9), digit), carry, flags);
+}
+
 /// Replace the six arithmetic flags with their values at RFLAGS bit
 /// positions. The remaining bits retain their incoming values.
 Value X86::Lifter::mergeArithmeticFlags(Value bits) {
@@ -3078,6 +3086,21 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_FEMMS:
     return b.store(inst.arch->ftw, b.constant(b.getI16Type(), 0xffff))
         .getInstruction();
+  case XED_ICLASS_AAA:
+  case XED_ICLASS_AAS: {
+    // Correct the entire pair before masking AL. A carry or borrow out
+    // of AL contributes to AH in addition to the explicit change by one.
+    Value pair = b.load(inst.arch->ax);
+    Value adjust = getLowDigitAdjust(pair, b.getAttr<x86::ASCIIAdjustAttr>());
+    Value corrected = inst.getIClass() == XED_ICLASS_AAA
+                          ? Value(b.add(pair, 0x106))
+                          : Value(b.sub(pair, 0x106));
+    Value result = b.select(adjust, corrected, pair);
+    return b
+        .store(inst.arch->ax,
+               b.bitAnd(result, b.constant(b.getI16Type(), 0xff0f)))
+        .getInstruction();
+  }
   case XED_ICLASS_AAD: {
     // Both operations set SF, ZF and PF from AL alone.
     Value scaled = b.mul(b.load(inst.arch->ah), readOperand(0));

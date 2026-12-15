@@ -186,6 +186,11 @@ def X86_ComplementCarry : FlagWriteAttr<X86, "ComplementCarry",
   let summary = "Complement CF and preserve all other flags";
 }
 
+def X86_ASCIIAdjust : FlagWriteAttr<X86, "ASCIIAdjust", "ascii_adjust",
+    [X86_CF, X86_AF], [X86_PF, X86_ZF, X86_SF, X86_OF], [X86_AF]> {
+  let summary = "Set CF and AF together when an ASCII digit needs correction";
+}
+
 def X86_StatusBits : FlagWriteAttr<X86, "StatusBits", "status_bits",
                                   [X86_CF, X86_PF, X86_AF, X86_ZF, X86_SF]> {
   let summary = "Restore the five arithmetic flags in the low byte of RFLAGS";
@@ -266,6 +271,7 @@ class X86_Condition<string name, string cc, list<AttrDef> reads>
   }];
 }
 
+def X86_AuxiliaryCarry : X86_Condition<"AuxiliaryCarry", "auxiliary_carry", [X86_AF]>;
 def X86_Overflow : X86_Condition<"Overflow", "o", [X86_OF]>;
 def X86_NoOverflow : X86_Condition<"NoOverflow", "no", [X86_OF]>;
 def X86_Below : X86_Condition<"Below", "b", [X86_CF]>;
