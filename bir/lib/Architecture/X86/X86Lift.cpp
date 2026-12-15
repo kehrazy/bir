@@ -127,7 +127,7 @@ private:
   Instruction *liftByteShift(bool left);
   Instruction *liftAlign(bool bytes);
   Instruction *liftPermute(unsigned index);
-  Instruction *liftLaneShuffle(unsigned groupSize);
+  Instruction *liftLaneShuffle(unsigned groupSize, bool twoTables = false);
   Instruction *liftShuffle(unsigned groupSize, unsigned start = 0);
   Value readShiftCount();
   Instruction *liftSignedShift(bool arithmetic);
@@ -1653,10 +1653,12 @@ Instruction *X86::Lifter::liftPermute(unsigned index) {
   return writeOperand(0, result, twoTables ? first : Value());
 }
 
-Instruction *X86::Lifter::liftLaneShuffle(unsigned groupSize) {
+Instruction *X86::Lifter::liftLaneShuffle(unsigned groupSize, bool twoTables) {
   VectorType type = operands.vectorType;
   unsigned lanes = type.getShape().front();
-  Value source = readOperand(0), control = readOperand(1);
+  Value source = readOperand(0);
+  Value other = twoTables ? readOperand(1) : source;
+  Value control = readOperand(twoTables ? 2 : 1);
   Value index = control;
   // VPERMILPD uses bit one of each qword to choose between the pair.
   if (groupSize == 2)
@@ -1668,7 +1670,25 @@ Instruction *X86::Lifter::liftLaneShuffle(unsigned groupSize) {
     Value base = b.bitAnd(lane, b.constant(type, -int64_t(groupSize)));
     index = b.bitOr(base, index);
   }
-  Value result = b.create<vector::Shuffle>(source, source, index);
+  if (twoTables) {
+    // Selector bit 2 chooses the source register independently of the
+    // position within the current 128-bit lane.
+    Value sourceBit = b.bitAnd(control, b.constant(type, 4));
+    Value zero = b.constant(type, 0);
+    Value offset =
+        b.select(b.eq(sourceBit, zero), zero, b.constant(type, lanes));
+    index = b.bitOr(index, offset);
+  }
+  Value result = b.create<vector::Shuffle>(source, other, index);
+  if (twoTables) {
+    // M2Z values 2 and 3 keep only selectors with a matching bit 3.
+    unsigned match = *operands.getControlByte();
+    if (match & 2) {
+      Value bit = b.bitAnd(control, b.constant(type, 8));
+      Value keep = b.eq(bit, b.constant(type, (match & 1) << 3));
+      result = b.select(keep, result, b.constant(type, 0));
+    }
+  }
   if (getElementWidth(type) == 8) {
     Value zero = b.constant(type, 0);
     result = b.select(b.slt(control, zero), zero, result);
@@ -3737,6 +3757,10 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_PSHUFB:
   case XED_ICLASS_VPSHUFB:
     return liftLaneShuffle(16);
+  case XED_ICLASS_VPERMIL2PS:
+    return liftLaneShuffle(4, /*twoTables=*/true);
+  case XED_ICLASS_VPERMIL2PD:
+    return liftLaneShuffle(2, /*twoTables=*/true);
   case XED_ICLASS_VPERMILPS:
     if (operands.getControlByte())
       return liftShuffle(4);

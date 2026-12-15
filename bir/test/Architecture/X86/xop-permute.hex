@@ -1,0 +1,20 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# VPERMIL2PS xmm1, xmm2, xmm3, xmm4, 0
+# CHECK: xmm1 = bitcast(vector.shuffle(bitcast(load(xmm2)) : vector<4xi32>, bitcast(load(xmm3))
+# CHECK-SAME: load(xmm4)) : vector<4xi32> & 3 |
+# CHECK-SAME: & 4) == 0, 0 : vector<4xi32>, 4 : vector<4xi32>
+c4 e3 69 48 cb 40
+
+# VPERMIL2PS ymm6, ymm5, ymm1, [rax], 2
+# CHECK: ymm6 = bitcast(select((load([load(rax)] : vector<8xi32>) & 8) == 0, vector.shuffle(
+# CHECK-SAME: vector.step() : vector<8xi32> & -4
+# CHECK-SAME: & 4) == 0, 0 : vector<8xi32>, 8 : vector<8xi32>
+c4 e3 d5 48 30 12
+
+# VPERMIL2PD ymm6, ymm4, ymm0, [rax + 8], 3
+# CHECK: ymm6 = bitcast(select((load([load(rax) + 8] : vector<4xi64>) & 8) == 8, vector.shuffle(
+# CHECK-SAME: vector.step() : vector<4xi64> & -2
+# CHECK-SAME: u>> 1 & 1
+# CHECK-SAME: & 4) == 0, 0 : vector<4xi64>, 4 : vector<4xi64>
+c4 e3 dd 49 70 08 03
