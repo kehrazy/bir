@@ -250,4 +250,53 @@ def Vector_CompressStore : Vector_MaskedStoreOp<"compressstore"> {
   }];
 }
 
+class Vector_IndexedMemoryOp<string mnemonic, list<Trait> traits = []>
+    : Vector_Op<mnemonic, !listconcat(traits, [
+    PredOpTrait<"expected one integer byte offset per element",
+      CPred<"::bir::isBitsLike($indices.getType()) && "
+            "::bir::getMaskType($indices.getType()) == "
+            "::bir::getMaskType($value.getType())">>,
+    PredOpTrait<"expected one mask bit per element",
+      CPred<"$mask.getType() == ::bir::getMaskType($value.getType())">>,
+    PredOpTrait<"expected vector elements to match the referenced type",
+      CPred<"::bir::getElementTypeOrSelf($base.getType()) == "
+            "::llvm::cast<::bir::VectorType>($value.getType()).getElementType()">>])>;
+
+def Vector_Gather : Vector_IndexedMemoryOp<"gather", [
+    PredOpTrait<"pass-through and result types must match",
+      CPred<"$value.getType() == $result.getType()">>]> {
+  let summary = "Gather selected elements from non-contiguous addresses";
+  let description = [{
+    Each active lane reads one element at the base address plus the signed
+    byte offset in indices. Inactive lanes take their pass-through element
+    from value without accessing memory.
+  }];
+  let arguments = (ins Arg<BIR_Ref, "base", [MemRead]>:$base,
+                       BIR_Vector:$indices, BIR_Vector:$mask, BIR_Vector:$value);
+  let results = (outs BIR_Vector:$result);
+  let builders = [
+    OpBuilder<(ins "::bir::Value":$base, "::bir::Value":$indices,
+                   "::bir::Value":$mask, "::bir::Value":$passThru), [{
+      build($_builder, $_state, passThru.getType(), base, indices, mask, passThru);
+    }]>
+  ];
+  let assemblyFormat = [{
+    `(` $base `,` $indices `,` $mask `,` $value `)` `:` type($result) attr-dict
+  }];
+}
+
+def Vector_Scatter : Vector_IndexedMemoryOp<"scatter"> {
+  let summary = "Scatter selected elements to non-contiguous addresses";
+  let description = [{
+    Each active lane writes one element at the base address plus the signed
+    byte offset in indices. Overlapping writes take effect in increasing
+    lane order. Inactive lanes perform no access.
+  }];
+  let arguments = (ins Arg<BIR_Ref, "base", [MemWrite]>:$base,
+                       BIR_Vector:$indices, BIR_Vector:$mask, BIR_Vector:$value);
+  let assemblyFormat = [{
+    `(` $base `,` $indices `,` $mask `,` $value `)` attr-dict
+  }];
+}
+
 #endif // BIR_DIALECT_VECTOR_IR_VECTOROPS_TD
