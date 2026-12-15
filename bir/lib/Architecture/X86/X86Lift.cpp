@@ -2521,6 +2521,18 @@ Instruction *X86::Lifter::liftBlend() {
   return writeOperand(0, b.create<vector::Shuffle>(lhs, rhs, indices));
 }
 
+/// Replace the six arithmetic flags with their values at RFLAGS bit
+/// positions. The remaining bits retain their incoming values.
+Value X86::Lifter::mergeArithmeticFlags(Value bits) {
+  auto effects = b.getAttr<x86::ArithmeticBitsAttr>();
+  int64_t mask = 0;
+  for (Attribute flag : effects.getWrittenFlags())
+    mask |= 1LL << x86::FlagsAttr::getRFlagsBit(flag);
+  Value reg = inst.arch->rflags;
+  Value other = b.bitAnd(b.load(reg), b.constant(reg.getType(), ~mask));
+  return b.bitOr(other, bits, effects);
+}
+
 FailureOr<Instruction *> X86::Lifter::liftConditionalCompare(bool test) {
   // Both paths access a memory operand. Share its address expression,
   // but keep each load in the block in which it executes.
@@ -2530,13 +2542,8 @@ FailureOr<Instruction *> X86::Lifter::liftConditionalCompare(bool test) {
   auto setDefaults = [&](OpBuilder &, Location) {
     if (memory)
       b.load(memory);
-    auto effects = b.getAttr<x86::ArithmeticBitsAttr>();
-    int64_t mask = 0;
-    for (Attribute flag : effects.getWrittenFlags())
-      mask |= 1LL << x86::FlagsAttr::getRFlagsBit(flag);
-    Value reg = inst.arch->rflags;
-    Value other = b.bitAnd(b.load(reg), b.constant(reg.getType(), ~mask));
-    b.store(reg, b.bitOr(other, b.constant(operands.defaultFlags), effects));
+    b.store(inst.arch->rflags,
+            mergeArithmeticFlags(b.constant(operands.defaultFlags)));
   };
   // The unconditional true forms lower directly to CMP and TEST.
   if (!operands.sourceCondition)

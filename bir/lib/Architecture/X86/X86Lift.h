@@ -53,6 +53,7 @@ private:
   Value join(Value high, Value low);
   Instruction *liftCompareExchange(bool pair);
   FailureOr<Instruction *> liftConditionalCompare(bool test);
+  Value mergeArithmeticFlags(Value bits);
   FailureOr<Instruction *> liftCompareAdd(FlagConditionAttrInterface predicate);
   Instruction *liftDivide(bool isSigned);
   Value getMask();
