@@ -1,0 +1,23 @@
+# RUN: bir-lift --arch=riscv --riscv-isa=rv32iv --hex %s | bir-opt --arch=riscv --riscv-isa=rv32iv --verify-roundtrip | FileCheck %s
+# RUN: not bir-lift --arch=riscv --riscv-isa=rv32i_zve32x --hex %s 2>&1 | FileCheck %s --check-prefix=ELEN32
+# RUN: echo '07 72 85 06' | not bir-lift --arch=riscv --riscv-isa=rv32iv --hex 2>&1 | FileCheck %s --check-prefix=XLEN32
+# RUN: echo '07 72 85 06' | bir-lift --arch=riscv --riscv-isa=rv64iv --hex | FileCheck %s --check-prefix=XLEN64
+
+# A zero AVL register with nonzero rd requests VLMAX.
+# CHECK: x10 = riscv.vsetvli(-1 : i32, 216 : i32, vl, vtype, vstart) : i32
+57 75 80 0d  # vsetvli a0, zero, e64, m1, ta, ma
+
+# RV32V can transfer 64-bit elements through a 32-bit address.
+# ELEN32: loc(bytes<0x4, 4>): error: invalid instruction
+# CHECK-NEXT: v4 = (riscv.vle64_v(load(v4), [load(x11)] : i64, 1 : i8,
+# CHECK-NEXT: riscv.vse64_v(load(v4), [load(x11)] : i64, 1 : i8,
+07 f2 05 02  # vle64.v v4, (a1)
+27 f2 05 02  # vse64.v v4, (a1)
+
+# The index width is limited by XLEN, independently of the data width.
+# XLEN32: loc(bytes<0x0, 4>): error: invalid instruction
+# XLEN64: riscv.vluxei64_v(load(v4), [load(x10)] : i8, 1 : i8, load(v8),
+# CHECK-NEXT: v4 = (riscv.vluxei32_v(load(v4), [load(x11)] : i8, 1 : i8, load(v8),
+# CHECK-NEXT: v4 = riscv.vadd_vx(load(v4), load(v2), 0 : i32,
+07 e2 85 06  # vluxei32.v v4, (a1), v8
+57 42 20 02  # vadd.vx v4, v2, zero
