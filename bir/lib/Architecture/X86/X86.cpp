@@ -816,7 +816,7 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
       xed_decoded_inst_get_category(xed) != XED_CATEGORY_FMA4)
     if (auto *source = std::get_if<Storage>(&inputs.front()))
       upperSource = dyn_cast<Value>(*source);
-  if (vectorType && memory.elementType && indexed) {
+  if (memory.elementType && indexed) {
     // Both vectors have the same number of active lanes. The wider of
     // an index and a data element determines how many fit in VL bits.
     unsigned indexBits =
@@ -825,7 +825,10 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
     unsigned dataBits = cast<IntegerType>(memory.elementType).getWidth();
     unsigned lanes = vectorLength / std::max(indexBits, dataBits);
     memory.indexType = b.getVectorType({lanes}, b.getIntegerType(indexBits));
-    memory.elementType = vectorType.getElementType();
+    // A sparse prefetch has no data register. Its memory element size
+    // still determines how many indices and mask bits take part.
+    if (vectorType)
+      memory.elementType = vectorType.getElementType();
     vectorType = b.getVectorType({lanes}, memory.elementType);
   } else if (vectorType && memory.elementType) {
     broadcast = xed_decoded_inst_is_broadcast(xed);

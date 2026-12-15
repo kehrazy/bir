@@ -15,6 +15,7 @@
 #include "llvm/ADT/DepthFirstIterator.h"
 #include "llvm/ADT/Sequence.h"
 #include "llvm/Support/MathExtras.h"
+#include <tuple>
 
 using namespace bir;
 
@@ -124,6 +125,7 @@ private:
   Instruction *liftMaskMove(unsigned maskIndex);
   Instruction *liftCompact(bool expand);
   Instruction *liftIndexedMemory(bool gather);
+  std::pair<Value, Value> getIndexedAddress();
   enum class PrefetchKind { Read, Write, Instruction, ReadShared };
   Instruction *liftPrefetch(PrefetchKind kind, unsigned locality);
   Instruction *liftInsert(unsigned width, unsigned count = 1);
@@ -2444,12 +2446,19 @@ Instruction *X86::Lifter::liftPrefetch(PrefetchKind kind, unsigned locality) {
   // modes other than RIP-relative addressing in 64-bit mode.
   if (code && !operands.memory.ripRelative)
     return b.nop();
-  // The operand identifies a byte in the cache line. XED's nominal
-  // cache-line size does not describe a 512-bit memory transfer.
-  operands.memory.elementType = b.getI8Type();
-  Value base = getStorage(&operands.memory);
+  Value base, indices, active;
+  if (operands.memory.indexType) {
+    // Unlike a gather or scatter, a sparse hint leaves the mask intact.
+    std::tie(base, indices) = getIndexedAddress();
+    active = getMask();
+  } else {
+    // The operand identifies a byte in the cache line. XED's nominal
+    // cache-line size does not describe a 512-bit memory transfer.
+    operands.memory.elementType = b.getI8Type();
+    base = getStorage(&operands.memory);
+  }
   auto hint = b.create<Prefetch>(
-      base, Value(), Value(),
+      base, indices, active,
       kind == PrefetchKind::Write ? b.getUnitAttr() : UnitAttr(),
       b.getI32IntegerAttr(locality), code ? UnitAttr() : b.getUnitAttr());
   if (kind == PrefetchKind::ReadShared)
@@ -2458,9 +2467,8 @@ Instruction *X86::Lifter::liftPrefetch(PrefetchKind kind, unsigned locality) {
 }
 
 /// VSIB uses signed indices and byte scales even for floating-point data.
-/// Apply address-size wrapping before adding the segment base. On normal
-/// completion the entire mask register is clear, including unused lanes.
-Instruction *X86::Lifter::liftIndexedMemory(bool gather) {
+/// Apply address-size wrapping before adding the segment base.
+std::pair<Value, Value> X86::Lifter::getIndexedAddress() {
   auto mem = operands.memory;
   auto linear = inst.arch->getLinearAddressType();
   auto shape = mem.indexType.getShape();
@@ -2487,7 +2495,14 @@ Instruction *X86::Lifter::liftIndexedMemory(bool gather) {
         b.add(b.create<vector::Broadcast>(offsets, start), indices);
     indices = b.zext(b.getVectorType(shape, linear), addresses);
   }
-  Value ref = b.deref(mem.elementType, base);
+  return {b.deref(mem.elementType, base), indices};
+}
+
+/// On normal completion the entire mask register is clear, including
+/// unused lanes.
+Instruction *X86::Lifter::liftIndexedMemory(bool gather) {
+  auto [ref, indices] = getIndexedAddress();
+  auto shape = operands.vectorType.getShape();
   Value maskReg = operands.mask;
   Value active;
   if (maskReg) {
@@ -4405,13 +4420,29 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return liftPrefetch(PrefetchKind::ReadShared, 1);
   case XED_ICLASS_PREFETCHT2:
     return liftPrefetch(PrefetchKind::Read, 1);
+  case XED_ICLASS_VGATHERPF1DPS:
+  case XED_ICLASS_VGATHERPF1DPD:
+  case XED_ICLASS_VGATHERPF1QPS:
+  case XED_ICLASS_VGATHERPF1QPD:
   case XED_ICLASS_PREFETCHT1:
     return liftPrefetch(PrefetchKind::Read, 2);
+  case XED_ICLASS_VGATHERPF0DPS:
+  case XED_ICLASS_VGATHERPF0DPD:
+  case XED_ICLASS_VGATHERPF0QPS:
+  case XED_ICLASS_VGATHERPF0QPD:
   case XED_ICLASS_PREFETCH_EXCLUSIVE:
   case XED_ICLASS_PREFETCHT0:
     return liftPrefetch(PrefetchKind::Read, 3);
+  case XED_ICLASS_VSCATTERPF0DPS:
+  case XED_ICLASS_VSCATTERPF0DPD:
+  case XED_ICLASS_VSCATTERPF0QPS:
+  case XED_ICLASS_VSCATTERPF0QPD:
   case XED_ICLASS_PREFETCHW:
     return liftPrefetch(PrefetchKind::Write, 3);
+  case XED_ICLASS_VSCATTERPF1DPS:
+  case XED_ICLASS_VSCATTERPF1DPD:
+  case XED_ICLASS_VSCATTERPF1QPS:
+  case XED_ICLASS_VSCATTERPF1QPD:
   case XED_ICLASS_PREFETCHWT1:
     return liftPrefetch(PrefetchKind::Write, 2);
   case XED_ICLASS_VGATHERDPD:
