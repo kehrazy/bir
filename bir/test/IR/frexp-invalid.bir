@@ -12,3 +12,13 @@ frexp(i) : i32#1
 
 // expected-error @+1 {{fraction type must match the input}}
 "frexp"(x) : (f32) -> (f64, i32)
+
+// -----
+
+// expected-error @+1 {{expected one same-width signed exponent per element}}
+ldexp(x : vector<2xf32>, n : i32) : vector<2xf32>
+
+// -----
+
+// expected-error @+1 {{expected matching input and result types}}
+ldexp(x : f16, n : i16) : f32

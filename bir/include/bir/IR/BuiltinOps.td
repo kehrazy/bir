@@ -449,6 +449,31 @@ def BIR_Frexp : BIR_Op<"frexp", [NoMemoryEffect,
   let assemblyFormat = "`(` $input `)` `:` type($input) attr-dict";
 }
 
+def BIR_Ldexp : BIR_Op<"ldexp", [NoMemoryEffect,
+    PredOpTrait<"expected matching input and result types",
+      CPred<"$input.getType() == $result.getType()">>,
+    PredOpTrait<"expected one same-width signed exponent per element",
+      CPred<"::bir::getIntSameWidth($input.getType()) == $exponent.getType()">>]> {
+  let summary = "Scale each floating-point element by a power of two";
+  let description = [{
+    Multiply by two raised to the signed integer exponent, as in llvm.ldexp.
+    Only the final value is rounded. The power of two need not itself be
+    representable in the input format.
+  }];
+  let arguments = (ins BIR_FloatLike:$input, BitsLike:$exponent,
+                       Optional<Bits<2>>:$roundingMode);
+  let results = (outs BIR_FloatLike:$result);
+  let builders = [
+    OpBuilder<(ins "::bir::Value":$input, "::bir::Value":$exponent,
+                   CArg<"::bir::Value", "{}">:$roundingMode), [{
+      build($_builder, $_state, input.getType(), input, exponent, roundingMode);
+    }]>
+  ];
+  let assemblyFormat = [{
+    `(` $input `,` $exponent (`,` $roundingMode^)? `)` `:` type($result) attr-dict
+  }];
+}
+
 def BIR_Exp2 : BIR_UnaryFloatOp<"exp2"> {
   let summary = "Raise two to the power of each floating-point element";
 }

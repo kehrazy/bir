@@ -48,6 +48,7 @@ class FShr;
 class IsFPClass;
 class Jump;
 class LShr;
+class Ldexp;
 class Load;
 class Lt;
 class Mul;
@@ -335,6 +336,7 @@ public:
   template <typename T>
   std::enable_if_t<std::is_arithmetic_v<T>, Div> div(T lhs, Value rhs);
   Frexp frexp(Value input);
+  Ldexp ldexp(Value input, Value exponent, Value roundingMode = {});
   Exp2 exp2(Value input, Value roundingMode = {});
   Rsqrt rsqrt(Value input, Value roundingMode = {});
   Sqrt sqrt(Value input, Value roundingMode = {});
