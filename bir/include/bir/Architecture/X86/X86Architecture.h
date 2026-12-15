@@ -26,7 +26,7 @@ enum class Mode {
   Compat32,
   Long64
 };
-/// Extensions that change the meaning of existing instruction encodings.
+/// Processor features that affect instruction decoding or execution.
 struct Features {
   bool lzcnt = true;
   bool tzcnt = true;
@@ -35,6 +35,8 @@ struct Features {
   bool cldemote = true;
   bool wbnoinvd = true;
   bool pause = true;
+  /// Bytes per cache line, as reported by CPUID. A power of two.
+  unsigned cacheLineBytes = 64;
 };
 } // namespace x86
 
@@ -52,6 +54,7 @@ public:
     id.AddBoolean(features.cldemote);
     id.AddBoolean(features.wbnoinvd);
     id.AddBoolean(features.pause);
+    id.AddInteger(features.cacheLineBytes);
   }
   x86::Mode getMode() const { return mode; }
   bool is64Bit() const { return mode == x86::Mode::Long64; }
@@ -61,6 +64,7 @@ public:
 
   /// VEX encodings can address the low bank even on machines with EVEX.
   unsigned getNumVEXRegisters() const { return is64Bit() ? 16 : 8; }
+  unsigned getCacheLineSize() const { return features.cacheLineBytes; }
 
   /// Look up an input in this machine mode's assembly scope.
   Value lookupInput(StringRef name) override;

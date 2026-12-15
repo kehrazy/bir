@@ -25,3 +25,7 @@
 0f 18 38
 0f 18 3d 20 00 00 00
 0f 18 35 20 00 00 00
+
+# Reserved PREFETCH hints have no architecturally visible access.
+# CHECK: nop
+0f 0d 20

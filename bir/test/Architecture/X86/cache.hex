@@ -17,3 +17,11 @@
 0f 08
 0f 09
 f3 0f 09
+
+# CLZERO aligns the linear address after address-size and segment handling.
+# CHECK: [load(rax) & -64] : i512 = 0
+# CHECK-NEXT: [zext(load(eax)) : i64 & -64] : i512 = 0
+# CHECK-NEXT: [load(fsbase) + load(rax) & -64] : i512 = 0
+0f 01 fc
+67 0f 01 fc
+64 0f 01 fc

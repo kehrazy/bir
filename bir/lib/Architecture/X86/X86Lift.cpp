@@ -3393,6 +3393,7 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_RET_NEAR:
     return b.ret().getInstruction();
   case XED_ICLASS_NOP:
+  case XED_ICLASS_PREFETCH_RESERVED:
   case XED_ICLASS_FNOP:
   case XED_ICLASS_FENI8087_NOP:
   case XED_ICLASS_FDISI8087_NOP:
@@ -5490,6 +5491,17 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VPERMT2PS:
   case XED_ICLASS_VPERMT2PD:
     return liftPermute(/*index=*/1);
+  case XED_ICLASS_CLZERO: {
+    unsigned size = inst.arch->getCacheLineSize();
+    // CPUID.01H:EBX[15:8] counts quadwords.
+    if (!llvm::isPowerOf2_32(size) || size < 8 || !llvm::isUInt<8>(size / 8))
+      return b.emitError("invalid X86 cache line size");
+    auto type = inst.arch->getLinearAddressType();
+    Value address = operands.memory.getAddress(b, type);
+    Value base = b.bitAnd(address, b.constant(type, -int64_t(size)));
+    auto line = b.getIntegerType(8 * size);
+    return b.store(b.deref(line, base), b.constant(line, 0)).getInstruction();
+  }
   case XED_ICLASS_CLFLUSH:
     return b.create<x86::CLFlush>(getCacheLineAddress()).getInstruction();
   case XED_ICLASS_CLFLUSHOPT:

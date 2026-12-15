@@ -871,6 +871,18 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
       outputs.push_back(storage);
   }
   switch (inst.getIClass()) {
+  case XED_ICLASS_CLZERO: {
+    // XED supplies an implicit address register in place of MEM0. Retain
+    // its address size and the segment override for normal address lowering.
+    memory.base =
+        getInput(inst.arch, xed_decoded_inst_get_reg(xed, XED_OPERAND_REG0));
+    memory.offsetType = cast<IntegerType>(memory.base.getType());
+    memory.displacement = 0;
+    auto segment = xed_operand_values_segment_prefix(xed);
+    memory.segmentBase = getSegmentBase(
+        inst.arch, segment == XED_REG_INVALID ? XED_REG_DS : segment);
+    break;
+  }
   case XED_ICLASS_LGDT:
   case XED_ICLASS_LIDT:
     // A 16-bit operand-size override shortens only the loaded base.
