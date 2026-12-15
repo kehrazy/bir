@@ -563,8 +563,11 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
           return emitError(inst.loc)
                  << "invalid element width for " << inst.getIFormName();
         Type element = b.getIntegerType(bits);
-        if (xed_decoded_inst_get_attribute(xed, XED_ATTRIBUTE_MXCSR) &&
-            (bits == 16 || bits == 32 || bits == 64))
+        if (xed_decoded_inst_operand_element_type(xed, i) ==
+            XED_OPERAND_ELEMENT_TYPE_BFLOAT16)
+          element = b.getBF16Type();
+        else if (xed_decoded_inst_get_attribute(xed, XED_ATTRIBUTE_MXCSR) &&
+                 (bits == 16 || bits == 32 || bits == 64))
           element = FloatType::get(b.getContext(), bits);
         vectorType = b.getVectorType({scalar ? 1u : width / bits}, element);
         break;

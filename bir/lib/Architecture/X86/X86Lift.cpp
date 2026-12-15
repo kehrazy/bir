@@ -25,6 +25,7 @@ public:
 private:
   Value getStorage(Operands::Storage storage);
   Value getRoundingMode();
+  Instruction *writeFloatResult(Value result, Value previous = {});
   Value getStackSlot(Value offset);
   void push(Value value);
   Value pop(Value offset);
@@ -333,11 +334,31 @@ Instruction *X86::Lifter::liftDivide(bool isSigned) {
   });
 }
 
+static bool isBFloat(Type type) {
+  auto fp = dyn_cast_if_present<FloatType>(getLiteralType(type));
+  return fp && fp.getFormat() == APFloat::S_BFloat;
+}
+
 Value X86::Lifter::getRoundingMode() {
+  // AVX10.2 BF16 arithmetic always rounds to nearest, ties to even.
+  if (operands.vectorType && isBFloat(operands.vectorType))
+    return {};
   if (operands.roundingMode)
     return b.constant(operands.roundingMode);
   Value mxcsr = b.load(inst.arch->mxcsr);
   return b.trunc(b.getI2Type(), b.lshr(mxcsr, b.constant(b.getI32Type(), 13)));
+}
+
+/// Apply the floating-point environment to the computation before merging
+/// inactive lanes. A masked-off subnormal must survive an ordinary merge.
+Instruction *X86::Lifter::writeFloatResult(Value result, Value previous) {
+  bool fixedMode = isBFloat(result.getType());
+  if (fixedMode)
+    result.getOwner()->setAttr("x86.denormals",
+                               b.getAttr<x86::PreserveSignAttr>());
+  if (operands.suppressExceptions || fixedMode)
+    result.getOwner()->setAttr("x86.sae", b.getUnitAttr());
+  return writeOperand(0, result, previous);
 }
 
 Value X86::Lifter::getMask() {
@@ -731,7 +752,7 @@ Instruction *X86::Lifter::liftFMA(FMAKind kind, unsigned x, unsigned y,
   Value result = b.fma(lhs, rhs, addend, getRoundingMode());
   // Only FMA3 forms can carry a writemask. Their first read is the old
   // destination regardless of the multiply/add operand order.
-  return writeOperand(0, result, inputs[0]);
+  return writeFloatResult(result, inputs[0]);
 }
 
 Instruction *X86::Lifter::liftGroupBroadcast(unsigned width, unsigned count) {
@@ -1936,6 +1957,7 @@ FailureOr<Instruction *> X86::Lifter::lift() {
                                 Conversion::Unsigned);
   case XED_ICLASS_VCVTW2PH:
     return liftPackedConversion(b.getI16Type(), b.getF16Type());
+  case XED_ICLASS_VFMADD132BF16:
   case XED_ICLASS_VFMADD132SH:
   case XED_ICLASS_VFMADD132PH:
   case XED_ICLASS_VFMADD132SS:
@@ -1943,6 +1965,7 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VFMADD132SD:
   case XED_ICLASS_VFMADD132PD:
     return liftFMA(FMAKind::Add, 0, 2, 1);
+  case XED_ICLASS_VFMADD213BF16:
   case XED_ICLASS_VFMADD213SH:
   case XED_ICLASS_VFMADD213PH:
   case XED_ICLASS_VFMADD213SS:
@@ -1950,6 +1973,7 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VFMADD213SD:
   case XED_ICLASS_VFMADD213PD:
     return liftFMA(FMAKind::Add, 1, 0, 2);
+  case XED_ICLASS_VFMADD231BF16:
   case XED_ICLASS_VFMADD231SH:
   case XED_ICLASS_VFMADD231PH:
   case XED_ICLASS_VFMADD231SS:
@@ -1962,6 +1986,7 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VFMADDSD:
   case XED_ICLASS_VFMADDPD:
     return liftFMA(FMAKind::Add, 0, 1, 2);
+  case XED_ICLASS_VFMSUB132BF16:
   case XED_ICLASS_VFMSUB132SH:
   case XED_ICLASS_VFMSUB132PH:
   case XED_ICLASS_VFMSUB132SS:
@@ -1969,6 +1994,7 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VFMSUB132SD:
   case XED_ICLASS_VFMSUB132PD:
     return liftFMA(FMAKind::Sub, 0, 2, 1);
+  case XED_ICLASS_VFMSUB213BF16:
   case XED_ICLASS_VFMSUB213SH:
   case XED_ICLASS_VFMSUB213PH:
   case XED_ICLASS_VFMSUB213SS:
@@ -1976,6 +2002,7 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VFMSUB213SD:
   case XED_ICLASS_VFMSUB213PD:
     return liftFMA(FMAKind::Sub, 1, 0, 2);
+  case XED_ICLASS_VFMSUB231BF16:
   case XED_ICLASS_VFMSUB231SH:
   case XED_ICLASS_VFMSUB231PH:
   case XED_ICLASS_VFMSUB231SS:
@@ -1988,6 +2015,7 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VFMSUBSD:
   case XED_ICLASS_VFMSUBPD:
     return liftFMA(FMAKind::Sub, 0, 1, 2);
+  case XED_ICLASS_VFNMADD132BF16:
   case XED_ICLASS_VFNMADD132SH:
   case XED_ICLASS_VFNMADD132PH:
   case XED_ICLASS_VFNMADD132SS:
@@ -1995,6 +2023,7 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VFNMADD132SD:
   case XED_ICLASS_VFNMADD132PD:
     return liftFMA(FMAKind::NegAdd, 0, 2, 1);
+  case XED_ICLASS_VFNMADD213BF16:
   case XED_ICLASS_VFNMADD213SH:
   case XED_ICLASS_VFNMADD213PH:
   case XED_ICLASS_VFNMADD213SS:
@@ -2002,6 +2031,7 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VFNMADD213SD:
   case XED_ICLASS_VFNMADD213PD:
     return liftFMA(FMAKind::NegAdd, 1, 0, 2);
+  case XED_ICLASS_VFNMADD231BF16:
   case XED_ICLASS_VFNMADD231SH:
   case XED_ICLASS_VFNMADD231PH:
   case XED_ICLASS_VFNMADD231SS:
@@ -2014,6 +2044,7 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VFNMADDSD:
   case XED_ICLASS_VFNMADDPD:
     return liftFMA(FMAKind::NegAdd, 0, 1, 2);
+  case XED_ICLASS_VFNMSUB132BF16:
   case XED_ICLASS_VFNMSUB132SH:
   case XED_ICLASS_VFNMSUB132PH:
   case XED_ICLASS_VFNMSUB132SS:
@@ -2021,6 +2052,7 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VFNMSUB132SD:
   case XED_ICLASS_VFNMSUB132PD:
     return liftFMA(FMAKind::NegSub, 0, 2, 1);
+  case XED_ICLASS_VFNMSUB213BF16:
   case XED_ICLASS_VFNMSUB213SH:
   case XED_ICLASS_VFNMSUB213PH:
   case XED_ICLASS_VFNMSUB213SS:
@@ -2028,6 +2060,7 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VFNMSUB213SD:
   case XED_ICLASS_VFNMSUB213PD:
     return liftFMA(FMAKind::NegSub, 1, 0, 2);
+  case XED_ICLASS_VFNMSUB231BF16:
   case XED_ICLASS_VFNMSUB231SH:
   case XED_ICLASS_VFNMSUB231PH:
   case XED_ICLASS_VFNMSUB231SS:
@@ -2074,62 +2107,67 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_ADDPS:
   case XED_ICLASS_ADDSD:
   case XED_ICLASS_ADDPD:
+  case XED_ICLASS_VADDBF16:
   case XED_ICLASS_VADDSH:
   case XED_ICLASS_VADDPH:
   case XED_ICLASS_VADDSS:
   case XED_ICLASS_VADDPS:
   case XED_ICLASS_VADDSD:
   case XED_ICLASS_VADDPD:
-    return writeOperand(
-        0, b.add(readOperand(0), readOperand(1), getRoundingMode()));
+    return writeFloatResult(
+        b.add(readOperand(0), readOperand(1), getRoundingMode()));
   case XED_ICLASS_SUBSS:
   case XED_ICLASS_SUBPS:
   case XED_ICLASS_SUBSD:
   case XED_ICLASS_SUBPD:
+  case XED_ICLASS_VSUBBF16:
   case XED_ICLASS_VSUBSH:
   case XED_ICLASS_VSUBPH:
   case XED_ICLASS_VSUBSS:
   case XED_ICLASS_VSUBPS:
   case XED_ICLASS_VSUBSD:
   case XED_ICLASS_VSUBPD:
-    return writeOperand(
-        0, b.sub(readOperand(0), readOperand(1), getRoundingMode()));
+    return writeFloatResult(
+        b.sub(readOperand(0), readOperand(1), getRoundingMode()));
   case XED_ICLASS_MULSS:
   case XED_ICLASS_MULPS:
   case XED_ICLASS_MULSD:
   case XED_ICLASS_MULPD:
+  case XED_ICLASS_VMULBF16:
   case XED_ICLASS_VMULSH:
   case XED_ICLASS_VMULPH:
   case XED_ICLASS_VMULSS:
   case XED_ICLASS_VMULPS:
   case XED_ICLASS_VMULSD:
   case XED_ICLASS_VMULPD:
-    return writeOperand(
-        0, b.mul(readOperand(0), readOperand(1), getRoundingMode()));
+    return writeFloatResult(
+        b.mul(readOperand(0), readOperand(1), getRoundingMode()));
   case XED_ICLASS_DIVSS:
   case XED_ICLASS_DIVPS:
   case XED_ICLASS_DIVSD:
   case XED_ICLASS_DIVPD:
+  case XED_ICLASS_VDIVBF16:
   case XED_ICLASS_VDIVSH:
   case XED_ICLASS_VDIVPH:
   case XED_ICLASS_VDIVSS:
   case XED_ICLASS_VDIVPS:
   case XED_ICLASS_VDIVSD:
   case XED_ICLASS_VDIVPD:
-    return writeOperand(
-        0, b.div(readOperand(0), readOperand(1), getRoundingMode()));
+    return writeFloatResult(
+        b.div(readOperand(0), readOperand(1), getRoundingMode()));
   case XED_ICLASS_SQRTSS:
   case XED_ICLASS_SQRTPS:
   case XED_ICLASS_SQRTSD:
   case XED_ICLASS_SQRTPD:
+  case XED_ICLASS_VSQRTBF16:
   case XED_ICLASS_VSQRTSH:
   case XED_ICLASS_VSQRTPH:
   case XED_ICLASS_VSQRTSS:
   case XED_ICLASS_VSQRTPS:
   case XED_ICLASS_VSQRTSD:
   case XED_ICLASS_VSQRTPD:
-    return writeOperand(
-        0, b.sqrt(readOperand(operands.inputs.size() - 1), getRoundingMode()));
+    return writeFloatResult(
+        b.sqrt(readOperand(operands.inputs.size() - 1), getRoundingMode()));
   case XED_ICLASS_DIV:
     return liftDivide(/*isSigned=*/false);
   case XED_ICLASS_IDIV:

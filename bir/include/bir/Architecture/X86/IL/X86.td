@@ -61,6 +61,20 @@ def X86_ReadShared : AttrDef<X86, "ReadShared"> {
 }
 
 //===----------------------------------------------------------------------===//
+// Floating-point environment
+//===----------------------------------------------------------------------===//
+
+def X86_PreserveSign : AttrDef<X86, "PreserveSign"> {
+  let mnemonic = "preserve_sign";
+  let summary = "Flush subnormal inputs and outputs to signed zero";
+  let description = [{
+    Use LLVM's preserve-sign denormal mode on both sides of the operation.
+    Inactive lanes taken from a pass-through value retain their original
+    bits. The mode applies independently of the current MXCSR settings.
+  }];
+}
+
+//===----------------------------------------------------------------------===//
 // Status flags and conditions
 //===----------------------------------------------------------------------===//
 
