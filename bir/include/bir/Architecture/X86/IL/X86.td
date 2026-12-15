@@ -906,6 +906,22 @@ def X86_Enqueue : X86_Op<"enqueue", [
   let assemblyFormat = "`(` $port `,` $command `)` `:` type($retry) attr-dict";
 }
 
+def X86_SupervisorAccess : AttrDef<X86, "SupervisorAccess"> {
+  let mnemonic = "supervisor";
+  let summary = "Check access rights at supervisor privilege regardless of CPL";
+}
+
+def X86_NotifyProcessor : X86_Barrier<"notify_processor"> {
+  let summary = "Deliver a notification interrupt to a physical APIC ID";
+  let description = [{
+    A posted interrupt needs a notification only when no earlier
+    notification is outstanding and suppression is disabled. Delivery
+    follows publication of the pending vector in the shared descriptor.
+  }];
+  let arguments = (ins Bits<32>:$destination, Bits<8>:$vector);
+  let assemblyFormat = "$destination `,` $vector attr-dict";
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",

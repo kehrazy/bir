@@ -59,6 +59,9 @@ private:
   Value getCacheLineAddress();
   Instruction *writeEDXEAX(Value value, Value auxiliary = {});
   Instruction *liftMSR(bool write, bool user);
+  Instruction *liftSendUserInterrupt();
+  void postUserInterrupt(Value target, Value descriptor);
+  Value loadMSR(uint32_t number);
   Instruction *liftEnqueue();
   Instruction *liftPageInvalidation();
   Value isCanonicalAddress(Value address);
@@ -76,7 +79,7 @@ private:
   Value isShadowAligned(Value address);
   Instruction *liftShadowStore(bool user);
   Value isCETEnabled();
-  Instruction *guardCET(Value enabled, llvm::function_ref<void()> transfer);
+  Instruction *guardFeature(Value enabled, llvm::function_ref<void()> transfer);
   Instruction *liftIncSSP();
   Value getCETControl();
   Value isCETEnabled(Value control, uint64_t mask);

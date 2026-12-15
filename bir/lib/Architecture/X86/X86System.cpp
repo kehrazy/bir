@@ -753,17 +753,16 @@ Instruction *X86::Lifter::liftCETRead() {
   });
 }
 
-/// Instructions without a NOP alias fault before accessing the stack
-/// if their CET facility is disabled.
-Instruction *X86::Lifter::guardCET(Value enabled,
-                                   llvm::function_ref<void()> transfer) {
+/// A disabled feature raises #UD before accessing instruction operands.
+Instruction *X86::Lifter::guardFeature(Value enabled,
+                                       llvm::function_ref<void()> transfer) {
   return b.create<scf::If>(
       enabled, [&](OpBuilder &, Location) { transfer(); },
       [&](OpBuilder &, Location) { b.trap(b.constant(b.getI8Type(), 6)); });
 }
 
 Instruction *X86::Lifter::liftIncSSP() {
-  return guardCET(isCETEnabled(getCETControl(), 1), [&] {
+  return guardFeature(isCETEnabled(getCETControl(), 1), [&] {
     Value count = readOperand(0);
     auto slot = cast<IntegerType>(count.getType());
     unsigned bytes = slot.getWidth() / 8;
@@ -785,7 +784,7 @@ Instruction *X86::Lifter::liftShadowStore(bool user) {
   // WRSS requires both SH_STK_EN and WR_SHSTK_EN. WRUSS instead
   // checks CR4.CET and CPL before using user-mode access rights.
   Value enabled = user ? isCETEnabled() : isCETEnabled(getCETControl(), 3);
-  return guardCET(enabled, [&] {
+  return guardFeature(enabled, [&] {
     Value ref = getStorage(operands.outputs.front());
     Value address = ref.getOwner<Deref>().getAddress();
     Value data = readOperand(0);
@@ -836,7 +835,7 @@ Instruction *X86::Lifter::liftShadowBusy(bool set) {
                               b.constant(b.getI32Type(), index));
   };
   Value enabled = isCETEnabled(msr(0x6a2), 1);
-  return guardCET(enabled, [&] {
+  return guardFeature(enabled, [&] {
     Value privileged = b.eq(getPrivilegeLevel(), b.constant(b.getI2Type(), 0));
     Value address = set ? Value(b.load(msr(0x6a4))) : getShadowAddress();
     guardTransfer(b.bitAnd(privileged, isShadowAligned(address)), [&] {
@@ -873,7 +872,7 @@ Instruction *X86::Lifter::liftShadowBusy(bool set) {
 /// two token kinds and bit two records a four-byte alignment hole.
 Instruction *X86::Lifter::liftRestoreSSP() {
   const X86 &arch = *inst.arch;
-  return guardCET(isCETEnabled(getCETControl(), 1), [&] {
+  return guardFeature(isCETEnabled(getCETControl(), 1), [&] {
     Value address = getShadowAddress();
     guardTransfer(isShadowAligned(address), [&] {
       auto word = b.getI64Type();
@@ -912,7 +911,7 @@ FailureOr<Instruction *> X86::Lifter::liftSavePrevSSP() {
   auto carry = stream.getCondition(b, b.getAttr<x86::BelowAttr>());
   if (failed(carry))
     return b.emitError("missing carry flag for SAVEPREVSSP");
-  return guardCET(isCETEnabled(getCETControl(), 1), [&] {
+  return guardFeature(isCETEnabled(getCETControl(), 1), [&] {
     Value current = b.load(arch.ssp);
     guardTransfer(isShadowAligned(current), [&] {
       auto word = b.getI64Type();
@@ -1164,9 +1163,7 @@ Instruction *X86::Lifter::liftEnqueue() {
   if (supervisor) {
     permitted = b.eq(getPrivilegeLevel(), b.constant(b.getI2Type(), 0));
   } else {
-    Value reg = b.create<x86::MSR>(RefType::get(b.getI64Type()),
-                                   b.constant(b.getI32Type(), 0xd93));
-    pasid = b.load(reg);
+    pasid = loadMSR(0xd93);
     permitted =
         b.trunc(b.getI1Type(), b.lshr(pasid, b.constant(b.getI64Type(), 31)));
   }
@@ -1189,4 +1186,79 @@ Instruction *X86::Lifter::liftEnqueue() {
       b.store(arch.rflags, mergeArithmeticFlags(bits));
     });
   });
+}
+
+Value X86::Lifter::loadMSR(uint32_t number) {
+  Value index = b.constant(b.getI32Type(), number);
+  return b.load(b.create<x86::MSR>(RefType::get(b.getI64Type()), index));
+}
+
+/// UITT and UPID accesses have supervisor privilege even when SENDUIPI
+/// itself executes in user mode. Check each entry before following it.
+Instruction *X86::Lifter::liftSendUserInterrupt() {
+  auto word = b.getI64Type();
+  Value table = loadMSR(0x98a);
+  Value cr4 = b.load(inst.arch->cr4);
+  Value enabled = b.trunc(b.getI1Type(),
+                          b.bitAnd(table, b.lshr(cr4, b.constant(word, 25))));
+  auto slot = [&](Value address) {
+    auto ref = b.deref(b.getIntegerType(128), address);
+    ref->setAttr("x86.access", b.getAttr<x86::SupervisorAccessAttr>());
+    return ref.getResult();
+  };
+  return guardFeature(enabled, [&] {
+    Value last = b.zext(word, b.trunc(b.getI32Type(), loadMSR(0x988)));
+    Value index = readOperand(0);
+    guardTransfer(b.ult(index, b.add(last, 1)), [&] {
+      Value base = b.bitAnd(table, b.constant(word, -16));
+      Value target = b.load(slot(b.add(base, b.mul(index, 16))));
+      Value low = b.trunc(word, target);
+      // Bit zero validates the entry. Only the six-bit vector at bit
+      // eight and the 64-byte aligned descriptor address may be nonzero.
+      Value valid = b.eq(b.bitAnd(low, b.constant(word, ~int64_t(0x3f00))),
+                         b.constant(word, 1));
+      Value address =
+          b.trunc(word, b.lshr(target, b.constant(target.getType(), 64)));
+      Value aligned =
+          b.eq(b.bitAnd(address, b.constant(word, 63)), b.constant(word, 0));
+      guardTransfer(b.bitAnd(valid, aligned),
+                    [&] { postUserInterrupt(low, slot(address)); });
+    });
+  });
+}
+
+void X86::Lifter::postUserInterrupt(Value target, Value descriptor) {
+  Value old = b.load(descriptor);
+  auto word = b.getI64Type();
+  Value control = b.trunc(word, old);
+  Value reserved = b.bitAnd(control, b.constant(word, 0xff00fffc));
+  Instruction *post = guardTransfer(b.eq(reserved, b.constant(word, 0)), [&] {
+    Value uv =
+        b.bitAnd(b.lshr(target, b.constant(word, 8)), b.constant(word, 63));
+    Value shift = b.zext(old.getType(), b.add(uv, 64));
+    Value pending = b.bitOr(old, b.shl(b.constant(old.getType(), 1), shift));
+
+    // Make the decision from the old ON and SN bits. Setting ON before
+    // this test would suppress the first notification as well.
+    Value notify =
+        b.eq(b.trunc(b.getI2Type(), control), b.constant(b.getI2Type(), 0));
+    b.create<scf::If>(
+        notify,
+        [&](OpBuilder &, Location) {
+          b.store(descriptor, b.bitOr(pending, b.constant(old.getType(), 1)));
+          Value apic = loadMSR(0x1b);
+          Value extended =
+              b.trunc(b.getI1Type(), b.lshr(apic, b.constant(word, 10)));
+          Value dest =
+              b.trunc(b.getI32Type(), b.lshr(control, b.constant(word, 32)));
+          Value legacy =
+              b.trunc(b.getI8Type(), b.lshr(control, b.constant(word, 40)));
+          Value id = b.select(extended, dest, b.zext(b.getI32Type(), legacy));
+          Value vector =
+              b.trunc(b.getI8Type(), b.lshr(control, b.constant(word, 16)));
+          b.create<x86::NotifyProcessor>(id, vector);
+        },
+        [&](OpBuilder &, Location) { b.store(descriptor, pending); });
+  });
+  post->setAttr("x86.ordering", b.getAttr<x86::LockedAttr>());
 }

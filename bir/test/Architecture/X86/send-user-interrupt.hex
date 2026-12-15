@@ -1,0 +1,29 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# SENDUIPI checks both enable bits before indexing the supervisor table.
+# CHECK: scf.if (trunc(load(x86.msr(2442 : i32) : ref<i64>) & load(cr4) u>> 25)
+# CHECK-NEXT: if (load(rcx) u< zext(trunc(load(x86.msr(2440 : i32)
+# CHECK-SAME: : i32) : i64 + 1)
+# CHECK-NEXT: if ((trunc(load(
+# CHECK-SAME: & -16) + load(rcx) * 16] : i128 {x86.access = #x86.supervisor}
+# CHECK-SAME: & -16129) == 1
+# CHECK-SAME: & 63) == 0)
+
+# Publish the pending bit in the high qword. Only send an IPI if
+# neither the outstanding nor the suppression bit was set.
+# CHECK: if {{.*}}: i2 == 0)
+# CHECK-NEXT: | 1 << zext(
+# CHECK-SAME: u>> 8 & 63) + 64
+# CHECK-SAME: | 1
+# CHECK-NEXT: x86.notify_processor select(trunc(load(x86.msr(27 : i32)
+# CHECK-SAME: u>> 10) : i1
+# CHECK-SAME: u>> 32) : i32
+# CHECK-SAME: u>> 40) : i8
+# CHECK-SAME: u>> 16) : i8
+# CHECK-NEXT: } else {
+# CHECK-NEXT: | 1 << zext(
+# CHECK-NOT: x86.notify_processor
+# CHECK: trap 13 : i8
+# CHECK-NEXT: } {x86.ordering = #x86.locked}
+# CHECK: trap 6 : i8
+f3 0f c7 f1
