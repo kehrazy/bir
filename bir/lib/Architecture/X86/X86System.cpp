@@ -746,3 +746,29 @@ Instruction *X86::Lifter::liftIncSSP() {
     b.store(inst.arch->ssp, next);
   });
 }
+
+Instruction *X86::Lifter::liftShadowStore(bool user) {
+  // WRSS requires both SH_STK_EN and WR_SHSTK_EN. WRUSS instead
+  // checks CR4.CET and CPL before using user-mode access rights.
+  Value enabled = user ? isCETEnabled() : isCETEnabled(getCETControl(), 3);
+  return guardCET(enabled, [&] {
+    Value ref = getStorage(operands.outputs.front());
+    Value address = ref.getOwner<Deref>().getAddress();
+    Value data = readOperand(0);
+    unsigned width = cast<IntegerType>(data.getType()).getWidth();
+    Type low = b.getIntegerType(width == 64 ? 3 : 2);
+    Value valid = b.eq(b.trunc(low, address), b.constant(low, 0));
+    if (user)
+      valid = b.bitAnd(valid,
+                       b.eq(getPrivilegeLevel(), b.constant(b.getI2Type(), 0)));
+    guardTransfer(valid, [&] {
+      if (user)
+        ref.getOwner()->setAttr("x86.access",
+                                b.getAttr<x86::UserShadowStackAttr>());
+      else
+        ref.getOwner()->setAttr("x86.access",
+                                b.getAttr<x86::ShadowStackAttr>());
+      b.store(ref, data);
+    });
+  });
+}

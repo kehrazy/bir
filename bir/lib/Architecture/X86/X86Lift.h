@@ -59,6 +59,7 @@ private:
   Value getCacheLineAddress();
   Instruction *writeEDXEAX(Value value, Value auxiliary = {});
   Instruction *liftMSR(bool write, bool user);
+  Instruction *liftShadowStore(bool user);
   Value isCETEnabled();
   Instruction *guardCET(Value enabled, llvm::function_ref<void()> transfer);
   Instruction *liftIncSSP();

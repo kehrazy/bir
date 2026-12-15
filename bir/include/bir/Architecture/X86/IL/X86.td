@@ -824,6 +824,15 @@ def X86_ShadowStack : AttrDef<X86, "ShadowStack"> {
   }];
 }
 
+def X86_UserShadowStack : AttrDef<X86, "UserShadowStack"> {
+  let mnemonic = "user_shadow_stack";
+  let summary = "Write a shadow stack with user access rights";
+  let description = [{
+    The processor performs the write with user-mode permissions even
+    though only supervisor code can request it through WRUSS.
+  }];
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",

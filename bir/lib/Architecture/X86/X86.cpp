@@ -199,6 +199,10 @@ ControlFlow X86::DecodedInstruction::getControlFlow() const {
   case XED_ICLASS_HRESET:
   case XED_ICLASS_INCSSPD:
   case XED_ICLASS_INCSSPQ:
+  case XED_ICLASS_WRSSD:
+  case XED_ICLASS_WRSSQ:
+  case XED_ICLASS_WRUSSD:
+  case XED_ICLASS_WRUSSQ:
   case XED_ICLASS_UMWAIT:
   case XED_ICLASS_TPAUSE:
   case XED_ICLASS_INTO:

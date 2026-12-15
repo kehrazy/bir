@@ -1,0 +1,25 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# WRSS requires shadow stacks and direct writes to be enabled. An
+# unaligned store faults independently of the enable check.
+# CHECK: scf.if
+# CHECK-SAME: & 3) == 3
+# CHECK-NEXT: if (trunc(load(rax)) : i2 == 0)
+# CHECK-NEXT: ([load(rax)] : i32 {x86.access = #x86.shadow_stack}) = load(ecx)
+# CHECK: trap 13 : i8
+# CHECK: trap 6 : i8
+0f 38 f6 08
+
+# CHECK: if (trunc(load(rax)) : i3 == 0)
+# CHECK-NEXT: ([load(rax)] : i64 {x86.access = #x86.shadow_stack}) = load(rcx)
+48 0f 38 f6 08
+
+# WRUSS executes in ring zero but uses user access rights.
+# CHECK: scf.if (trunc(load(cr4) u>> 23) : i1)
+# CHECK-NEXT: if (trunc(load(rax)) : i2 == 0 & trunc(load(cs)) : i2 == 0)
+# CHECK-NEXT: ([load(rax)] : i32 {x86.access = #x86.user_shadow_stack}) = load(ecx)
+66 0f 38 f5 08
+
+# CHECK: if (trunc(load(rax)) : i3 == 0 & trunc(load(cs)) : i2 == 0)
+# CHECK-NEXT: ([load(rax)] : i64 {x86.access = #x86.user_shadow_stack}) = load(rcx)
+66 48 0f 38 f5 08
