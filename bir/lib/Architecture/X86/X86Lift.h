@@ -231,6 +231,8 @@ private:
   Instruction *liftPadLockRandom();
   Value isPadLockEnabled();
   Instruction *liftMontgomeryMultiply();
+  Value isPadLockAligned(Value address);
+  Instruction *liftPadLockHash(unsigned width);
   Instruction *liftCRC32();
   std::pair<Value, Value> broadcastRowsAndColumns(Value lhs, Value rhs);
   Instruction *liftConflict();

@@ -5474,6 +5474,10 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return liftPadLockRandom();
   case XED_ICLASS_REP_MONTMUL:
     return liftMontgomeryMultiply();
+  case XED_ICLASS_REP_XSHA1:
+    return liftPadLockHash(160);
+  case XED_ICLASS_REP_XSHA256:
+    return liftPadLockHash(256);
   case XED_ICLASS_CRC32:
     return liftCRC32();
   case XED_ICLASS_PCLMULQDQ:

@@ -107,3 +107,44 @@ Instruction *X86::Lifter::liftMontgomeryMultiply() {
     b.parallelStore({arch.ecx, arch.edx, arch.eax}, {zero, zero, zero});
   });
 }
+
+Value X86::Lifter::isPadLockAligned(Value address) {
+  auto type = address.getType();
+  return b.eq(b.bitAnd(address, b.constant(type, 15)), b.constant(type, 0));
+}
+
+Instruction *X86::Lifter::liftPadLockHash(unsigned width) {
+  const X86 &arch = *inst.arch;
+  const auto &regs = operands.padLock;
+  Value address = getPadLockAddress(regs.di);
+  return guardFeature(isPadLockEnabled(), [&] {
+    guardTransfer(isPadLockAligned(address), [&] {
+      auto word = b.getI64Type();
+      auto type = b.getIntegerType(width);
+      Value state = b.deref(type, address);
+      Value source = b.deref(b.getI8Type(), getPadLockAddress(regs.si));
+      Value count = b.load(regs.cx);
+      Value progress = b.load(arch.eax);
+      if (count.getType() != word)
+        count = b.zext(word, count);
+      Value digest = b.create<x86::PadLockHash>(type, b.load(state), source,
+                                                count, progress);
+
+      // Nano's whole-block mode consumes an unpadded stream. Use the
+      // byte count for the unspecified final progress in this mode.
+      Value blocks = b.eq(progress, b.constant(b.getI32Type(), -1));
+      Value bytes = b.mul(count, 64);
+      Value total = b.select(blocks, bytes, count);
+      Value step =
+          b.select(blocks, bytes, b.sub(count, b.zext(word, progress)));
+      if (regs.si.getType() != word)
+        step = b.trunc(regs.si.getType(), step);
+      // The hash and cipher engines share the cached control word.
+      Value flags =
+          b.bitAnd(b.load(arch.rflags), b.constant(word, ~(1LL << 30)));
+      b.parallelStore({state, regs.si, arch.eax, arch.rflags},
+                      {digest, b.add(b.load(regs.si), step),
+                       b.trunc(b.getI32Type(), total), flags});
+    });
+  });
+}

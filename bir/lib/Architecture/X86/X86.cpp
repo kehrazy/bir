@@ -219,6 +219,8 @@ ControlFlow X86::DecodedInstruction::getControlFlow() const {
   case XED_ICLASS_LOADIWKEY:
   case XED_ICLASS_VMREAD:
   case XED_ICLASS_REP_MONTMUL:
+  case XED_ICLASS_REP_XSHA1:
+  case XED_ICLASS_REP_XSHA256:
   case XED_ICLASS_XSTORE:
   case XED_ICLASS_REP_XSTORE:
   case XED_ICLASS_SENDUIPI:

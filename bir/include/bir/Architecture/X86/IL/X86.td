@@ -1161,9 +1161,9 @@ def X86_Physical : AttrDef<X86, "Physical"> {
   }];
 }
 
-def X86_PageBase : Type<And<[BIR_Ref.predicate, SubstLeaves<"$_self",
+def X86_ByteRef : Type<And<[BIR_Ref.predicate, SubstLeaves<"$_self",
     "::bir::getElementTypeOrSelf($_self)", Bits<8>.predicate>]>,
-    "byte reference to the start of a page", "::bir::RefType">;
+    "reference to a byte", "::bir::RefType">;
 
 def X86_RunGuest : X86_Op<"run_guest", [
     DeclareOpInterfaceMethods<ControlFlowInterface>]> {
@@ -1177,8 +1177,8 @@ def X86_RunGuest : X86_Op<"run_guest", [
     segment and system-call state separately.
   }];
   let arguments = (ins
-      Arg<X86_PageBase, "VMCB", [MemRead, MemWrite]>:$guest,
-      Arg<X86_PageBase, "host state", [MemRead, MemWrite]>:$host,
+      Arg<X86_ByteRef, "VMCB", [MemRead, MemWrite]>:$guest,
+      Arg<X86_ByteRef, "host state", [MemRead, MemWrite]>:$host,
       X86_Address:$continuation);
   let assemblyFormat = "$guest `,` $host `return_to` $continuation attr-dict";
 }
@@ -1302,6 +1302,28 @@ def X86_MontgomeryMultiply : X86_Op<"montgomery_multiply"> {
   let assemblyFormat = [{
     $lhs `,` $rhs `mod` $modulus `into` $product `using` $scratch
     `,` $inverse `,` $n `,` $progress attr-dict
+  }];
+}
+
+def X86_HashState : Type<Or<[Bits<160>.predicate, Bits<256>.predicate]>,
+    "SHA-1 or SHA-256 chaining state", "::bir::IntegerType">;
+
+def X86_PadLockHash : X86_Op<"padlock_hash", [AllTypesMatch<["state", "digest"]>]> {
+  let summary = "Continue the PadLock hash engine from its saved state";
+  let description = [{
+    A five-word state selects SHA-1 and an eight-word state selects
+    SHA-256. The state holds consecutive little-endian 32-bit words.
+    Read the remaining message from source and apply SHA padding using
+    the total byte count, including bytes already compressed. With
+    progress set to all ones, count instead denotes whole 64-byte
+    blocks and the engine skips padding.
+  }];
+  let arguments = (ins X86_HashState:$state,
+                       Arg<X86_ByteRef, "remaining bytes", [MemRead]>:$source,
+                       Bits<64>:$count, Bits<32>:$progress);
+  let results = (outs X86_HashState:$digest);
+  let assemblyFormat = [{
+    `(` $state `,` $source `,` $count `,` $progress `)` attr-dict `:` type($state)
   }];
 }
 
