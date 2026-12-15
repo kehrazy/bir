@@ -644,6 +644,11 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
       auto type = b.getIntegerType(xed_decoded_inst_get_operand_width(xed));
       if (inst.getIClass() == XED_ICLASS_INT)
         type = b.getI8Type();
+      else if (inst.getIClass() == XED_ICLASS_RDMSR ||
+               inst.getIClass() == XED_ICLASS_WRMSRNS ||
+               inst.getIClass() == XED_ICLASS_URDMSR ||
+               inst.getIClass() == XED_ICLASS_UWRMSR)
+        type = b.getI32Type();
       else if (xed_decoded_inst_get_category(xed) == XED_CATEGORY_IO)
         type = b.getI16Type();
       uint64_t bits = xed_decoded_inst_get_immediate_is_signed(xed)

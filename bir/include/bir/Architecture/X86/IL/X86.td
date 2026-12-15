@@ -292,13 +292,36 @@ def X86_Greater : X86_Condition<"Greater", "g", [X86_ZF, X86_SF, X86_OF]>;
 // System instructions
 //===----------------------------------------------------------------------===//
 
-class X86_IndexedStorage<string name> : X86_Op<name, [NoMemoryEffect,
+class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",
                   Bits<64>.predicate>>]> {
-  let arguments = (ins Bits<32>:$index);
+  let arguments = (ins Bits<width>:$index);
   let results = (outs BIR_Ref:$result);
   let assemblyFormat = "`(` $index `)` `:` type($result) attr-dict";
+}
+
+def X86_MSR : X86_IndexedStorage<"msr"> {
+  let summary = "Select a model-specific register by its 32-bit number";
+  let description = [{
+    A load reads the selected register. A store has the ordering of WRMSR
+    for that register unless it carries the non-serializing attribute.
+    Forming the reference has no effect on processor state.
+  }];
+}
+
+def X86_UserMSR : X86_IndexedStorage<"user_msr", 64> {
+  let summary = "Select an MSR subject to the user MSR access permissions";
+  let description = [{
+    The reference aliases the same numbered MSR. Retain all bits of a
+    register index for permission checks. Immediate indices are unsigned.
+    A store through this reference is non-serializing.
+  }];
+}
+
+def X86_NonSerializing : AttrDef<X86, "NonSerializing"> {
+  let mnemonic = "non_serializing";
+  let summary = "Write an MSR without serializing instruction execution";
 }
 
 def X86_PerformanceCounter : X86_IndexedStorage<"pmc"> {

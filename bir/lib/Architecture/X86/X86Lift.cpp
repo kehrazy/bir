@@ -344,6 +344,33 @@ Instruction *X86::Lifter::writeEDXEAX(Value value, Value auxiliary) {
   return b.parallelStore({arch.eax, arch.edx}, {low, high});
 }
 
+/// Legacy forms transfer EDX:EAX and select the register with ECX.
+/// Explicit forms always put the index before the value in the input list.
+Instruction *X86::Lifter::liftMSR(bool write, bool user) {
+  const X86 &arch = *inst.arch;
+  bool implicit = operands.inputs.empty();
+  Value index = implicit ? Value(b.load(arch.ecx)) : readOperand(0);
+  auto type = RefType::get(b.getI64Type());
+  Value ref;
+  if (user) {
+    if (index.getType() != b.getI64Type())
+      index = b.zext(b.getI64Type(), index);
+    ref = b.create<x86::UserMSR>(type, index);
+  } else {
+    ref = b.create<x86::MSR>(type, index);
+  }
+  if (!write) {
+    Value value = b.load(ref);
+    return implicit ? writeEDXEAX(value) : writeOperand(0, value);
+  }
+  Value value =
+      implicit ? join(b.load(arch.edx), b.load(arch.eax)) : readOperand(1);
+  auto store = b.store(ref, value);
+  if (inst.getIClass() == XED_ICLASS_WRMSRNS)
+    store->setAttr("x86.ordering", b.getAttr<x86::NonSerializingAttr>());
+  return store;
+}
+
 Value X86::Lifter::join(Value high, Value low) {
   unsigned width = cast<IntegerType>(low.getType()).getWidth();
   auto pair = b.getIntegerType(2 * width);
@@ -5383,6 +5410,15 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_JMPABS:
   case XED_ICLASS_JMP:
     return b.jump(readOperand(0)).getInstruction();
+  case XED_ICLASS_RDMSR:
+    return liftMSR(/*write=*/false, /*user=*/false);
+  case XED_ICLASS_WRMSR:
+  case XED_ICLASS_WRMSRNS:
+    return liftMSR(/*write=*/true, /*user=*/false);
+  case XED_ICLASS_URDMSR:
+    return liftMSR(/*write=*/false, /*user=*/true);
+  case XED_ICLASS_UWRMSR:
+    return liftMSR(/*write=*/true, /*user=*/true);
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));
