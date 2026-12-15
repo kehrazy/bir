@@ -1,0 +1,28 @@
+# RUN: bir-lift --mode=real16 --hex %s | bir-opt --mode=real16 --arch=x86 --verify-roundtrip | FileCheck %s --check-prefix=M16
+# RUN: bir-lift --mode=legacy16 --hex %s | bir-opt --mode=legacy16 --arch=x86 --verify-roundtrip | FileCheck %s --check-prefix=M16
+# RUN: bir-lift --mode=compat16 --hex %s | bir-opt --mode=compat16 --arch=x86 --verify-roundtrip | FileCheck %s --check-prefix=M16
+# RUN: bir-lift --mode=real32 --hex %s | bir-opt --mode=real32 --arch=x86 --verify-roundtrip | FileCheck %s --check-prefix=M32
+# RUN: bir-lift --mode=legacy32 --hex %s | bir-opt --mode=legacy32 --arch=x86 --verify-roundtrip | FileCheck %s --check-prefix=M32
+# RUN: bir-lift --mode=compat32 --hex %s | bir-opt --mode=compat32 --arch=x86 --verify-roundtrip | FileCheck %s --check-prefix=M32
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --mode=long64 --arch=x86 --verify-roundtrip | FileCheck %s --check-prefix=M64
+
+# E3 tests the counter selected by the address size. The same ModRM
+# encoding addresses BX+SI in 16-bit modes and (R)AX otherwise.
+# M16: scf.if (load(cx) == 0)
+# M16-NEXT: jump 4 : i16
+# M16: ax = load([load(csbase) + zext(load(bx) + load(si)) : i32] : i16)
+# M16-NEXT: cx = load([load(gsbase) + zext(load(bx) + load(si)) : i32] : i16)
+
+# M32: scf.if (load(ecx) == 0)
+# M32-NEXT: jump 4 : i32
+# M32: eax = load([load(csbase) + load(eax)] : i32)
+# M32-NEXT: ecx = load([load(gsbase) + load(eax)] : i32)
+
+# In long mode only GS contributes a base here.
+# M64: scf.if (load(rcx) == 0)
+# M64-NEXT: jump 4 : i64
+# M64: eax = load([load(rax)] : i32)
+# M64-NEXT: ecx = load([load(gsbase) + load(rax)] : i32)
+e3 02
+2e 8b 00
+65 8b 08
