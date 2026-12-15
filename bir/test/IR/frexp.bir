@@ -1,0 +1,10 @@
+// RUN: bir-opt --verify-roundtrip %s | FileCheck %s
+// RUN: bir-opt --bir-print-op-generic %s | FileCheck %s --check-prefix=GENERIC
+
+// CHECK: mantissa : f64 = frexp(x) : f64#0
+// GENERIC: "frexp"(x) : (f64) -> (f64, i64)#0
+mantissa : f64 = frexp(x) : f64#0
+
+// CHECK: exponents : vector<8xi16> = frexp(y) : vector<8xbf16>#1
+// GENERIC: "frexp"(y) : (vector<8xbf16>) -> (vector<8xbf16>, vector<8xi16>)#1
+exponents : vector<8xi16> = frexp(y) : vector<8xbf16>#1

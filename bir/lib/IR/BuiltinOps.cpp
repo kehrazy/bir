@@ -319,6 +319,8 @@ Div OpBuilder::div(Value lhs, Value rhs, Value roundingMode) {
   return Div::create(*this, lhs, rhs, {}, roundingMode);
 }
 
+Frexp OpBuilder::frexp(Value input) { return Frexp::create(*this, input); }
+
 Exp2 OpBuilder::exp2(Value input, Value roundingMode) {
   return Exp2::create(*this, input, roundingMode);
 }

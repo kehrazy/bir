@@ -38,6 +38,7 @@ class Exchange;
 class Exp2;
 class ExtF;
 class FMA;
+class Frexp;
 class FPToSI;
 class FPToSISat;
 class FPToUI;
@@ -333,6 +334,7 @@ public:
   std::enable_if_t<std::is_arithmetic_v<T>, Div> div(Value lhs, T rhs);
   template <typename T>
   std::enable_if_t<std::is_arithmetic_v<T>, Div> div(T lhs, Value rhs);
+  Frexp frexp(Value input);
   Exp2 exp2(Value input, Value roundingMode = {});
   Rsqrt rsqrt(Value input, Value roundingMode = {});
   Sqrt sqrt(Value input, Value roundingMode = {});

@@ -425,6 +425,30 @@ class BIR_UnaryFloatOp<string mnemonic> : BIR_Op<mnemonic, [NoMemoryEffect,
   }];
 }
 
+def BIR_Frexp : BIR_Op<"frexp", [NoMemoryEffect,
+    TypesMatchWith<"fraction type must match the input",
+                   "input", "fraction", "$_self">,
+    TypesMatchWith<"exponent must have integer elements of the same width",
+                   "input", "exponent", "::bir::getIntSameWidth($_self)">]> {
+  let summary = "Split each floating-point element into a fraction and exponent";
+  let description = [{
+    As in llvm.frexp, a finite nonzero input is fraction times two raised
+    to the signed exponent. The fraction has the input sign and magnitude
+    in [0.5, 1). Signed zero has exponent zero and preserves its sign.
+    A nonfinite input produces a nonfinite fraction and an unspecified
+    exponent.
+  }];
+  let arguments = (ins BIR_FloatLike:$input);
+  let results = (outs BIR_FloatLike:$fraction, BitsLike:$exponent);
+  let builders = [
+    OpBuilder<(ins "::bir::Value":$input), [{
+      build($_builder, $_state, input.getType(),
+            ::bir::getIntSameWidth(input.getType()), input);
+    }]>
+  ];
+  let assemblyFormat = "`(` $input `)` `:` type($input) attr-dict";
+}
+
 def BIR_Exp2 : BIR_UnaryFloatOp<"exp2"> {
   let summary = "Raise two to the power of each floating-point element";
 }

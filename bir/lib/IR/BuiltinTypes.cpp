@@ -120,6 +120,13 @@ unsigned bir::getFloatWidth(Type type) {
   return cast<FloatType>(getLiteralType(type)).getWidth();
 }
 
+Type bir::getIntSameWidth(Type type) {
+  auto bits = IntegerType::get(type.getContext(), getFloatWidth(type));
+  if (auto vec = dyn_cast<VectorType>(type))
+    return VectorType::get(vec.getShape(), bits);
+  return bits;
+}
+
 bool bir::isIntegerExtension(Type input, Type result) {
   if (auto from = dyn_cast<VectorType>(input)) {
     auto to = dyn_cast<VectorType>(result);
