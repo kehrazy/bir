@@ -688,6 +688,16 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
       switch (xed_reg_class(reg)) {
       case XED_REG_CLASS_MASK:
         maskDestination = xed_operand_written(operand);
+        // MULTIDEST2 names an aligned mask pair with a single ModRM
+        // field. An odd register number still selects the same pair.
+        if (maskDestination &&
+            xed_decoded_inst_get_attribute(xed, XED_ATTRIBUTE_MULTIDEST2)) {
+          unsigned base = (reg - XED_REG_K0) & ~1u;
+          for (unsigned index : {base, base + 1})
+            outputs.push_back(getInput(
+                inst.arch, static_cast<xed_reg_enum_t>(XED_REG_K0 + index)));
+          continue;
+        }
         break;
       case XED_REG_CLASS_MMX:
       case XED_REG_CLASS_XMM:

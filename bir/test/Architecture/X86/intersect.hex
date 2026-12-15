@@ -1,0 +1,20 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# Encoding k1 selects the k0/k1 pair. The even mask records nonempty
+# rows, and the odd mask is the union of columns with a match.
+# CHECK-LABEL: parallel_store(k0, k1) = (
+# CHECK-SAME: zext(bitcast(0 : vector<4xi4> u< bitcast(
+# CHECK-SAME: bitcast(load(xmm0)) : vector<4xi32>) : vector<4x1xi32>
+# CHECK-SAME: == vector.broadcast(bitcast(load(xmm1)) : vector<4xi32>)
+# CHECK-SAME: vector<4xi4>) : i4) : i64, zext((vector.reduction<or>(
+# CHECK-SAME: vector<4xi4>) : i4)) : i64
+62 f2 7f 08 68 c9
+
+# CHECK-LABEL: parallel_store(k4, k5) = (
+# CHECK-SAME: vector<8x8xi64> == vector.broadcast(load([load(rax)] : vector<8xi64>))
+# CHECK-SAME: vector<8xi8>) : i8) : i64
+62 f2 ff 48 68 20
+
+# CHECK-LABEL: parallel_store(k6, k7) = (
+# CHECK-SAME: vector.broadcast(load([load(rax)] : i32)) : vector<8xi32>
+62 f2 7f 38 68 38

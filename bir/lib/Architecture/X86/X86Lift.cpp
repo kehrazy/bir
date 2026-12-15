@@ -99,8 +99,9 @@ private:
   Instruction *liftHighMultiply(bool isSigned, unsigned roundBits = 0);
   Instruction *liftEvenMultiply(bool isSigned);
   Instruction *liftCarrylessMultiply();
-  std::pair<Value, Value> broadcastRowsAndColumns(Value input);
+  std::pair<Value, Value> broadcastRowsAndColumns(Value lhs, Value rhs);
   Instruction *liftConflict();
+  Instruction *liftIntersect();
   Instruction *liftSaturating(bool isSigned, bool subtract) {
     return writeSaturated(readOperand(0), readOperand(1), isSigned, subtract);
   }
@@ -1021,26 +1022,46 @@ Instruction *X86::Lifter::liftPackedConversion(Type from, Type to,
   return writeOperand(0, result);
 }
 
-/// At position (i, j), the two matrices hold input[i] and input[j].
-std::pair<Value, Value> X86::Lifter::broadcastRowsAndColumns(Value input) {
-  auto type = cast<VectorType>(input.getType());
+/// At position (i, j), the two matrices hold lhs[i] and rhs[j].
+std::pair<Value, Value> X86::Lifter::broadcastRowsAndColumns(Value lhs,
+                                                             Value rhs) {
+  auto type = cast<VectorType>(lhs.getType());
   int64_t n = type.getShape().front();
   auto matrix = b.getVectorType({n, n}, type.getElementType());
   auto column = b.getVectorType({n, 1}, type.getElementType());
-  return {b.create<vector::Broadcast>(matrix, b.bitcast(column, input)),
-          b.create<vector::Broadcast>(matrix, input)};
+  return {b.create<vector::Broadcast>(matrix, b.bitcast(column, lhs)),
+          b.create<vector::Broadcast>(matrix, rhs)};
 }
 
 Instruction *X86::Lifter::liftConflict() {
   auto type = operands.vectorType;
-  auto [lhs, rhs] = broadcastRowsAndColumns(readOperand(0));
-  auto [i, j] = broadcastRowsAndColumns(b.create<vector::Step>(type));
+  Value input = readOperand(0);
+  Value step = b.create<vector::Step>(type);
+  auto [lhs, rhs] = broadcastRowsAndColumns(input, input);
+  auto [i, j] = broadcastRowsAndColumns(step, step);
   // Only earlier equal elements contribute to a row's conflict mask.
   // Masked-off destination lanes still participate as source elements.
   Value conflicts = b.bitAnd(b.eq(lhs, rhs), b.ult(j, i));
   int64_t n = type.getShape().front();
   auto rows = b.getVectorType({n}, b.getIntegerType(n));
   return writeOperand(0, b.zext(type, b.bitcast(rows, conflicts)));
+}
+
+Instruction *X86::Lifter::liftIntersect() {
+  auto [lhs, rhs] = broadcastRowsAndColumns(readOperand(0), readOperand(1));
+  int64_t n = operands.vectorType.getShape().front();
+  auto bits = b.getIntegerType(n);
+  auto rows = b.getVectorType({n}, bits);
+  // A nonempty row marks the corresponding element of the first source.
+  // OR the rows to collect the matching indices of the second source.
+  Value matches = b.bitcast(rows, b.eq(lhs, rhs));
+  Value first = b.bitcast(bits, b.ult(b.constant(rows, 0), matches));
+  Value second =
+      b.create<vector::Reduction>(vector::CombiningKind::OR, matches);
+  Value even = getStorage(operands.outputs[0]);
+  Value odd = getStorage(operands.outputs[1]);
+  return b.parallelStore({even, odd}, {b.zext(even.getType(), first),
+                                       b.zext(odd.getType(), second)});
 }
 
 /// Form all 64 partial products of each polynomial pair in parallel. Each
@@ -3830,6 +3851,9 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VPCMPUD:
   case XED_ICLASS_VPCMPUQ:
     return liftPackedCompare(/*isSigned=*/false);
+  case XED_ICLASS_VP2INTERSECTD:
+  case XED_ICLASS_VP2INTERSECTQ:
+    return liftIntersect();
   case XED_ICLASS_VPCONFLICTD:
   case XED_ICLASS_VPCONFLICTQ:
     return liftConflict();
