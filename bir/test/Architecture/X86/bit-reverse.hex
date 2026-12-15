@@ -1,0 +1,22 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# VBITREVB reverses each byte independently.
+# CHECK: xmm6 = bitcast(bitreverse(bitcast(load(xmm5)) : vector<16xi8>))
+62 f6 7c 08 81 f5
+
+# CHECK: zmm6 = bitcast(select(bitcast(load(k7)) : vector<64xi1>, bitreverse(
+# CHECK-SAME: vector<64xi8>), 0 : vector<64xi8>
+62 f6 7c cf 81 f5
+
+# VPPERM xmm4, xmm3, xmm2, xmm1
+# CHECK: xmm4 = bitcast(select(bitcast(load(xmm1)) : vector<16xi8> s< 0
+# CHECK-SAME: & 64) == 64, vector.shuffle(bitcast(load(xmm3)) : vector<16xi8>, bitcast(load(xmm2))
+# CHECK-SAME: & 31) : vector<16xi8> s>> 7, 0
+# CHECK-SAME: & 64) == 64, bitreverse(vector.shuffle(
+# CHECK-SAME: ^ sext((bitcast(load(xmm1)) : vector<16xi8> & 32) == 32)
+8f e8 60 a3 e2 10
+
+# VPPERM xmm4, xmm3, xmm2, [rax]
+# CHECK: xmm4 = bitcast(select(load([load(rax)] : vector<16xi8>) s< 0
+# CHECK-SAME: bitreverse(vector.shuffle({{.*}}load([load(rax)] : vector<16xi8>) & 31
+8f e8 e0 a3 20 20

@@ -3757,6 +3757,28 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_PSHUFB:
   case XED_ICLASS_VPSHUFB:
     return liftLaneShuffle(16);
+  case XED_ICLASS_VBITREV:
+    return writeOperand(0, b.bitReverse(readOperand(0)));
+  case XED_ICLASS_VPPERM: {
+    VectorType type = operands.vectorType;
+    Value control = readOperand(2);
+    Value index = b.bitAnd(control, b.constant(type, 31));
+    Value byte =
+        b.create<vector::Shuffle>(readOperand(0), readOperand(1), index);
+    // Bits 7:6 select the byte, its bit reversal, zero or its sign mask.
+    // Bit 5 complements the selected value in all four cases.
+    auto test = [&](unsigned bit) {
+      Value mask = b.constant(type, 1 << bit);
+      return b.eq(b.bitAnd(control, mask), mask);
+    };
+    Value zero = b.constant(type, 0);
+    Value sign = b.ashr(byte, b.constant(type, 7));
+    Value high = test(6);
+    Value data = b.select(high, b.bitReverse(byte), byte);
+    Value fill = b.select(high, sign, zero);
+    Value value = b.select(b.slt(control, zero), fill, data);
+    return writeOperand(0, b.bitXor(value, b.sext(type, test(5))));
+  }
   case XED_ICLASS_VPERMIL2PS:
     return liftLaneShuffle(4, /*twoTables=*/true);
   case XED_ICLASS_VPERMIL2PD:

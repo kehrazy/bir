@@ -278,6 +278,7 @@ static unsigned getElementWidth(const xed_decoded_inst_t *inst, unsigned i) {
   switch (xed_decoded_inst_get_iclass(inst)) {
   case XED_ICLASS_PSHUFB:
   case XED_ICLASS_VPSHUFB:
+  case XED_ICLASS_VPPERM:
   case XED_ICLASS_PBLENDVB:
   case XED_ICLASS_PSLLDQ:
   case XED_ICLASS_PSRLDQ:
