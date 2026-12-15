@@ -238,6 +238,10 @@ x86::FlagsAttr X86::DecodedInstruction::getFlags() const {
       return isa<x86::CFAttr, x86::OFAttr>(flag);
     });
     break;
+  case XED_ICLASS_ROL:
+  case XED_ICLASS_ROR:
+  case XED_ICLASS_RCL:
+  case XED_ICLASS_RCR:
   case XED_ICLASS_SHL:
   case XED_ICLASS_SHR:
   case XED_ICLASS_SAR:
@@ -250,7 +254,8 @@ x86::FlagsAttr X86::DecodedInstruction::getFlags() const {
       if (count == 1)
         llvm::erase_if(undefined,
                        [](Attribute flag) { return isa<x86::OFAttr>(flag); });
-      if (count >= width && getIClass() != XED_ICLASS_SAR)
+      if (count >= width &&
+          (getIClass() == XED_ICLASS_SHL || getIClass() == XED_ICLASS_SHR))
         undefined.push_back(x86::CFAttr::get(ctx));
     }
     break;
@@ -712,13 +717,13 @@ static FailureOr<Value> materializeFlag(OpBuilder &b, Instruction *producer,
 static Value applyConditionalShift(OpBuilder &builder, Instruction *shift,
                                    Attribute flag, Value previous) {
   ImplicitLocOpBuilder b(shift->getLoc(), builder);
-  Value count = shift->getOperand(1);
+  Value count = shift->getOperand(shift->getNumOperands() - 1);
   auto type = cast<IntegerType>(count.getType());
   Value value = x86::getShiftFlag(b, shift, flag);
   if (isa<x86::OFAttr>(flag)) {
     Value one = b.eq(count, b.constant(type, 1));
     value = b.select(one, value, b.unknown(b.getI1Type()));
-  } else if (isa<x86::CFAttr>(flag) && !isa<AShr>(shift) &&
+  } else if (isa<x86::CFAttr>(flag) && isa<Shl, LShr>(shift) &&
              type.getWidth() < 32) {
     Value inRange = b.ult(count, b.constant(type, type.getWidth()));
     value = b.select(inRange, value, b.unknown(b.getI1Type()));

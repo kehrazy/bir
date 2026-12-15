@@ -106,6 +106,7 @@ private:
   Instruction *liftLaneShuffle(unsigned groupSize);
   Instruction *liftShuffle(unsigned groupSize, unsigned start = 0);
   Value readShiftCount();
+  Value readScalarShiftCount(IntegerType type, unsigned index);
   Value getMaskedCount(unsigned index, Type type, unsigned width);
   Instruction *liftBitTest();
   Instruction *liftBitExtract();
@@ -1503,6 +1504,18 @@ Instruction *X86::Lifter::liftBitTest() {
   }
 }
 
+/// Scalar shifts mask CL and immediate counts before applying any reduction
+/// modulo the operand width. The masked count also controls flag writes.
+Value X86::Lifter::readScalarShiftCount(IntegerType type, unsigned index) {
+  unsigned mask = type.getWidth() == 64 ? 63 : 31;
+  if (auto imm = operands.getControlByte())
+    return b.constant(type, *imm & mask);
+  Value count = readOperand(index);
+  if (count.getType() != type)
+    count = b.zext(type, count);
+  return b.bitAnd(count, b.constant(type, mask));
+}
+
 Value X86::Lifter::getMaskedCount(unsigned index, Type type, unsigned width) {
   if (auto imm = operands.getControlByte())
     return b.constant(type, *imm % width);
@@ -2550,21 +2563,45 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return writeOperand(0, b.ctlz(readOperand(0), flags));
   case XED_ICLASS_TZCNT:
     return writeOperand(0, b.cttz(readOperand(0), flags));
+  case XED_ICLASS_ROL:
+  case XED_ICLASS_ROR:
+  case XED_ICLASS_RCL:
+  case XED_ICLASS_RCR: {
+    Value input = readOperand(0);
+    auto type = cast<IntegerType>(input.getType());
+    Value count = readScalarShiftCount(type, 1);
+    bool left = inst.getIClass() == XED_ICLASS_ROL ||
+                inst.getIClass() == XED_ICLASS_RCL;
+    bool throughCarry = inst.getIClass() == XED_ICLASS_RCL ||
+                        inst.getIClass() == XED_ICLASS_RCR;
+    if (throughCarry) {
+      if (auto imm = count.getOwner<Constant>();
+          imm && cast<IntegerAttr>(imm.getValue()).getValue().isZero())
+        return writeOperand(0, input);
+      auto carry = stream.getCondition(b, b.getAttr<x86::BelowAttr>());
+      if (failed(carry))
+        return b.emitError("cannot resolve carry for ") << inst.getIFormName();
+
+      // Include CF above the sign bit. The funnel shift reduces the masked
+      // count modulo 9 or 17 for byte and word operands.
+      auto wide = b.getIntegerType(type.getWidth() + 1);
+      Value high =
+          b.shl(b.zext(wide, *carry), b.constant(wide, type.getWidth()));
+      input = b.bitOr(high, b.zext(wide, input));
+      count = b.zext(wide, count);
+    }
+    Value result = left ? Value(b.fshl(input, input, count, flags))
+                        : Value(b.fshr(input, input, count, flags));
+    if (throughCarry)
+      result = b.trunc(type, result);
+    return writeOperand(0, result);
+  }
   case XED_ICLASS_SHL:
   case XED_ICLASS_SHR:
   case XED_ICLASS_SAR: {
     Value input = readOperand(0);
     auto type = cast<IntegerType>(input.getType());
-    unsigned mask = type.getWidth() == 64 ? 63 : 31;
-    Value count;
-    if (auto imm = operands.getControlByte()) {
-      count = b.constant(type, *imm & mask);
-    } else {
-      count = readOperand(1);
-      if (count.getType() != type)
-        count = b.zext(type, count);
-      count = b.bitAnd(count, b.constant(type, mask));
-    }
+    Value count = readScalarShiftCount(type, 1);
     if (inst.getIClass() == XED_ICLASS_SHL)
       return writeOperand(0, b.shl(input, count, flags));
     if (inst.getIClass() == XED_ICLASS_SHR)
@@ -3698,6 +3735,8 @@ X86::InstructionStream::lift(const DecodedInstruction &inst,
   Instruction *expression = *result;
   if (auto store = dyn_cast<Store>(expression))
     expression = store.getSource().getOwner();
+  if (auto trunc = dyn_cast_if_present<Trunc>(expression))
+    expression = trunc.getInput().getOwner();
 
   // A group of unconditional stores can consume multiple results of the
   // same outer expression. Only expressions in the enclosing scope can
@@ -3717,7 +3756,7 @@ X86::InstructionStream::lift(const DecodedInstruction &inst,
     // A runtime shift count may be zero. Preserve the previous writer
     // without materializing either expression until a condition uses it.
     if (flags.isConditional() &&
-        llvm::isa_and_present<Shl, LShr, AShr>(expression)) {
+        llvm::isa_and_present<Shl, LShr, AShr, FShl, FShr>(expression)) {
       state.conditional.push_back(expression);
       return;
     }

@@ -66,9 +66,9 @@ bool x86::FlagsAttr::isConditional() const { return getConditional(); }
 
 bool x86::FlagsAttr::supportsProducer(Instruction *producer) const {
   if (!producer ||
-      !isa<Add, Sub, AddCarry, SubBorrow, Shl, LShr, AShr, And, Or, Xor, CtPop,
-           CountLeadingZeros, CountTrailingZeros, MulSIExtended, MulUIExtended>(
-          producer))
+      !isa<Add, Sub, AddCarry, SubBorrow, Shl, LShr, AShr, FShl, FShr, And, Or,
+           Xor, CtPop, CountLeadingZeros, CountTrailingZeros, MulSIExtended,
+           MulUIExtended>(producer))
     return false;
   bool product = isa<MulSIExtended, MulUIExtended>(producer);
   if (producer->getNumResults() != (product ? 2u : 1u))
@@ -83,6 +83,9 @@ bool x86::FlagsAttr::supportsProducer(Instruction *producer) const {
   if (!type)
     return false;
   unsigned width = type.getWidth();
+  if (isa<FShl, FShr>(producer) &&
+      llvm::is_contained(getReadFlags(), CFAttr::get(getContext())))
+    return width == 9 || width == 17 || width == 33 || width == 65;
   return width == 8 || width == 16 || width == 32 || width == 64;
 }
 
@@ -132,10 +135,24 @@ static Value getParity(OpBuilder &b, Value value) {
 
 Value x86::getShiftFlag(OpBuilder &b, Instruction *shift, Attribute flag) {
   Value input = shift->getOperand(0);
-  Value count = shift->getOperand(1);
+  Value count = shift->getOperand(shift->getNumOperands() - 1);
   Value result = shift->getResult(0);
   auto type = cast<IntegerType>(input.getType());
   auto sign = [&](Value x) -> Value { return b.slt(x, b.constant(type, 0)); };
+  if (isa<FShl, FShr>(shift)) {
+    // RCL and RCR rotate the carry together with the data. In that case
+    // the sign bit of the architectural result lies one bit below CF.
+    bool throughCarry = type.getWidth() % 2;
+    if (isa<CFAttr>(flag)) {
+      if (throughCarry || isa<FShr>(shift))
+        return sign(result);
+      return b.trunc(b.getI1Type(), result);
+    }
+    Value changed = b.bitXor(input, result);
+    if (throughCarry)
+      changed = b.shl(changed, b.constant(type, 1));
+    return sign(changed);
+  }
   if (isa<x86::ZFAttr>(flag))
     return b.eq(result, b.constant(type, 0));
   if (isa<x86::SFAttr>(flag))
@@ -315,7 +332,7 @@ x86::FlagsAttr::materializeCondition(OpBuilder &builder, Instruction *producer,
         b.bitXor(b.eq(high, expected), b.constant(b.getI1Type(), 1));
     return buildCondition(b, condition, [&](Attribute) { return overflow; });
   }
-  if (isa<Shl, LShr, AShr>(producer))
+  if (isa<Shl, LShr, AShr, FShl, FShr>(producer))
     return buildCondition(b, condition, [&](Attribute flag) {
       return getShiftFlag(b, producer, flag);
     });
