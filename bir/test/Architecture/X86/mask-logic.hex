@@ -1,0 +1,63 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# Encodings from Binary Ninja's X86 instruction class manifest.
+
+# AND at byte, word, doubleword and quadword widths.
+# CHECK: k1 = zext(trunc(load(k1)) : i8 & trunc(load(k1)) : i8) : i64
+c5 f5 41 c9  # KANDB
+# CHECK-NEXT: k1 = zext(trunc(load(k1)) : i16 & trunc(load(k1)) : i16) : i64
+c5 f4 41 c9  # KANDW
+# CHECK-NEXT: k1 = zext(trunc(load(k1)) : i32 & trunc(load(k1)) : i32) : i64
+c4 e1 f5 41 c9  # KANDD
+# CHECK-NEXT: k1 = load(k1) & load(k1)
+c4 e1 f4 41 c9  # KANDQ
+
+# ANDN at byte, word, doubleword and quadword widths.
+# CHECK: k1 = zext((trunc(load(k1)) : i8 ^ -1) & trunc(load(k1)) : i8) : i64
+c5 f5 42 c9  # KANDNB
+# CHECK-NEXT: k1 = zext((trunc(load(k1)) : i16 ^ -1) & trunc(load(k1)) : i16) : i64
+c5 f4 42 c9  # KANDNW
+# CHECK-NEXT: k1 = zext((trunc(load(k1)) : i32 ^ -1) & trunc(load(k1)) : i32) : i64
+c4 e1 f5 42 c9  # KANDND
+# CHECK-NEXT: k1 = (load(k1) ^ -1) & load(k1)
+c4 e1 f4 42 c9  # KANDNQ
+
+# OR at byte, word, doubleword and quadword widths.
+# CHECK: k1 = zext(trunc(load(k1)) : i8 | trunc(load(k1)) : i8) : i64
+c5 f5 45 c9  # KORB
+# CHECK-NEXT: k1 = zext(trunc(load(k1)) : i16 | trunc(load(k1)) : i16) : i64
+c5 f4 45 c9  # KORW
+# CHECK-NEXT: k1 = zext(trunc(load(k1)) : i32 | trunc(load(k1)) : i32) : i64
+c4 e1 f5 45 c9  # KORD
+# CHECK-NEXT: k1 = load(k1) | load(k1)
+c4 e1 f4 45 c9  # KORQ
+
+# XOR at byte, word, doubleword and quadword widths.
+# CHECK: k1 = zext(trunc(load(k1)) : i8 ^ trunc(load(k1)) : i8) : i64
+c5 f5 47 c9  # KXORB
+# CHECK-NEXT: k1 = zext(trunc(load(k1)) : i16 ^ trunc(load(k1)) : i16) : i64
+c5 f4 47 c9  # KXORW
+# CHECK-NEXT: k1 = zext(trunc(load(k1)) : i32 ^ trunc(load(k1)) : i32) : i64
+c4 e1 f5 47 c9  # KXORD
+# CHECK-NEXT: k1 = load(k1) ^ load(k1)
+c4 e1 f4 47 c9  # KXORQ
+
+# XNOR at byte, word, doubleword and quadword widths.
+# CHECK: k1 = zext(trunc(load(k1)) : i8 ^ trunc(load(k1)) : i8 ^ -1) : i64
+c5 f5 46 c9  # KXNORB
+# CHECK-NEXT: k1 = zext(trunc(load(k1)) : i16 ^ trunc(load(k1)) : i16 ^ -1) : i64
+c5 f4 46 c9  # KXNORW
+# CHECK-NEXT: k1 = zext(trunc(load(k1)) : i32 ^ trunc(load(k1)) : i32 ^ -1) : i64
+c4 e1 f5 46 c9  # KXNORD
+# CHECK-NEXT: k1 = load(k1) ^ load(k1) ^ -1
+c4 e1 f4 46 c9  # KXNORQ
+
+# NOT at byte, word, doubleword and quadword widths.
+# CHECK: k1 = zext(trunc(load(k1)) : i8 ^ -1) : i64
+c5 f9 44 c9  # KNOTB
+# CHECK-NEXT: k1 = zext(trunc(load(k1)) : i16 ^ -1) : i64
+c5 f8 44 c9  # KNOTW
+# CHECK-NEXT: k1 = zext(trunc(load(k1)) : i32 ^ -1) : i64
+c4 e1 f9 44 c9  # KNOTD
+# CHECK-NEXT: k1 = load(k1) ^ -1
+c4 e1 f8 44 c9  # KNOTQ
