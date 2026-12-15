@@ -804,6 +804,17 @@ def X86_ResetHistory : X86_Op<"reset_history", [NoMemoryEffect]> {
   let assemblyFormat = "$mask attr-dict";
 }
 
+def X86_TraceWrite : X86_Op<"trace_write", [MemoryEffects<[MemWrite]>]> {
+  let summary = "Submit a doubleword or quadword to Processor Trace";
+  let description = [{
+    Evaluate the payload even when tracing is disabled. The processor
+    emits a PTW packet of the payload width when its trace configuration
+    permits it. The write effect accounts for the trace output buffer.
+  }];
+  let arguments = (ins X86_Address:$payload);
+  let assemblyFormat = "$payload attr-dict";
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",

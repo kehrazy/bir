@@ -6479,6 +6479,8 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return guardTransfer(b.bitAnd(privileged, allowed),
                          [&] { b.create<x86::ResetHistory>(mask); });
   }
+  case XED_ICLASS_PTWRITE:
+    return b.create<x86::TraceWrite>(readOperand(0)).getInstruction();
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));
