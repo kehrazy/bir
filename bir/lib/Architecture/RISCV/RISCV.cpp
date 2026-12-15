@@ -7,7 +7,10 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/Architecture/RISCV/RISCV.h"
+#include "RISCVDecoder.h"
 #include "bir/IR/BuiltinOps.h"
+#include "llvm/Support/Endian.h"
+#include <array>
 
 using namespace bir;
 
@@ -21,6 +24,73 @@ void RISCV::profile(llvm::FoldingSetNodeID &id, const riscv::ISA &isa,
     id.AddInteger(static_cast<unsigned>(ext));
 }
 
+/// Index ordinary instructions by major opcode, and compressed instructions
+/// by quadrant and funct3. The generated order resolves overlapping masks.
+struct RISCV::Decoder {
+  struct Pattern {
+    riscv::Opcode opcode;
+    StringRef mnemonic;
+    uint32_t mask, match;
+  };
+  std::array<SmallVector<Pattern, 0>, 32 + 3 * 8> groups;
+  bool available = false;
+
+  static unsigned getGroup(uint32_t bits) {
+    unsigned quadrant = bits & 3;
+    if (quadrant == 3)
+      return (bits >> 2) & 31;
+    return 32 + 8 * quadrant + ((bits >> 13) & 7);
+  }
+
+  explicit Decoder(const riscv::ISA &isa) {
+    using riscv::Extension;
+    using riscv::Opcode;
+    bool embedded = isa.hasExtension(Extension::E);
+    auto add = [&](Opcode opcode, StringRef mnemonic, uint32_t mask,
+                   uint32_t match, uint32_t registerMask) {
+      if (embedded)
+        mask |= registerMask;
+      groups[getGroup(match)].push_back({opcode, mnemonic, mask, match});
+    };
+#define GET_RISCV_DECODER
+#include "bir/Architecture/RISCV/RISCVDecoder.inc"
+  }
+};
+
+RISCV::~RISCV() = default;
+
+FailureOr<RISCV::DecodedInstruction>
+RISCV::decode(ArrayRef<uint8_t> bytes, uint64_t address, Attribute view) const {
+  auto location = [&](size_t length) {
+    return ByteRangeLoc::get(getContext(), address, length, view);
+  };
+  if (!decoder->available)
+    return emitError(location(0),
+                     "RISC-V base ISA was not enabled at build time");
+  // The first parcel determines the size. Instruction parcels are always
+  // little-endian, independently of the data memory byte order.
+  if (bytes.size() < 2)
+    return emitError(location(bytes.size()),
+                     "incomplete RISC-V instruction parcel");
+  uint32_t bits = llvm::support::endian::read16le(bytes.data());
+  unsigned size = 2;
+  if ((bits & 3) == 3) {
+    if ((bits & 31) == 31)
+      return emitError(location(2), "unsupported RISC-V instruction length");
+    if (bytes.size() < 4)
+      return emitError(location(bytes.size()),
+                       "incomplete 32-bit RISC-V instruction");
+    bits = llvm::support::endian::read32le(bytes.data());
+    size = 4;
+  }
+  ByteRangeLoc loc = location(size);
+  for (const auto &pattern : decoder->groups[Decoder::getGroup(bits)])
+    if ((bits & pattern.mask) == pattern.match)
+      return DecodedInstruction{this, loc, pattern.opcode, pattern.mnemonic,
+                                bits};
+  return emitError(loc, "invalid instruction for the selected RISC-V ISA");
+}
+
 static constexpr llvm::StringLiteral abiNames[] = {
     "zero", "ra", "sp", "gp", "tp",  "t0",  "t1", "t2", "s0", "s1", "a0",
     "a1",   "a2", "a3", "a4", "a5",  "a6",  "a7", "s2", "s3", "s4", "s5",
@@ -28,6 +98,7 @@ static constexpr llvm::StringLiteral abiNames[] = {
 
 RISCV::RISCV(BIRContext *context, riscv::ISA isa, riscv::Features features)
     : Architecture("riscv", context, TypeID::get<RISCV>()), isa(std::move(isa)),
+      decoder(std::make_unique<Decoder>(this->isa)),
       registers(this->isa.getNumRegisters() - 1) {
   IntegerType type = IntegerType::get(context, this->isa.getXLen());
   for (auto [index, reg] : llvm::enumerate(registers))

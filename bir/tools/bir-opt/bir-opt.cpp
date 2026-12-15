@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/Architecture/Python/Python.h"
+#include "bir/Architecture/RISCV/IL/RISCV.h"
 #include "bir/Architecture/RISCV/RISCVOptions.h"
 #include "bir/Architecture/X86/X86Options.h"
 #include "bir/Dialect/SCF/IR/SCFOps.h"
@@ -41,6 +42,7 @@ int main(int argc, char **argv) {
 #endif
     registerSCFDialect(registry);
     registerVectorDialect(registry);
+    registerRISCVDialect(registry);
     registerX86Dialect(registry);
     registerPythonDialect(registry);
     return architecture.addToRegistry(registry, loc);

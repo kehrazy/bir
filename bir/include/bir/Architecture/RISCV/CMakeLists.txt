@@ -23,3 +23,5 @@ add_custom_command(
   DEPENDS "${generator}" ${opcode_inputs}
   VERBATIM)
 add_custom_target(BIRRISCVDecoderGen DEPENDS RISCVDecoder.inc)
+
+add_subdirectory(IL)

@@ -1,4 +1,5 @@
 llvm_add_library(BIRRISCV
+  IL/RISCV.cpp
   ISA.cpp
   RISCV.cpp
 
@@ -8,7 +9,10 @@ llvm_add_library(BIRRISCV
   DEPENDS
   BIRArchitectureIncGen
   BIRBuiltinOpsIncGen
+  BIRRISCVDecoderGen
   BIRRISCVEnumsIncGen
+  BIRRISCVIncGen
+  BIRSideEffectInterfacesIncGen
 
   LINK_LIBS PUBLIC
   BIRIR

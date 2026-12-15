@@ -538,21 +538,40 @@ gentbl_cc_library(
     deps = ["//mlir:OpBaseTdFiles"],
 )
 
+gentbl_cc_library(
+    name = "RISCVIncGen",
+    tbl_outs = {
+        "include/bir/Architecture/RISCV/IL/RISCVOps.h.inc": ["-gen-op-decls"],
+        "include/bir/Architecture/RISCV/IL/RISCVOps.cpp.inc": ["-gen-op-defs"],
+    },
+    tblgen = ":bir-tblgen",
+    td_file = "include/bir/Architecture/RISCV/IL/RISCV.td",
+    deps = [
+        ":OpBaseTdFiles",
+        ":SideEffectInterfacesTdFiles",
+    ],
+)
+
 cc_library(
     name = "RISCV",
     srcs = [
+        "lib/Architecture/RISCV/IL/RISCV.cpp",
         "lib/Architecture/RISCV/ISA.cpp",
         "lib/Architecture/RISCV/RISCV.cpp",
+        "lib/Architecture/RISCV/RISCVDecoder.h",
     ],
     hdrs = [
+        "include/bir/Architecture/RISCV/IL/RISCV.h",
         "include/bir/Architecture/RISCV/ISA.h",
         "include/bir/Architecture/RISCV/RISCV.h",
     ],
     includes = ["include"],
+    textual_hdrs = [":RISCVDecoderGen"],
     deps = [
         ":ArchitectureIncGen",
         ":IR",
         ":RISCVEnumsIncGen",
+        ":RISCVIncGen",
         "//llvm:Support",
     ],
 )
