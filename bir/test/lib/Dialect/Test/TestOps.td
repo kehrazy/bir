@@ -441,3 +441,13 @@ def FormatCustomDirectiveResultsWithTypeRefs :
     attr-dict
   }];
 }
+
+def FormatOperandListsOp : TEST_Op<"format_operand_lists",
+    [AttrSizedOperandSegments]> {
+  let arguments = (ins Variadic<AnyValue>:$args, Variadic<AnyValue>:$indices,
+                       Variadic<AnyValue>:$params, Variadic<AnyValue>:$captures);
+  let assemblyFormat = [{
+    custom<OperandLists>($args, $indices, $params, $captures)
+    attr-dict-with-keyword `:` functional-type(operands, results)
+  }];
+}

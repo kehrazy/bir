@@ -110,6 +110,34 @@ static void printCustomDirectiveWithTypeRefs(OpAsmPrinter &printer,
   printCustomDirectiveResults(printer, op, first, optional, rest);
 }
 
+static ParseResult parseOperandLists(
+    OpAsmParser &parser,
+    llvm::SmallVectorImpl<OpAsmParser::UnresolvedOperand> &args,
+    llvm::SmallVectorImpl<OpAsmParser::UnresolvedOperand> &indices,
+    llvm::SmallVectorImpl<OpAsmParser::UnresolvedOperand> &params,
+    llvm::SmallVectorImpl<OpAsmParser::UnresolvedOperand> &captures) {
+  using Delimiter = OpAsmParser::Delimiter;
+  return failure(
+      parser.parseOperandList(args, Delimiter::OptionalParen) ||
+      parser.parseOperandList(indices, Delimiter::OptionalSquare) ||
+      parser.parseOperandList(params, Delimiter::OptionalLessGreater) ||
+      parser.parseOperandList(captures, Delimiter::OptionalBraces));
+}
+
+static void printOperandLists(OpAsmPrinter &printer, Instruction *,
+                              OperandRange args, OperandRange indices,
+                              OperandRange params, OperandRange captures) {
+  auto printList = [&](OperandRange values, char open, char close) {
+    printer << open;
+    printer.printOperands(values, /*printType=*/false);
+    printer << close;
+  };
+  printList(args, '(', ')');
+  printList(indices, '[', ']');
+  printList(params, '<', '>');
+  printList(captures, '{', '}');
+}
+
 static ParseResult parseCustomDirectiveAttributes(OpAsmParser &parser,
                                                   IntegerAttr &attr,
                                                   IntegerAttr &optAttr) {

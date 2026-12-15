@@ -254,3 +254,28 @@ nop {shape = #test.decimal_shape<18446744073709551616>}
 
 // expected-error @+1 {{mismatched type references}}
 test.format_type_refs : i8, f32 -> i2 type_refs_capture : i8 -> i2
+
+// -----
+
+// expected-error @+1 {{expected ')' in operand list}}
+test.format_operand_lists (a]
+
+// -----
+
+// expected-error @+1 {{expected ']' in operand list}}
+test.format_operand_lists [a)
+
+// -----
+
+// expected-error @+1 {{expected '>' in operand list}}
+test.format_operand_lists <a)
+
+// -----
+
+// expected-error @+1 {{expected '}' in operand list}}
+test.format_operand_lists {a)
+
+// -----
+
+// expected-error @+1 {{expected 2 operand types, got 1}}
+test.format_operand_lists (a)[b] : (i32) -> ()
