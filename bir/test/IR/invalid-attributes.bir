@@ -1,0 +1,59 @@
+// RUN: bir-opt --split-input-file --verify-diagnostics %s
+
+// expected-error @+1 {{unknown attribute '#test.no_such_attr'}}
+nop {x = #test.no_such_attr<4>}
+
+// -----
+
+// expected-error @+1 {{unknown type '!test.no_such_type'}}
+nop {x = !test.no_such_type<4>}
+
+// -----
+
+// expected-error @+1 {{unbalanced '(' character in pretty dialect name}}
+nop {x = !test.width<32(>}
+
+// -----
+
+// expected-error @+1 {{unbalanced '[' character in pretty dialect name}}
+nop {x = #test.enum<Case0[>]}>
+
+// -----
+
+// expected-error @+1 {{unexpected token in dialect attribute}}
+nop {x = #test<enum<Case0>more>}
+
+// -----
+
+// expected-error @+1 {{unexpected token in dialect type}}
+nop {x = !test<width<32>more>}
+
+// -----
+
+// expected-error @+1 {{hexadecimal float literal should not have a leading minus}}
+nop {x = -0xFF : f32}
+
+// -----
+
+// expected-error @+1 {{hexadecimal float constant out of range for type}}
+nop {x = 0x10000 : f16}
+
+// -----
+
+// expected-error @+1 {{@ identifier expected to start with letter or '_'}}
+nop {x = @}
+
+// -----
+
+// expected-error @+1 {{expected three consecutive dots for an ellipsis}}
+nop {x = ..}
+
+// -----
+
+// expected-error @+1 {{expected attribute value}}
+nop {x = ...}
+
+// -----
+
+// expected-error @+1 {{unknown escape in string literal}}
+nop {x = "a\q"}
