@@ -1,0 +1,28 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# State comes from the first source. The second supplies one key word
+# per round. Both transforms use the same byte substitution.
+# CHECK: xmm0 =
+# CHECK-SAME: load(xmm1)
+# CHECK-SAME: mask = array<i64: 0>
+# CHECK-SAME: ctpop(vector.broadcast(bitcast(vector.shuffle(bitcast([[SBOX:[0-9]+]] : i2048)
+# CHECK-SAME: load(xmm2)
+# CHECK-SAME: vector.broadcast(bitcast(-8987367376{{[0-9]+}} : i1024)
+# CHECK-NEXT: xmm0 =
+# CHECK-SAME: vector.shuffle(bitcast([[SBOX]] : i2048)
+# CHECK-SAME: vector.broadcast(bitcast(-6732536631{{[0-9]+}} : i1024)
+c4 e2 72 da c2
+c4 e2 73 da c2
+
+# Wider forms advance independent 128-bit states.
+# CHECK-NEXT: ymm0 =
+# CHECK-SAME: mask = array<i64: 0, 4>
+# CHECK-SAME: load([load(rax)] : vector<8xi32>)
+# CHECK-SAME: mask = array<i64: 0, 1, 4, 5, 2, 3, 6, 7>
+# CHECK-NEXT: zmm22 =
+# CHECK-SAME: load(zmm23)
+# CHECK-SAME: mask = array<i64: 0, 4, 8, 12>
+# CHECK-SAME: load(zmm24)
+# CHECK-SAME: mask = array<i64: 0, 1, 8, 9, 2, 3, 10, 11, 4, 5, 12, 13, 6, 7, 14, 15>
+c4 e2 77 da 00
+62 82 46 40 da f0

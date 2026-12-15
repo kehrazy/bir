@@ -510,3 +510,79 @@ Instruction *X86::Lifter::liftSM3Rounds() {
   }
   return writeOperand(0, packWords(b, s.f, s.e, s.b, s.a));
 }
+
+//===----------------------------------------------------------------------===//
+// SM4
+//===----------------------------------------------------------------------===//
+
+/// SM4 surrounds inversion in GF(256) with the same affine transformation
+/// on each side. Here x generates the field modulo x^8+x^7+x^6+x^5+x^4+x^2+1.
+static constexpr auto sm4SBox = [] {
+  constexpr auto inverses = getFieldInverses(
+      [](unsigned x) { return (x << 1) ^ ((x & 0x80) ? 0x1f5 : 0); });
+  auto affine = [](uint8_t x) -> uint8_t {
+    return x ^ llvm::rotl(x, 1) ^ llvm::rotl(x, 3) ^ llvm::rotl(x, 6) ^
+           llvm::rotl(x, 7) ^ 0xd3;
+  };
+  std::array<uint8_t, 256> table = {};
+  for (unsigned i = 0; i != 256; ++i)
+    table[i] = affine(inverses[affine(i)]);
+  return table;
+}();
+
+/// Represent L and L' as binary matrices so each round consumes its
+/// substitution once, independently of the number of rotations.
+static APInt getSM4Matrix(bool keySchedule) {
+  APInt matrix(32 * 32, 0);
+  constexpr unsigned keyRotations[] = {0, 13, 23};
+  constexpr unsigned dataRotations[] = {0, 2, 10, 18, 24};
+  auto rotations =
+      keySchedule ? ArrayRef(keyRotations) : ArrayRef(dataRotations);
+  for (unsigned bit = 0; bit != 32; ++bit)
+    for (unsigned shift : rotations)
+      matrix.setBit(32 * ((bit + shift) % 32) + bit);
+  return matrix;
+}
+
+Instruction *X86::Lifter::liftSM4Rounds(bool keySchedule) {
+  // Process corresponding words of independent 128-bit blocks together.
+  Value input = readOperand(0);
+  Value keys = readOperand(1);
+  unsigned blocks = operands.vectorType.getShape().front() / 4;
+  auto bytes = b.getVectorType({4 * blocks}, b.getI8Type());
+  auto words = b.getVectorType({blocks}, b.getI32Type());
+  auto column = [&](Value data, unsigned i) -> Value {
+    SmallVector<int64_t, 4> indices;
+    for (unsigned j = 0; j != blocks; ++j)
+      indices.push_back(4 * j + i);
+    return b.create<vector::Shuffle>(data, b.constant(data.getType(), 0),
+                                     indices);
+  };
+
+  APInt table = packBytes(sm4SBox);
+  APInt matrix = getSM4Matrix(keySchedule);
+  std::array<Value, 4> state;
+  for (unsigned i = 0; i != 4; ++i)
+    state[i] = column(input, i);
+  for (unsigned i = 0; i != 4; ++i) {
+    Value x =
+        xorThree(b, state[(i + 1) % 4], state[(i + 2) % 4], state[(i + 3) % 4]);
+    Value sum = b.bitXor(x, column(keys, i));
+    Value sub = lookupBytes(b, b.bitcast(bytes, sum), table);
+    Value transformed = b.bitcast(words, transformColumns(b, sub, matrix));
+    state[i] = b.bitXor(state[i], transformed);
+  }
+
+  // Pack adjacent columns, then interleave the pairs in block order.
+  auto interleave = [&](Value x, Value y, unsigned stride) -> Value {
+    SmallVector<int64_t, 16> indices;
+    for (unsigned i = 0; i != blocks; ++i)
+      for (unsigned group : {i, i + blocks})
+        for (unsigned j = 0; j != stride; ++j)
+          indices.push_back(group * stride + j);
+    return b.create<vector::Shuffle>(x, y, indices);
+  };
+  Value low = interleave(state[0], state[1], 1);
+  Value high = interleave(state[2], state[3], 1);
+  return writeOperand(0, interleave(low, high, 2));
+}
