@@ -1,0 +1,22 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s --check-prefix=LONG
+# RUN: bir-lift --mode=legacy32 --hex %s | bir-opt --arch=x86 --mode=legacy32 --verify-roundtrip | FileCheck %s --check-prefix=LEGACY
+
+# The two capabilities occupy different bit ranges. A bad scope
+# fails before the descriptor is accessed, so pass a reference.
+# LONG: x86.invalidate_ept(load(vmcs), trunc(load(rdx)) : i2, load(rdx) u< 4
+# LONG-SAME: load(x86.msr(1164 : i32) : ref<i64>) u>> 24 & 6
+# LONG-SAME: : i1, [load(rbx)] : i128)
+# LONG-NEXT: scf.if (trunc(x86.invalidate_ept(
+# LEGACY: x86.invalidate_ept(load(vmcs), trunc(load(edx)) : i2, load(edx) u< 4
+# LEGACY-SAME: : i1, [load(dsbase) + load(ebx)] : i128)
+66 0f 38 80 13
+72 02
+
+# LONG: x86.invalidate_vpid(load(vmcs), trunc(load(rsi)) : i2, load(rsi) u< 4
+# LONG-SAME: load(x86.msr(1164 : i32) : ref<i64>) u>> 40 & 15
+# LONG-SAME: : i1, [load(rcx)] : i128)
+# LONG-NEXT: scf.if (trunc(x86.invalidate_vpid({{.*}}) u>> 1) : i1)
+# LEGACY: x86.invalidate_vpid(load(vmcs), trunc(load(esi)) : i2, load(esi) u< 4
+# LEGACY-SAME: : i1, [load(dsbase) + load(ecx)] : i128)
+66 0f 38 81 31
+74 02

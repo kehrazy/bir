@@ -6586,6 +6586,9 @@ FailureOr<Instruction *> X86::Lifter::lift() {
                                 readOperand(0), source)
         .getInstruction();
   }
+  case XED_ICLASS_INVEPT:
+  case XED_ICLASS_INVVPID:
+    return liftVMXInvalidation();
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));

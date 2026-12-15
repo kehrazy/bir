@@ -59,6 +59,7 @@ private:
   Value getCacheLineAddress();
   Instruction *writeEDXEAX(Value value, Value auxiliary = {});
   Instruction *liftMSR(bool write, bool user);
+  Instruction *liftVMXInvalidation();
   Instruction *liftVMCSPointer();
   Instruction *liftSendUserInterrupt();
   void postUserInterrupt(Value target, Value descriptor);

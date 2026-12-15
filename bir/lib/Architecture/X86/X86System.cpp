@@ -1297,3 +1297,25 @@ Instruction *X86::Lifter::liftVMCSPointer() {
   }
   return b.store(arch.vmcs, next);
 }
+
+Instruction *X86::Lifter::liftVMXInvalidation() {
+  bool ept = inst.getIClass() == XED_ICLASS_INVEPT;
+  Value kind = readOperand(0);
+  Value scope = b.trunc(b.getI2Type(), kind);
+  // IA32_VMX_EPT_VPID_CAP assigns one bit per supported scope,
+  // starting at bit 24 for EPT and bit 40 for VPID. Check the full
+  // register before using the two-bit selector to index the bitmap.
+  Value caps = loadMSR(0x48c);
+  Value field = b.lshr(caps, b.constant(b.getI64Type(), ept ? 24 : 40));
+  Value mask = b.bitAnd(field, b.constant(b.getI64Type(), ept ? 6 : 15));
+  Value selected = b.lshr(mask, b.zext(b.getI64Type(), scope));
+  Value enabled = b.bitAnd(b.ult(kind, b.constant(kind.getType(), 4)),
+                           b.trunc(b.getI1Type(), selected));
+  Value current = b.load(inst.arch->vmcs);
+  Value descriptor = getInputStorage(1);
+  if (ept)
+    return b.create<x86::InvalidateEPT>(b.getI2Type(), current, scope, enabled,
+                                        descriptor);
+  return b.create<x86::InvalidateVPID>(b.getI2Type(), current, scope, enabled,
+                                       descriptor);
+}

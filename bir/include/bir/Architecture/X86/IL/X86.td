@@ -1078,6 +1078,39 @@ def X86_WriteVMCS : X86_VMXOp<"write_vmcs", [
   let assemblyFormat = "`(` $current `,` $field `,` $source `)` attr-dict";
 }
 
+class X86_VMXInvalidation<string name> : X86_VMXOp<name, [
+    PredOpTrait<"expected a reference to a 128-bit descriptor",
+      SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($descriptor.getType())",
+                  Bits<128>.predicate>>]> {
+  // A disabled scope reports VMfail before reading the descriptor.
+  let arguments = (ins Bits<64>:$current, Bits<2>:$scope, Bits<1>:$enabled,
+                       BIR_Ref:$descriptor);
+  let assemblyFormat = [{
+    `(` $current `,` $scope `,` $enabled `,` $descriptor `)` attr-dict
+  }];
+}
+
+def X86_InvalidateEPT : X86_VMXInvalidation<"invalidate_ept"> {
+  let summary = "Invalidate translations derived from extended page tables";
+  let description = [{
+    Scope one validates the EPT pointer in the descriptor's low qword
+    and invalidates mappings associated with its page frame. Scope two
+    invalidates mappings for all EPT pointers. An unsupported scope or
+    invalid pointer reports VMfail without invalidating translations.
+  }];
+}
+
+def X86_InvalidateVPID : X86_VMXInvalidation<"invalidate_vpid"> {
+  let summary = "Invalidate translations tagged with a virtual processor ID";
+  let description = [{
+    Bits 63:16 of the descriptor must be clear. Scope two invalidates
+    all nonzero VPIDs. Other scopes require a nonzero low word. Scope
+    zero selects one canonical address from the high qword. Scopes one
+    and three select one VPID, with scope three retaining global entries.
+    Invalid descriptors and unsupported scopes report VMfail.
+  }];
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",
