@@ -226,6 +226,7 @@ private:
   Instruction *liftMLDSAButterfly();
   Instruction *liftLoadWrappingKey();
   Instruction *liftEncodeKey();
+  Instruction *liftHandleAES(bool decrypt);
   Instruction *liftCRC32();
   std::pair<Value, Value> broadcastRowsAndColumns(Value lhs, Value rhs);
   Instruction *liftConflict();

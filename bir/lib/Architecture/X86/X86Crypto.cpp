@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "X86Lift.h"
+#include "bir/Dialect/SCF/IR/SCFOps.h"
 #include "bir/Dialect/Vector/IR/VectorOps.h"
 #include "bir/IR/BuiltinOps.h"
 #include "llvm/ADT/bit.h"
@@ -722,5 +723,43 @@ Instruction *X86::Lifter::liftEncodeKey() {
     dests.push_back(arch.rflags);
     values.push_back(mergeArithmeticFlags(b.constant(b.getI64Type(), 0)));
     b.parallelStore(dests, values);
+  });
+}
+
+Instruction *X86::Lifter::liftHandleAES(bool decrypt) {
+  // The memory operand precedes the implicit registers on the wide
+  // forms and follows the explicit register on the single-block forms.
+  unsigned count = operands.outputs.size();
+  Value handle = readOperand(count == 1 ? 1 : 0);
+  auto block = b.getIntegerType(128);
+  Value metadata = b.trunc(block, handle);
+  bool aes256 = cast<IntegerType>(handle.getType()).getWidth() == 512;
+
+  // Check the reserved bits and key type in one comparison. A set
+  // direction restriction disallows the corresponding transformation.
+  unsigned permitted = inst.arch->getKeyRestrictions() & ~(decrypt ? 4u : 2u);
+  Value mask = b.constant(b.getIntegerAttr(block, ~APInt(128, permitted)));
+  Value expected = b.constant(block, aes256 ? 1 << 24 : 0);
+  Value legal = b.eq(b.bitAnd(metadata, mask), expected);
+  Value supervisor = b.eq(getPrivilegeLevel(), b.constant(b.getI2Type(), 0));
+  Value unrestricted =
+      b.eq(b.trunc(b.getI1Type(), metadata), b.constant(b.getI1Type(), 0));
+  Value allowed = b.bitAnd(legal, b.bitOr(supervisor, unrestricted));
+
+  SmallVector<Value, 8> destinations, inputs;
+  for (auto dest : operands.outputs) {
+    destinations.push_back(getStorage(dest));
+    inputs.push_back(b.load(destinations.back()));
+  }
+  SmallVector<Type, 8> types(count, block);
+  auto op = b.create<x86::CryptWithHandle>(
+      b.getI1Type(), types, handle, allowed, inputs,
+      decrypt ? b.getUnitAttr() : UnitAttr());
+  Value accepted = b.eq(op.getRejected(), b.constant(b.getI1Type(), 0));
+  return b.create<scf::If>(accepted, [&](OpBuilder &, Location) {
+    if (count == 1)
+      b.store(destinations.front(), op.getTransformed().front());
+    else
+      b.parallelStore(destinations, op.getTransformed());
   });
 }

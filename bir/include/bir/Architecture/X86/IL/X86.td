@@ -1482,6 +1482,42 @@ def X86_WrapKey : X86_Op<"wrap_key", [
   let assemblyFormat = "`(` $key `,` $metadata `)` `:` type($ciphertext) attr-dict";
 }
 
+def X86_KeyHandle : Type<Or<[Bits<384>.predicate, Bits<512>.predicate]>,
+                         "384- or 512-bit Key Locker handle", "::bir::IntegerType">;
+
+def X86_HandleFlags : FlagWriteAttr<X86, "HandleFlags", "handle_flags",
+    [X86_CF, X86_PF, X86_AF, X86_ZF, X86_SF, X86_OF]> {
+  let summary = "Report handle rejection in ZF and clear the other arithmetic flags";
+}
+
+def X86_CryptWithHandle : X86_Op<"crypt_with_handle", [
+    MemoryEffects<[MemRead<X86_WrappingKey>]>, FlagsInterface,
+    RangedTypesMatchWith<"expected one result per input block",
+                         "blocks", "transformed",
+                         "llvm::make_range($_self.begin(), $_self.end())">]> {
+  let summary = "Transform one or eight AES blocks using an authenticated handle";
+  let description = [{
+    Reject disallowed metadata before authenticating the handle under
+    the processor's internal wrapping key. A 384-bit handle selects
+    AES-128 and a 512-bit handle selects AES-256. Authenticate once
+    for all blocks. The key stays internal to the processor. On failure
+    set the first result and suppress all destination writes.
+  }];
+  let arguments = (ins X86_KeyHandle:$handle, Bits<1>:$allowed,
+                       Variadic<Bits<128>>:$blocks, BIR_UnitAttr:$decrypt);
+  let results = (outs Bits<1>:$rejected, Variadic<Bits<128>>:$transformed);
+  let assemblyFormat = [{
+    (`decrypt` $decrypt^)? `(` $handle `,` $allowed `,`
+    custom<AESBlocks>($blocks, type($blocks)) `)` attr-dict
+  }];
+  let hasVerifier = 1;
+  let extraClassDeclaration = [{
+    ::bir::FlagWriteAttrInterface getFlagsAttr() {
+      return HandleFlagsAttr::get(getContext());
+    }
+  }];
+}
+
 def X86_CPUID : X86_Op<"cpuid", [NoMemoryEffect]> {
   let summary = "Query processor identification and feature information";
   let description = [{

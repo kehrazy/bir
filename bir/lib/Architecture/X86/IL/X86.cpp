@@ -16,6 +16,26 @@
 #define GET_ATTRDEF_CLASSES
 #include "bir/Architecture/X86/IL/X86Attributes.cpp.inc"
 
+namespace bir::x86 {
+/// The operand count determines the result count. Every AES block
+/// has the same width, including for a 256-bit key.
+static ParseResult
+parseAESBlocks(OpAsmParser &parser,
+               llvm::SmallVectorImpl<OpAsmParser::UnresolvedOperand> &blocks,
+               llvm::SmallVectorImpl<Type> &types) {
+  if (parser.parseOperandList(blocks))
+    return failure();
+  types.assign(blocks.size(), parser.getBuilder().getIntegerType(128));
+  return success();
+}
+
+template <typename TypeRange>
+static void printAESBlocks(OpAsmPrinter &printer, Instruction *,
+                           OperandRange blocks, TypeRange) {
+  printer.printOperands(blocks, /*printType=*/false);
+}
+} // namespace bir::x86
+
 #define GET_OP_CLASSES
 #include "bir/Architecture/X86/IL/X86Ops.cpp.inc"
 
@@ -363,6 +383,28 @@ static FailureOr<Value> materializeFlagBits(FlagWriteAttrInterface flags,
   ImplicitLocOpBuilder b(producer->getLoc(), builder);
   return x86::buildCondition(b, condition, [&](Attribute flag) {
     return x86::extractFlag(b, producer->getResult(result), flag);
+  });
+}
+
+LogicalResult x86::CryptWithHandle::verify() {
+  if (getBlocks().size() != 1 && getBlocks().size() != 8)
+    return emitOpError("expected one or eight AES blocks");
+  return success();
+}
+
+bool x86::HandleFlagsAttr::supportsProducer(Instruction *producer) const {
+  return producer && isa<CryptWithHandle>(producer);
+}
+
+FailureOr<Value> x86::HandleFlagsAttr::materializeCondition(
+    OpBuilder &builder, Instruction *producer, Attribute condition) const {
+  if (!canMaterialize(*this, builder, producer, condition))
+    return failure();
+  ImplicitLocOpBuilder b(producer->getLoc(), builder);
+  return buildCondition(b, condition, [&](Attribute flag) -> Value {
+    if (isa<ZFAttr>(flag))
+      return cast<CryptWithHandle>(producer).getRejected();
+    return b.constant(b.getI1Type(), 0);
   });
 }
 

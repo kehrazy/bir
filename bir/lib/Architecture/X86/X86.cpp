@@ -206,6 +206,14 @@ ControlFlow X86::DecodedInstruction::getControlFlow() const {
   case XED_ICLASS_VMLOAD:
   case XED_ICLASS_VMSAVE:
   case XED_ICLASS_VMFUNC:
+  case XED_ICLASS_AESENC128KL:
+  case XED_ICLASS_AESENC256KL:
+  case XED_ICLASS_AESDEC128KL:
+  case XED_ICLASS_AESDEC256KL:
+  case XED_ICLASS_AESENCWIDE128KL:
+  case XED_ICLASS_AESENCWIDE256KL:
+  case XED_ICLASS_AESDECWIDE128KL:
+  case XED_ICLASS_AESDECWIDE256KL:
   case XED_ICLASS_ENCODEKEY128:
   case XED_ICLASS_ENCODEKEY256:
   case XED_ICLASS_LOADIWKEY:
@@ -677,6 +685,10 @@ static bool isImplicitDataOperand(const xed_decoded_inst_t *inst,
            xed_reg_class(xed_decoded_inst_get_reg(inst, kind)) ==
                XED_REG_CLASS_GPR;
   };
+  if (xed_decoded_inst_get_category(inst) == XED_CATEGORY_KEYLOCKER_WIDE)
+    return xed_operand_is_register(kind) &&
+           xed_reg_class(xed_decoded_inst_get_reg(inst, kind)) ==
+               XED_REG_CLASS_XMM;
   if (isStringOperation(inst)) {
     // The address and segment registers are part of the memory operands.
     // Keep the references, data registers and optional repeat count.

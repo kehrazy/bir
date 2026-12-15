@@ -5459,6 +5459,16 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_ENCODEKEY128:
   case XED_ICLASS_ENCODEKEY256:
     return liftEncodeKey();
+  case XED_ICLASS_AESENC128KL:
+  case XED_ICLASS_AESENC256KL:
+  case XED_ICLASS_AESENCWIDE128KL:
+  case XED_ICLASS_AESENCWIDE256KL:
+    return liftHandleAES(/*decrypt=*/false);
+  case XED_ICLASS_AESDEC128KL:
+  case XED_ICLASS_AESDEC256KL:
+  case XED_ICLASS_AESDECWIDE128KL:
+  case XED_ICLASS_AESDECWIDE256KL:
+    return liftHandleAES(/*decrypt=*/true);
   case XED_ICLASS_CRC32:
     return liftCRC32();
   case XED_ICLASS_PCLMULQDQ:
