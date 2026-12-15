@@ -16,13 +16,11 @@ file(GLOB_RECURSE opcode_inputs CONFIGURE_DEPENDS
   "${opcodes_dir}/extensions/*"
   "${opcodes_dir}/src/riscv_opcodes/*.py")
 set(generator "${BIR_SOURCE_DIR}/utils/gen-riscv.py")
-set(BIR_RISCV_OP_GROUPS
-  Atomic Float FloatConvert Packed PackedPair PackedWide PackedWord
-  ScalarCrypto System Tile VectorCrypto VectorFixed VectorFP VectorInteger
-  VectorMemory)
 set(source_dir "${BIR_BINARY_DIR}/lib/Architecture/RISCV/IL")
 set(riscv_outputs RISCVDecoder.inc)
-foreach(group IN LISTS BIR_RISCV_OP_GROUPS)
+foreach(index RANGE 0 7)
+  set(group "RISCVExtension${index}")
+  list(APPEND BIR_RISCV_OP_SHARDS ${group})
   list(APPEND riscv_outputs "IL/${group}.td")
   list(APPEND riscv_sources "${source_dir}/${group}.cpp")
 endforeach()
@@ -30,8 +28,8 @@ add_custom_command(
   OUTPUT ${riscv_outputs} ${riscv_sources}
   COMMAND "${Python3_EXECUTABLE}" -B "${generator}"
           "--bases=${BIR_RISCV_BASES}" "--extensions=${BIR_RISCV_EXTENSIONS}"
-          --dependencies=RISCVExtensions.txt "--source-dir=${source_dir}"
-          -o RISCVDecoder.inc
+          --dependencies=RISCVExtensions.txt -o RISCVDecoder.inc
+          --sources ${riscv_sources}
   DEPENDS RISCVExtensions.txt "${generator}" ${opcode_inputs}
   VERBATIM)
 add_custom_target(BIRRISCVDecoderGen

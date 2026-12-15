@@ -513,25 +513,9 @@ string_list_flag(
     build_setting_default = ["all"],
 )
 
-RISCV_OP_GROUPS = [
-    "Tile",
-    "Packed",
-    "PackedPair",
-    "PackedWide",
-    "PackedWord",
-    "System",
-    "Float",
-    "FloatConvert",
-    "ScalarCrypto",
-    "Atomic",
-    "VectorInteger",
-    "VectorFP",
-    "VectorMemory",
-    "VectorCrypto",
-    "VectorFixed",
-]
+RISCV_OP_SHARDS = ["RISCVExtension%d" % index for index in range(8)]
 
-RISCV_OP_SRCS = ["lib/Architecture/RISCV/IL/" + group + ".cpp" for group in RISCV_OP_GROUPS]
+RISCV_OP_SRCS = ["lib/Architecture/RISCV/IL/" + group + ".cpp" for group in RISCV_OP_SHARDS]
 
 riscv_decoder(
     name = "RISCVDecoderGen",
@@ -541,7 +525,7 @@ riscv_decoder(
     extensions = ":riscv_extensions",
     generator = "utils/gen-riscv.py",
     opcodes = "//bir/third-party:riscv_opcodes",
-    operations = ["include/bir/Architecture/RISCV/IL/" + group + ".td" for group in RISCV_OP_GROUPS],
+    operations = ["include/bir/Architecture/RISCV/IL/" + group + ".td" for group in RISCV_OP_SHARDS],
     sources = RISCV_OP_SRCS,
 )
 
@@ -588,7 +572,7 @@ gentbl_cc_library(
             ":SideEffectInterfacesTdFiles",
         ],
     )
-    for group in ["RISCV"] + RISCV_OP_GROUPS
+    for group in ["RISCV"] + RISCV_OP_SHARDS
 ]
 
 workspace_root(name = "workspace_root")
@@ -622,7 +606,7 @@ cc_library(
         ":RISCVIncGen",
         ":SCF",
         "//llvm:Support",
-    ] + [":" + group + "IncGen" for group in RISCV_OP_GROUPS],
+    ] + [":" + group + "IncGen" for group in RISCV_OP_SHARDS],
 )
 
 td_library(

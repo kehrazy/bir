@@ -112,23 +112,6 @@ VECTOR_SOURCES = (
     "zvksed",
     "zvksh",
 )
-GROUPS = [
-    "Tile",
-    "Packed",
-    "PackedPair",
-    "PackedWide",
-    "PackedWord",
-    "System",
-    "Float",
-    "FloatConvert",
-    "ScalarCrypto",
-    "Atomic",
-    "VectorInteger",
-    "VectorFP",
-    "VectorMemory",
-    "VectorCrypto",
-    "VectorFixed",
-]
 HEADER = "// Generated from riscv-opcodes by gen-riscv.py. Do not edit."
 X = "RISCV_XLen"
 V = "RISCV_VReg"
@@ -157,7 +140,6 @@ class Operand:
 class Operation:
     """One named ODS operation and the expressions supplying its arguments."""
 
-    group: str
     name: str
     description: str
     operands: list[Operand] = field(default_factory=list)
@@ -250,7 +232,6 @@ SIZES = {"b": 8, "h": 16, "w": 32, "d": 64, "q": 128}
 class Expansion:
     """An encoding that expands directly into shared IL."""
 
-    group: str
     name: str
     expression: str
 
@@ -280,22 +261,15 @@ def float_op(name, record):
     short = name.removeprefix("c_").removesuffix("sp")
     if short in ("ld", "sd"):
         return Expansion(
-            "Float", name + "_pair", f"transfer(64, {str(short == 'sd').lower()}, true)"
+            name + "_pair", f"transfer(64, {str(short == 'sd').lower()}, true)"
         )
     if short in ("flh", "flw", "fld", "flq", "fsh", "fsw", "fsd", "fsq"):
         return Expansion(
-            "Float",
             name,
             f"transfer({SIZES[short[-1]]}, {str(short[1] == 's').lower()})",
         )
     parts = name.split("_")
-    group = (
-        "FloatConvert"
-        if name.startswith(("fcvt", "fmv", "fli", "fround", "fclass"))
-        else "Float"
-    )
     op = Operation(
-        group,
         name,
         "Use the indicated precision on the unboxed bit patterns. Accrue exceptions in FFLAGS when supplied.",
     )
@@ -333,19 +307,11 @@ def float_op(name, record):
     return op
 
 
-def packed_op(name, record, source):
+def packed_op(name, record):
     """Expand P register fields, including pair fields sharing a bit with funct."""
     fields = record["variable_fields"]
     pair = "p_rd_p" in fields
-    group = {
-        "rv_p": "Packed",
-        "rv64_p": "PackedWord",
-        "rv32_p": "PackedPair" if "p_rs1_p" in fields else "PackedWide",
-    }[source]
-    if name in ("rev", "sati", "usati", "srari"):
-        group = "Packed"
     op = Operation(
-        group,
         name,
         "Operate on the packed lanes of the input registers. Preserve the sticky saturation flag on non-saturating results.",
     )
@@ -406,13 +372,12 @@ def system_op(name, record):
     if name.startswith("ssamoswap"):
         return atomic_op(name, 64)
     if name.startswith("mop_"):
-        return Expansion("System", name, "writeX(imm(0))")
+        return Expansion(name, "writeX(imm(0))")
     if name == "c_mop_N":
-        return Expansion("System", name, "b.nop()")
+        return Expansion(name, "b.nop()")
     if name == "cm_jalt":
-        return Expansion("System", name, "tableJump()")
+        return Expansion(name, "tableJump()")
     op = Operation(
-        "System",
         name,
         "Preserve the architectural system operation and its implicit state.",
     )
@@ -517,7 +482,6 @@ def scalar_crypto_op(name, record):
     ):
         return None
     op = Operation(
-        "ScalarCrypto",
         name,
         "Transform XLEN-bit operands using the selected scalar bit or cryptographic operation.",
     )
@@ -545,7 +509,6 @@ def atomic_op(name, width):
     """AMOs return the sign-extended original value, even for unsigned min/max."""
     if name.startswith("wrs_"):
         op = Operation(
-            "Atomic",
             name,
             "Wait for the reservation to be invalidated or for the implementation timeout.",
         )
@@ -555,7 +518,6 @@ def atomic_op(name, width):
     size = SIZES[action[-1] if suffix in ("aq", "rl") else suffix]
     pair = size > width
     op = Operation(
-        "Atomic",
         name + ("_pair" if pair else ""),
         "Perform one atomic access with the specified acquire and release ordering. "
         "Narrow returned values are sign-extended to XLEN.",
@@ -598,7 +560,6 @@ def tile_op(name, record):
     """Tile layout is selected dynamically. Keep state as a shaped reference."""
     fields = record["variable_fields"]
     op = Operation(
-        "Tile",
         name,
         "Use MTYPE to interpret the tile state. Matrix products accumulate into the selected tile.",
     )
@@ -659,7 +620,6 @@ def vector_op(name, record):
     fp = name.startswith(("vf", "vmf")) and not name.startswith("vfirst")
     if name.startswith("vset"):
         op = Operation(
-            "VectorMemory",
             name,
             "Select VL from AVL and the requested VTYPE. Reset VSTART.",
         )
@@ -685,23 +645,10 @@ def vector_op(name, record):
         "A destination input supplies undisturbed lanes and accumulator elements."
     )
     if mem:
-        group = "VectorMemory"
         description = "Access vector elements from the base reference according to VTYPE and VSTART. Inactive lanes do not access memory."
-    elif opcode == 0x77 or name.startswith(
-        ("vclmul", "vbrev", "vrev", "vrol", "vror", "vandn", "vclz", "vctz", "vwsll")
-    ):
-        group = "VectorCrypto"
-    elif fp:
-        group = "VectorFP"
-    elif (int(record["match"], 0) >> 12) & 7 in (2, 6) or name.startswith(
-        ("vsadd", "vssub", "vssr", "vnclip")
-    ):
-        group = "VectorFixed"
-    else:
-        group = "VectorInteger"
     if whole:
         description = "Transfer whole vector registers, independently of VL and VTYPE."
-    op = Operation(group, name, description)
+    op = Operation(name, description)
     if count > 1 and "vd" in fields:
         op.setup = f"Value dest = vectorGroup(rd, {count});"
         op.arg("old", V, "b.load(dest)")
@@ -793,13 +740,14 @@ def register_mask(fields):
     return mask
 
 
-def emit_group(group, operations, directory, source_dir):
+def emit_shard(source, operations, directory):
+    group = source.stem
     with (directory / f"{group}.td").open("w", encoding="utf-8") as td:
         print(HEADER, file=td)
         print('include "bir/Architecture/RISCV/IL/RISCVBase.td"', file=td)
-        for op in operations.values():
+        for op in operations:
             op.emit_ods(td)
-    with (source_dir / f"{group}.cpp").open("w", encoding="utf-8") as out:
+    with source.open("w", encoding="utf-8") as out:
         print(HEADER, file=out)
         if not operations:
             return
@@ -807,7 +755,7 @@ def emit_group(group, operations, directory, source_dir):
         prefix = "bir/Architecture/RISCV/IL/" + group + "Ops"
         for suffix in ("h", "cpp"):
             print(f'#define GET_OP_CLASSES\n#include "{prefix}.{suffix}.inc"', file=out)
-        for op in operations.values():
+        for op in operations:
             if isinstance(op, Operation) and op.returns_control:
                 print(
                     f"bir::ControlFlow bir::riscv::{op.cpp_name}::getControlFlow() {{ return ControlFlow::getReturn(); }}",
@@ -829,8 +777,8 @@ struct {group}Lifter : ExtensionLifter {{
     switch (inst.opcode) {{""",
             file=out,
         )
-        for name, op in operations.items():
-            print(f"    case Opcode::{name.upper()}: {{", file=out)
+        for op in operations:
+            print(f"    case Opcode::{op.name.upper()}: {{", file=out)
             if isinstance(op, Operation) and op.setup:
                 print(f"      {op.setup}", file=out)
             print(f"      return {op.build()};\n    }}", file=out)
@@ -850,11 +798,11 @@ Instruction *lift{group}(const RISCV::DecodedInstruction &inst, OpBuilder &b) {{
         )
 
 
-def generate(output, directory, source_dir, bases, extensions):
+def generate(output, directory, sources, bases, extensions):
     # Keep identifiers for the handwritten base lifter stable in reduced builds.
     opcodes = set()
     groups = defaultdict(list)
-    operations = defaultdict(dict)
+    operations = {}
     widths = sorted({int(base[2:4]) for base in bases})
 
     def add(width, features, name, record, op=None, alias=None):
@@ -869,14 +817,12 @@ def generate(output, directory, source_dir, bases, extensions):
             fields = []
         if name.startswith(("vf", "fli_")) and name != "vfirst_m":
             fields = [f for f in fields if f not in ("rs1", "rd")]
-        callback = ""
         if op:
-            previous = operations[op.group].setdefault(op.name, op)
+            previous = operations.setdefault(op.name, op)
             if previous != op:
                 raise ValueError(f"inconsistent operand definitions for {op.name}")
-            callback = f", &riscv::lift{op.group}"
         groups[width, features].append(
-            (name, mask, match, register_mask(fields), callback, identifier)
+            (name, mask, match, register_mask(fields), identifier)
         )
 
     for width in (32, 64):
@@ -927,7 +873,7 @@ def generate(output, directory, source_dir, bases, extensions):
                     ):
                         op = scalar_crypto_op(name, record)
                     else:
-                        op = packed_op(name, record, file)
+                        op = packed_op(name, record)
                     add(width, (source,), name, record, op)
 
     for width in widths:
@@ -1091,6 +1037,25 @@ def generate(output, directory, source_dir, bases, extensions):
                     continue
                 add(width, (feature,), name, record, op)
 
+    # Partition by operation count as in MLIR's shardOpDefinitions. All
+    # encodings of the same operation must dispatch to the same shard.
+    directory.mkdir(parents=True, exist_ok=True)
+    ops = sorted(operations.values(), key=lambda op: op.name)
+    size, extra = divmod(len(ops), len(sources))
+    callbacks = {}
+    shards = []
+    start = 0
+    for index, source in enumerate(sources):
+        end = start + size + (index < extra)
+        shard = ops[start:end]
+        source.parent.mkdir(parents=True, exist_ok=True)
+        emit_shard(source, shard, directory)
+        if shard:
+            shards.append(source.stem)
+            for op in shard:
+                callbacks[op.name] = f", &riscv::lift{source.stem}"
+        start = end
+
     print(HEADER, file=output)
     print("#ifdef GET_RISCV_OPCODES\n#undef GET_RISCV_OPCODES", file=output)
     print("enum class ExceptionCode : uint8_t {", file=output)
@@ -1101,7 +1066,7 @@ def generate(output, directory, source_dir, bases, extensions):
     for opcode in sorted(opcodes):
         print(f"  {opcode},", file=output)
     print("};", file=output)
-    for group in sorted(operations):
+    for group in shards:
         print(f"void register{group}(DialectRegistry &);", file=output)
         print(
             f"Instruction *lift{group}(const RISCV::DecodedInstruction &, OpBuilder &);",
@@ -1111,11 +1076,11 @@ def generate(output, directory, source_dir, bases, extensions):
         "#endif\n#ifdef GET_RISCV_REGISTRATIONS\n#undef GET_RISCV_REGISTRATIONS",
         file=output,
     )
-    for group in sorted(operations):
+    for group in shards:
         print(f"riscv::register{group}(registry);", file=output)
     print("#endif", file=output)
     print("#ifdef GET_RISCV_EXTENSION_OPS\n#undef GET_RISCV_EXTENSION_OPS", file=output)
-    for group in sorted(operations):
+    for group in shards:
         print(
             f'#define GET_OP_CLASSES\n#include "bir/Architecture/RISCV/IL/{group}Ops.h.inc"',
             file=output,
@@ -1162,7 +1127,8 @@ def generate(output, directory, source_dir, bases, extensions):
                 )
                 print(f"  if ({test})", file=output)
             print("  {", file=output)
-            for name, mask, match, reserved, callback, identifier in sorted(entries):
+            for name, mask, match, reserved, identifier in sorted(entries):
+                callback = callbacks.get(identifier, "")
                 print(
                     f'    add(Opcode::{identifier.upper()}, "{name.replace("_", ".")}", '
                     f"{mask:#010x}, {match:#010x}, {reserved:#010x}{callback});",
@@ -1171,11 +1137,6 @@ def generate(output, directory, source_dir, bases, extensions):
             print("  }", file=output)
         print("}", file=output)
     print("#endif", file=output)
-    directory.mkdir(parents=True, exist_ok=True)
-    source_dir.mkdir(parents=True, exist_ok=True)
-    for group in GROUPS:
-        emit_group(group, operations[group], directory, source_dir)
-    assert not set(operations).difference(GROUPS)
 
 
 def main():
@@ -1192,7 +1153,7 @@ def main():
         required=True,
         help="extension prerequisites emitted by bir-tblgen",
     )
-    parser.add_argument("--source-dir", type=Path, required=True)
+    parser.add_argument("--sources", type=Path, nargs="+", required=True)
     parser.add_argument("-o", type=Path, required=True)
     args = parser.parse_args()
     bases = parse_set(parser, args.bases, BASES)
@@ -1218,7 +1179,7 @@ def main():
     if "f" in extensions and extensions.intersection(("c", "zce")):
         extensions.add("zcf")
     with args.o.open("w", encoding="utf-8") as output:
-        generate(output, args.o.parent / "IL", args.source_dir, bases, extensions)
+        generate(output, args.o.parent / "IL", args.sources, bases, extensions)
 
 
 if __name__ == "__main__":

@@ -7,20 +7,20 @@
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 
 def _riscv_decoder_impl(ctx):
+    args = ctx.actions.args()
+    args.add(ctx.file.generator)
+    args.add("--bases=" + ",".join(ctx.attr.bases[BuildSettingInfo].value))
+    args.add("--extensions=" + ",".join(ctx.attr.extensions[BuildSettingInfo].value))
+    args.add("--dependencies", ctx.file.dependencies)
+    args.add("-o", ctx.outputs.out)
+    args.add_all("--sources", ctx.outputs.sources)
     ctx.actions.run_shell(
         inputs = [ctx.file.generator, ctx.file.dependencies] + ctx.files.opcodes,
         outputs = [ctx.outputs.out] + ctx.outputs.operations + ctx.outputs.sources,
-        arguments = [
-            ctx.file.generator.path,
-            ",".join(ctx.attr.bases[BuildSettingInfo].value),
-            ",".join(ctx.attr.extensions[BuildSettingInfo].value),
-            ctx.outputs.out.path,
-            ctx.file.dependencies.path,
-            ctx.outputs.sources[0].dirname,
-        ],
+        arguments = [args],
         mnemonic = "GenRISCVDecoder",
         use_default_shell_env = True,
-        command = 'python3 -B "$1" --bases="$2" --extensions="$3" -o "$4" --dependencies="$5" --source-dir="$6"',
+        command = 'python3 -B "$@"',
     )
 
 riscv_decoder = rule(
