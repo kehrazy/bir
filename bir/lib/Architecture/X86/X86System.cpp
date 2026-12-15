@@ -969,3 +969,69 @@ Instruction *X86::Lifter::liftBoundCheck() {
     b.trap(b.constant(b.getI8Type(), 5));
   });
 }
+
+Instruction *X86::Lifter::liftBoundTable() {
+  const X86 &arch = *inst.arch;
+  const bool wide = arch.is64Bit();
+  auto type = arch.getLinearAddressType();
+  unsigned bytes = type.getWidth() / 8;
+
+  // A MIB names a pointer slot and the value of the pointer separately.
+  // The index is the value to match, independent of the SIB scale.
+  auto mem = operands.memory;
+  Value pointer = mem.index ? b.load(mem.index).getResult()
+                            : b.constant(type, 0).getResult();
+  if (pointer.getType() != type)
+    pointer = b.zext(type, pointer);
+  mem.index = {};
+  Value address =
+      mem.base ? mem.getAddress(b, type) : b.constant(type, 0).getResult();
+
+  Value user = b.eq(getPrivilegeLevel(), b.constant(b.getI2Type(), 3));
+  Value supervisor = b.create<x86::MSR>(RefType::get(b.getI64Type()),
+                                        b.constant(b.getI32Type(), 0xd90));
+  Value config = b.select(user, b.load(arch.bndcfgu), b.load(supervisor));
+  if (wide) {
+    auto mask = [&](unsigned width) {
+      return b.constant(type, llvm::maskTrailingOnes<uint64_t>(width));
+    };
+    Value bits = mask(48);
+    if (arch.getUserBoundsAddressWidth() > 48)
+      bits = b.select(user, mask(arch.getUserBoundsAddressWidth()), bits);
+    address = b.bitAnd(address, bits);
+  } else {
+    config = b.trunc(type, config);
+  }
+
+  // Each directory entry points to a table spanning 1 MiB (4 KiB
+  // outside 64-bit mode). Its low bit marks the table present.
+  Value page = b.lshr(address, b.constant(type, wide ? 20 : 12));
+  Value entry =
+      b.add(b.bitAnd(config, b.constant(type, -4096)), b.mul(page, bytes));
+  Value table = b.load(b.deref(type, entry));
+  return b.create<scf::If>(
+      b.trunc(b.getI1Type(), table),
+      [&](OpBuilder &, Location) {
+        Value base = b.bitAnd(table, b.constant(type, -int64_t(bytes)));
+        Value offset =
+            b.bitAnd(address, b.constant(type, wide ? 0xffff8 : 0xffc));
+        Value row = b.add(base, b.mul(offset, 4));
+        auto boundType = b.getIntegerType(2 * type.getWidth());
+        Value bounds = b.deref(boundType, row);
+        Value tag = b.deref(type, b.add(row, 2 * bytes));
+        if (inst.getIClass() == XED_ICLASS_BNDSTX) {
+          b.parallelStore({tag, bounds},
+                          {pointer, convertBounds(readOperand(0), true)});
+          return;
+        }
+        // A stale association yields INIT bounds, not a bounds fault.
+        Value pair = b.select(b.eq(b.load(tag), pointer), b.load(bounds),
+                              b.constant(boundType, 0));
+        writeOperand(0, convertBounds(pair, false));
+      },
+      [&](OpBuilder &, Location) {
+        Value status = wide ? entry : Value(b.zext(b.getI64Type(), entry));
+        b.store(arch.bndstatus, b.bitOr(status, b.constant(b.getI64Type(), 2)));
+        b.trap(b.constant(b.getI8Type(), 5));
+      });
+}

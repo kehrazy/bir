@@ -6503,6 +6503,9 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return liftRestoreSSP();
   case XED_ICLASS_SAVEPREVSSP:
     return liftSavePrevSSP();
+  case XED_ICLASS_BNDLDX:
+  case XED_ICLASS_BNDSTX:
+    return liftBoundTable();
   case XED_ICLASS_BNDMOV:
   case XED_ICLASS_BNDMK:
     return liftBoundMove();

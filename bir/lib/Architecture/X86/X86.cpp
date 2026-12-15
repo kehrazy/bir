@@ -196,6 +196,8 @@ ControlFlow X86::DecodedInstruction::getControlFlow() const {
       return ControlFlow::getTrap();
     return ControlFlow::getFallThrough();
   case XED_ICLASS_BOUND:
+  case XED_ICLASS_BNDLDX:
+  case XED_ICLASS_BNDSTX:
   case XED_ICLASS_BNDCL:
   case XED_ICLASS_BNDCU:
   case XED_ICLASS_BNDCN:

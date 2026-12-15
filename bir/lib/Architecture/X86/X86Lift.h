@@ -60,6 +60,7 @@ private:
   Instruction *writeEDXEAX(Value value, Value auxiliary = {});
   Instruction *liftMSR(bool write, bool user);
   Instruction *liftBoundMove();
+  Instruction *liftBoundTable();
   Instruction *liftBoundCheck();
   Value convertBounds(Value bounds, bool toMemory);
   FailureOr<Instruction *> liftSavePrevSSP();

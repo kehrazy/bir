@@ -39,6 +39,8 @@ struct Features {
   unsigned cacheLineBytes = 64;
   /// Interpret MPX opcodes as bounds operations when MPX is enabled.
   bool mpx = true;
+  /// Additional linear address bits used for user MPX directory lookups.
+  unsigned mawau = 0;
   /// Recognize the CET forms of the ENDBR and RDSSP NOP encodings.
   bool cet = true;
 };
@@ -60,6 +62,7 @@ public:
     id.AddBoolean(features.pause);
     id.AddInteger(features.cacheLineBytes);
     id.AddBoolean(features.mpx);
+    id.AddInteger(features.mawau);
     id.AddBoolean(features.cet);
   }
   x86::Mode getMode() const { return mode; }
@@ -76,6 +79,9 @@ public:
   /// VEX encodings can address the low bank even on machines with EVEX.
   unsigned getNumVEXRegisters() const { return is64Bit() ? 16 : 8; }
   unsigned getCacheLineSize() const { return features.cacheLineBytes; }
+  unsigned getUserBoundsAddressWidth() const {
+    return features.mawau < 16 ? 48 + features.mawau : 64;
+  }
 
   /// Look up an input in this machine mode's assembly scope.
   Value lookupInput(StringRef name) override;
