@@ -3056,6 +3056,7 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_UD0:
   case XED_ICLASS_UD1:
   case XED_ICLASS_UD2:
+  case XED_ICLASS_UDB:
     return b.trap(b.constant(b.getI8Type(), 6)).getInstruction();
   default:
     break;
