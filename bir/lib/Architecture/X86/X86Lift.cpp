@@ -74,7 +74,7 @@ private:
   enum class HalfSelection { Broadcast, Even, Odd };
   Instruction *liftWidenHalf(FloatType from, HalfSelection selection);
   Instruction *liftNarrowHalf(FloatType to, bool pair);
-  Instruction *liftBFloatDotProduct();
+  Instruction *liftHalfDotProduct(FloatType element);
   Instruction *liftComplexMultiply(bool accumulate, bool conjugate);
   Instruction *liftPackedConversion(Type from, Type to,
                                     Conversion kind = Conversion::Signed,
@@ -1025,25 +1025,34 @@ Instruction *X86::Lifter::liftComplexMultiply(bool accumulate, bool conjugate) {
   return writeOperand(0, b.bitcast(packed, result), acc);
 }
 
-/// VDPBF16PS accumulates the high pair first. Each FMA rounds separately
+/// VDPBF16PS and VDPPHPS use the high pair first. Each FMA rounds separately
 /// to f32, so reversing the two accumulations can change the result.
-Instruction *X86::Lifter::liftBFloatDotProduct() {
+Instruction *X86::Lifter::liftHalfDotProduct(FloatType element) {
   unsigned lanes = operands.vectorLength / 32;
   auto packed = b.getVectorType({lanes}, b.getI32Type());
   auto floats = b.getVectorType({lanes}, b.getF32Type());
   Value acc = readOperand(0, floats);
   // The memory and broadcast unit is one packed pair per accumulator.
   operands.vectorType = packed;
+  operands.setVectorMemoryType(b);
   Value lhs = readOperand(1), rhs = readOperand(2);
-  auto high = [&](Value value) -> Value {
-    return b.bitcast(floats, b.bitAnd(value, b.constant(packed, 0xffff0000)));
+  auto widen = [&](Value value, bool high) -> Value {
+    if (isBFloat(element)) {
+      if (high)
+        return b.bitcast(floats,
+                         b.bitAnd(value, b.constant(packed, 0xffff0000)));
+      return b.bitcast(floats, b.shl(value, b.constant(packed, 16)));
+    }
+    // FP16 subnormals widen exactly before the FP32 denormal mode applies.
+    auto pairs = b.getVectorType({lanes * 2}, element);
+    Value half = selectFromPairs(b.bitcast(pairs, value), high);
+    Value wide = b.extf(floats, half);
+    wide.getOwner()->setAttr("x86.sae", b.getUnitAttr());
+    return wide;
   };
-  auto low = [&](Value value) -> Value {
-    return b.bitcast(floats, b.shl(value, b.constant(packed, 16)));
-  };
-  Value partial = b.fma(high(lhs), high(rhs), acc);
+  Value partial = b.fma(widen(lhs, true), widen(rhs, true), acc);
   setFlushToZeroEnvironment(b, partial);
-  Value result = b.fma(low(lhs), low(rhs), partial);
+  Value result = b.fma(widen(lhs, false), widen(rhs, false), partial);
   setFlushToZeroEnvironment(b, result);
   operands.vectorType = floats;
   return writeOperand(0, result, acc);
@@ -4459,7 +4468,9 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return liftDotProduct(8, /*lhsSigned=*/true, /*rhsSigned=*/false,
                           /*saturate=*/true);
   case XED_ICLASS_VDPBF16PS:
-    return liftBFloatDotProduct();
+    return liftHalfDotProduct(b.getBF16Type());
+  case XED_ICLASS_VDPPHPS:
+    return liftHalfDotProduct(b.getF16Type());
   case XED_ICLASS_VPDPBUSD:
     return liftDotProduct(8, /*lhsSigned=*/false, /*rhsSigned=*/true,
                           /*saturate=*/false);
