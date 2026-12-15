@@ -203,6 +203,8 @@ ControlFlow X86::DecodedInstruction::getControlFlow() const {
   case XED_ICLASS_WRSSQ:
   case XED_ICLASS_WRUSSD:
   case XED_ICLASS_WRUSSQ:
+  case XED_ICLASS_SETSSBSY:
+  case XED_ICLASS_CLRSSBSY:
   case XED_ICLASS_UMWAIT:
   case XED_ICLASS_TPAUSE:
   case XED_ICLASS_INTO:
@@ -272,11 +274,16 @@ getSourceCondition(BIRContext *context, const xed_decoded_inst_t *inst) {
 }
 
 x86::FlagsAttr X86::DecodedInstruction::getFlags() const {
+  BIRContext *ctx = loc.getContext();
+  // XED omits the flag effects of shadow-stack token operations.
+  if (getIClass() == XED_ICLASS_CLRSSBSY) {
+    auto flags = x86::ArithmeticBitsAttr::get(ctx);
+    return x86::FlagsAttr::get(ctx, {}, flags.getWrittenFlags(), {}, false);
+  }
   const xed_simple_flag_t *info = xed_decoded_inst_get_rflags_info(&xed);
   if (!info)
     return {};
 
-  BIRContext *ctx = loc.getContext();
   auto collect = [ctx](const xed_flag_set_t *flags) {
     SmallVector<Attribute> attrs;
     if (flags->s.cf)

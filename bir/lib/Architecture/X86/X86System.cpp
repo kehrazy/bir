@@ -732,11 +732,7 @@ Instruction *X86::Lifter::liftIncSSP() {
     Value old = b.load(inst.arch->ssp);
     Value n = b.trunc(b.getI8Type(), count);
     Value next = b.add(old, b.mul(b.zext(b.getI64Type(), n), bytes));
-    auto probe = [&](Value address) {
-      auto ref = b.deref(slot, address);
-      ref->setAttr("x86.access", b.getAttr<x86::ShadowStackAttr>());
-      b.load(ref);
-    };
+    auto probe = [&](Value address) { b.load(getShadowSlot(slot, address)); };
     // The first access is required even for a count of zero. For a
     // nonempty range both endpoints must succeed before SSP changes.
     probe(old);
@@ -769,6 +765,67 @@ Instruction *X86::Lifter::liftShadowStore(bool user) {
         ref.getOwner()->setAttr("x86.access",
                                 b.getAttr<x86::ShadowStackAttr>());
       b.store(ref, data);
+    });
+  });
+}
+
+Value X86::Lifter::getShadowSlot(Type type, Value address) {
+  auto slot = b.deref(type, address);
+  slot->setAttr("x86.access", b.getAttr<x86::ShadowStackAttr>());
+  return slot;
+}
+
+/// Tokens always carry 64-bit addresses, including in legacy mode.
+Value X86::Lifter::getShadowAddress() {
+  Value address =
+      operands.memory.getAddress(b, inst.arch->getLinearAddressType());
+  if (address.getType() != b.getI64Type())
+    address = b.zext(b.getI64Type(), address);
+  return address;
+}
+
+Value X86::Lifter::isShadowAligned(Value address) {
+  Type low = b.getIntegerType(3);
+  return b.eq(b.trunc(low, address), b.constant(low, 0));
+}
+
+/// A busy token contains its own address with bit zero set. Setting an
+/// invalid token raises #CP. Clearing one reports the failure through CF
+/// and clears SSP regardless of the comparison outcome.
+Instruction *X86::Lifter::liftShadowBusy(bool set) {
+  auto msr = [&](unsigned index) -> Value {
+    return b.create<x86::MSR>(RefType::get(b.getI64Type()),
+                              b.constant(b.getI32Type(), index));
+  };
+  Value enabled = isCETEnabled(msr(0x6a2), 1);
+  return guardCET(enabled, [&] {
+    Value privileged = b.eq(getPrivilegeLevel(), b.constant(b.getI2Type(), 0));
+    Value address = set ? Value(b.load(msr(0x6a4))) : getShadowAddress();
+    guardTransfer(b.bitAnd(privileged, isShadowAligned(address)), [&] {
+      Value slot = getShadowSlot(b.getI64Type(), address);
+      Value token = b.load(slot);
+      Value busy = b.bitOr(address, b.constant(b.getI64Type(), 1));
+      Value valid = b.eq(token, set ? address : busy);
+      Value ssp = inst.arch->ssp;
+      Instruction *update;
+      if (set) {
+        update = b.create<scf::If>(
+            valid,
+            [&](OpBuilder &, Location) {
+              b.parallelStore({slot, ssp}, {busy, address});
+            },
+            [&](OpBuilder &, Location) {
+              b.store(slot, token);
+              b.trap(b.constant(b.getI8Type(), 21));
+            });
+      } else {
+        Value invalid = b.bitXor(valid, b.constant(b.getI1Type(), 1));
+        Value flags = mergeArithmeticFlags(b.zext(b.getI64Type(), invalid));
+        update = b.parallelStore({slot, ssp, inst.arch->rflags},
+                                 {b.select(valid, address, token),
+                                  b.constant(b.getI64Type(), 0), flags});
+      }
+      update->setAttr("x86.ordering", b.getAttr<x86::LockedAttr>());
     });
   });
 }

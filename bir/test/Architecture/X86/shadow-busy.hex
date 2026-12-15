@@ -1,0 +1,25 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# SETSSBSY reads the ring-zero stack from IA32_PL0_SSP. The token must
+# contain its own address. A failed compare raises #CP.
+# CHECK: scf.if
+# CHECK-SAME: load(x86.msr(1698 : i32) : ref<i64>) & 1
+# CHECK-NEXT: if (trunc(load(cs)) : i2 == 0 & trunc(load(x86.msr(1700 : i32)
+# CHECK-NEXT: if (load(
+# CHECK-SAME: == load(x86.msr(1700 : i32)
+# CHECK-NEXT: parallel_store(
+# CHECK-SAME: , ssp) = (load(x86.msr(1700 : i32) : ref<i64>) | 1,
+# CHECK: trap 21 : i8
+# CHECK-NEXT: } {x86.ordering = #x86.locked}
+f3 0f 01 e8
+
+# CLRSSBSY clears SSP even on a mismatch. A prior carry cannot reach JB.
+# CHECK: parallel_store(([load(rax)] : i64 {x86.access = #x86.shadow_stack}), ssp, rflags)
+# CHECK-SAME: == (load(rax) | 1), load(rax), load(
+# CHECK-SAME: , 0 : i64, (load(rflags) & -2262
+# CHECK-SAME: == (load(rax) | 1) ^ 1
+# CHECK-SAME: {x86.ordering = #x86.locked}
+# CHECK: scf.if (trunc(load(rflags)) : i1)
+f9
+f3 0f ae 30
+72 00
