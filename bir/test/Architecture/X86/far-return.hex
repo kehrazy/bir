@@ -1,0 +1,21 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# Pop counts are unsigned byte counts, independent of the frame width.
+# CHECK: return {x86.linkage = #x86.far_return<32, 0>}
+# CHECK-NEXT: return {x86.linkage = #x86.far_return<32, 8>}
+# CHECK-NEXT: return {x86.linkage = #x86.far_return<16, 0>}
+# CHECK-NEXT: return {x86.linkage = #x86.far_return<64, 65535>}
+cb
+ca 08 00
+66 cb
+48 ca ff ff
+
+# Interrupt frames also restore flags. UIRET has no code selector.
+# CHECK: return {x86.linkage = #x86.interrupt_return<16>}
+# CHECK-NEXT: return {x86.linkage = #x86.interrupt_return<32>}
+# CHECK-NEXT: return {x86.linkage = #x86.interrupt_return<64>}
+# CHECK-NEXT: return {x86.linkage = #x86.user_interrupt_return}
+66 cf
+cf
+48 cf
+f3 0f 01 ec

@@ -172,6 +172,8 @@ std::optional<int32_t> X86::DecodedInstruction::getStackAdjustment() const {
 
 ControlFlow X86::DecodedInstruction::getControlFlow() const {
   switch (getIClass()) {
+  case XED_ICLASS_UIRET:
+    return ControlFlow::getReturn();
   case XED_ICLASS_UD0:
   case XED_ICLASS_UD1:
   case XED_ICLASS_UD2:
@@ -976,6 +978,10 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
     vectorType = {};
     break;
   case XED_ICLASS_PUSH:
+  case XED_ICLASS_RET_FAR:
+  case XED_ICLASS_IRET:
+  case XED_ICLASS_IRETD:
+  case XED_ICLASS_IRETQ:
   case XED_ICLASS_PUSHF:
   case XED_ICLASS_PUSHFD:
   case XED_ICLASS_PUSHFQ:

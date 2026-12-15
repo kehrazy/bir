@@ -609,6 +609,43 @@ def X86_Word : Type<Or<[Bits<16>.predicate, Bits<32>.predicate,
                         Bits<64>.predicate]>,
                     "16-, 32- or 64-bit integer", "::bir::IntegerType">;
 
+def X86_FrameWidth : PredAttrTrait<"frame width is 16, 32 or 64 bits",
+    CPred<"$width == 16 || $width == 32 || $width == 64">>;
+
+def X86_FarReturn : AttrDef<X86, "FarReturn", [X86_FrameWidth]> {
+  let mnemonic = "far_return";
+  let summary = "Restore the return offset and CS from a far call frame";
+  let description = [{
+    Each stack slot has the indicated width in bits. Discard the specified
+    number of argument bytes after popping the return pair. Returning to an
+    outer privilege level also restores the caller's stack and discards the
+    same number of argument bytes on that stack.
+  }];
+  let parameters = (ins "unsigned":$width, "uint16_t":$argumentBytes);
+  let assemblyFormat = "`<` params `>`";
+}
+
+def X86_InterruptReturn : AttrDef<X86, "InterruptReturn", [X86_FrameWidth]> {
+  let mnemonic = "interrupt_return";
+  let summary = "Restore the interrupted context from an interrupt frame";
+  let description = [{
+    Restore IP, CS and the writable flag bits from slots of the given width.
+    Restore the saved stack on a privilege change or a 64-bit return. Nested
+    tasks use the previous task link instead of an interrupt frame.
+  }];
+  let parameters = (ins "unsigned":$width);
+  let assemblyFormat = "`<` params `>`";
+}
+
+def X86_UserInterruptReturn : AttrDef<X86, "UserInterruptReturn"> {
+  let mnemonic = "user_interrupt_return";
+  let summary = "Resume execution after a user interrupt";
+  let description = [{
+    Restore RIP, the flag bits selected by 0x254dd5 and RSP from three
+    consecutive quadwords. Leave CS unchanged and enable user interrupts.
+  }];
+}
+
 class X86_FarTransfer<string name> : X86_Op<name, [
     DeclareOpInterfaceMethods<ControlFlowInterface>,
     MemoryEffects<[MemRead, MemWrite]>,

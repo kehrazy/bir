@@ -7,3 +7,14 @@ x86.far_jump(8 : i16, 0 : i64) real
 
 // expected-error @+1 {{operand #1 must be 16-, 32- or 64-bit integer}}
 x86.far_call(8 : i16, 0 : i8)
+
+// -----
+
+// expected-error @+1 {{frame width is 16, 32 or 64 bits}}
+return {x86.linkage = #x86.interrupt_return<8>}
+
+// -----
+
+// expected-error @+2 {{integer value too large}}
+// expected-error @+1 {{failed to parse X86_FarReturn parameter 'argumentBytes'}}
+return {x86.linkage = #x86.far_return<64, 65536>}

@@ -440,3 +440,33 @@ Instruction *X86::Lifter::liftSegmentTransfer() {
     result->setAttr("x86.interrupt_shadow", b.getAttr<x86::StackShadowAttr>());
   return result;
 }
+
+Instruction *X86::Lifter::liftReturn() {
+  Attribute linkage;
+  switch (inst.getIClass()) {
+  case XED_ICLASS_RET_FAR: {
+    uint16_t bytes = 0;
+    if (!operands.inputs.empty())
+      bytes = std::get<IntegerAttr>(operands.inputs.front())
+                  .getValue()
+                  .getZExtValue();
+    linkage =
+        b.getAttr<x86::FarReturnAttr>(operands.stackType.getWidth(), bytes);
+    break;
+  }
+  case XED_ICLASS_IRET:
+  case XED_ICLASS_IRETD:
+  case XED_ICLASS_IRETQ:
+    linkage =
+        b.getAttr<x86::InterruptReturnAttr>(operands.stackType.getWidth());
+    break;
+  case XED_ICLASS_UIRET:
+    linkage = b.getAttr<x86::UserInterruptReturnAttr>();
+    break;
+  default:
+    llvm_unreachable("unexpected return linkage");
+  }
+  auto ret = b.ret();
+  ret->setAttr("x86.linkage", linkage);
+  return ret;
+}
