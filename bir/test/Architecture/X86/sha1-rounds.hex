@@ -1,0 +1,24 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# Each group rotates A by 5 and B by 30. The first message word
+# already includes E. Check the choice, parity and majority groups.
+# CHECK: xmm0 =
+# CHECK-SAME: 30 : vector<1xi32>
+# CHECK-SAME: 5 : vector<1xi32>
+# CHECK-SAME: &
+# CHECK-SAME: 1518500249
+# CHECK-NEXT: xmm1 =
+# CHECK-SAME: ^
+# CHECK-SAME: 1859775393
+# CHECK-NEXT: xmm2 =
+# CHECK-SAME: &
+# CHECK-SAME: -1894007588
+0f 3a cc c1 00
+0f 3a cc ca 01
+0f 3a cc d3 02
+
+# Only the low two bits select the group.
+# CHECK-NEXT: xmm3 =
+# CHECK-SAME: ^
+# CHECK-SAME: -899497514
+0f 3a cc d8 ff

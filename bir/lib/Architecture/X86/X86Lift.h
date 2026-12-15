@@ -157,6 +157,7 @@ private:
   Value readQWordPerByte(unsigned index, VectorType bytes);
   Instruction *liftSHA1Schedule();
   Instruction *liftSHA2Schedule(bool first);
+  Instruction *liftSHA1Rounds();
   Instruction *liftCRC32();
   std::pair<Value, Value> broadcastRowsAndColumns(Value lhs, Value rhs);
   Instruction *liftConflict();

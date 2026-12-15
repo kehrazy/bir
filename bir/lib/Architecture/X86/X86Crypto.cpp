@@ -338,3 +338,59 @@ Instruction *X86::Lifter::liftSHA2Schedule(bool first) {
   return writeOperand(
       0, b.create<vector::Shuffle>(low, high, ArrayRef<int64_t>{0, 1, 2, 3}));
 }
+
+/// Keep the selected word in a one-lane vector for the round arithmetic.
+static Value getWord(ImplicitLocOpBuilder &b, Value input, int64_t index) {
+  return b.create<vector::Shuffle>(input, b.constant(input.getType(), 0),
+                                   ArrayRef<int64_t>{index});
+}
+
+static Value packWords(ImplicitLocOpBuilder &b, Value low, Value second,
+                       Value third, Value high) {
+  auto pair = [&](Value x, Value y) -> Value {
+    return b.create<vector::Shuffle>(x, y, ArrayRef<int64_t>{0, 1});
+  };
+  return b.create<vector::Shuffle>(pair(low, second), pair(third, high),
+                                   ArrayRef<int64_t>{0, 1, 2, 3});
+}
+
+static Value choose(OpBuilder &b, Value x, Value y, Value z) {
+  return b.bitXor(z, b.bitAnd(x, b.bitXor(y, z)));
+}
+
+static Value majority(OpBuilder &b, Value x, Value y, Value z) {
+  return b.bitXor(b.bitAnd(x, b.bitXor(y, z)), b.bitAnd(y, z));
+}
+
+Instruction *X86::Lifter::liftSHA1Rounds() {
+  // The immediate selects one of the four 20-round groups in FIPS 180-4.
+  constexpr uint32_t constants[] = {0x5a827999, 0x6ed9eba1, 0x8f1bbcdc,
+                                    0xca62c1d6};
+  unsigned group = *operands.getControlByte() & 3;
+  Value state = readOperand(0);
+  Value message = readOperand(1);
+  Value stateA = getWord(b, state, 3), stateB = getWord(b, state, 2);
+  Value stateC = getWord(b, state, 1), stateD = getWord(b, state, 0);
+  Value k = b.constant(stateA.getType(), constants[group]);
+  Value stateE;
+  for (int i = 3; i >= 0; --i) {
+    // The first message word already includes E.
+    Value w = getWord(b, message, i);
+    if (stateE)
+      w = b.add(w, stateE);
+    Value f;
+    if (group == 0)
+      f = choose(b, stateB, stateC, stateD);
+    else if (group == 2)
+      f = majority(b, stateB, stateC, stateD);
+    else
+      f = xorThree(b, stateB, stateC, stateD);
+    Value next = b.add(b.add(rotateLeft(b, stateA, 5), f), b.add(w, k));
+    stateE = stateD;
+    stateD = stateC;
+    stateC = rotateLeft(b, stateB, 30);
+    stateB = stateA;
+    stateA = next;
+  }
+  return writeOperand(0, packWords(b, stateD, stateC, stateB, stateA));
+}
