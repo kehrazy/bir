@@ -33,3 +33,9 @@ bitreverse(word : i13)
 // CHECK: bitreverse(bytes : vector<16xi8>)
 // GENERIC: "bitreverse"(bytes) : (vector<16xi8>) -> vector<16xi8>
 bitreverse(bytes : vector<16xi8>)
+
+// CHECK: bounded : i32 = minsi(127 : i32, maxsi(a : i32, -128 : i32))
+bounded : i32 = minsi(127 : i32, maxsi(a : i32, -128 : i32))
+
+// CHECK: limits : vector<4xi16> = minui(255 : vector<4xi16>, maxui(x : vector<4xi16>, y : vector<4xi16>))
+limits : vector<4xi16> = minui(255 : vector<4xi16>, maxui(x : vector<4xi16>, y : vector<4xi16>))

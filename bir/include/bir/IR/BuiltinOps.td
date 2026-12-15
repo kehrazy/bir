@@ -351,6 +351,29 @@ def BIR_CtPop : BIR_CountOp<"ctpop"> {
   let summary = "Count set bits in each integer";
 }
 
+class BIR_IntegerMinMax<string mnemonic> : BIR_Op<mnemonic, [
+    NoMemoryEffect, SameOperandsAndResultType, Commutative]> {
+  let arguments = (ins BitsLike:$lhs, BitsLike:$rhs);
+  let results = (outs BitsLike:$result);
+  let assemblyFormat = "`(` $lhs `,` $rhs `)` attr-dict";
+}
+
+def BIR_MaxSI : BIR_IntegerMinMax<"maxsi"> {
+  let summary = "Select the greater signed integer in each lane";
+}
+
+def BIR_MaxUI : BIR_IntegerMinMax<"maxui"> {
+  let summary = "Select the greater unsigned integer in each lane";
+}
+
+def BIR_MinSI : BIR_IntegerMinMax<"minsi"> {
+  let summary = "Select the smaller signed integer in each lane";
+}
+
+def BIR_MinUI : BIR_IntegerMinMax<"minui"> {
+  let summary = "Select the smaller unsigned integer in each lane";
+}
+
 class BIR_FunnelShift<string mnemonic> : BIR_Op<mnemonic, [
     NoMemoryEffect, SameOperandsAndResultType, FlagsInterface,
     SupportedFlagWrite]> {

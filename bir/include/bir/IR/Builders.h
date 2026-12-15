@@ -51,6 +51,10 @@ class LShr;
 class Ldexp;
 class Load;
 class Lt;
+class MaxSI;
+class MaxUI;
+class MinSI;
+class MinUI;
 class Mul;
 class MulSIExtended;
 class MulUIExtended;
@@ -327,6 +331,10 @@ public:
   FShr fshr(Value high, Value low, Value count,
             FlagWriteAttrInterface flags = nullptr);
   Shl shl(Value lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
+  MaxSI maxsi(Value lhs, Value rhs);
+  MaxUI maxui(Value lhs, Value rhs);
+  MinSI minsi(Value lhs, Value rhs);
+  MinUI minui(Value lhs, Value rhs);
   LShr lshr(Value lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
   AShr ashr(Value lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
 

@@ -239,6 +239,22 @@ IsFPClass OpBuilder::isFPClass(Value input, llvm::FPClassTest classes) {
   return IsFPClass::create(*this, input, classes);
 }
 
+MaxSI OpBuilder::maxsi(Value lhs, Value rhs) {
+  return MaxSI::create(*this, lhs, rhs);
+}
+
+MaxUI OpBuilder::maxui(Value lhs, Value rhs) {
+  return MaxUI::create(*this, lhs, rhs);
+}
+
+MinSI OpBuilder::minsi(Value lhs, Value rhs) {
+  return MinSI::create(*this, lhs, rhs);
+}
+
+MinUI OpBuilder::minui(Value lhs, Value rhs) {
+  return MinUI::create(*this, lhs, rhs);
+}
+
 Eq OpBuilder::eq(Value lhs, Value rhs) { return Eq::create(*this, lhs, rhs); }
 
 SLt OpBuilder::slt(Value lhs, Value rhs) {
