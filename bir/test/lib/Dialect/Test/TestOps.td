@@ -566,3 +566,19 @@ def ParseCustomOperationNameAPI : TEST_Op<"parse_custom_operation_name_api"> {
   let arguments = (ins BIR_StringAttr:$name);
   let assemblyFormat = "`(` custom<CustomOperationNameEntry>($name) `)` attr-dict";
 }
+
+def TestSeverity : I32Enum<"Severity", "diagnostic severity", [
+    I32EnumCase<"Error", 0, "error">, I32EnumCase<"Warning", 1, "warning">,
+    I32EnumCase<"Remark", 2, "remark">, I32EnumCase<"Note", 3, "note">
+  ]> {
+  let cppNamespace = "::test";
+}
+
+def TestSeverityAttr : EnumAttr<Test_Dialect, TestSeverity, "severity">;
+
+def DiagnosticOp : TEST_Op<"diagnostic"> {
+  let arguments = (ins TestSeverityAttr:$severity, BIR_StringAttr:$message,
+                       OptionalAttr<BIR_StringAttr>:$detail);
+  let assemblyFormat = "enum($severity) $message (`with` $detail^)? attr-dict";
+  let hasVerifier = 1;
+}

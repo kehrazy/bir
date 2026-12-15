@@ -346,6 +346,26 @@ void CustomPropertiesPrinterOp::printProperties(BIRContext *ctx,
   p << ">";
 }
 
+LogicalResult DiagnosticOp::verify() {
+  switch (getSeverity()) {
+  case Severity::Error:
+    return emitError(getMessage());
+  case Severity::Warning: {
+    auto diag = emitWarning(getMessage());
+    if (auto detail = getDetailAttr())
+      diag.attachNote() << detail.getValue();
+    break;
+  }
+  case Severity::Remark:
+    emitRemark(getMessage());
+    break;
+  case Severity::Note:
+    emitNote(getMessage());
+    break;
+  }
+  return success();
+}
+
 ParseResult ParseB64BytesOp::parse(OpAsmParser &parser,
                                    InstructionState &result) {
   std::vector<char> bytes;
