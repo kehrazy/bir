@@ -6,10 +6,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "RISCVDecoder.h"
-#include "bir/Architecture/RISCV/IL/RISCV.h"
+#include "RISCVLift.h"
 #include "bir/Dialect/SCF/IR/SCFOps.h"
-#include "bir/IR/BuiltinOps.h"
 #include "llvm/Support/MathExtras.h"
 
 using namespace bir;
@@ -18,34 +16,30 @@ using namespace bir::riscv;
 namespace {
 /// Compressed and ordinary instructions share the same operand semantics.
 /// Keep address arithmetic at XLEN, even for narrow loads and word operations.
-class Lifter {
+class Lifter : public LifterBase {
 public:
-  Lifter(const RISCV::DecodedInstruction &inst, OpBuilder &builder)
-      : inst(inst), b(inst.loc, builder),
-        word(b.getIntegerType(inst.arch->getISA().getXLen())) {}
+  using LifterBase::LifterBase;
 
   Instruction *lift();
 
 private:
-  Value read(unsigned index) {
-    if (!index)
-      return b.constant(word, 0);
-    return b.load(inst.arch->getX(index));
-  }
-  Value lhs() { return read(inst.rs1); }
-  Value rhs() { return read(inst.rs2); }
-  Value imm() { return b.constant(word, inst.immediate); }
+  using LifterBase::imm;
+  Value imm() { return imm(inst.immediate); }
+  Value lhs() { return x(rs1); }
+  Value rhs() { return x(rs2); }
   Value addImmediate() {
-    if (!inst.rs1)
+    if (!rs1)
       return imm();
     if (!inst.immediate)
       return lhs();
     return b.add(lhs(), imm());
   }
+  /// An unused pure computation can be dropped. Use writeX for operations
+  /// whose effects survive a discarded result.
   Instruction *write(Value result) {
-    if (!inst.rd)
+    if (!rd)
       return b.nop();
-    return b.store(inst.arch->getX(inst.rd), result);
+    return b.store(arch.getX(rd), result);
   }
 
   /// All RV64 word operations sign-extend their low 32 bits, including
@@ -55,10 +49,8 @@ private:
   Instruction *load(Value address, unsigned width, bool signExtend = true) {
     auto value = b.load(b.deref(b.getIntegerType(width), address));
     // A load to x0 can still fault or access a device.
-    if (!inst.rd)
-      return value;
-    if (width == word.getWidth())
-      return write(value);
+    if (!rd || width == word.getWidth())
+      return writeX(value);
     if (signExtend)
       return write(b.sext(word, value));
     return write(b.zext(word, value));
@@ -98,33 +90,25 @@ private:
   Instruction *branch(Value condition);
   Instruction *jump();
   Instruction *divide(bool isSigned, bool remainder, bool narrow);
-
-  const RISCV::DecodedInstruction &inst;
-  ImplicitLocOpBuilder b;
-  IntegerType word;
 };
 } // namespace
 
 Instruction *Lifter::accessCSR() {
   Opcode op = inst.opcode;
   unsigned index = inst.immediate & 0xfff;
-  Value csr = inst.arch->getCSR(index);
+  Value csr = arch.getCSR(index);
   if (!csr)
     csr = b.create<CSR>(RefType::get(word), b.getI16IntegerAttr(index));
   bool swap = op == Opcode::CSRRW || op == Opcode::CSRRWI;
   // CSRRS/CSRRC suppress the write only for an encoded zero source.
   // A nonzero source register whose contents happen to be zero still writes.
-  if (!swap && !inst.rs1) {
-    auto value = b.load(csr);
-    if (!inst.rd)
-      return value;
-    return write(value);
-  }
+  if (!swap && !rs1)
+    return writeX(b.load(csr));
   bool immediate =
       op == Opcode::CSRRWI || op == Opcode::CSRRSI || op == Opcode::CSRRCI;
-  Value input = immediate ? b.constant(word, inst.rs1).getResult() : lhs();
+  Value input = immediate ? imm(rs1) : lhs();
   // CSRRW to x0 suppresses the read, including its side effects.
-  if (swap && !inst.rd)
+  if (swap && !rd)
     return b.store(csr, input);
   Instruction *update;
   if (swap)
@@ -133,11 +117,11 @@ Instruction *Lifter::accessCSR() {
     update = b.create<CSRSet>(word, csr, input);
   else
     update = b.create<CSRClear>(word, csr, input);
-  return inst.rd ? write(update->getResult(0)) : update;
+  return writeX(update->getResult(0));
 }
 
 Instruction *Lifter::environmentCall() {
-  switch (inst.arch->getPrivilege()) {
+  switch (arch.getPrivilege()) {
   case Privilege::User:
     return trap(ExceptionCode::USER_ECALL);
   case Privilege::Supervisor:
@@ -164,12 +148,11 @@ Instruction *Lifter::branch(Value condition) {
 Instruction *Lifter::jump() {
   bool indirect = inst.opcode == Opcode::JALR;
   bool link = inst.opcode == Opcode::JAL || indirect;
-  if (indirect && !inst.rd && (inst.rs1 == 1 || inst.rs1 == 5) &&
-      !inst.immediate)
+  if (indirect && !rd && (rs1 == 1 || rs1 == 5) && !inst.immediate)
     return b.ret();
 
-  bool compressed = inst.arch->getISA().hasExtension(Extension::Zca);
-  bool dynamic = indirect && inst.rs1;
+  bool compressed = arch.getISA().hasExtension(Extension::Zca);
+  bool dynamic = indirect && rs1;
   Value target;
   if (dynamic) {
     target = b.bitAnd(addImmediate(), b.constant(word, -2));
@@ -182,9 +165,9 @@ Instruction *Lifter::jump() {
   }
 
   auto transfer = [&]() -> Instruction * {
-    if (!link || !inst.rd)
+    if (!link || !rd)
       return b.jump(target);
-    if (inst.rd == 1 || inst.rd == 5)
+    if (rd == 1 || rd == 5)
       return b.call(target);
     // JAL and JALR can also write an arbitrary link register.
     return b.create<scf::ExecuteRegion>([&](OpBuilder &, Location) {
@@ -349,7 +332,7 @@ Instruction *Lifter::lift() {
   case Opcode::BEQI:
   case Opcode::BNEI: {
     // Zibi assigns the otherwise redundant zero encoding to -1.
-    Value value = b.constant(word, inst.rs2 ? static_cast<int>(inst.rs2) : -1);
+    Value value = b.constant(word, rs2 ? static_cast<int>(rs2) : -1);
     Value equal = b.eq(lhs(), value);
     return branch(inst.opcode == Opcode::BEQI ? equal : notBit(equal));
   }
@@ -426,7 +409,7 @@ Instruction *Lifter::lift() {
   case Opcode::SD:
     return store(64);
   case Opcode::ADD:
-    if (!inst.rs1)
+    if (!rs1)
       return write(rhs());
     return write(b.add(lhs(), rhs()));
   case Opcode::ADDI:

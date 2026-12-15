@@ -1,4 +1,4 @@
-//===- RISCVExtension.h - RISC-V extension operands -------------*- C++ -*-===//
+//===- RISCVLift.h - RISC-V instruction operands ----------------*- C++ -*-===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -6,8 +6,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-#ifndef BIR_LIB_ARCHITECTURE_RISCV_RISCVEXTENSION_H
-#define BIR_LIB_ARCHITECTURE_RISCV_RISCVEXTENSION_H
+#ifndef BIR_LIB_ARCHITECTURE_RISCV_RISCVLIFT_H
+#define BIR_LIB_ARCHITECTURE_RISCV_RISCVLIFT_H
 
 #include "RISCVDecoder.h"
 #include "bir/Architecture/RISCV/IL/RISCV.h"
@@ -17,15 +17,15 @@
 #include "llvm/Support/MathExtras.h"
 
 namespace bir::riscv {
-/// Shared operand access for generated extension instructions. Decoded
-/// fields never enter the IR as instruction encodings.
-class ExtensionLifter {
+/// Base and extension instructions share register access and XLEN arithmetic.
+class LifterBase {
 public:
-  ExtensionLifter(const RISCV::DecodedInstruction &inst, OpBuilder &builder)
+  LifterBase(const RISCV::DecodedInstruction &inst, OpBuilder &builder)
       : inst(inst), arch(*inst.arch), b(inst.loc, builder),
         word(b.getIntegerType(arch.getISA().getXLen())), rd(inst.rd),
         rs1(inst.rs1), rs2(inst.rs2) {}
 
+protected:
   unsigned field(unsigned high, unsigned low) const {
     return (inst.bits >> low) &
            llvm::maskTrailingOnes<uint32_t>(high - low + 1);
@@ -147,4 +147,4 @@ public:
 };
 } // namespace bir::riscv
 
-#endif // BIR_LIB_ARCHITECTURE_RISCV_RISCVEXTENSION_H
+#endif // BIR_LIB_ARCHITECTURE_RISCV_RISCVLIFT_H

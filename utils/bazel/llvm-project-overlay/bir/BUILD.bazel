@@ -585,8 +585,8 @@ cc_library(
         "lib/Architecture/RISCV/RISCV.cpp",
         "lib/Architecture/RISCV/RISCVDecoder.h",
         "lib/Architecture/RISCV/RISCVExtension.cpp",
-        "lib/Architecture/RISCV/RISCVExtension.h",
         "lib/Architecture/RISCV/RISCVLift.cpp",
+        "lib/Architecture/RISCV/RISCVLift.h",
         "lib/Architecture/RISCV/RISCVOperands.cpp",
     ] + RISCV_OP_SRCS,
     hdrs = [

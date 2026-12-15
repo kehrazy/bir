@@ -751,7 +751,7 @@ def emit_shard(source, operations, directory):
         print(HEADER, file=out)
         if not operations:
             return
-        print('#include "RISCVExtension.h"', file=out)
+        print('#include "RISCVLift.h"', file=out)
         prefix = "bir/Architecture/RISCV/IL/" + group + "Ops"
         for suffix in ("h", "cpp"):
             print(f'#define GET_OP_CLASSES\n#include "{prefix}.{suffix}.inc"', file=out)
@@ -771,8 +771,8 @@ void register{group}(DialectRegistry &registry) {{
       >();
 }}
 namespace {{
-struct {group}Lifter : ExtensionLifter {{
-  using ExtensionLifter::ExtensionLifter;
+struct {group}Lifter : LifterBase {{
+  using LifterBase::LifterBase;
   Instruction *lift() {{
     switch (inst.opcode) {{""",
             file=out,

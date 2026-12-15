@@ -6,13 +6,12 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "RISCVExtension.h"
+#include "RISCVLift.h"
 
 using namespace bir;
 using namespace bir::riscv;
 
-Instruction *ExtensionLifter::transfer(unsigned size, bool store,
-                                       bool integerPair) {
+Instruction *LifterBase::transfer(unsigned size, bool store, bool integerPair) {
   unsigned base = rs1, reg = store ? rs2 : rd;
   int32_t offset;
   if (inst.loc.getLength() == 4) {
@@ -52,7 +51,7 @@ Instruction *ExtensionLifter::transfer(unsigned size, bool store,
 
 /// Zcmp encodes a prefix of ra, s0, ..., s11. The last code point
 /// includes both s10 and s11. There is no list ending in s10.
-SmallVector<Value, 13> ExtensionLifter::savedRegisters() const {
+SmallVector<Value, 13> LifterBase::savedRegisters() const {
   unsigned list = field(7, 4);
   unsigned count = list == 15 ? 13 : list - 3;
   SmallVector<Value, 13> regs{arch.getX(1)};
@@ -61,12 +60,12 @@ SmallVector<Value, 13> ExtensionLifter::savedRegisters() const {
   return regs;
 }
 
-Value ExtensionLifter::stackAdjustment() {
+Value LifterBase::stackAdjustment() {
   unsigned bytes = savedRegisters().size() * (word.getWidth() / 8);
   return imm(llvm::alignTo(bytes, 16u) + field(3, 2) * 16);
 }
 
-Instruction *ExtensionLifter::tableJump() {
+Instruction *LifterBase::tableJump() {
   unsigned index = field(9, 2);
   Value base = b.bitAnd(b.load(csr(0x017)), imm(-64));
   Value address = b.add(base, imm(index * (word.getWidth() / 8)));
@@ -76,7 +75,7 @@ Instruction *ExtensionLifter::tableJump() {
   return b.call(target);
 }
 
-Value ExtensionLifter::vectorGroup(unsigned base, unsigned count) {
+Value LifterBase::vectorGroup(unsigned base, unsigned count) {
   SmallVector<Value, 8> registers;
   for (unsigned index = base; index < base + count; ++index)
     registers.push_back(arch.getV(index));
