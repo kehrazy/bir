@@ -25,7 +25,8 @@ class SCF_Op<string mnemonic, list<Trait> traits = []>
 }
 
 def SCF_ExecuteRegion : SCF_Op<"execute_region", [OpAsmOpInterface, RecursiveMemoryEffects,
-    DeclareOpInterfaceMethods<ControlFlowInterface>]> {
+    DeclareOpInterfaceMethods<ControlFlowInterface>,
+    DeclareOpInterfaceMethods<RegionBranchOpInterface>]> {
   let hasCustomAssemblyFormat = 1;
   let extraClassDeclaration = [{
     static ::llvm::StringRef getDefaultDialect() { return "scf"; }
@@ -45,7 +46,8 @@ def SCF_ExecuteRegion : SCF_Op<"execute_region", [OpAsmOpInterface, RecursiveMem
 }
 
 def SCF_If : SCF_Op<"if", [OpAsmOpInterface, RecursiveMemoryEffects,
-    DeclareOpInterfaceMethods<ControlFlowInterface>]> {
+    DeclareOpInterfaceMethods<ControlFlowInterface>,
+    DeclareOpInterfaceMethods<RegionBranchOpInterface>]> {
   let hasCustomAssemblyFormat = 1;
   let summary = "Execute the selected region and return its yielded values";
   let description = [{
@@ -80,7 +82,8 @@ def SCF_Condition : SCF_Op<"condition", [NoMemoryEffect, Terminator]> {
 }
 
 def SCF_While : SCF_Op<"while", [OpAsmOpInterface, RecursiveMemoryEffects,
-    DeclareOpInterfaceMethods<ControlFlowInterface>]> {
+    DeclareOpInterfaceMethods<ControlFlowInterface>,
+    DeclareOpInterfaceMethods<RegionBranchOpInterface>]> {
   let summary = "Repeat a pair of regions until the condition is false";
   let description = [{
     Execute the before region and evaluate its scf.condition. A false
@@ -103,7 +106,8 @@ def SCF_While : SCF_Op<"while", [OpAsmOpInterface, RecursiveMemoryEffects,
 
 def SCF_IndexSwitch : SCF_Op<"index_switch", [
     OpAsmOpInterface, RecursiveMemoryEffects,
-    DeclareOpInterfaceMethods<ControlFlowInterface>]> {
+    DeclareOpInterfaceMethods<ControlFlowInterface>,
+    DeclareOpInterfaceMethods<RegionBranchOpInterface>]> {
   let summary = "Select a region by an integer argument";
   let description = [{
     Evaluate the argument once and execute the region whose case value

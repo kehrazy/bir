@@ -24,4 +24,20 @@ def ControlFlowInterface : OpInterface<"ControlFlowInterface"> {
   ];
 }
 
+def RegionBranchOpInterface : OpInterface<"RegionBranchOpInterface"> {
+  let cppNamespace = "::bir";
+  let cppIncludes = ["bir/Interfaces/ControlFlowInterfaces.h"];
+  let description = [{
+    Describe transitions among the single-block regions of an operation.
+    A null predecessor means entry from the parent. A null successor
+    continues in the parent after the operation.
+  }];
+  let methods = [
+    InterfaceMethod<"Append possible successors after normal completion.",
+      "void", "getSuccessorRegions",
+      (ins "::bir::Region *":$from,
+           "::llvm::SmallVectorImpl<::bir::Region *> &":$successors)>
+  ];
+}
+
 #endif // BIR_INTERFACES_CONTROLFLOWINTERFACES_TD

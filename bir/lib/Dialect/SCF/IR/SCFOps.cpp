@@ -91,6 +91,41 @@ void ExecuteRegion::build(
 
 LogicalResult ExecuteRegion::verify() { return verifyYields(getInstruction()); }
 
+void ExecuteRegion::getSuccessorRegions(
+    Region *from, llvm::SmallVectorImpl<Region *> &successors) {
+  successors.push_back(from ? nullptr : &getRegion());
+}
+
+void If::getSuccessorRegions(Region *from,
+                             llvm::SmallVectorImpl<Region *> &successors) {
+  if (from) {
+    successors.push_back(nullptr);
+    return;
+  }
+  successors.push_back(&getThenRegion());
+  successors.push_back(getElseRegion().empty() ? nullptr : &getElseRegion());
+}
+
+void While::getSuccessorRegions(Region *from,
+                                llvm::SmallVectorImpl<Region *> &successors) {
+  if (from == &getBefore()) {
+    successors.push_back(&getAfter());
+    successors.push_back(nullptr);
+  } else {
+    successors.push_back(&getBefore());
+  }
+}
+
+void IndexSwitch::getSuccessorRegions(
+    Region *from, llvm::SmallVectorImpl<Region *> &successors) {
+  if (from) {
+    successors.push_back(nullptr);
+    return;
+  }
+  for (Region &region : getInstruction()->getRegions())
+    successors.push_back(&region);
+}
+
 ControlFlow ExecuteRegion::getControlFlow() {
   ControlFlow result = ControlFlow::getFallThrough();
   for (Instruction &op : getRegion().front()) {
