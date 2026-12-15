@@ -63,6 +63,16 @@ def OptionalProperty : TEST_Op<"optional_property"> {
   let assemblyFormat = "(`prop` $prop^)? attr-dict";
 }
 
+// CHECK: error: 'ref' of 'prop-dict' unsupported
+def PropertyDictRef : TEST_Op<"property_dict_ref"> {
+  let assemblyFormat = "prop-dict custom<Dict>(ref(prop-dict)) attr-dict";
+}
+
+// CHECK: error: 'prop-dict' directive can only be used as a top-level directive
+def PropertyDictType : TEST_Op<"property_dict_type"> {
+  let assemblyFormat = "type(prop-dict) attr-dict";
+}
+
 // CHECK: error: properties cannot be used as children to a `type` directive
 def PropertyType : TEST_Op<"property_type"> {
   let arguments = (ins BIR_AttrProp:$prop);
@@ -75,8 +85,30 @@ def QualifiedOperand : TEST_Op<"qualified_operand"> {
   let assemblyFormat = "qualified($source) attr-dict";
 }
 
+// CHECK: error: 'prop-dict' directive has already been seen
+def RepeatedDict : TEST_Op<"repeated_dict"> {
+  let assemblyFormat = "prop-dict prop-dict attr-dict";
+}
+
+// CHECK: error: 'successors' directive creates overlap in format
+def RepeatedSuccessor : TEST_Op<"repeated_successor"> {
+  let successors = (successor AnySuccessor:$target);
+  let assemblyFormat = "$target successors attr-dict";
+}
+
 // CHECK: error: successors can only be used at the top level or in a ref directive
 def SuccessorType : TEST_Op<"successor_type"> {
   let successors = (successor AnySuccessor:$dest);
   let assemblyFormat = "type($dest) attr-dict";
+}
+
+// CHECK: error: literals may only be used in the top-level section of the format
+def TypeLiteral : TEST_Op<"type_literal"> {
+  let assemblyFormat = "type(`i32`) attr-dict";
+}
+
+// CHECK: error: regions can only be used at the top level or in a ref directive
+def TypeOfRegion : TEST_Op<"type_of_region"> {
+  let regions = (region AnyRegion:$body);
+  let assemblyFormat = "type($body) attr-dict";
 }
