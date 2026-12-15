@@ -855,7 +855,7 @@ def generate(output, directory, bases, extensions):
     opcodes = set()
     groups = defaultdict(list)
     operations = defaultdict(dict)
-    widths = {int(base[2:4]) for base in bases}
+    widths = sorted({int(base[2:4]) for base in bases})
 
     def add(width, features, name, record, op=None, alias=None):
         identifier = op.name if op else (alias or name)
