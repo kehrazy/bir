@@ -1,0 +1,22 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# The 128-bit VEX encodings use the same word indices as the SSE forms.
+# CHECK: vector<8xi16> {mask = array<i64: 1, 0, 0, 0, 4, 5, 6, 7>}
+# CHECK-NEXT: vector<8xi16> {mask = array<i64: 1, 0, 0, 0, 4, 5, 6, 7>}
+f2 0f 70 00 01  # PSHUFLW
+c5 fb 70 00 01  # VPSHUFLW
+
+# CHECK: vector<8xi16> {mask = array<i64: 0, 1, 2, 3, 5, 4, 4, 4>}
+# CHECK-NEXT: vector<8xi16> {mask = array<i64: 0, 1, 2, 3, 5, 4, 4, 4>}
+f3 0f 70 00 01  # PSHUFHW
+c5 fa 70 00 01  # VPSHUFHW
+
+# Each 128-bit lane has its own high and low halves.
+# CHECK: array<i64: 3, 2, 1, 0, 4, 5, 6, 7, 11, 10, 9, 8, 12, 13, 14, 15>
+# CHECK-NEXT: array<i64: 0, 1, 2, 3, 7, 6, 5, 4, 8, 9, 10, 11, 15, 14, 13, 12>
+c5 ff 70 c1 1b
+c5 fe 70 c1 1b
+
+# CHECK: select({{.*}}vector<32xi1>, (vector.shuffle(bitcast(load(zmm1)) : vector<32xi16>
+# CHECK-SAME: 24, 25, 26, 27, 31, 30, 29, 28>
+62 f1 7e 49 70 c1 1b
