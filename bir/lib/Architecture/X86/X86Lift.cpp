@@ -156,7 +156,7 @@ private:
   Instruction *liftParallelBits(bool deposit);
   Instruction *liftTrailingBits();
   Instruction *liftFunnelShift(bool left, bool rotate);
-  Instruction *liftUnpack(bool high);
+  Instruction *liftUnpack(bool high, unsigned groupBits = 128);
   Instruction *liftBlockShuffle();
   Instruction *liftBlend();
   Instruction *writeOperand(unsigned index, Value value, Value previous = {});
@@ -2200,11 +2200,13 @@ Value X86::Lifter::readShiftCount() {
   return b.create<vector::Broadcast>(type, count);
 }
 
-Instruction *X86::Lifter::liftUnpack(bool high) {
+/// PUNPCK selects a half within each 128-bit lane. VPINTERLEAVE selects
+/// a half of the entire register, including across 128-bit boundaries.
+Instruction *X86::Lifter::liftUnpack(bool high, unsigned groupBits) {
   VectorType type = operands.vectorType;
   unsigned lanes = type.getShape().front();
   unsigned width = cast<IntegerType>(type.getElementType()).getWidth();
-  unsigned group = std::min(lanes, 128 / width);
+  unsigned group = std::min(lanes, groupBits / width);
   Value lhs = readOperand(0);
   // The MMX low forms take only four bytes from memory.
   VectorType sourceType;
@@ -4351,6 +4353,12 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VUNPCKHPS:
   case XED_ICLASS_VUNPCKHPD:
     return liftUnpack(/*high=*/true);
+  case XED_ICLASS_VPINTERLEAVEHB:
+  case XED_ICLASS_VPINTERLEAVEHW:
+    return liftUnpack(/*high=*/true, operands.vectorLength);
+  case XED_ICLASS_VPINTERLEAVELB:
+  case XED_ICLASS_VPINTERLEAVELW:
+    return liftUnpack(/*high=*/false, operands.vectorLength);
   case XED_ICLASS_PUNPCKLBW:
   case XED_ICLASS_PUNPCKLWD:
   case XED_ICLASS_PUNPCKLDQ:
