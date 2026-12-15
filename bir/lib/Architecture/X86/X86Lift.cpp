@@ -6601,6 +6601,19 @@ FailureOr<Instruction *> X86::Lifter::lift() {
         .create<x86::EnterGuest>(b.getI2Type(), b.load(inst.arch->vmcs), resume)
         .getInstruction();
   }
+  case XED_ICLASS_VMFUNC: {
+    Value function = b.load(inst.arch->eax);
+    auto type = b.getI32Type();
+    return guardFeature(b.ult(function, b.constant(type, 64)), [&] {
+      // Only function zero (EPTP switching) is defined. Within the
+      // 64-function space, an unavailable request causes a VM exit.
+      Value index = b.load(inst.arch->ecx);
+      Value eligible = b.bitAnd(b.eq(function, b.constant(type, 0)),
+                                b.ult(index, b.constant(type, 512)));
+      b.create<x86::SwitchEPT>(b.load(inst.arch->vmcs),
+                               b.trunc(b.getIntegerType(9), index), eligible);
+    });
+  }
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));

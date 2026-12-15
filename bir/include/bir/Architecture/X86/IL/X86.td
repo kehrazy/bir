@@ -1137,6 +1137,21 @@ def X86_CallMonitor : X86_VMXOp<"call_monitor", [
   let assemblyFormat = "`(` $current `)` attr-dict";
 }
 
+def X86_SwitchEPT : X86_Op<"switch_ept", [
+    MemoryEffects<[MemRead, MemWrite]>,
+    DeclareOpInterfaceMethods<ControlFlowInterface>]> {
+  let summary = "Switch the active extended page table in VMX non-root operation";
+  let description = [{
+    A disabled VM function or out-of-range index exits to the monitor
+    before looking up an EPT pointer. Otherwise read the indexed qword
+    from the VMCS's EPTP list. Exit if the pointer is invalid. Success
+    installs the new EPTP and updates the EPTP index when enabled,
+    preserving arithmetic flags.
+  }];
+  let arguments = (ins Bits<64>:$current, Bits<9>:$index, Bits<1>:$eligible);
+  let assemblyFormat = "`(` $current `,` $index `,` $eligible `)` attr-dict";
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",

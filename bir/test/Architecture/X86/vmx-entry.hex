@@ -18,3 +18,11 @@
 # CHECK-SAME: trunc(x86.call_monitor(load(vmcs)) u>> 1) : i1)
 0f 01 c1
 76 00
+
+# Function numbers outside the architectural space fault. A disabled
+# function or invalid EPTP index within it requests an exit instead.
+# CHECK: scf.if (load(eax) u< 64)
+# CHECK-NEXT: x86.switch_ept(load(vmcs), trunc(load(ecx)) : i9, load(eax) == 0 & load(ecx) u< 512)
+# CHECK-NEXT: } else {
+# CHECK-NEXT: trap 6 : i8
+0f 01 d4
