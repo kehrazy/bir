@@ -191,6 +191,16 @@ def X86_ASCIIAdjust : FlagWriteAttr<X86, "ASCIIAdjust", "ascii_adjust",
   let summary = "Set CF and AF together when an ASCII digit needs correction";
 }
 
+def X86_DecimalAdjust : FlagWriteAttr<X86, "DecimalAdjust", "decimal_adjust",
+    [X86_CF, X86_PF, X86_AF, X86_ZF, X86_SF], [X86_OF], [X86_CF, X86_AF]> {
+  let summary = "Flags from adding or subtracting a packed decimal correction";
+  let description = [{
+    Bit 1 of the correction byte records the low digit adjustment, and
+    bit 5 records the high digit adjustment. DAS also sets CF on a borrow
+    from the low correction. The corrected byte determines SF, ZF and PF.
+  }];
+}
+
 def X86_StatusBits : FlagWriteAttr<X86, "StatusBits", "status_bits",
                                   [X86_CF, X86_PF, X86_AF, X86_ZF, X86_SF]> {
   let summary = "Restore the five arithmetic flags in the low byte of RFLAGS";

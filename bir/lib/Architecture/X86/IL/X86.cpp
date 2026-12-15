@@ -286,6 +286,34 @@ FailureOr<Value> x86::ASCIIAdjustAttr::materializeCondition(
                         [&](Attribute) { return producer->getResult(0); });
 }
 
+bool x86::DecimalAdjustAttr::supportsProducer(Instruction *producer) const {
+  return producer && isa<Add, Sub>(producer) &&
+         producer->getNumResults() == 1 &&
+         producer->getResult(0).getType() == IntegerType::get(getContext(), 8);
+}
+
+FailureOr<Value> x86::DecimalAdjustAttr::materializeCondition(
+    OpBuilder &builder, Instruction *producer, Attribute condition) const {
+  if (!canMaterialize(*this, builder, producer, condition))
+    return failure();
+  ImplicitLocOpBuilder b(producer->getLoc(), builder);
+  Value input = producer->getOperand(0), correction = producer->getOperand(1);
+  Value result = producer->getResult(0);
+  return buildCondition(b, condition, [&](Attribute flag) -> Value {
+    if (isa<SFAttr>(flag))
+      return b.slt(result, b.constant(b.getI8Type(), 0));
+    if (isa<ZFAttr>(flag))
+      return b.eq(result, b.constant(b.getI8Type(), 0));
+    if (isa<PFAttr>(flag))
+      return getParity(b, result);
+    Value shift = b.constant(b.getI8Type(), isa<AFAttr>(flag) ? 1 : 5);
+    Value adjusted = b.trunc(b.getI1Type(), b.lshr(correction, shift));
+    if (isa<CFAttr>(flag) && isa<Sub>(producer))
+      return b.bitOr(adjusted, b.ult(input, correction));
+    return adjusted;
+  });
+}
+
 bool x86::CarryBitAttr::supportsProducer(Instruction *producer) const {
   return isFlagWord(producer) && isa<And, Or>(producer);
 }

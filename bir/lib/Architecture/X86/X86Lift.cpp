@@ -3086,6 +3086,25 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_FEMMS:
     return b.store(inst.arch->ftw, b.constant(b.getI16Type(), 0xffff))
         .getInstruction();
+  case XED_ICLASS_DAA:
+  case XED_ICLASS_DAS: {
+    // Both digit tests inspect the original byte. Keep the two
+    // adjustments in separate nibbles for lazy CF and AF queries.
+    auto carry = stream.getCondition(b, b.getAttr<x86::BelowAttr>());
+    Value cf = succeeded(carry) ? *carry : Value(b.unknown(b.getI1Type()));
+    Value input = b.load(inst.arch->al);
+    Value low = getLowDigitAdjust(input);
+    Value high = b.bitOr(b.ult(b.constant(b.getI8Type(), 0x99), input), cf);
+    Value zero = b.constant(b.getI8Type(), 0);
+    Value delta =
+        b.bitOr(b.select(low, b.constant(b.getI8Type(), 6), zero),
+                b.select(high, b.constant(b.getI8Type(), 0x60), zero));
+    auto effects = b.getAttr<x86::DecimalAdjustAttr>();
+    Value result = inst.getIClass() == XED_ICLASS_DAA
+                       ? Value(b.add(input, delta, effects))
+                       : Value(b.sub(input, delta, effects));
+    return b.store(inst.arch->al, result).getInstruction();
+  }
   case XED_ICLASS_AAA:
   case XED_ICLASS_AAS: {
     // Correct the entire pair before masking AL. A carry or borrow out

@@ -1,0 +1,29 @@
+# RUN: bir-lift --mode=legacy32 --hex %s | bir-opt --arch=x86 --mode=legacy32 --verify-roundtrip | FileCheck %s
+
+# Both digit corrections test the original byte. CF is the high-digit
+# adjustment, but ZF tests the corrected byte.
+# CHECK: al = (load(al) + (select(9 : i8 u< (load(al) & 15) | trunc(load(rflags) u>> 4)
+# CHECK-SAME: 6 : i8, 0 : i8
+# CHECK-SAME: select(-103 : i8 u< load(al) | trunc(load(rflags)) : i1, 96 : i8, 0 : i8)
+# CHECK-SAME: {flags = #x86.decimal_adjust}
+# CHECK-NEXT: scf.if (trunc((select(
+# CHECK-SAME: u>> 5) : i1)
+# CHECK: scf.if ((load(al) +
+# CHECK-SAME: {flags = #x86.decimal_adjust}) == 0)
+27 72 04 74 02
+
+# DAS also sets CF on a borrow out of the low adjustment. SF and PF
+# remain functions of the result, and AAA takes AF from the correction.
+# CHECK: al = (load(al) - 7
+# CHECK-NEXT: al = (load(al) - (select(
+# CHECK-SAME: load(al) ^ 7 ^ (load(al) - 7
+# CHECK-SAME: | load(al) u< 7, 96 : i8
+# CHECK: scf.if (trunc((select(
+# CHECK-SAME: u>> 5) : i1 | load(al) u< (select(
+# CHECK: scf.if ((load(al) -
+# CHECK-SAME: {flags = #x86.decimal_adjust}) s< 0)
+# CHECK: scf.if (trunc(ctpop(
+# CHECK-SAME: {flags = #x86.decimal_adjust}
+# CHECK: ax = select(
+# CHECK-SAME: u>> 1) : i1 {flags = #x86.ascii_adjust}
+2c 07 2f 72 00 78 00 7a 00 37
