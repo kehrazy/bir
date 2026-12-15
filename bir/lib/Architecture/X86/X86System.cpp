@@ -669,3 +669,46 @@ Instruction *X86::Lifter::liftTimedWait() {
     b.store(arch.rflags, mergeArithmeticFlags(bits));
   });
 }
+
+/// User code has a separate CET control register. Rings 0 through 2
+/// share the supervisor register.
+Value X86::Lifter::getCETControl() {
+  Value user = b.eq(getPrivilegeLevel(), b.constant(b.getI2Type(), 3));
+  Value index = b.select(user, b.constant(b.getI32Type(), 0x6a0),
+                         b.constant(b.getI32Type(), 0x6a2));
+  return b.create<x86::MSR>(RefType::get(b.getI64Type()), index);
+}
+
+Value X86::Lifter::isCETEnabled(Value control, uint64_t mask) {
+  Value cr4 = b.load(inst.arch->cr4);
+  Value cet =
+      b.trunc(b.getI1Type(), b.lshr(cr4, b.constant(cr4.getType(), 23)));
+  Value bits = b.constant(b.getI64Type(), mask);
+  return b.bitAnd(cet, b.eq(b.bitAnd(b.load(control), bits), bits));
+}
+
+/// ENDBR and RDSSP are NOPs when the corresponding CET facility is
+/// disabled. The wrong ENDBR width also leaves the tracker unchanged.
+Instruction *X86::Lifter::liftCETRead() {
+  auto kind = inst.getIClass();
+  bool endBranch = kind == XED_ICLASS_ENDBR32 || kind == XED_ICLASS_ENDBR64;
+  if (inst.arch->isRealMode() ||
+      (endBranch && (kind == XED_ICLASS_ENDBR64) != inst.arch->is64Bit()))
+    return b.nop();
+  Value control = getCETControl();
+  constexpr unsigned shadowStack = 1, trackBranches = 4;
+  Value enabled =
+      isCETEnabled(control, endBranch ? trackBranches : shadowStack);
+  return b.create<scf::If>(enabled, [&](OpBuilder &, Location) {
+    if (endBranch) {
+      // Return the tracker to IDLE and clear SUPPRESS.
+      b.store(control,
+              b.bitAnd(b.load(control), b.constant(b.getI64Type(), ~0xc00)));
+      return;
+    }
+    Value pointer = b.load(inst.arch->ssp);
+    if (kind == XED_ICLASS_RDSSPD)
+      pointer = b.trunc(b.getI32Type(), pointer);
+    writeOperand(0, pointer);
+  });
+}

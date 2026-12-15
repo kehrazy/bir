@@ -1,0 +1,19 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s --check-prefix=LONG
+# RUN: bir-lift --mode=legacy32 --hex %s | bir-opt --arch=x86 --mode=legacy32 --verify-roundtrip | FileCheck %s --check-prefix=LEGACY
+
+# Only the matching width terminates an indirect branch. Select IA32_U_CET
+# or IA32_S_CET at run time, then clear the tracker and suppression bits.
+# LONG: scf.if (trunc(load(cr4) u>> 23)
+# LONG-SAME: x86.msr(select(trunc(load(cs)) : i2 == -1, 1696 : i32, 1698 : i32)
+# LONG-SAME: & 4) == 4
+# LONG-NEXT: x86.msr(
+# LONG-SAME: & -3073
+# LONG-NEXT: }
+# LONG-NEXT: nop
+# LEGACY: nop
+# LEGACY-NEXT: scf.if (trunc(load(cr4) u>> 23)
+# LEGACY-SAME: & 4) == 4
+# LEGACY-NEXT: x86.msr(
+# LEGACY-SAME: & -3073
+f3 0f 1e fa
+f3 0f 1e fb

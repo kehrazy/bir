@@ -37,6 +37,8 @@ struct Features {
   bool pause = true;
   /// Bytes per cache line, as reported by CPUID. A power of two.
   unsigned cacheLineBytes = 64;
+  /// Recognize the CET forms of the ENDBR and RDSSP NOP encodings.
+  bool cet = true;
 };
 } // namespace x86
 
@@ -55,6 +57,7 @@ public:
     id.AddBoolean(features.wbnoinvd);
     id.AddBoolean(features.pause);
     id.AddInteger(features.cacheLineBytes);
+    id.AddBoolean(features.cet);
   }
   x86::Mode getMode() const { return mode; }
   bool is64Bit() const { return mode == x86::Mode::Long64; }

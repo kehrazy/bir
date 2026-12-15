@@ -59,6 +59,9 @@ private:
   Value getCacheLineAddress();
   Instruction *writeEDXEAX(Value value, Value auxiliary = {});
   Instruction *liftMSR(bool write, bool user);
+  Value getCETControl();
+  Value isCETEnabled(Value control, uint64_t mask);
+  Instruction *liftCETRead();
   Instruction *liftTimedWait();
   Instruction *liftMonitor();
   Instruction *liftSystemCall();

@@ -1,0 +1,13 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# RDSSP leaves its destination untouched when shadow stacks are disabled.
+# CHECK: scf.if (trunc(load(cr4) u>> 23)
+# CHECK-SAME: & 1) == 1
+# CHECK-NEXT: eax = trunc(load(ssp)) : i32
+# CHECK-NEXT: }
+# CHECK-NEXT: scf.if
+# CHECK-SAME: & 1) == 1
+# CHECK-NEXT: rcx = load(ssp)
+# CHECK-NEXT: }
+f3 0f 1e c8
+f3 48 0f 1e c9

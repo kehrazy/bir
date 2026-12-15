@@ -6481,6 +6481,11 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   }
   case XED_ICLASS_PTWRITE:
     return b.create<x86::TraceWrite>(readOperand(0)).getInstruction();
+  case XED_ICLASS_ENDBR32:
+  case XED_ICLASS_ENDBR64:
+  case XED_ICLASS_RDSSPD:
+  case XED_ICLASS_RDSSPQ:
+    return liftCETRead();
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));
