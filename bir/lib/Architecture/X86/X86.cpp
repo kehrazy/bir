@@ -988,6 +988,14 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
       return emitError(inst.loc)
              << "cannot lift operand " << i << " of " << inst.getIFormName();
     }
+    // XED marks the first GPR of all four LWP instructions as a write.
+    // Only SLWPCB writes it. The others consume its original value.
+    if (kind == XED_OPERAND_REG0 &&
+        xed_decoded_inst_get_isa_set(xed) == XED_ISA_SET_LWP &&
+        inst.getIClass() != XED_ICLASS_SLWPCB) {
+      inputs.emplace_back(storage);
+      continue;
+    }
     if (xed_operand_read(operand))
       inputs.emplace_back(storage);
     if (xed_operand_written(operand))

@@ -6529,6 +6529,17 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return liftEnqueue();
   case XED_ICLASS_SENDUIPI:
     return liftSendUserInterrupt();
+  case XED_ICLASS_LLWPCB:
+  case XED_ICLASS_SLWPCB: {
+    Value base = inst.arch->dsbase
+                     ? Value(b.zext(b.getI64Type(), b.load(inst.arch->dsbase)))
+                     : Value(b.constant(b.getI64Type(), 0));
+    if (inst.getIClass() == XED_ICLASS_LLWPCB)
+      return b.create<x86::ConfigureProfile>(readOperand(0), base)
+          .getInstruction();
+    Type type = getStorage(operands.outputs.front()).getType();
+    return writeOperand(0, b.create<x86::FlushProfile>(type, base));
+  }
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));

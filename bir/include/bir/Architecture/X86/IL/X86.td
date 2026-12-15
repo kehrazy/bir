@@ -922,6 +922,32 @@ def X86_NotifyProcessor : X86_Barrier<"notify_processor"> {
   let assemblyFormat = "$destination `,` $vector attr-dict";
 }
 
+def X86_ConfigureProfile : X86_Barrier<"configure_profile"> {
+  let summary = "Switch the active lightweight profiling control block";
+  let description = [{
+    Flush outstanding records and counters to the old block and stop
+    profiling. A zero offset leaves it stopped. Otherwise validate the
+    block and its ring buffer relative to DS, mask requested events
+    against LWP_CFG and start counting from the updated block. The
+    processor retains linear addresses across subsequent DS changes.
+  }];
+  let arguments = (ins X86_Address:$offset, Bits<64>:$segmentBase);
+  let assemblyFormat = "$offset `,` $segmentBase attr-dict";
+}
+
+def X86_FlushProfile : X86_Op<"flush_profile", [
+    MemoryEffects<[MemRead, MemWrite]>]> {
+  let summary = "Publish profiling state and return the active block offset";
+  let description = [{
+    Finish pending records and update the producer offset and counters
+    in the active control block. Return its offset relative to the given
+    DS base, or zero when profiling is disabled. Counting continues.
+  }];
+  let arguments = (ins Bits<64>:$segmentBase);
+  let results = (outs X86_Address:$offset);
+  let assemblyFormat = "`(` $segmentBase `)` `:` type($offset) attr-dict";
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",
