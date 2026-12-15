@@ -34,7 +34,8 @@ private:
   void push(Value value);
   Value pop(Value offset);
   Instruction *liftStackTransfer();
-  Instruction *liftStringTransfer();
+  enum class StringKind { Transfer, Compare, RepeatEqual, RepeatNotEqual };
+  Instruction *liftString(StringKind kind);
   Instruction *liftMultiply();
   Value join(Value high, Value low);
   Instruction *liftCompareExchange(bool pair);
@@ -206,19 +207,24 @@ Value X86::Lifter::getStorage(Operands::Storage storage) {
 
 /// Evaluate each address before updating its index. REP repeats this
 /// transfer in program order, including when source and destination overlap.
-Instruction *X86::Lifter::liftStringTransfer() {
+Instruction *X86::Lifter::liftString(StringKind kind) {
   Value count = operands.counter;
-  auto transfer = [&]() -> Instruction * {
+  auto advance = [&]() -> Instruction * {
     Value flags = b.load(inst.arch->rflags);
+    auto readsDF = x86::FlagsAttr::get(
+        b.getContext(), {b.getAttr<x86::DFAttr>()}, {}, {}, false);
     Value direction =
-        b.bitAnd(flags, b.constant(flags.getType(), 1 << 10), inst.getFlags());
+        b.bitAnd(flags, b.constant(flags.getType(), 1 << 10), readsDF);
     Value forward = b.eq(direction, b.constant(flags.getType(), 0));
     auto &memory = operands.memory;
     int64_t bytes = cast<IntegerType>(memory.elementType).getWidth() / 8;
     Value step = b.select(forward, b.constant(memory.offsetType, bytes),
                           b.constant(memory.offsetType, -bytes));
-    SmallVector<Value, 4> destinations{getStorage(operands.outputs.front())};
-    SmallVector<Value, 4> sources{readOperand(0)};
+    SmallVector<Value, 4> destinations, sources;
+    if (kind == StringKind::Transfer) {
+      destinations.push_back(getStorage(operands.outputs.front()));
+      sources.push_back(readOperand(0));
+    }
     for (Value index : {memory.base, operands.secondMemory.base}) {
       if (!index)
         continue;
@@ -231,15 +237,48 @@ Instruction *X86::Lifter::liftStringTransfer() {
     }
     return b.parallelStore(destinations, sources);
   };
-  if (!count)
-    return transfer();
+  auto nonzero = [&]() {
+    return b.ult(b.constant(count.getType(), 0), b.load(count));
+  };
+  if (kind == StringKind::Transfer) {
+    if (!count)
+      return advance();
+    return b.create<scf::While>(
+        [&](OpBuilder &, Location) { b.create<scf::Condition>(nonzero()); },
+        [&](OpBuilder &, Location) { advance(); });
+  }
 
-  return b.create<scf::While>(
-      [&](OpBuilder &, Location) {
-        Value nonzero = b.ult(b.constant(count.getType(), 0), b.load(count));
-        b.create<scf::Condition>(nonzero);
-      },
-      [&](OpBuilder &, Location) { transfer(); });
+  auto compare = [&]() -> Value {
+    // Inside the loop each executed comparison writes its flags
+    // unconditionally. The entry guard accounts for a zero trip count.
+    auto flags = inst.getFlags();
+    auto writes =
+        x86::FlagsAttr::get(b.getContext(), {}, flags.getWrittenFlags(),
+                            flags.getUndefinedFlags(), false);
+    return b.sub(readOperand(0), readOperand(1), writes);
+  };
+  if (kind == StringKind::Compare)
+    return b.create<scf::ExecuteRegion>([&](OpBuilder &, Location) {
+      compare();
+      advance();
+    });
+
+  // The first comparison ignores incoming ZF. Test its result before
+  // advancing either address. On the final iteration the loop exits
+  // directly from the before region, so perform that last advance here.
+  return b.create<scf::If>(nonzero(), [&](OpBuilder &, Location) {
+    b.create<scf::While>(
+        [&](OpBuilder &, Location) {
+          Value diff = compare();
+          Value matches = b.eq(diff, b.constant(diff.getType(), 0));
+          if (kind == StringKind::RepeatNotEqual)
+            matches = b.bitXor(matches, b.constant(b.getI1Type(), 1));
+          Value more = b.ult(b.constant(count.getType(), 1), b.load(count));
+          b.create<scf::Condition>(b.bitAnd(matches, more));
+        },
+        [&](OpBuilder &, Location) { advance(); });
+    advance();
+  });
 }
 
 Value X86::Lifter::getStackSlot(Value offset) {
@@ -2300,7 +2339,34 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_REP_STOSW:
   case XED_ICLASS_REP_STOSD:
   case XED_ICLASS_REP_STOSQ:
-    return liftStringTransfer();
+    return liftString(StringKind::Transfer);
+  case XED_ICLASS_CMPSB:
+  case XED_ICLASS_CMPSW:
+  case XED_ICLASS_CMPSD:
+  case XED_ICLASS_CMPSQ:
+  case XED_ICLASS_SCASB:
+  case XED_ICLASS_SCASW:
+  case XED_ICLASS_SCASD:
+  case XED_ICLASS_SCASQ:
+    return liftString(StringKind::Compare);
+  case XED_ICLASS_REPE_CMPSB:
+  case XED_ICLASS_REPE_CMPSW:
+  case XED_ICLASS_REPE_CMPSD:
+  case XED_ICLASS_REPE_CMPSQ:
+  case XED_ICLASS_REPE_SCASB:
+  case XED_ICLASS_REPE_SCASW:
+  case XED_ICLASS_REPE_SCASD:
+  case XED_ICLASS_REPE_SCASQ:
+    return liftString(StringKind::RepeatEqual);
+  case XED_ICLASS_REPNE_CMPSB:
+  case XED_ICLASS_REPNE_CMPSW:
+  case XED_ICLASS_REPNE_CMPSD:
+  case XED_ICLASS_REPNE_CMPSQ:
+  case XED_ICLASS_REPNE_SCASB:
+  case XED_ICLASS_REPNE_SCASW:
+  case XED_ICLASS_REPNE_SCASD:
+  case XED_ICLASS_REPNE_SCASQ:
+    return liftString(StringKind::RepeatNotEqual);
   case XED_ICLASS_VZEROALL:
   case XED_ICLASS_VZEROUPPER:
     return b
@@ -4518,6 +4584,14 @@ X86::InstructionStream::lift(const DecodedInstruction &inst,
   } else {
     roots.push_back(*result);
   }
+  // A conditional region may update a flag without providing an expression
+  // that can be used outside it. Read the architectural state at the join.
+  SmallVector<Attribute, 8> regionWrites;
+  if ((*result)->getNumRegions())
+    for (Instruction *op : llvm::depth_first(*result))
+      if (op->getParentRegion() != (*result)->getParentRegion())
+        if (auto effects = dyn_cast<FlagsInterface>(op))
+          llvm::append_range(regionWrites, effects.getWrittenFlags());
   auto record = [&](Attribute flag, bool undefined) {
     auto &state = writers[flag];
     // A runtime shift count may be zero. Preserve the previous writer
@@ -4532,6 +4606,10 @@ X86::InstructionStream::lift(const DecodedInstruction &inst,
       return;
     }
     auto writer = findReachingFlagWrite(roots, flag);
+    if (!writer && llvm::is_contained(regionWrites, flag)) {
+      state.writer.reset();
+      return;
+    }
     state.writer = writer ? writer.getInstruction() : nullptr;
   };
   for (Attribute flag : flags.getWrittenFlags())

@@ -1,0 +1,39 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# CMPSW evaluates DS:SI - ES:DI using the old indices.
+# CHECK: scf.execute_region {
+# CHECK-NEXT: (load([load(rsi)] : i16) - load([load(rdi)] : i16) { written = [cf, pf, af, zf, sf, of] })
+# CHECK-NEXT: parallel_store(rsi, rdi)
+# CHECK-SAME: 2 : i64, -2 : i64
+66 a7
+
+# SCASD subtracts the memory value from the accumulator.
+# CHECK: (load(eax) - load([load(rdi)] : i32) { written =
+# CHECK-NEXT: parallel_store(rdi) =
+af
+
+# REPE CMPSQ checks count before either load. The final comparison
+# advances the indices and count even when the elements differ.
+# CHECK: scf.if (0 : i64 u< load(rcx)) {
+# CHECK-NEXT: while {
+# CHECK-NEXT: condition((load([load(rsi)] : i64) - load([load(rdi)] : i64)
+# CHECK-SAME: }) == 0 & 1 : i64 u< load(rcx))
+# CHECK-NEXT: } do {
+# CHECK-NEXT: parallel_store(rsi, rdi, rcx)
+# CHECK-SAME: load(rcx) - 1)
+# CHECK-NEXT: }
+# CHECK-NEXT: parallel_store(rsi, rdi, rcx)
+# CHECK-SAME: load(rcx) - 1)
+f3 48 a7
+
+# REPNE SCASB stops on equality. A subsequent JZ reads the flags at
+# loop exit, including when a zero count skipped the comparison.
+# CHECK: scf.if (0 : i32 u< load(ecx)) {
+# CHECK-NEXT: while {
+# CHECK-NEXT: condition(((load(al) - load([zext(load(edi)) : i64] : i8)
+# CHECK-SAME: }) == 0 ^ 1) & 1 : i32 u< load(ecx))
+# CHECK: parallel_store(edi, ecx)
+# CHECK: scf.if (trunc(load(rflags) u>> 6) : i1)
+# CHECK-NEXT: jump
+67 f2 ae
+74 02
