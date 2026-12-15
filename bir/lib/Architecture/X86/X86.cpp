@@ -858,11 +858,7 @@ X86::InstructionStream::getCondition(OpBuilder &b,
     if (!state.writer) {
       if (!incoming)
         incoming = b.load(arch.rflags);
-      unsigned shift = isa<x86::CFAttr>(flag)   ? 0
-                       : isa<x86::PFAttr>(flag) ? 2
-                       : isa<x86::ZFAttr>(flag) ? 6
-                       : isa<x86::SFAttr>(flag) ? 7
-                                                : 11;
+      unsigned shift = x86::FlagsAttr::getRFlagsBit(flag);
       Value value = incoming;
       if (shift)
         value = b.lshr(value, b.constant(value.getType(), shift));

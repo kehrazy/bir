@@ -213,8 +213,9 @@ Instruction *X86::Lifter::liftString(StringKind kind) {
     Value flags = b.load(inst.arch->rflags);
     auto readsDF = x86::FlagsAttr::get(
         b.getContext(), {b.getAttr<x86::DFAttr>()}, {}, {}, false);
-    Value direction =
-        b.bitAnd(flags, b.constant(flags.getType(), 1 << 10), readsDF);
+    Value direction = b.bitAnd(
+        flags, b.constant(flags.getType(), 1 << x86::DFAttr::getBitPosition()),
+        readsDF);
     Value forward = b.eq(direction, b.constant(flags.getType(), 0));
     auto &memory = operands.memory;
     int64_t bytes = cast<IntegerType>(memory.elementType).getWidth() / 8;
@@ -2315,6 +2316,22 @@ FailureOr<Instruction *> X86::Lifter::lift() {
 
   auto flags = inst.getFlags();
   switch (inst.getIClass()) {
+  case XED_ICLASS_CLD:
+  case XED_ICLASS_STD:
+  case XED_ICLASS_CLAC:
+  case XED_ICLASS_STAC: {
+    bool set = inst.getIClass() == XED_ICLASS_STD ||
+               inst.getIClass() == XED_ICLASS_STAC;
+    Value reg = inst.arch->rflags;
+    Value old = b.load(reg);
+    int64_t bit =
+        1 << x86::FlagsAttr::getRFlagsBit(flags.getWrittenFlags().front());
+    if (set)
+      return b.store(reg, b.bitOr(old, b.constant(reg.getType(), bit), flags))
+          .getInstruction();
+    return b.store(reg, b.bitAnd(old, b.constant(reg.getType(), ~bit), flags))
+        .getInstruction();
+  }
   case XED_ICLASS_MOVSB:
   case XED_ICLASS_MOVSW:
   case XED_ICLASS_MOVSD:

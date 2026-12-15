@@ -80,15 +80,26 @@ def X86_PreserveSign : AttrDef<X86, "PreserveSign"> {
 // Status flags and conditions
 //===----------------------------------------------------------------------===//
 
-class X86_Flag<string name, string flag> : AttrDef<X86, name> {
-  let mnemonic = flag;
+class X86_Flag<string name> : AttrDef<X86, name> {
+  let mnemonic = !tolower(name);
 }
 
-defvar X86Flags = ["CF", "PF", "AF", "ZF", "SF", "OF", "TF", "IF", "DF",
-                   "IOPL", "NT", "RF", "VM", "AC", "VIF", "VIP", "ID",
-                   "FC0", "FC1", "FC2", "FC3"];
-foreach flag = X86Flags in
-  def X86_#flag : X86_Flag<flag, !tolower(flag)>;
+// Reserved bits have no identity. IOPL starts at bit 12 and spans two bits.
+defvar RFlags = ["CF", "", "PF", "", "AF", "", "ZF", "SF", "TF", "IF", "DF",
+                 "OF", "IOPL", "", "NT", "", "RF", "VM", "AC", "VIF", "VIP", "ID"];
+foreach i = 0...21 in {
+  defvar flag = RFlags[i];
+  if !ne(flag, "") then
+    def X86_#flag : X86_Flag<flag> {
+      let extraClassDeclaration = [{
+        static constexpr unsigned getBitPosition() { return }] # i # [{; }
+      }];
+    }
+}
+defvar X87Flags = ["FC0", "FC1", "FC2", "FC3"];
+foreach flag = X87Flags in
+  def X86_#flag : X86_Flag<flag>;
+defvar X86Flags = !listconcat(!filter(f, RFlags, !ne(f, "")), X87Flags);
 
 class X86_FloatCompareFlags<string name, string mnemonic>
     : FlagWriteAttr<X86, name, mnemonic,
@@ -143,12 +154,19 @@ def X86_Flags : AttrDef<X86, "Flags", [
   let hasCustomAssemblyFormat = 1;
   let extraClassDeclaration = [{
     static ::bir::Attribute lookupFlag(::bir::BIRContext *ctx, ::llvm::StringRef name);
+    static unsigned getRFlagsBit(::bir::Attribute flag);
   }];
   let extraClassDefinition = [{
     ::bir::Attribute $cppClass::lookupFlag(::bir::BIRContext *ctx, ::llvm::StringRef name) {
     }] # !interleave(!foreach(f, X86Flags,
         "  if (name == " # f # "Attr::getMnemonic()) return " # f # "Attr::get(ctx);"), "\n") # [{
       return {};
+    }
+
+    unsigned $cppClass::getRFlagsBit(::bir::Attribute flag) {
+    }] # !interleave(!foreach(f, !filter(s, RFlags, !ne(s, "")),
+        "  if (::llvm::isa<" # f # "Attr>(flag)) return " # f # "Attr::getBitPosition();"), "\n") # [{
+      llvm_unreachable("expected an RFLAGS flag");
     }
 
     ::llvm::StringRef $cppClass::getFlagName(::bir::Attribute flag) const {
