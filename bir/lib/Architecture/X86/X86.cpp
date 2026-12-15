@@ -232,6 +232,12 @@ x86::FlagsAttr X86::DecodedInstruction::getFlags() const {
   auto writes = collect(xed_simple_flag_get_written_flag_set(info));
   auto undefined = collect(xed_simple_flag_get_undefined_flag_set(info));
   switch (getIClass()) {
+  case XED_ICLASS_BEXTR:
+    // Both encodings clear CF and OF. XED marks them undefined for BMI1.
+    llvm::erase_if(undefined, [](Attribute flag) {
+      return isa<x86::CFAttr, x86::OFAttr>(flag);
+    });
+    break;
   case XED_ICLASS_SHL:
   case XED_ICLASS_SHR:
   case XED_ICLASS_SAR:

@@ -98,6 +98,7 @@ private:
   Value readShiftCount();
   Value getMaskedCount(unsigned index, Type type, unsigned width);
   Instruction *liftBitTest();
+  Instruction *liftBitExtract();
   Instruction *liftFunnelShift(bool left, bool rotate);
   Instruction *liftUnpack(bool high);
   Instruction *liftBlockShuffle();
@@ -1206,6 +1207,28 @@ Instruction *X86::Lifter::liftShuffle(unsigned groupSize, unsigned start) {
   return writeOperand(0, b.create<vector::Shuffle>(lhs, rhs, indices));
 }
 
+/// BEXTR uses the low two bytes of a register or immediate. Shifts past
+/// the end yield zero, so a length at least as large as the word produces
+/// an all-ones mask and a start beyond the last bit produces zero.
+Instruction *X86::Lifter::liftBitExtract() {
+  Value input = readOperand(0);
+  Type type = input.getType();
+  Value start, length;
+  if (auto *imm = std::get_if<IntegerAttr>(&operands.inputs[1])) {
+    uint64_t control = imm->getValue().getZExtValue();
+    start = b.constant(type, control & 255);
+    length = b.constant(type, (control >> 8) & 255);
+  } else {
+    Value control = readOperand(1);
+    Value byte = b.constant(type, 255);
+    start = b.bitAnd(control, byte);
+    length = b.bitAnd(b.lshr(control, b.constant(type, 8)), byte);
+  }
+  Value mask = b.sub(b.shl(b.constant(type, 1), length), 1);
+  Value field = b.bitAnd(b.lshr(input, start), mask, inst.getFlags());
+  return writeOperand(0, field);
+}
+
 /// A register index into a memory bit string selects both a word and a bit.
 /// The word index is signed, so bit -1 selects the preceding word's high bit.
 /// An immediate only selects a bit within the addressed word.
@@ -2135,6 +2158,9 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_NEG_LOCK:
   case XED_ICLASS_NEG:
     return writeOperand(0, b.sub(0, readOperand(0), flags));
+  case XED_ICLASS_BEXTR:
+  case XED_ICLASS_BEXTR_XOP:
+    return liftBitExtract();
   case XED_ICLASS_BT:
   case XED_ICLASS_BTC:
   case XED_ICLASS_BTC_LOCK:
