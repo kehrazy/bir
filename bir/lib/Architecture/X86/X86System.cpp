@@ -1417,3 +1417,42 @@ Instruction *X86::Lifter::liftReverseMap() {
                                       permissions, vmsa);
   return b.store(arch.eax, op.getCode());
 }
+
+void X86::Lifter::writePlatformStatus(Value code) {
+  const X86 &arch = *inst.arch;
+  Value dest = arch.is64Bit() ? arch.rax : arch.eax;
+  b.store(dest, code);
+  Value failed = b.ult(b.constant(code.getType(), 0), b.load(dest));
+  b.store(arch.rflags, getFailureFlags(failed));
+}
+
+Instruction *X86::Lifter::liftBindKey() {
+  const X86 &arch = *inst.arch;
+  Value privileged = b.eq(getPrivilegeLevel(), b.constant(b.getI2Type(), 0));
+  return guardFeature(privileged, [&] {
+    Value src = b.load(arch.rbx);
+    Value dst = b.load(arch.rcx);
+    auto word = b.getI64Type();
+    Value valid = b.bitAnd(isCanonicalAddress(src), isCanonicalAddress(dst));
+    Value low = b.bitAnd(b.bitOr(src, dst), b.constant(word, 255));
+    valid = b.bitAnd(valid, b.eq(low, b.constant(word, 0)));
+    valid = b.bitAnd(valid, b.eq(b.eq(src, dst), b.constant(b.getI1Type(), 0)));
+    guardTransfer(valid, [&] {
+      auto read = [&](unsigned offset, unsigned width) -> Value {
+        return b.load(b.deref(b.getIntegerType(width), b.add(src, offset)));
+      };
+      auto zero = [&](Value v) { return b.eq(v, b.constant(v.getType(), 0)); };
+      // Only bit zero of BTDATA[32] is defined. The 32-byte
+      // challenge precedes it and the rest of BTDATA is reserved.
+      Value control = read(160, 768);
+      Value reserved = b.lshr(control, b.constant(control.getType(), 1));
+      Value header = b.bitAnd(zero(read(16, 64)), zero(read(36, 224)));
+      guardTransfer(b.bitAnd(header, zero(reserved)), [&] {
+        Value output = b.deref(b.getIntegerType(2048), dst);
+        writePlatformStatus(
+            b.create<x86::BindKey>(word, read(64, 512), read(128, 256),
+                                   b.trunc(b.getI1Type(), control), output));
+      });
+    });
+  });
+}

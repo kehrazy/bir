@@ -59,6 +59,8 @@ private:
   Value getCacheLineAddress();
   Instruction *writeEDXEAX(Value value, Value auxiliary = {});
   Instruction *liftMSR(bool write, bool user);
+  void writePlatformStatus(Value code);
+  Instruction *liftBindKey();
   Instruction *liftReverseMap();
   FailureOr<Instruction *> liftVMCB();
   Value physicalSlot(Type type, Value address);

@@ -6671,6 +6671,8 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_PSMASH:
   case XED_ICLASS_RMPUPDATE:
     return liftReverseMap();
+  case XED_ICLASS_PBNDKB:
+    return liftBindKey();
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));

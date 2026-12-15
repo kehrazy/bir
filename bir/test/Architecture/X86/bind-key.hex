@@ -1,0 +1,15 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# The two 256-byte buffers must be distinct and aligned. Reserved
+# fields in the request fault before the platform consumes entropy.
+# CHECK: scf.if (trunc(load(cs)) : i2 == 0)
+# CHECK: ((load(rbx) | load(rcx)) & 255) == 0 & load(rbx) == load(rcx) == 0
+# CHECK-NEXT: if (load([load(rbx) + 16] : i64) == 0 & load([load(rbx) + 36] : i224) == 0
+# CHECK-SAME: load([load(rbx) + 160] : i768) u>> 1 == 0
+# CHECK-NEXT: rax = x86.bind_key(load([load(rbx) + 64] : i512), load([load(rbx) + 128] : i256)
+# CHECK-SAME: trunc(load([load(rbx) + 160] : i768)) : i1 into [load(rcx)] : i2048
+# CHECK-NEXT: rflags =
+# CHECK-SAME: zext(0 : i64 u< load(rax)) : i64 << 6
+# CHECK: trap 13
+# CHECK: trap 6
+0f 01 c7

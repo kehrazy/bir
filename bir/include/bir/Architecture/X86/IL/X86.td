@@ -1355,6 +1355,28 @@ def X86_PadLockAES : X86_Op<"padlock_aes", [
   let assemblyFormat = "`(` $input `,` $control `,` $inverse `)` attr-dict";
 }
 
+def X86_BindBuffer : Type<And<[BIR_Ref.predicate, SubstLeaves<"$_self",
+    "::bir::getElementTypeOrSelf($_self)", Bits<2048>.predicate>]>,
+    "reference to a 256-byte bind structure", "::bir::RefType">;
+
+def X86_BindKey : X86_Op<"bind_key"> {
+  let summary = "Bind two storage keys to this platform and a challenge";
+  let description = [{
+    Derive the wrapping key from the platform secret and the challenge.
+    Optionally mix fresh entropy into the key pair before authenticating
+    and encrypting it with a fresh IV. On success write the tag, IV,
+    ciphertext and control byte to the output structure and return zero.
+    Entropy failure returns a nonzero status without modifying the output.
+    The challenge is excluded from the output.
+  }];
+  let arguments = (ins Bits<512>:$keys, Bits<256>:$challenge, Bits<1>:$randomize,
+                       Arg<X86_BindBuffer, "bound keys", [MemWrite]>:$dest);
+  let results = (outs Bits<64>:$status);
+  let assemblyFormat = [{
+    `(` $keys `,` $challenge `,` $randomize `into` $dest `)` attr-dict
+  }];
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",
