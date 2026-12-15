@@ -366,6 +366,30 @@ FailureOr<Value> x86::ArithmeticBitsAttr::materializeCondition(
   return materializeFlagBits(*this, builder, producer, condition);
 }
 
+FlagWriteAttrInterface x86::getPoppedFlags(BIRContext *ctx, unsigned width) {
+  if (width == 16)
+    return PopFlags16Attr::get(ctx);
+  return PopFlagsAttr::get(ctx);
+}
+
+bool x86::PopFlags16Attr::supportsProducer(Instruction *producer) const {
+  return isFlagWord(producer) && isa<Or>(producer);
+}
+
+FailureOr<Value> x86::PopFlags16Attr::materializeCondition(
+    OpBuilder &builder, Instruction *producer, Attribute condition) const {
+  return materializeFlagBits(*this, builder, producer, condition);
+}
+
+bool x86::PopFlagsAttr::supportsProducer(Instruction *producer) const {
+  return isFlagWord(producer) && isa<Or>(producer);
+}
+
+FailureOr<Value> x86::PopFlagsAttr::materializeCondition(
+    OpBuilder &builder, Instruction *producer, Attribute condition) const {
+  return materializeFlagBits(*this, builder, producer, condition);
+}
+
 static bool isScalarCompare(Instruction *producer) {
   return llvm::isa_and_present<Lt>(producer) &&
          producer->getNumOperands() == 2 &&

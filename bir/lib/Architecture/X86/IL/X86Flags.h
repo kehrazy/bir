@@ -12,6 +12,7 @@
 #include "bir/IR/Builders.h"
 
 namespace bir::x86 {
+FlagWriteAttrInterface getPoppedFlags(BIRContext *ctx, unsigned width);
 Value extractFlag(OpBuilder &b, Value bits, Attribute flag);
 FailureOr<Value> buildCondition(OpBuilder &b, Attribute condition,
                                 llvm::function_ref<Value(Attribute)> read);

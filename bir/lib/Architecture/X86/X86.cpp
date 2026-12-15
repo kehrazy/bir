@@ -297,6 +297,15 @@ x86::FlagsAttr X86::DecodedInstruction::getFlags() const {
     return x86::FlagsAttr::get(ctx, reads, writes, undefined, false);
   }
   switch (getIClass()) {
+  case XED_ICLASS_POPF:
+  case XED_ICLASS_POPFD:
+  case XED_ICLASS_POPFQ: {
+    // XED reports the wide set of flags for all three operand sizes.
+    auto effects =
+        x86::getPoppedFlags(ctx, xed_decoded_inst_get_operand_width(&xed));
+    return x86::FlagsAttr::get(ctx, effects.getReadFlags(),
+                               effects.getWrittenFlags(), {}, false);
+  }
   case XED_ICLASS_PUSHF:
   case XED_ICLASS_PUSHFD:
   case XED_ICLASS_PUSHFQ: {
@@ -924,6 +933,9 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
   case XED_ICLASS_PUSHF:
   case XED_ICLASS_PUSHFD:
   case XED_ICLASS_PUSHFQ:
+  case XED_ICLASS_POPF:
+  case XED_ICLASS_POPFD:
+  case XED_ICLASS_POPFQ:
   case XED_ICLASS_PUSHP:
   case XED_ICLASS_PUSH2:
   case XED_ICLASS_PUSH2P:

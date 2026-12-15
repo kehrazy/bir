@@ -6,6 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "IL/X86Flags.h"
 #include "X86Lift.h"
 #include "bir/Dialect/SCF/IR/SCFOps.h"
 #include "bir/IR/BuiltinOps.h"
@@ -114,4 +115,48 @@ Instruction *X86::Lifter::liftProtectionKeys(bool write) {
     else
       b.parallelStore({arch.eax, arch.edx}, {b.load(arch.pkru), zero});
   });
+}
+
+Value X86::Lifter::getPrivilegeLevel() {
+  if (inst.arch->isRealMode())
+    return b.constant(b.getI2Type(), 0);
+  return b.trunc(b.getI2Type(), b.load(inst.arch->cs));
+}
+
+Value X86::Lifter::getIOPrivilegeLevel(Value flags) {
+  Value shift = b.constant(flags.getType(), x86::IOPLAttr::getBitPosition());
+  return b.trunc(b.getI2Type(), b.lshr(flags, shift));
+}
+
+Instruction *X86::Lifter::liftPopFlags() {
+  Value sp = inst.arch->getStackPointer();
+  Value offset = b.load(sp);
+  Value image = b.load(getStackSlot(offset));
+  Value old = b.load(inst.arch->rflags);
+  Type type = old.getType();
+  if (image.getType() != type)
+    image = b.zext(type, image);
+  auto effects =
+      x86::getPoppedFlags(b.getContext(), operands.stackType.getWidth());
+  // Only ring zero may change IOPL. Permission to change IF uses the
+  // incoming IOPL, even if this same instruction will replace it.
+  int64_t writable = 0;
+  for (Attribute flag : effects.getWrittenFlags())
+    if (!isa<x86::IOPLAttr, x86::IFAttr, x86::RFAttr>(flag))
+      writable |= 1LL << x86::FlagsAttr::getRFlagsBit(flag);
+  Value cpl = getPrivilegeLevel();
+  Value privileged = b.eq(cpl, b.constant(b.getI2Type(), 0));
+  Value restricted = b.ult(getIOPrivilegeLevel(old), cpl);
+  Value iopl = b.constant(type, 3 << x86::IOPLAttr::getBitPosition());
+  Value interrupts = b.constant(type, 1 << x86::IFAttr::getBitPosition());
+  Value mask = b.bitOr(b.constant(type, writable),
+                       b.select(privileged, iopl, b.constant(type, 0)));
+  mask = b.bitOr(mask, b.select(restricted, b.constant(type, 0), interrupts));
+  // RF clears on completion. VM, VIP and VIF keep their original values.
+  Value rf = b.constant(type, 1 << x86::RFAttr::getBitPosition());
+  Value preserve = b.bitXor(b.bitOr(mask, rf), b.constant(type, -1));
+  Value result =
+      b.bitOr(b.bitAnd(old, preserve), b.bitAnd(image, mask), effects);
+  Value next = b.add(offset, operands.stackType.getWidth() / 8);
+  return b.parallelStore({sp, inst.arch->rflags}, {next, result});
 }

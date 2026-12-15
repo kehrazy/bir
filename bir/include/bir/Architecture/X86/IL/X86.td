@@ -221,6 +221,19 @@ def X86_ArithmeticBits : FlagWriteAttr<X86, "ArithmeticBits", "arithmetic_bits",
   let summary = "Restore the six arithmetic flags from their RFLAGS positions";
 }
 
+defvar PoppedFlags = [X86_CF, X86_PF, X86_AF, X86_ZF, X86_SF, X86_TF,
+                      X86_IF, X86_DF, X86_OF, X86_IOPL, X86_NT, X86_RF];
+
+def X86_PopFlags16 : FlagWriteAttr<X86, "PopFlags16", "pop_flags16",
+    PoppedFlags, [], [X86_IF, X86_IOPL]> {
+  let summary = "Restore a 16-bit flags image and clear RF";
+}
+
+def X86_PopFlags : FlagWriteAttr<X86, "PopFlags", "pop_flags",
+    !listconcat(PoppedFlags, [X86_AC, X86_ID]), [], [X86_IF, X86_IOPL]> {
+  let summary = "Restore a 32-bit or 64-bit flags image and clear RF";
+}
+
 def X86_BitTestFlags : FlagWriteAttr<X86, "BitTestFlags", "bit_test_flags",
     [X86_CF], [X86_PF, X86_AF, X86_SF, X86_OF]> {
   let summary = "Copy the selected bit of a bit string into carry";

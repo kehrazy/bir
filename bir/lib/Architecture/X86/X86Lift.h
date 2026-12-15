@@ -34,6 +34,9 @@ private:
   Value getCacheLineAddress();
   Instruction *writeEDXEAX(Value value, Value auxiliary = {});
   Instruction *liftMSR(bool write, bool user);
+  Value getPrivilegeLevel();
+  Value getIOPrivilegeLevel(Value flags);
+  Instruction *liftPopFlags();
   Instruction *liftExtendedControl(bool write);
   Instruction *liftProtectionKeys(bool write);
   Instruction *liftMachineStatus();

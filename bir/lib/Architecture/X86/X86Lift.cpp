@@ -5687,6 +5687,10 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_PMOVZXDQ:
   case XED_ICLASS_VPMOVZXDQ:
     return liftExtension(/*isSigned=*/false, 32);
+  case XED_ICLASS_POPF:
+  case XED_ICLASS_POPFD:
+  case XED_ICLASS_POPFQ:
+    return liftPopFlags();
   case XED_ICLASS_PUSHF:
   case XED_ICLASS_PUSHFD:
   case XED_ICLASS_PUSHFQ:
