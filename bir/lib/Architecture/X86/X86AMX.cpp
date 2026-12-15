@@ -139,9 +139,7 @@ Instruction *X86::Lifter::liftTileTransfer() {
   auto kind = inst.getIClass();
   bool load = kind != XED_ICLASS_TILESTORED;
   const auto &mem = operands.memory;
-  Value tile =
-      getStorage(load ? operands.outputs.front()
-                      : std::get<Operands::Storage>(operands.inputs.front()));
+  Value tile = load ? getStorage(operands.outputs.front()) : getInputStorage(0);
   auto type = cast<VectorType>(tile.getType());
   auto shape = type.getShape();
   auto offsetType = b.getVectorType(shape, mem.offsetType);
@@ -225,7 +223,7 @@ Instruction *X86::Lifter::liftTileInsert(bool column) {
 }
 
 Instruction *X86::Lifter::liftTileExtract() {
-  Value tile = getStorage(std::get<Operands::Storage>(operands.inputs.front()));
+  Value tile = getInputStorage(0);
   Value config = b.load(inst.arch->tilecfg);
   auto [rows, bytes] = getTileShape(config, tile);
   Value index = getTileIndex();
@@ -289,20 +287,90 @@ static Value extendBytes(OpBuilder &b, Value input, ArrayRef<int64_t> shape,
   return b.zext(type, bytes);
 }
 
+/// Mask off the rows and columns outside the active rectangle. All
+/// operands of a tile multiplication are addressed in four-byte groups.
+static Value activeTile(ImplicitLocOpBuilder &b, Value tile, Value rows,
+                        Value bytes) {
+  auto indices = b.getVectorType({16}, b.getI8Type());
+  auto mask = b.getVectorType({16, 16}, b.getI1Type());
+  auto range = [&](Value bound) -> Value {
+    return b.ult(b.create<vector::Step>(indices),
+                 b.create<vector::Broadcast>(indices, bound));
+  };
+  Value count =
+      b.trunc(b.getI8Type(), b.lshr(bytes, b.constant(b.getI16Type(), 2)));
+  Value row = b.bitcast(b.getVectorType({16, 1}, b.getI1Type()), range(rows));
+  Value active = b.bitAnd(b.create<vector::Broadcast>(mask, row),
+                          b.create<vector::Broadcast>(mask, range(count)));
+  auto words = b.getVectorType({16, 16}, b.getI32Type());
+  return b.select(active, b.bitcast(words, tile), b.constant(words, 0));
+}
+
+/// Check the dimensions before evaluating the product. XED has already
+/// rejected overlapping tile registers. A and B have dimensions M x K
+/// and K x N in dwords, and the accumulator has dimensions M x N.
+Instruction *X86::Lifter::liftTileMultiply(
+    llvm::function_ref<Value(Value, Value, Value)> multiply) {
+  Value dest = getStorage(operands.outputs.front());
+  Value lhs = getInputStorage(1);
+  Value rhs = getInputStorage(2);
+  Value cfg = inst.arch->tilecfg;
+  Value config = b.load(cfg);
+  Value rows, bytes;
+  std::tie(rows, bytes) = getTileShape(config, dest);
+  Value lhsRows, lhsBytes;
+  std::tie(lhsRows, lhsBytes) = getTileShape(config, lhs);
+  Value rhsRows, rhsBytes;
+  std::tie(rhsRows, rhsBytes) = getTileShape(config, rhs);
+  auto nonzero = [&](Value x) { return b.ult(b.constant(x.getType(), 0), x); };
+  Value valid =
+      b.bitAnd(nonzero(rows), b.bitAnd(nonzero(bytes), nonzero(rhsRows)));
+  Value aligned =
+      b.eq(b.trunc(b.getI2Type(), bytes), b.constant(b.getI2Type(), 0));
+  valid = b.bitAnd(valid, aligned);
+  valid = b.bitAnd(valid, b.eq(rows, lhsRows));
+  valid = b.bitAnd(valid, b.eq(bytes, rhsBytes));
+  valid = b.bitAnd(valid,
+                   b.eq(lhsBytes, b.mul(b.zext(b.getI16Type(), rhsRows), 4)));
+  return b.create<scf::If>(
+      valid,
+      [&](OpBuilder &, Location) {
+        Value left = activeTile(b, b.load(lhs), lhsRows, lhsBytes);
+        Value right = activeTile(b, b.load(rhs), rhsRows, rhsBytes);
+        Value result = multiply(left, right, b.load(dest));
+        Value data = activeTile(b, result, rows, bytes);
+        b.parallelStore({dest, cfg}, {b.bitcast(dest.getType(), data),
+                                      clearTileStart(config)});
+      },
+      [&](OpBuilder &, Location) { b.trap(b.constant(b.getI8Type(), 6)); });
+}
+
 Instruction *X86::Lifter::liftTileIntegerProduct(bool lhsSigned,
                                                  bool rhsSigned) {
+  // ACE forms an outer product of ZMM groups. AMX additionally reduces
+  // over K. In both cases each dword contributes four byte products.
+  bool outer = !isa<VectorType>(getInputStorage(1).getType());
+  auto multiply = [&](Value x, Value y, Value acc) -> Value {
+    SmallVector<int64_t, 4> shape{16, 16, 4};
+    SmallVector<int64_t, 2> dims{2};
+    if (!outer) {
+      shape.insert(shape.begin() + 1, 16);
+      dims = {1, 3};
+    }
+    auto products = b.getVectorType(shape, b.getI32Type());
+    Value rhs =
+        extendBytes(b, y, ArrayRef<int64_t>(shape).drop_front(), rhsSigned);
+    shape[shape.size() - 2] = 1;
+    Value lhs = extendBytes(b, x, shape, lhsSigned);
+    Value product = b.mul(b.create<vector::Broadcast>(products, lhs),
+                          b.create<vector::Broadcast>(products, rhs));
+    auto words = b.getVectorType({16, 16}, b.getI32Type());
+    return b.create<vector::MultiDimReduction>(
+        vector::CombiningKind::ADD, product, b.bitcast(words, acc), dims);
+  };
+  if (!outer)
+    return liftTileMultiply(multiply);
   Value tile = getStorage(operands.outputs.front());
-  auto words = b.getVectorType({16, 16}, b.getI32Type());
-  Value acc = b.bitcast(words, readOperand(0));
-
-  // ACE forms an outer product of sixteen groups of four bytes. Keep
-  // the byte position as the innermost reduction dimension.
-  Value lhs = extendBytes(b, readOperand(1), {16, 1, 4}, lhsSigned);
-  Value rhs = extendBytes(b, readOperand(2), {16, 4}, rhsSigned);
-  auto shape = b.getVectorType({16, 16, 4}, b.getI32Type());
-  Value product = b.mul(b.create<vector::Broadcast>(shape, lhs),
-                        b.create<vector::Broadcast>(shape, rhs));
-  Value sum = b.create<vector::MultiDimReduction>(
-      vector::CombiningKind::ADD, product, acc, ArrayRef<int64_t>{2});
+  Value sum = multiply(readOperand(1), readOperand(2), readOperand(0));
   return b.store(tile, b.bitcast(tile.getType(), sum));
 }

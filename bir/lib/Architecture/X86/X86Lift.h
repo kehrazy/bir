@@ -31,6 +31,8 @@ private:
   Instruction *liftTileInsert(bool column);
   Instruction *liftTileExtract();
   Instruction *liftTileIntegerProduct(bool lhsSigned, bool rhsSigned);
+  Instruction *
+  liftTileMultiply(llvm::function_ref<Value(Value, Value, Value)> multiply);
   Instruction *liftTileZero();
   Value getTileField(Value config, unsigned byte, unsigned width);
   std::pair<Value, Value> getTileShape(Value config, Value tile);
@@ -45,6 +47,9 @@ private:
   Instruction *liftFXState(bool save, bool widePointers);
   Instruction *liftX87Constant(StringRef spelling, bool nearestIsUpper = true);
   Value getStorage(Operands::Storage storage);
+  Value getInputStorage(unsigned index) {
+    return getStorage(std::get<Operands::Storage>(operands.inputs[index]));
+  }
   Value getCacheLineAddress();
   Instruction *writeEDXEAX(Value value, Value auxiliary = {});
   Instruction *liftMSR(bool write, bool user);
