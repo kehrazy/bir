@@ -83,6 +83,8 @@ private:
   enum class HalfSelection { Broadcast, Even, Odd };
   Instruction *liftWidenHalf(FloatType from, HalfSelection selection);
   Instruction *liftNarrowHalf(FloatType to, bool pair);
+  Value readNarrowingInput(FloatType from, Type to, bool pair);
+  Instruction *liftNarrowFloat(bool saturate);
   Instruction *liftHalfDotProduct(FloatType element);
   Instruction *liftComplexMultiply(bool accumulate, bool conjugate);
   Instruction *liftPackedConversion(Type from, Type to,

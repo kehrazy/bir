@@ -1009,13 +1009,15 @@ Instruction *X86::Lifter::liftHalfDotProduct(FloatType element) {
 }
 
 /// Two-source conversions concatenate the second source below the first.
-/// The writemask selects individual half-width results after conversion.
-Instruction *X86::Lifter::liftNarrowHalf(FloatType to, bool pair) {
-  unsigned lanes = operands.vectorLength / 32;
-  auto element = b.getF32Type();
+/// Apply the writemask to individual results after conversion.
+Value X86::Lifter::readNarrowingInput(FloatType element, Type to, bool pair) {
+  unsigned lanes = operands.vectorLength / element.getWidth();
   operands.vectorType = b.getVectorType({lanes}, element);
   auto &mem = operands.memory;
-  if (mem.elementType) {
+  if (mem.elementType &&
+      isa<Operands::MemoryOperand *>(operands.outputs.front())) {
+    mem.elementType = b.getVectorType({lanes}, to);
+  } else if (mem.elementType) {
     mem.elementType = operands.vectorType;
     if (operands.broadcast)
       mem.elementType =
@@ -1028,8 +1030,40 @@ Instruction *X86::Lifter::liftNarrowHalf(FloatType to, bool pair) {
     input = b.create<vector::Shuffle>(input, readOperand(0), indices);
   }
   operands.vectorType = b.getVectorType({lanes}, to);
+  return input;
+}
+
+Instruction *X86::Lifter::liftNarrowHalf(FloatType to, bool pair) {
+  Value input = readNarrowingInput(b.getF32Type(), to, pair);
   return writeFloatResult(
       b.truncf(operands.vectorType, input, getRoundingMode()));
+}
+
+Instruction *X86::Lifter::liftNarrowFloat(bool saturate) {
+  FloatType from = operands.conversionSource, to = operands.conversionResult;
+  Value input = readNarrowingInput(from, to, operands.inputs.size() == 2);
+  Type type = input.getType();
+  // An unsigned block scale discards the sign, including for infinities.
+  bool scale = to == b.getF8E5M3FNUType();
+  if (scale) {
+    Type bits = getIntSameWidth(type);
+    Value mask = b.constant(
+        bits, APInt::getSignedMaxValue(from.getWidth()).getSExtValue());
+    input = b.bitcast(type, b.bitAnd(b.bitcast(bits, input), mask));
+  }
+  // Clamp in the wider format, where the endpoint is exactly representable.
+  // IEEE minimum and maximum propagate NaNs through the clamp.
+  if (saturate) {
+    double limit =
+        APFloat::getLargest(to.getFloatSemantics()).convertToDouble();
+    if (!scale)
+      input = b.maximumf(input, b.constant(type, -limit));
+    input = b.minimumf(input, b.constant(type, limit));
+  }
+  // The format fixes rounding to nearest, ties to even, independent of MXCSR.
+  Value result = b.truncf(operands.vectorType, input);
+  result.getOwner()->setAttr("x86.sae", b.getUnitAttr());
+  return writeOperand(0, result);
 }
 
 Instruction *X86::Lifter::liftPackedConversion(Type from, Type to,
@@ -3453,6 +3487,32 @@ FailureOr<Instruction *> X86::Lifter::lift() {
           }
         })
         .getInstruction();
+  case XED_ICLASS_VCVT2BF162BF8:
+  case XED_ICLASS_VCVT2BF162HF8:
+  case XED_ICLASS_VCVT2BF162UF8:
+  case XED_ICLASS_VCVT2PH2BF8:
+  case XED_ICLASS_VCVT2PH2HF8:
+  case XED_ICLASS_VCVTBF162BF8:
+  case XED_ICLASS_VCVTBF162HF8:
+  case XED_ICLASS_VCVTBF162UF8:
+  case XED_ICLASS_VCVTPH2BF8:
+  case XED_ICLASS_VCVTPH2HF8:
+  case XED_ICLASS_VCVTPS2BF8:
+  case XED_ICLASS_VCVTPS2HF8:
+    return liftNarrowFloat(/*saturate=*/false);
+  case XED_ICLASS_VCVT2BF162BF8S:
+  case XED_ICLASS_VCVT2BF162HF8S:
+  case XED_ICLASS_VCVT2BF162UF8S:
+  case XED_ICLASS_VCVT2PH2BF8S:
+  case XED_ICLASS_VCVT2PH2HF8S:
+  case XED_ICLASS_VCVTBF162BF8S:
+  case XED_ICLASS_VCVTBF162HF8S:
+  case XED_ICLASS_VCVTBF162UF8S:
+  case XED_ICLASS_VCVTPH2BF8S:
+  case XED_ICLASS_VCVTPH2HF8S:
+  case XED_ICLASS_VCVTPS2BF8S:
+  case XED_ICLASS_VCVTPS2HF8S:
+    return liftNarrowFloat(/*saturate=*/true);
   case XED_ICLASS_VCVTHF82PH:
   case XED_ICLASS_VCVTBF82BF16:
   case XED_ICLASS_VCVTHF82BF16:
