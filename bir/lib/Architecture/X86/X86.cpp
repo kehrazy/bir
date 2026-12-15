@@ -178,6 +178,10 @@ std::optional<int32_t> X86::DecodedInstruction::getStackAdjustment() const {
 
 ControlFlow X86::DecodedInstruction::getControlFlow() const {
   switch (getIClass()) {
+  case XED_ICLASS_VMCALL:
+    return ControlFlow::getCall(std::nullopt);
+  case XED_ICLASS_VMLAUNCH:
+  case XED_ICLASS_VMRESUME:
   case XED_ICLASS_XABORT:
   case XED_ICLASS_XSUSLDTRK:
   case XED_ICLASS_XRESLDTRK:

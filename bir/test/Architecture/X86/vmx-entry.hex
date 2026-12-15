@@ -1,0 +1,20 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# A successful VM entry transfers to the guest. The immediately
+# following branch can only observe failure status.
+# CHECK: x86.enter_guest(load(vmcs))
+# CHECK-NEXT: scf.if (trunc(x86.enter_guest(load(vmcs))) : i1)
+0f 01 c2
+72 02
+
+# CHECK: x86.enter_guest(load(vmcs)) resume
+# CHECK-NEXT: scf.if (trunc((x86.enter_guest(load(vmcs)) resume) u>> 1) : i1)
+0f 01 c3
+74 03
+
+# The monitor call's two failure indications feed JBE.
+# CHECK: x86.call_monitor(load(vmcs))
+# CHECK-NEXT: scf.if (trunc(x86.call_monitor(load(vmcs))) : i1 |
+# CHECK-SAME: trunc(x86.call_monitor(load(vmcs)) u>> 1) : i1)
+0f 01 c1
+76 00

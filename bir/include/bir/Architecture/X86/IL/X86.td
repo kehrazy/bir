@@ -1111,6 +1111,32 @@ def X86_InvalidateVPID : X86_VMXInvalidation<"invalidate_vpid"> {
   }];
 }
 
+def X86_EnterGuest : X86_VMXOp<"enter_guest", [
+    DeclareOpInterfaceMethods<ControlFlowInterface>]> {
+  let summary = "Launch or resume the guest selected by the current VMCS";
+  let description = [{
+    A launch requires a clear VMCS. A resume requires a launched VMCS.
+    Check VM-entry controls and host state before loading guest state.
+    Successful entry sets the launch state and transfers control to the
+    guest RIP. Only the failure path falls through with VMX status.
+  }];
+  let arguments = (ins Bits<64>:$current, BIR_UnitAttr:$resume);
+  let assemblyFormat = "`(` $current `)` (`resume` $resume^)? attr-dict";
+}
+
+def X86_CallMonitor : X86_VMXOp<"call_monitor", [
+    DeclareOpInterfaceMethods<ControlFlowInterface>]> {
+  let summary = "Request service from the virtual machine monitor";
+  let description = [{
+    Guest execution exits to the host with the VMCALL exit reason.
+    The host supplies the calling convention. In root operation request
+    dual-monitor SMM treatment using the current VMCS. Only a failed
+    root request falls through with a VMX failure status.
+  }];
+  let arguments = (ins Bits<64>:$current);
+  let assemblyFormat = "`(` $current `)` attr-dict";
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",

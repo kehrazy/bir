@@ -6589,6 +6589,18 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_INVEPT:
   case XED_ICLASS_INVVPID:
     return liftVMXInvalidation();
+  case XED_ICLASS_VMCALL:
+    return b.create<x86::CallMonitor>(b.getI2Type(), b.load(inst.arch->vmcs))
+        .getInstruction();
+  case XED_ICLASS_VMLAUNCH:
+  case XED_ICLASS_VMRESUME: {
+    UnitAttr resume;
+    if (inst.getIClass() == XED_ICLASS_VMRESUME)
+      resume = b.getUnitAttr();
+    return b
+        .create<x86::EnterGuest>(b.getI2Type(), b.load(inst.arch->vmcs), resume)
+        .getInstruction();
+  }
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));

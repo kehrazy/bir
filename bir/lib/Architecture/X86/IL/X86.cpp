@@ -62,6 +62,14 @@ ControlFlow x86::EndTransaction::getControlFlow() {
   return ControlFlow::getConditionalJump(std::nullopt);
 }
 
+ControlFlow x86::EnterGuest::getControlFlow() {
+  return ControlFlow::getConditionalJump(std::nullopt);
+}
+
+ControlFlow x86::CallMonitor::getControlFlow() {
+  return ControlFlow::getCall(std::nullopt);
+}
+
 ControlFlow x86::FarCall::getControlFlow() {
   return ControlFlow::getCall(
       getFarTarget(getSelector(), getOffset(), getRealMode()));
