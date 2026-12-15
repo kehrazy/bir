@@ -1,7 +1,8 @@
 # RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s --implicit-check-not=mxcsr
 
 # PFADD saturates an overflow of either sign, independently of MXCSR.
-# CHECK: mm0 = {{.*}}vector<2xf32> + bitcast(load(mm1))
+# CHECK: mm0 =
+# CHECK-SAME: vector<2xf32> + bitcast(load(mm1))
 # CHECK-SAME: x86.denormals = #x86.preserve_sign, x86.sae
 # CHECK-SAME: vector<2xi32> - zext((is_fpclass({{.*}}, 516 : i32)
 0f 0f c1 9e
