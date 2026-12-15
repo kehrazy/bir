@@ -1,0 +1,30 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# DPPD multiplies both elements, sums them and clears the high result.
+# CHECK: xmm1 = bitcast((vector.shuffle(add(
+# CHECK-SAME: mul(bitcast(load(xmm1)) : vector<2xf64>, bitcast(load(xmm2)) : vector<2xf64>, trunc(load(mxcsr) u>> 13)
+# CHECK-SAME: vector<1xf64>, 0.0 : vector<2xf64>) : vector<2xf64> {mask = array<i64: 0, 1>}
+66 0f 3a 41 ca 31
+
+# VDPPD uses just the low product. Both factors of the high product
+# become zero before multiplication, including the memory input.
+# CHECK: mul((vector.shuffle(bitcast(load(xmm2))
+# CHECK-SAME: mask = array<i64: 0, 2>
+# CHECK-SAME: vector.shuffle(load([load(rax)] : vector<2xf64>)
+# CHECK-SAME: mask = array<i64: 0, 2>
+# CHECK-SAME: mask = array<i64: 1, 0>
+c4 e3 69 41 08 12
+
+# DPPS pairs lanes 0 and 1, then 2 and 3, before the final addition.
+# CHECK: vector.shuffle(add((vector.shuffle(add((vector.shuffle(mul(
+# CHECK-SAME: mask = array<i64: 0, 2>
+# CHECK-SAME: mask = array<i64: 1, 3>
+# CHECK-SAME: mask = array<i64: 0, 1, 0, 1>
+66 0f 3a 40 ca f5
+
+# The two halves of YMM1 have independent sums.
+# CHECK: ymm1 = bitcast((vector.shuffle(add(
+# CHECK-SAME: mask = array<i64: 0, 8, 2, 8, 4, 8, 6, 8>
+# CHECK-SAME: vector<2xf32>, 0.0 : vector<8xf32>
+# CHECK-SAME: mask = array<i64: 2, 0, 2, 0, 2, 1, 2, 1>
+c4 e3 6d 40 08 5a

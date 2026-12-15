@@ -67,6 +67,7 @@ private:
   Instruction *liftMultiplyAccumulate(unsigned width, MACLanes lanes,
                                       bool saturate);
   Value clampSigned(Value value, unsigned width);
+  Instruction *liftFloatDotProduct(FloatType element);
   Instruction *liftDotProduct(unsigned width, bool lhsSigned, bool rhsSigned,
                               bool saturate);
   Value negateAlternating(Value value, bool even);
@@ -886,6 +887,38 @@ Instruction *X86::Lifter::liftDotProduct(unsigned width, bool lhsSigned,
     result = b.select(b.ult(max, result), max, result);
   }
   return writeOperand(0, b.trunc(type, result), acc);
+}
+
+Instruction *X86::Lifter::liftFloatDotProduct(FloatType element) {
+  unsigned group = 128 / element.getWidth();
+  unsigned lanes = std::max(operands.vectorLength, 128u) / element.getWidth();
+  auto type = b.getVectorType({lanes}, element);
+  unsigned control = *operands.getControlByte();
+
+  // The high nibble enables products independently in each 128-bit lane.
+  // Replace both factors by +0 before multiplication so disabled lanes
+  // cannot contribute NaNs or exceptions. The full memory read remains.
+  SmallVector<int64_t, 8> indices;
+  for (unsigned i = 0; i < lanes; ++i)
+    indices.push_back(control & (16u << (i % group)) ? i : lanes);
+  Value zero = b.constant(type, 0);
+  auto read = [&](unsigned index) -> Value {
+    Value value = readOperand(index, type);
+    if (llvm::is_contained(indices, lanes))
+      return b.create<vector::Shuffle>(value, zero, indices);
+    return value;
+  };
+  Value mode = getRoundingMode();
+  Value sum = b.mul(read(0), read(1), mode);
+  // The pairwise reduction order is observable in floating-point arithmetic.
+  for (unsigned size = group; size > 1; size /= 2) {
+    auto [even, odd] = splitPairs(sum);
+    sum = b.add(even, odd, mode);
+  }
+  // The low nibble selects copies of the sum or +0 in the result.
+  for (unsigned i = 0; i < lanes; ++i)
+    indices[i] = control & (1u << (i % group)) ? i / group : lanes / group;
+  return writeOperand(0, b.create<vector::Shuffle>(sum, zero, indices));
 }
 
 Value X86::Lifter::negate(Value value) {
@@ -3198,6 +3231,12 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return liftMultiplyAccumulate(16, MACLanes::Pairs, /*saturate=*/false);
   case XED_ICLASS_VPMADCSSWD:
     return liftMultiplyAccumulate(16, MACLanes::Pairs, /*saturate=*/true);
+  case XED_ICLASS_DPPD:
+  case XED_ICLASS_VDPPD:
+    return liftFloatDotProduct(b.getF64Type());
+  case XED_ICLASS_DPPS:
+  case XED_ICLASS_VDPPS:
+    return liftFloatDotProduct(b.getF32Type());
   case XED_ICLASS_VPMADD52HUQ:
     return liftMultiplyAdd52(/*high=*/true);
   case XED_ICLASS_VPMADD52LUQ:
