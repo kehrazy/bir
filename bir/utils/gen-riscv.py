@@ -11,7 +11,7 @@ from pathlib import Path
 
 # Use the upstream parser directly, including its import and pseudo-op rules.
 sys.path.insert(0, str(Path(__file__).parent.parent / "third-party/riscv-opcodes/src"))
-from riscv_opcodes.constants import arg_lut
+from riscv_opcodes.constants import arg_lut, causes
 from riscv_opcodes.shared_utils import create_inst_dict
 
 BASES = ("rv32i", "rv32e", "rv64i", "rv64e")
@@ -72,6 +72,10 @@ def generate(output, bases, extensions):
 
     print("// Generated from riscv-opcodes by gen-riscv.py. Do not edit.", file=output)
     print("#ifdef GET_RISCV_OPCODES\n#undef GET_RISCV_OPCODES", file=output)
+    print("enum class ExceptionCode : uint8_t {", file=output)
+    for code, name in causes:
+        print(f"  {name.upper().replace(' ', '_')} = {code},", file=output)
+    print("};", file=output)
     print("enum class Opcode : uint16_t {", file=output)
     for opcode in sorted(opcodes):
         print(f"  {opcode},", file=output)

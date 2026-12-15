@@ -16,6 +16,7 @@
 namespace bir {
 namespace riscv {
 enum class Opcode : uint16_t;
+enum class Privilege { Unknown, User, Supervisor, VirtualSupervisor, Machine };
 
 #define GEN_ARCH_RISCV_FEATURES
 #include "bir/Architecture/Architectures.h.inc"
@@ -24,13 +25,16 @@ enum class Opcode : uint16_t;
 class RISCV final : public Architecture {
 public:
   explicit RISCV(BIRContext *context, riscv::ISA isa = {},
-                 riscv::Features features = {});
+                 riscv::Features features = {},
+                 riscv::Privilege privilege = riscv::Privilege::Unknown);
   ~RISCV() override;
   static bool classof(const Architecture *arch) {
     return arch->getTypeID() == TypeID::get<RISCV>();
   }
   static void profile(llvm::FoldingSetNodeID &id, const riscv::ISA &isa = {},
-                      riscv::Features features = {});
+                      riscv::Features features = {},
+                      riscv::Privilege privilege = riscv::Privilege::Unknown);
+  riscv::Privilege getPrivilege() const { return privilege; }
   const riscv::ISA &getISA() const { return isa; }
 
   /// Return zero for x0. RV32E and RV64E only expose x1 through x15.
@@ -50,14 +54,15 @@ public:
     FailureOr<Instruction *> lift(OpBuilder &builder) const;
   };
 
-  /// Decode one instruction at the given address. The result owns the
-  /// instruction bits, including the original width for compressed branches.
+  /// Decode one instruction, retaining the original length and mnemonic
+  /// when expanding compressed instructions into base operations.
   FailureOr<DecodedInstruction>
   decode(ArrayRef<uint8_t> bytes, uint64_t address, Attribute view = {}) const;
 
 private:
   struct Decoder;
   riscv::ISA isa;
+  riscv::Privilege privilege;
   std::unique_ptr<Decoder> decoder;
   SmallVector<Value, 31> registers;
 };

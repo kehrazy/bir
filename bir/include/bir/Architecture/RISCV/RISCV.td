@@ -14,6 +14,15 @@ def RISCV : Architecture<"riscv"> {
   let options = [
     Option<"isa", "isa", "std::string", [{ "rv64i" }],
            "Base ISA and extensions, e.g. rv32im or rv64imc">,
+    Option<"privilege", "privilege", "::bir::riscv::Privilege",
+      "::bir::riscv::Privilege::Unknown", "Current execution privilege for ECALL",
+      [{::llvm::cl::values(
+        clEnumValN(::bir::riscv::Privilege::Unknown, "unknown", "Unspecified (default)"),
+        clEnumValN(::bir::riscv::Privilege::User, "u", "User"),
+        clEnumValN(::bir::riscv::Privilege::Supervisor, "s", "Supervisor"),
+        clEnumValN(::bir::riscv::Privilege::VirtualSupervisor, "vs", "Virtual supervisor"),
+        clEnumValN(::bir::riscv::Privilege::Machine, "m", "Machine")
+      )}]>,
     Option<"experimentalExtensions", "experimental-extensions", "bool", "false",
            "Accept experimental extensions with explicit versions">
   ];

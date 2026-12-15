@@ -1,0 +1,12 @@
+# RUN: bir-lift --arch=riscv --riscv-privilege=u --hex %s | FileCheck %s --check-prefix=USER
+# RUN: bir-lift --arch=riscv --riscv-privilege=s --hex %s | FileCheck %s --check-prefix=SUPERVISOR
+# RUN: bir-lift --arch=riscv --riscv-privilege=m --hex %s | FileCheck %s --check-prefix=MACHINE
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64ih --riscv-privilege=vs --hex %s | FileCheck %s --check-prefix=GUEST
+# RUN: not bir-lift --arch=riscv --riscv-privilege=vs --hex %s 2>&1 | FileCheck %s --check-prefix=INVALID
+
+# USER: trap 8 : i8
+# SUPERVISOR: trap 9 : i8
+# GUEST: trap 10 : i8
+# MACHINE: trap 11 : i8
+# INVALID: error: --riscv-privilege=vs requires the 'h' extension
+73 00 00 00

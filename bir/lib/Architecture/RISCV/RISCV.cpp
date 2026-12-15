@@ -17,8 +17,9 @@ using namespace bir;
 MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::RISCV)
 
 void RISCV::profile(llvm::FoldingSetNodeID &id, const riscv::ISA &isa,
-                    riscv::Features features) {
+                    riscv::Features features, riscv::Privilege privilege) {
   features.profile(id);
+  id.AddInteger(static_cast<unsigned>(privilege));
   id.AddInteger(isa.getXLen());
   for (riscv::Extension ext : isa.getExtensions())
     id.AddInteger(static_cast<unsigned>(ext));
@@ -96,9 +97,10 @@ static constexpr llvm::StringLiteral abiNames[] = {
     "a1",   "a2", "a3", "a4", "a5",  "a6",  "a7", "s2", "s3", "s4", "s5",
     "s6",   "s7", "s8", "s9", "s10", "s11", "t3", "t4", "t5", "t6"};
 
-RISCV::RISCV(BIRContext *context, riscv::ISA isa, riscv::Features features)
+RISCV::RISCV(BIRContext *context, riscv::ISA isa, riscv::Features features,
+             riscv::Privilege privilege)
     : Architecture("riscv", context, TypeID::get<RISCV>()), isa(std::move(isa)),
-      decoder(std::make_unique<Decoder>(this->isa)),
+      privilege(privilege), decoder(std::make_unique<Decoder>(this->isa)),
       registers(this->isa.getNumRegisters() - 1) {
   IntegerType type = IntegerType::get(context, this->isa.getXLen());
   for (auto [index, reg] : llvm::enumerate(registers))

@@ -76,6 +76,10 @@ private:
   Value pcRelative() {
     return b.constant(word, inst.loc.getOffset() + inst.immediate);
   }
+  Instruction *trap(ExceptionCode cause) {
+    return b.trap(b.constant(b.getI8Type(), static_cast<unsigned>(cause)));
+  }
+  Instruction *environmentCall();
   Instruction *branch(Value condition);
   Instruction *jump();
   Instruction *divide(bool isSigned, bool remainder, bool narrow);
@@ -85,6 +89,24 @@ private:
   IntegerType word;
 };
 } // namespace
+
+Instruction *Lifter::environmentCall() {
+  switch (inst.arch->getPrivilege()) {
+  case Privilege::User:
+    return trap(ExceptionCode::USER_ECALL);
+  case Privilege::Supervisor:
+    return trap(ExceptionCode::SUPERVISOR_ECALL);
+  case Privilege::VirtualSupervisor:
+    return trap(ExceptionCode::VIRTUAL_SUPERVISOR_ECALL);
+  case Privilege::Machine:
+    return trap(ExceptionCode::MACHINE_ECALL);
+  case Privilege::Unknown:
+    // The four ECALL causes occupy consecutive slots in the exception table.
+    return b.trap(b.add(b.zext(b.getI8Type(), b.unknown(b.getI2Type())),
+                        static_cast<unsigned>(ExceptionCode::USER_ECALL)));
+  }
+  llvm_unreachable("invalid RISC-V privilege");
+}
 
 Instruction *Lifter::branch(Value condition) {
   return b.create<scf::If>(condition, [&](OpBuilder &, Location) {
@@ -109,7 +131,7 @@ Instruction *Lifter::jump() {
     uint64_t dest = indirect ? uint64_t(inst.immediate & ~1)
                              : inst.loc.getOffset() + inst.immediate;
     if (!compressed && (dest & 2))
-      return b.trap(b.constant(b.getI8Type(), 0));
+      return trap(ExceptionCode::MISALIGNED_FETCH);
     target = b.constant(word, dest);
   }
 
@@ -130,7 +152,7 @@ Instruction *Lifter::jump() {
       b.eq(b.bitAnd(target, b.constant(word, 2)), b.constant(word, 0));
   return b.create<scf::If>(
       aligned, [&](OpBuilder &, Location) { transfer(); },
-      [&](OpBuilder &, Location) { b.trap(b.constant(b.getI8Type(), 0)); });
+      [&](OpBuilder &, Location) { trap(ExceptionCode::MISALIGNED_FETCH); });
 }
 
 /// The shared division operations are undefined for a zero divisor and
@@ -320,9 +342,9 @@ Instruction *Lifter::lift() {
     return write(b.select(cond, lhs(), zero));
   }
   case Opcode::ECALL:
-    return b.trap(b.add(b.zext(b.getI8Type(), b.unknown(b.getI2Type())), 8));
+    return environmentCall();
   case Opcode::EBREAK:
-    return b.trap(b.constant(b.getI8Type(), 3));
+    return trap(ExceptionCode::BREAKPOINT);
   case Opcode::FENCE: {
     unsigned fields = inst.immediate;
     return b.create<Fence>(b.getI8IntegerAttr((fields >> 8) & 15),

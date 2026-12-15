@@ -22,7 +22,11 @@ inline LogicalResult RISCVOptions::addToRegistry(DialectRegistry &registry,
   auto parsed = riscv::ISA::parse(loc, isa, experimentalExtensions);
   if (failed(parsed))
     return failure();
-  registry.addArchitecture<RISCV>(std::move(*parsed), getFeatures());
+  if (privilege == riscv::Privilege::VirtualSupervisor &&
+      !parsed->hasExtension(riscv::Extension::H))
+    return emitError(loc, "--riscv-privilege=vs requires the 'h' extension");
+  registry.addArchitecture<RISCV>(std::move(*parsed), getFeatures(),
+                                  privilege.getValue());
   return success();
 }
 } // namespace bir
