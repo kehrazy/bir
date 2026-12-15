@@ -371,6 +371,16 @@ def X86_MFence : X86_Barrier<"mfence"> {
   }];
 }
 
+def X86_IBHF : X86_Op<"ibhf", [NoMemoryEffect]> {
+  let summary = "Fence indirect branch history";
+  let description = [{
+    When the supervisor branch history control is active, earlier branch
+    history cannot influence later indirect branch target predictions
+    in that predictor mode. Data accesses remain unordered.
+  }];
+  let assemblyFormat = "attr-dict";
+}
+
 def X86_Serialize : X86_Barrier<"serialize"> {
   let summary = "Serialize instruction execution";
   let description = [{

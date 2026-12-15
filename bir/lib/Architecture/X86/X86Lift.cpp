@@ -6361,6 +6361,8 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return b.create<x86::SFence>().getInstruction();
   case XED_ICLASS_MFENCE:
     return b.create<x86::MFence>().getInstruction();
+  case XED_ICLASS_IBHF:
+    return b.create<x86::IBHF>().getInstruction();
   case XED_ICLASS_SERIALIZE:
     return b.create<x86::Serialize>().getInstruction();
   case XED_ICLASS_MCOMMIT:

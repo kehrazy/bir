@@ -17,3 +17,7 @@ f3 0f 01 fa
 # CHECK-NEXT: nop
 f3 90
 90
+
+# The history fence occupies a reserved NOP encoding.
+# CHECK-NEXT: x86.ibhf
+f3 48 0f 1e f8

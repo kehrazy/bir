@@ -43,6 +43,8 @@ struct Features {
   unsigned mawau = 0;
   /// Recognize the CET forms of the ENDBR and RDSSP NOP encodings.
   bool cet = true;
+  /// Decode the indirect branch history fence in its reserved NOP slot.
+  bool ibhf = true;
 };
 } // namespace x86
 
@@ -64,6 +66,7 @@ public:
     id.AddBoolean(features.mpx);
     id.AddInteger(features.mawau);
     id.AddBoolean(features.cet);
+    id.AddBoolean(features.ibhf);
   }
   x86::Mode getMode() const { return mode; }
   bool is64Bit() const { return mode == x86::Mode::Long64; }

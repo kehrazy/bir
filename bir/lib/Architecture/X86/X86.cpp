@@ -86,6 +86,7 @@ X86::decode(ArrayRef<uint8_t> bytes, uint64_t address, Attribute view) const {
   xed3_operand_set_p4(&inst, features.pause);
   xed3_operand_set_mpxmode(&inst, features.mpx);
   xed3_operand_set_cet(&inst, features.cet);
+  xed3_operand_set_ibhf(&inst, features.ibhf);
   bytes = bytes.take_front(XED_MAX_INSTRUCTION_BYTES);
   auto error = bytes.empty() ? XED_ERROR_BUFFER_TOO_SHORT
                              : xed_decode(&inst, bytes.data(), bytes.size());
