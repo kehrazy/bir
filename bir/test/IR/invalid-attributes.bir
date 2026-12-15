@@ -57,3 +57,32 @@ nop {x = ...}
 
 // expected-error @+1 {{unknown escape in string literal}}
 nop {x = "a\q"}
+
+// -----
+
+// expected-error @+2 {{expected a single character}}
+// expected-error @+1 {{failed to parse TestAttrWithCharParam parameter 'value'}}
+nop {arg = #test.attr_with_char_param<"ab">}
+
+// -----
+
+// expected-error @+2 {{expected valid keyword or string}}
+// expected-error @+1 {{failed to parse TestAttrWithCharParam parameter 'value'}}
+nop {arg = #test.attr_with_char_param<5>}
+
+// -----
+
+// expected-error @+2 {{expected a single character}}
+// expected-error @+1 {{failed to parse TestAttrWithOptionalChar parameter 'value'}}
+nop {arg = #test.attr_with_optional_char<abc>}
+
+// -----
+
+// expected-error @+2 {{integer value too large}}
+// expected-error @+1 {{failed to parse TestAttrWithOptionalUInt8 parameter 'value'}}
+nop {arg = #test.attr_with_optional_uint8<256>}
+
+// -----
+
+// expected-error @+1 {{expected '>'}}
+nop {arg = #test.attr_with_optional_enum<"oops">}

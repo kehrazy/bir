@@ -504,3 +504,59 @@ def FormatPunctuationOp : TEST_Op<"format_punctuation"> {
     attr-dict-with-keyword
   }];
 }
+
+def TestAttrWithOptionalSigned : AttrDef<Test_Dialect, "TestAttrWithOptionalSigned"> {
+  let parameters = (ins OptionalParameter<"std::optional<int64_t>">:$value);
+  let assemblyFormat = "`<` $value `>`";
+  let mnemonic = "attr_with_optional_signed";
+}
+
+def TestAttrWithOptionalUnsigned : AttrDef<Test_Dialect, "TestAttrWithOptionalUnsigned"> {
+  let parameters = (ins OptionalParameter<"std::optional<uint64_t>">:$value);
+  let assemblyFormat = "`<` $value `>`";
+  let mnemonic = "attr_with_optional_unsigned";
+}
+
+def TestAttrWithInt8Params : AttrDef<Test_Dialect, "TestAttrWithInt8Params"> {
+  let parameters = (ins "uint8_t":$unsigned8, "int8_t":$signed8);
+  let assemblyFormat = "`<` $unsigned8 `,` $signed8 `>`";
+  let mnemonic = "attr_with_int8_params";
+}
+
+// Test that plain `char` parameters print as bare keywords or quoted strings,
+// not as integers (unlike uint8_t/int8_t which are widened numerically).
+def TestAttrWithCharParam : AttrDef<Test_Dialect, "TestAttrWithCharParam"> {
+  let parameters = (ins "char":$value);
+  let assemblyFormat = "`<` $value `>`";
+  let mnemonic = "attr_with_char_param";
+}
+
+def TestAttrWithOptionalChar : AttrDef<Test_Dialect, "TestAttrWithOptionalChar"> {
+  let parameters = (ins OptionalParameter<"std::optional<char>">:$value);
+  let assemblyFormat = "`<` $value `>`";
+  let mnemonic = "attr_with_optional_char";
+}
+
+def TestAttrWithOptionalUInt8 : AttrDef<Test_Dialect, "TestAttrWithOptionalUInt8"> {
+  let parameters = (ins OptionalParameter<"std::optional<uint8_t>">:$value);
+  let assemblyFormat = "`<` $value `>`";
+  let mnemonic = "attr_with_optional_uint8";
+}
+
+def TestAttrWithUInt8Array : AttrDef<Test_Dialect, "TestAttrWithUInt8Array"> {
+  let parameters = (ins ArrayRefParameter<"uint8_t">:$values);
+  let assemblyFormat = "`<` `[` $values `]` `>`";
+  let mnemonic = "attr_with_uint8_array";
+}
+
+def TestAttrWithCharArray : AttrDef<Test_Dialect, "TestAttrWithCharArray"> {
+  let parameters = (ins ArrayRefParameter<"char">:$values);
+  let assemblyFormat = "`<` `[` $values `]` `>`";
+  let mnemonic = "attr_with_char_array";
+}
+
+def TestAttrWithOptionalEnum : AttrDef<Test_Dialect, "TestAttrWithOptionalEnum"> {
+  let parameters = (ins OptionalParameter<"std::optional<::test::WordSize>">:$value);
+  let assemblyFormat = "`<` $value `>`";
+  let mnemonic = "attr_with_optional_enum";
+}

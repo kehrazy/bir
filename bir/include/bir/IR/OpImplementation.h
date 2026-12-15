@@ -1248,6 +1248,15 @@ template <typename AsmPrinterT,
 inline AsmPrinterT &operator<<(AsmPrinterT &p, bool value) {
   return p << (value ? StringRef("true") : "false");
 }
+
+template <typename AsmPrinterT, typename ElementT,
+          typename =
+              std::enable_if_t<std::is_base_of<AsmPrinter, AsmPrinterT>::value>>
+inline AsmPrinterT &operator<<(AsmPrinterT &p, ArrayRef<ElementT> types) {
+  llvm::interleaveComma(types, p);
+  return p;
+}
+
 /// Operations control their own syntax. The printer handles nested operands.
 class OpAsmPrinter : public AsmPrinter {
 public:
