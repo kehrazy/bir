@@ -26,6 +26,7 @@ OptionalParseResult Parser::parseOptionalType(Type &type) {
   case Token::kw_f16:
   case Token::kw_f32:
   case Token::kw_f64:
+  case Token::kw_f80:
   case Token::kw_none:
   case Token::exclamation_identifier:
     return failure(!(type = parseType()));
@@ -252,11 +253,14 @@ ParseResult Parser::parseType(Type &type) {
     type = IntegerType::get(context, *width);
   } else if (getToken().is(Token::kw_bf16)) {
     type = FloatType::getBF16(context);
-  } else if (getToken().isAny(Token::kw_f16, Token::kw_f32, Token::kw_f64)) {
-    unsigned width = getToken().is(Token::kw_f16)   ? 16
-                     : getToken().is(Token::kw_f32) ? 32
-                                                    : 64;
-    type = FloatType::get(context, width);
+  } else if (getToken().is(Token::kw_f16)) {
+    type = FloatType::get(context, 16);
+  } else if (getToken().is(Token::kw_f32)) {
+    type = FloatType::get(context, 32);
+  } else if (getToken().is(Token::kw_f64)) {
+    type = FloatType::get(context, 64);
+  } else if (getToken().is(Token::kw_f80)) {
+    type = FloatType::get(context, 80);
   } else {
     return emitError("expected type");
   }

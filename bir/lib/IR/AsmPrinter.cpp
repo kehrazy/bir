@@ -193,7 +193,7 @@ void AsmPrinter::Impl::printAttribute(Attribute attr, bool elideType) {
     type = floatAttr.getType();
     const APFloat &value = floatAttr.getValue();
     if (!value.isFinite()) {
-      os << "0x" << llvm::utohexstr(value.bitcastToAPInt().getZExtValue());
+      AsmPrinter(*this).printFloat(value);
     } else {
       llvm::SmallString<32> text;
       value.toString(text);

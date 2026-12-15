@@ -97,6 +97,7 @@ public:
   FloatType getF16Type();
   FloatType getF32Type();
   FloatType getF64Type();
+  FloatType getF80Type();
   IntegerType getI1Type();
   IntegerType getI2Type();
   IntegerType getI4Type();

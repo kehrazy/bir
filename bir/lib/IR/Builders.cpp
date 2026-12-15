@@ -19,6 +19,8 @@ FloatType Builder::getF32Type() { return FloatType::get(context, 32); }
 
 FloatType Builder::getF64Type() { return FloatType::get(context, 64); }
 
+FloatType Builder::getF80Type() { return FloatType::get(context, 80); }
+
 IntegerType Builder::getI1Type() { return IntegerType::get(context, 1); }
 
 IntegerType Builder::getI2Type() { return IntegerType::get(context, 2); }

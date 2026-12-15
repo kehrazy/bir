@@ -66,7 +66,8 @@ def BIR_Float : TypeDef<BIR, "Float"> {
       case 16: return $_get($_ctxt, ::llvm::APFloat::S_IEEEhalf);
       case 32: return $_get($_ctxt, ::llvm::APFloat::S_IEEEsingle);
       case 64: return $_get($_ctxt, ::llvm::APFloat::S_IEEEdouble);
-      default: llvm_unreachable("expected binary16, binary32 or binary64");
+      case 80: return $_get($_ctxt, ::llvm::APFloat::S_x87DoubleExtended);
+      default: llvm_unreachable("unsupported floating-point width");
       }
     }]>
   ];
