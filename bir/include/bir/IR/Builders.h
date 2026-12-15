@@ -35,6 +35,7 @@ class DivSI;
 class DivUI;
 class Eq;
 class Exchange;
+class Exp2;
 class ExtF;
 class FMA;
 class FPToSI;
@@ -59,6 +60,7 @@ class RemSI;
 class RemUI;
 class Rint;
 class Return;
+class Rsqrt;
 class SExt;
 class SIToFP;
 class SLt;
@@ -331,6 +333,8 @@ public:
   std::enable_if_t<std::is_arithmetic_v<T>, Div> div(Value lhs, T rhs);
   template <typename T>
   std::enable_if_t<std::is_arithmetic_v<T>, Div> div(T lhs, Value rhs);
+  Exp2 exp2(Value input, Value roundingMode = {});
+  Rsqrt rsqrt(Value input, Value roundingMode = {});
   Sqrt sqrt(Value input, Value roundingMode = {});
   Rint rint(Value input, Value roundingMode = {});
   NearbyInt nearbyint(Value input, Value roundingMode = {});

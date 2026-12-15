@@ -425,6 +425,19 @@ class BIR_UnaryFloatOp<string mnemonic> : BIR_Op<mnemonic, [NoMemoryEffect,
   }];
 }
 
+def BIR_Exp2 : BIR_UnaryFloatOp<"exp2"> {
+  let summary = "Raise two to the power of each floating-point element";
+}
+
+def BIR_Rsqrt : BIR_UnaryFloatOp<"rsqrt"> {
+  let summary = "Compute the reciprocal square root of each element";
+  let description = [{
+    As in math.rsqrt, compute 1 / sqrt(x) as one operation. An architecture
+    can specify the accuracy of the entire result without introducing an
+    intermediate rounded square root.
+  }];
+}
+
 def BIR_Sqrt : BIR_UnaryFloatOp<"sqrt"> {
   let summary = "Compute the square root of each floating-point element";
 }

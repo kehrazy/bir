@@ -33,3 +33,9 @@ rint(z : f64, mode : i2) : f64
 
 // CHECK: nearbyint(v : vector<8xf16>) : vector<8xf16>
 nearbyint(v : vector<8xf16>) : vector<8xf16>
+
+// CHECK: rsqrt(x : f32) : f32
+rsqrt(x : f32) : f32
+
+// CHECK: exp2(powers : vector<4xf64>) : vector<4xf64>
+exp2(powers : vector<4xf64>) : vector<4xf64>

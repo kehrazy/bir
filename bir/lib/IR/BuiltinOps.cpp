@@ -319,6 +319,14 @@ Div OpBuilder::div(Value lhs, Value rhs, Value roundingMode) {
   return Div::create(*this, lhs, rhs, {}, roundingMode);
 }
 
+Exp2 OpBuilder::exp2(Value input, Value roundingMode) {
+  return Exp2::create(*this, input, roundingMode);
+}
+
+Rsqrt OpBuilder::rsqrt(Value input, Value roundingMode) {
+  return Rsqrt::create(*this, input, roundingMode);
+}
+
 Sqrt OpBuilder::sqrt(Value input, Value roundingMode) {
   return Sqrt::create(*this, input, roundingMode);
 }
