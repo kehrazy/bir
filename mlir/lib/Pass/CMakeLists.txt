@@ -1,3 +1,11 @@
+add_mlir_library(MLIRPassOptions
+  PassOptions.cpp
+  PARTIAL_SOURCES_INTENDED
+
+  LINK_LIBS PUBLIC
+  MLIRSupport
+  )
+
 add_mlir_library(MLIRPass
   IRPrinting.cpp
   Pass.cpp
@@ -12,4 +20,5 @@ add_mlir_library(MLIRPass
 
   LINK_LIBS PUBLIC
   MLIRIR
+  MLIRPassOptions
   )

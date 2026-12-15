@@ -503,11 +503,25 @@ cc_library(
 )
 
 cc_library(
+    name = "PassOptions",
+    srcs = ["lib/Pass/PassOptions.cpp"],
+    hdrs = ["include/mlir/Pass/PassOptions.h"],
+    includes = ["include"],
+    deps = [
+        ":Support",
+        "//llvm:Support",
+    ],
+)
+
+cc_library(
     name = "Pass",
-    srcs = glob([
-        "lib/Pass/*.cpp",
-        "lib/Pass/*.h",
-    ]),
+    srcs = glob(
+        [
+            "lib/Pass/*.cpp",
+            "lib/Pass/*.h",
+        ],
+        exclude = ["lib/Pass/PassOptions.cpp"],
+    ),
     hdrs = glob([
         "include/mlir/Pass/*.h",
     ]),
@@ -515,6 +529,7 @@ cc_library(
     deps = [
         ":IR",
         ":Parser",
+        ":PassOptions",
         ":Support",
         "//llvm:Support",
     ],
