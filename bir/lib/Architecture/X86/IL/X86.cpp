@@ -367,10 +367,19 @@ static FailureOr<Value> materializeFlagBits(FlagWriteAttrInterface flags,
 }
 
 bool x86::RMPFlagsAttr::supportsProducer(Instruction *producer) const {
-  return producer && isa<SplitPage, UpdatePage>(producer);
+  return producer && isa<SplitPage, UpdatePage, AdjustPage>(producer);
 }
 
 FailureOr<Value> x86::RMPFlagsAttr::materializeCondition(
+    OpBuilder &builder, Instruction *producer, Attribute condition) const {
+  return materializeFlagBits(*this, builder, producer, condition, 1);
+}
+
+bool x86::ValidationFlagsAttr::supportsProducer(Instruction *producer) const {
+  return producer && isa<ValidatePage>(producer);
+}
+
+FailureOr<Value> x86::ValidationFlagsAttr::materializeCondition(
     OpBuilder &builder, Instruction *producer, Attribute condition) const {
   return materializeFlagBits(*this, builder, producer, condition, 1);
 }

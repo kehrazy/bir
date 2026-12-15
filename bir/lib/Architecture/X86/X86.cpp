@@ -867,6 +867,11 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
     Storage storage;
     if (xed_operand_is_register(kind)) {
       auto reg = xed_decoded_inst_get_reg(xed, kind);
+      // XED names RAX in both modes. Legacy PVALIDATE supplies only
+      // the low dword of the guest virtual address.
+      if (inst.getIClass() == XED_ICLASS_PVALIDATE && reg == XED_REG_RAX &&
+          !inst.arch->is64Bit())
+        reg = XED_REG_EAX;
       if (xed_decoded_inst_get_category(xed) == XED_CATEGORY_SETCC &&
           xed_decoded_inst_is_apx_zu(xed))
         reg = xed_get_largest_enclosing_register(reg);

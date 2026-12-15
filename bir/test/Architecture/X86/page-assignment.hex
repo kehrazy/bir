@@ -15,3 +15,9 @@ f3 0f 01 ff
 f2 0f 01 fe
 78 01
 72 02
+
+# RMPADJUST addresses a guest page. Unpack VMPL, permissions and
+# the VMSA bit independently from the low 17 bits.
+# CHECK: eax = x86.adjust_page(load(rax) & -4096, trunc(load(rcx)) : i1,
+# CHECK-SAME: trunc(load(rdx)) : i8, trunc(load(rdx) u>> 8) : i8, trunc(load(rdx) u>> 16) : i1)#0
+f3 0f 01 fe

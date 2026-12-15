@@ -6624,6 +6624,8 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VMLOAD:
   case XED_ICLASS_VMSAVE:
     return liftVMCB();
+  case XED_ICLASS_PVALIDATE:
+  case XED_ICLASS_RMPADJUST:
   case XED_ICLASS_PSMASH:
   case XED_ICLASS_RMPUPDATE:
     return liftReverseMap();

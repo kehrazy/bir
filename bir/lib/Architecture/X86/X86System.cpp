@@ -1387,15 +1387,35 @@ Instruction *X86::Lifter::liftReverseMap() {
   const X86 &arch = *inst.arch;
   auto word = b.getI64Type();
   auto code = b.getI32Type();
-  // Ignore the offset within the selected system physical page.
+  // The host names a physical page. Guest instructions start with
+  // a virtual address and ask the processor to check the translation.
   bool split = inst.getIClass() == XED_ICLASS_PSMASH;
   int64_t pageSize = split ? 0x200000 : 0x1000;
-  Value page = b.bitAnd(readOperand(0), b.constant(word, -pageSize));
+  Value address = readOperand(0);
+  if (address.getType() != word)
+    address = b.zext(word, address);
+  Value page = b.bitAnd(address, b.constant(word, -pageSize));
   if (split) {
     auto op = b.create<x86::SplitPage>(code, word, page);
     return b.store(arch.eax, op.getCode());
   }
-  Value entry = b.load(b.deref(b.getIntegerType(128), readOperand(1)));
-  auto op = b.create<x86::UpdatePage>(code, word, page, entry);
+  if (inst.getIClass() == XED_ICLASS_RMPUPDATE) {
+    Value entry = b.load(b.deref(b.getIntegerType(128), readOperand(1)));
+    auto op = b.create<x86::UpdatePage>(code, word, page, entry);
+    return b.store(arch.eax, op.getCode());
+  }
+  Value large = b.trunc(b.getI1Type(), readOperand(1));
+  Value control = readOperand(2);
+  if (inst.getIClass() == XED_ICLASS_PVALIDATE) {
+    Value validate = b.trunc(b.getI1Type(), control);
+    auto op = b.create<x86::ValidatePage>(code, word, page, large, validate);
+    return b.store(arch.eax, op.getCode());
+  }
+  Value vmpl = b.trunc(b.getI8Type(), control);
+  Value permissions =
+      b.trunc(b.getI8Type(), b.lshr(control, b.constant(word, 8)));
+  Value vmsa = b.trunc(b.getI1Type(), b.lshr(control, b.constant(word, 16)));
+  auto op = b.create<x86::AdjustPage>(code, word, page, large, vmpl,
+                                      permissions, vmsa);
   return b.store(arch.eax, op.getCode());
 }

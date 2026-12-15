@@ -1198,6 +1198,11 @@ def X86_SVMCall : X86_Op<"svm_call", [
   let assemblyFormat = "(`ghcb` $ghcb^)? attr-dict";
 }
 
+def X86_ValidationFlags : FlagWriteAttr<X86, "ValidationFlags", "validation_flags",
+    [X86_CF, X86_PF, X86_AF, X86_ZF, X86_SF, X86_OF]> {
+  let summary = "Reverse-map status and the unchanged validation bit in CF";
+}
+
 def X86_RMPFlags : FlagWriteAttr<X86, "RMPFlags", "rmp_flags",
     [X86_PF, X86_AF, X86_ZF, X86_SF, X86_OF]> {
   let summary = "Status flags returned by a reverse-map operation";
@@ -1238,6 +1243,38 @@ def X86_UpdatePage : X86_RMPOp<"update_page"> {
   }];
   let arguments = (ins Bits<64>:$physical, Bits<128>:$entry);
   let assemblyFormat = "`(` $physical `,` $entry `)` attr-dict";
+}
+
+def X86_ValidatePage : X86_RMPOp<"validate_page"> {
+  let summary = "Set or revoke validation of a guest page";
+  let description = [{
+    Translate the guest address and check ownership and page size
+    before updating validation. A successful request returns zero.
+    CF distinguishes an unchanged entry from one that was updated.
+    Outside an active SNP guest the request succeeds with CF set.
+  }];
+  let arguments = (ins Bits<64>:$address, Bits<1>:$large, Bits<1>:$validate);
+  let assemblyFormat = "`(` $address `,` $large `,` $validate `)` attr-dict";
+  let extraClassDeclaration = [{
+    ::bir::FlagWriteAttrInterface getFlagsAttr() {
+      return ValidationFlagsAttr::get(getContext());
+    }
+  }];
+}
+
+def X86_AdjustPage : X86_RMPOp<"adjust_page"> {
+  let summary = "Change guest page permissions at a less privileged VMPL";
+  let description = [{
+    Check the guest address, page size and target privilege level.
+    The target may receive only permissions available to the caller.
+    The VMSA bit controls designation as a virtual machine save area.
+    Report errors in EAX without modifying the entry.
+  }];
+  let arguments = (ins Bits<64>:$address, Bits<1>:$large, Bits<8>:$vmpl,
+                       Bits<8>:$permissions, Bits<1>:$vmsa);
+  let assemblyFormat = [{
+    `(` $address `,` $large `,` $vmpl `,` $permissions `,` $vmsa `)` attr-dict
+  }];
 }
 
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
