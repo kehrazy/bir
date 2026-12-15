@@ -20,6 +20,14 @@
 
 using namespace bir;
 
+LogicalResult x86::Port::verify() {
+  Type element = cast<RefType>(getResult().getType()).getElementType();
+  if (auto integer = dyn_cast<IntegerType>(element))
+    if (llvm::is_contained({8u, 16u, 32u}, integer.getWidth()))
+      return success();
+  return emitOpError("expected a reference to i8, i16 or i32");
+}
+
 Attribute x86::FlagsAttr::parse(AsmParser &parser, Type type) {
   auto parseFlags =
       [&](StringRef name,

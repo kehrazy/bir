@@ -474,6 +474,12 @@ static IntegerType getMaskOperandType(Builder &b, xed_iclass_enum_t iclass) {
   }
 }
 
+static bool isStringOperation(const xed_decoded_inst_t *inst) {
+  auto category = xed_decoded_inst_get_category(inst);
+  return category == XED_CATEGORY_STRINGOP ||
+         category == XED_CATEGORY_IOSTRINGOP;
+}
+
 /// XED hides operands that are implicit in the mnemonic. Some of these
 /// still describe data transfers. Keep their declaration order and leave
 /// XED's stack bookkeeping to the lifter.
@@ -485,9 +491,9 @@ static bool isImplicitDataOperand(const xed_decoded_inst_t *inst,
            xed_reg_class(xed_decoded_inst_get_reg(inst, kind)) ==
                XED_REG_CLASS_GPR;
   };
-  if (xed_decoded_inst_get_category(inst) == XED_CATEGORY_STRINGOP) {
+  if (isStringOperation(inst)) {
     // The address and segment registers are part of the memory operands.
-    // Keep only the references, accumulator and optional repeat count.
+    // Keep the references, data registers and optional repeat count.
     return kind == XED_OPERAND_MEM0 || kind == XED_OPERAND_MEM1 || isGPR();
   }
   switch (xed_decoded_inst_get_iclass(inst)) {
@@ -544,10 +550,11 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
 
     xed_operand_enum_t kind = xed_operand_name(operand);
     if (kind == XED_OPERAND_IMM0) {
-      auto type =
-          inst.getIClass() == XED_ICLASS_INT
-              ? b.getI8Type()
-              : b.getIntegerType(xed_decoded_inst_get_operand_width(xed));
+      auto type = b.getIntegerType(xed_decoded_inst_get_operand_width(xed));
+      if (inst.getIClass() == XED_ICLASS_INT)
+        type = b.getI8Type();
+      else if (xed_decoded_inst_get_category(xed) == XED_CATEGORY_IO)
+        type = b.getI16Type();
       uint64_t bits = xed_decoded_inst_get_immediate_is_signed(xed)
                           ? xed_decoded_inst_get_signed_immediate(xed)
                           : xed_decoded_inst_get_unsigned_immediate(xed);
@@ -597,7 +604,7 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
       if (!value)
         return emitError(inst.loc)
                << "cannot lift register " << StringRef(xed_reg_enum_t2str(reg));
-      if (xed_decoded_inst_get_category(xed) == XED_CATEGORY_STRINGOP &&
+      if (isStringOperation(xed) &&
           xed_get_largest_enclosing_register(reg) == XED_REG_RCX) {
         counter = value;
         continue;

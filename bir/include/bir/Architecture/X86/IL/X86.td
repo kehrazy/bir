@@ -9,6 +9,7 @@
 #ifndef BIR_ARCHITECTURE_X86_IL_X86_TD
 #define BIR_ARCHITECTURE_X86_IL_X86_TD
 
+include "bir/IR/BuiltinTypes.td"
 include "bir/IR/OpBase.td"
 include "bir/Interfaces/FlagInterfaces.td"
 include "bir/Interfaces/SideEffectInterfaces.td"
@@ -231,6 +232,19 @@ def X86_Greater : X86_Condition<"Greater", "g", [X86_ZF, X86_SF, X86_OF]>;
 //===----------------------------------------------------------------------===//
 // System instructions
 //===----------------------------------------------------------------------===//
+
+def X86_Port : X86_Op<"port", [NoMemoryEffect]> {
+  let summary = "Form a reference in the X86 I/O port address space";
+  let description = [{
+    The 16-bit port number is independent of the transfer width. A load or
+    store through this reference transfers one byte, word or doubleword.
+    Forming the reference does not access the device.
+  }];
+  let arguments = (ins Bits<16>:$number);
+  let results = (outs BIR_Ref:$result);
+  let assemblyFormat = "`(` $number `)` `:` type($result) attr-dict";
+  let hasVerifier = 1;
+}
 
 def X86_CPUID : X86_Op<"cpuid", [NoMemoryEffect]> {
   let summary = "Query processor identification and feature information";

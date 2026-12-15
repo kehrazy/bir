@@ -1,0 +1,32 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# The immediate encodes an unsigned port number, even for a byte access.
+# CHECK: al = load(x86.port(255 : i16) : ref<i8>)
+# CHECK: eax = load(x86.port(1 : i16) : ref<i32>)
+e4 ff
+e5 01
+
+# CHECK: ax = load(x86.port(load(dx)) : ref<i16>)
+# CHECK: x86.port(255 : i16) : ref<i8> = load(al)
+# CHECK: x86.port(load(dx)) : ref<i32> = load(eax)
+66 ed
+e6 ff
+ef
+
+# CHECK: parallel_store([load(rdi)] : i8, rdi) = (load(x86.port(load(dx)) : ref<i8>)
+# CHECK: parallel_store(x86.port(load(dx)) : ref<i32>, rsi) = (load([load(rsi)] : i32)
+6c
+6f
+
+# The count must be tested before the first device access.
+# CHECK: condition(0 : i64 u< load(rcx))
+# CHECK: parallel_store([load(rdi)] : i16, rdi, rcx) = (load(x86.port(load(dx)) : ref<i16>)
+# CHECK-SAME: 2 : i64, -2 : i64
+# CHECK-SAME: load(rcx) - 1
+f3 66 6d
+
+# Address size controls both the index and the counter, independently of DX.
+# CHECK: condition(0 : i32 u< load(ecx))
+# CHECK: parallel_store(x86.port(load(dx)) : ref<i8>, esi, ecx) = (load([zext(load(esi)) : i64] : i8)
+# CHECK-SAME: load(ecx) - 1
+67 f3 6e

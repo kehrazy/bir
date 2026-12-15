@@ -34,6 +34,7 @@ private:
   void push(Value value);
   Value pop(Value offset);
   Instruction *liftStackTransfer();
+  Instruction *liftPortTransfer(bool input);
   enum class StringKind { Transfer, Compare, RepeatEqual, RepeatNotEqual };
   Instruction *liftString(StringKind kind);
   Instruction *liftMultiply();
@@ -203,6 +204,26 @@ Value X86::Lifter::getStorage(Operands::Storage storage) {
     mem->reference = b.deref(mem->elementType, address);
   }
   return mem->reference;
+}
+
+/// XED puts the port number first in both directions. Turn it into the
+/// source or destination reference before handling the transfer as a move.
+Instruction *X86::Lifter::liftPortTransfer(bool input) {
+  auto data = input ? operands.outputs[0]
+                    : std::get<Operands::Storage>(operands.inputs[1]);
+  Type element = operands.memory.elementType;
+  if (!element)
+    element = cast<Value>(data).getType();
+  Value port = b.create<x86::Port>(RefType::get(element), readOperand(0));
+  if (input) {
+    operands.inputs[0] = Operands::Storage(port);
+  } else {
+    operands.inputs.erase(operands.inputs.begin());
+    operands.outputs.push_back(port);
+  }
+  if (operands.memory.elementType)
+    return liftString(StringKind::Transfer);
+  return liftMove();
 }
 
 /// Evaluate each address before updating its index. REP repeats this
@@ -2367,6 +2388,22 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return b.store(inst.arch->al, b.sext(b.getI8Type(), *carry))
         .getInstruction();
   }
+  case XED_ICLASS_IN:
+  case XED_ICLASS_INSB:
+  case XED_ICLASS_INSW:
+  case XED_ICLASS_INSD:
+  case XED_ICLASS_REP_INSB:
+  case XED_ICLASS_REP_INSW:
+  case XED_ICLASS_REP_INSD:
+    return liftPortTransfer(/*input=*/true);
+  case XED_ICLASS_OUT:
+  case XED_ICLASS_OUTSB:
+  case XED_ICLASS_OUTSW:
+  case XED_ICLASS_OUTSD:
+  case XED_ICLASS_REP_OUTSB:
+  case XED_ICLASS_REP_OUTSW:
+  case XED_ICLASS_REP_OUTSD:
+    return liftPortTransfer(/*input=*/false);
   case XED_ICLASS_MOVSB:
   case XED_ICLASS_MOVSW:
   case XED_ICLASS_MOVSD:
