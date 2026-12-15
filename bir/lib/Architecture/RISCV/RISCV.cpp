@@ -215,6 +215,15 @@ Value RISCV::getX(unsigned index) const {
   return builder.constant(builder.getIntegerType(isa.getXLen()), 0);
 }
 
+std::optional<unsigned> RISCV::getIntegerArgumentSlot(Value input) const {
+  // The standard integer convention uses a0-a7, or a0-a5 for the E ABI.
+  unsigned count = isa.getNumRegisters() == 16 ? 6 : 8;
+  for (unsigned index = 0; index < count; ++index)
+    if (getX(10 + index) == input)
+      return index;
+  return std::nullopt;
+}
+
 Value RISCV::getCSR(unsigned number) const {
   for (auto [id, value] : csrs)
     if (number == id)
