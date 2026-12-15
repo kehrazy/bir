@@ -778,6 +778,21 @@ def X86_MonitorWait : X86_Op<"mwait", [MemoryEffects<[MemRead]>]> {
   }];
 }
 
+def X86_TimedWait : X86_Op<"timed_wait", [MemoryEffects<[MemRead]>]> {
+  let summary = "Wait until a TSC deadline or an earlier wake event";
+  let description = [{
+    The state bit requests C0.1 when set and C0.2 otherwise. The
+    monitored form also wakes when a store disarms the user monitor.
+    IA32_UMWAIT_CONTROL can restrict the requested state and cap the
+    duration. Return true only if this earlier OS deadline expires.
+  }];
+  let arguments = (ins Bits<1>:$state, Bits<64>:$deadline, BIR_UnitAttr:$monitored);
+  let results = (outs Bits<1>:$expired);
+  let assemblyFormat = [{
+    `(` $state `,` $deadline `)` (`monitored` $monitored^)? `:` type($expired) attr-dict
+  }];
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",

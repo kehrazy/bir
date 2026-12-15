@@ -6464,6 +6464,9 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_MWAIT:
   case XED_ICLASS_MWAITX:
     return liftMonitor();
+  case XED_ICLASS_UMWAIT:
+  case XED_ICLASS_TPAUSE:
+    return liftTimedWait();
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));

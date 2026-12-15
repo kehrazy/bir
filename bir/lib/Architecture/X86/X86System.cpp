@@ -651,3 +651,21 @@ Instruction *X86::Lifter::liftMonitor() {
   return b.create<x86::Monitor>(address, b.load(arch.ecx), b.load(arch.edx),
                                 extended);
 }
+
+Instruction *X86::Lifter::liftTimedWait() {
+  const X86 &arch = *inst.arch;
+  Value control = readOperand(0);
+  // Only bit zero selects a wait state. Reserved bits fault before the
+  // deadline is observed or any arithmetic flag changes.
+  return guardTransfer(b.ult(control, b.constant(b.getI32Type(), 2)), [&] {
+    Value deadline = join(b.load(arch.edx), b.load(arch.eax));
+    UnitAttr monitored;
+    if (inst.getIClass() == XED_ICLASS_UMWAIT)
+      monitored = b.getUnitAttr();
+    Value expired = b.create<x86::TimedWait>(
+        b.getI1Type(), b.trunc(b.getI1Type(), control), deadline, monitored);
+    // CF reports expiration of the OS deadline. The other five flags clear.
+    Value bits = b.zext(arch.rflags.getType(), expired);
+    b.store(arch.rflags, mergeArithmeticFlags(bits));
+  });
+}
