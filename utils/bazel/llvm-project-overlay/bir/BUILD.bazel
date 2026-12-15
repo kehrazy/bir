@@ -4,6 +4,7 @@
 
 load("@bazel_skylib//rules:common_settings.bzl", "string_list_flag")
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+load("//:workspace_root.bzl", "workspace_root")
 load("//mlir:tblgen.bzl", "gentbl_cc_library", "gentbl_filegroup", "td_library")
 load(":riscv.bzl", "riscv_decoder")
 
@@ -530,6 +531,8 @@ RISCV_OP_GROUPS = [
     "VectorFixed",
 ]
 
+RISCV_OP_SRCS = ["lib/Architecture/RISCV/IL/" + group + ".cpp" for group in RISCV_OP_GROUPS]
+
 riscv_decoder(
     name = "RISCVDecoderGen",
     out = "include/bir/Architecture/RISCV/RISCVDecoder.inc",
@@ -539,6 +542,7 @@ riscv_decoder(
     generator = "utils/gen-riscv.py",
     opcodes = "//bir/third-party:riscv_opcodes",
     operations = ["include/bir/Architecture/RISCV/IL/" + group + ".td" for group in RISCV_OP_GROUPS],
+    sources = RISCV_OP_SRCS,
 )
 
 td_library(
@@ -587,6 +591,8 @@ gentbl_cc_library(
     for group in ["RISCV"] + RISCV_OP_GROUPS
 ]
 
+workspace_root(name = "workspace_root")
+
 cc_library(
     name = "RISCV",
     srcs = [
@@ -598,15 +604,17 @@ cc_library(
         "lib/Architecture/RISCV/RISCVExtension.h",
         "lib/Architecture/RISCV/RISCVLift.cpp",
         "lib/Architecture/RISCV/RISCVOperands.cpp",
-    ] + ["lib/Architecture/RISCV/IL/" + group + ".cpp" for group in RISCV_OP_GROUPS],
+    ] + RISCV_OP_SRCS,
     hdrs = [
         "include/bir/Architecture/RISCV/IL/ExtensionOps.h",
         "include/bir/Architecture/RISCV/IL/RISCV.h",
         "include/bir/Architecture/RISCV/ISA.h",
         "include/bir/Architecture/RISCV/RISCV.h",
     ],
+    copts = ["-I$(WORKSPACE_ROOT)/bir/lib/Architecture/RISCV"],
     includes = ["include"],
     textual_hdrs = ["include/bir/Architecture/RISCV/RISCVDecoder.inc"],
+    toolchains = [":workspace_root"],
     deps = [
         ":ArchitectureIncGen",
         ":IR",

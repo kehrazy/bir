@@ -793,16 +793,17 @@ def register_mask(fields):
     return mask
 
 
-def emit_group(group, operations, out, directory):
+def emit_group(group, operations, directory, source_dir):
     with (directory / f"{group}.td").open("w", encoding="utf-8") as td:
         print(HEADER, file=td)
         print('include "bir/Architecture/RISCV/IL/RISCVBase.td"', file=td)
         for op in operations.values():
             op.emit_ods(td)
-    print(
-        f"#ifdef GET_RISCV_{group.upper()}\n#undef GET_RISCV_{group.upper()}", file=out
-    )
-    if operations:
+    with (source_dir / f"{group}.cpp").open("w", encoding="utf-8") as out:
+        print(HEADER, file=out)
+        if not operations:
+            return
+        print('#include "RISCVExtension.h"', file=out)
         prefix = "bir/Architecture/RISCV/IL/" + group + "Ops"
         for suffix in ("h", "cpp"):
             print(f'#define GET_OP_CLASSES\n#include "{prefix}.{suffix}.inc"', file=out)
@@ -847,10 +848,9 @@ Instruction *lift{group}(const RISCV::DecodedInstruction &inst, OpBuilder &b) {{
 }} // namespace bir::riscv""",
             file=out,
         )
-    print("#endif", file=out)
 
 
-def generate(output, directory, bases, extensions):
+def generate(output, directory, source_dir, bases, extensions):
     # Keep identifiers for the handwritten base lifter stable in reduced builds.
     opcodes = set()
     groups = defaultdict(list)
@@ -1172,8 +1172,9 @@ def generate(output, directory, bases, extensions):
         print("}", file=output)
     print("#endif", file=output)
     directory.mkdir(parents=True, exist_ok=True)
+    source_dir.mkdir(parents=True, exist_ok=True)
     for group in GROUPS:
-        emit_group(group, operations[group], output, directory)
+        emit_group(group, operations[group], directory, source_dir)
     assert not set(operations).difference(GROUPS)
 
 
@@ -1191,6 +1192,7 @@ def main():
         required=True,
         help="extension prerequisites emitted by bir-tblgen",
     )
+    parser.add_argument("--source-dir", type=Path, required=True)
     parser.add_argument("-o", type=Path, required=True)
     args = parser.parse_args()
     bases = parse_set(parser, args.bases, BASES)
@@ -1216,7 +1218,7 @@ def main():
     if "f" in extensions and extensions.intersection(("c", "zce")):
         extensions.add("zcf")
     with args.o.open("w", encoding="utf-8") as output:
-        generate(output, args.o.parent / "IL", bases, extensions)
+        generate(output, args.o.parent / "IL", args.source_dir, bases, extensions)
 
 
 if __name__ == "__main__":

@@ -20,17 +20,22 @@ set(BIR_RISCV_OP_GROUPS
   Atomic Float FloatConvert Packed PackedPair PackedWide PackedWord
   ScalarCrypto System Tile VectorCrypto VectorFixed VectorFP VectorInteger
   VectorMemory)
+set(source_dir "${BIR_BINARY_DIR}/lib/Architecture/RISCV/IL")
 set(riscv_outputs RISCVDecoder.inc)
 foreach(group IN LISTS BIR_RISCV_OP_GROUPS)
   list(APPEND riscv_outputs "IL/${group}.td")
+  list(APPEND riscv_sources "${source_dir}/${group}.cpp")
 endforeach()
 add_custom_command(
-  OUTPUT ${riscv_outputs}
+  OUTPUT ${riscv_outputs} ${riscv_sources}
   COMMAND "${Python3_EXECUTABLE}" -B "${generator}"
           "--bases=${BIR_RISCV_BASES}" "--extensions=${BIR_RISCV_EXTENSIONS}"
-          --dependencies=RISCVExtensions.txt -o RISCVDecoder.inc
+          --dependencies=RISCVExtensions.txt "--source-dir=${source_dir}"
+          -o RISCVDecoder.inc
   DEPENDS RISCVExtensions.txt "${generator}" ${opcode_inputs}
   VERBATIM)
-add_custom_target(BIRRISCVDecoderGen DEPENDS ${riscv_outputs})
+add_custom_target(BIRRISCVDecoderGen
+  DEPENDS ${riscv_outputs} ${riscv_sources}
+  SOURCES ${riscv_sources})
 
 add_subdirectory(IL)
