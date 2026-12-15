@@ -1235,14 +1235,15 @@ TEST(X86Test, UnsupportedForm) {
   BIRContext ctx;
   OpBuilder b(&ctx);
   auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
-  auto inst = target->decode({0x0f, 0xae, 0x20}, 0x40);
+  // AESDEC128KL xmm0, [rax]
+  auto inst = target->decode({0xf3, 0x0f, 0x38, 0xdd, 0x00}, 0x40);
   ASSERT_TRUE(succeeded(inst));
   SmallVector<Diagnostic> messages;
   ScopedDiagnosticHandler handler(
       &ctx, [&](Diagnostic &diag) { messages.push_back(std::move(diag)); });
   EXPECT_TRUE(failed(inst->lift(b)));
   EXPECT_TRUE(target->rax.use_empty());
-  EXPECT_TRUE(target->eax.use_empty());
+  EXPECT_TRUE(target->xmm0.use_empty());
   ASSERT_EQ(messages.size(), 1u);
   EXPECT_EQ(messages.front().getLocation(), inst->loc);
   EXPECT_EQ(messages.front().str(),
