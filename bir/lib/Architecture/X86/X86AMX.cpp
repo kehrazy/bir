@@ -374,3 +374,53 @@ Instruction *X86::Lifter::liftTileIntegerProduct(bool lhsSigned,
   Value sum = multiply(readOperand(1), readOperand(2), readOperand(0));
   return b.store(tile, b.bitcast(tile.getType(), sum));
 }
+
+/// Widen packed elements before enabling DAZ on the FP32 arithmetic.
+/// This preserves FP16 subnormals, while BF16 subnormals remain subnormal.
+static Value extendTileFloats(OpBuilder &b, Value input,
+                              ArrayRef<int64_t> shape, FloatType element) {
+  Value narrow = b.bitcast(b.getVectorType(shape, element), input);
+  Value wide = b.extf(b.getVectorType(shape, b.getF32Type()), narrow);
+  wide.getOwner()->setAttr("x86.sae", b.getUnitAttr());
+  return wide;
+}
+
+Instruction *X86::Lifter::liftTileHalfProduct(FloatType element) {
+  return liftTileMultiply([&](Value x, Value y, Value acc) -> Value {
+    // Each dword holds the real part below the imaginary part. Compute
+    // ar*br - ai*bi by negating ai, or ar*bi + ai*br by swapping br and bi.
+    if (inst.getIClass() == XED_ICLASS_TCMMRLFP16PS)
+      x = b.bitXor(x, b.constant(x.getType(), 0x80000000));
+    if (inst.getIClass() == XED_ICLASS_TCMMIMFP16PS)
+      y = b.fshl(y, y, b.constant(y.getType(), 16));
+
+    // The two products in each dword accumulate in independent FMA
+    // chains. Only combine the lanes after the last column of A.
+    auto pairs = b.getVectorType({16, 16, 2}, b.getF32Type());
+    Value sums = b.constant(pairs, 0.0);
+    Value flat = b.bitcast(b.getVectorType({256}, b.getI32Type()), x);
+    for (int64_t k = 0; k < 16; ++k) {
+      SmallVector<int64_t, 16> column;
+      for (int64_t i = 0; i < 16; ++i)
+        column.push_back(i * 16 + k);
+      Value a = b.create<vector::Shuffle>(flat, b.constant(flat.getType(), 0),
+                                          column);
+      Value c = b.create<vector::Shuffle>(y, b.constant(y.getType(), 0),
+                                          ArrayRef<int64_t>{k});
+      Value lhs = extendTileFloats(b, a, {16, 1, 2}, element);
+      Value rhs = extendTileFloats(b, c, {16, 2}, element);
+      sums = b.fma(b.create<vector::Broadcast>(pairs, lhs),
+                   b.create<vector::Broadcast>(pairs, rhs), sums);
+      setFlushToZeroEnvironment(sums);
+    }
+    // Negative zero is the additive identity for both signs of zero.
+    auto type = b.getVectorType({16, 16}, b.getF32Type());
+    Value dot = b.create<vector::MultiDimReduction>(
+        vector::CombiningKind::ADD, sums, b.constant(type, -0.0),
+        ArrayRef<int64_t>{2});
+    setFlushToZeroEnvironment(dot);
+    Value result = b.add(b.bitcast(type, acc), dot);
+    setFlushToZeroEnvironment(result);
+    return result;
+  });
+}

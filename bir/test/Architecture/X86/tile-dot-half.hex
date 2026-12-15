@@ -1,0 +1,34 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# The two chains start at zero. The last column wraps the first, and
+# the horizontal sum is added to the old tile only once.
+# CHECK: parallel_store(tmm6, tilecfg)
+# CHECK-SAME: bitcast(load(tmm6)) : vector<16x16xf32> + (vector.multi_reduction<add>((fma(
+# CHECK-SAME: load(tmm5)
+# CHECK-SAME: mask = array<i64: 15, 31, 47
+# CHECK-SAME: vector<16x1x2xbf16>
+# CHECK-SAME: load(tmm4)
+# CHECK-SAME: mask = array<i64: 15>
+# CHECK-SAME: vector<16x2xbf16>
+# CHECK-SAME: mask = array<i64: 0, 16, 32
+# CHECK-SAME: 0.0 : vector<16x16x2xf32>
+# CHECK-SAME: [2] : vector<16x16xf32> {x86.denormals = #x86.preserve_sign, x86.sae}
+c4 e2 5a 5c f5
+
+# CHECK: parallel_store(tmm3, tilecfg)
+# CHECK-SAME: vector<16x1x2xf16>) : vector<16x1x2xf32> {x86.sae}
+# CHECK-SAME: vector<16x2xf16>) : vector<16x2xf32> {x86.sae}
+c4 e2 53 5c dc
+
+# Imaginary part exchanges the two halves in each dword of the right tile.
+# CHECK: parallel_store(tmm6, tilecfg)
+# CHECK-SAME: vector.shuffle(fshl(
+# CHECK-SAME: load(tmm4)
+# CHECK-SAME: 16 : vector<16x16xi32>
+c4 e2 59 6c f5
+
+# Real part negates the imaginary component of the left tile.
+# CHECK: parallel_store(tmm6, tilecfg)
+# CHECK-SAME: load(tmm5)
+# CHECK-SAME: ^ -2147483648
+c4 e2 58 6c f5

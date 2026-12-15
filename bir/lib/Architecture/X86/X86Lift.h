@@ -33,6 +33,7 @@ private:
   Instruction *liftTileIntegerProduct(bool lhsSigned, bool rhsSigned);
   Instruction *
   liftTileMultiply(llvm::function_ref<Value(Value, Value, Value)> multiply);
+  Instruction *liftTileHalfProduct(FloatType element);
   Instruction *liftTileZero();
   Value getTileField(Value config, unsigned byte, unsigned width);
   std::pair<Value, Value> getTileShape(Value config, Value tile);
@@ -76,6 +77,7 @@ private:
   Instruction *liftProtectionKeys(bool write);
   Instruction *liftMachineStatus();
   Value getRoundingMode();
+  void setFlushToZeroEnvironment(Value result);
   void setFloatEnvironment(Value result);
   enum class RoundKind { Integral, Scaled, Reduce };
   Instruction *liftRound(RoundKind kind);

@@ -474,7 +474,7 @@ Value X86::Lifter::getRoundingMode() {
   return b.trunc(b.getI2Type(), b.lshr(mxcsr, b.constant(b.getI32Type(), 13)));
 }
 
-static void setFlushToZeroEnvironment(OpBuilder &b, Value result) {
+void X86::Lifter::setFlushToZeroEnvironment(Value result) {
   result.getOwner()->setAttr("x86.denormals",
                              b.getAttr<x86::PreserveSignAttr>());
   result.getOwner()->setAttr("x86.sae", b.getUnitAttr());
@@ -482,7 +482,7 @@ static void setFlushToZeroEnvironment(OpBuilder &b, Value result) {
 
 void X86::Lifter::setFloatEnvironment(Value result) {
   if (isBFloat(result.getType()) || operands.threeDNow)
-    setFlushToZeroEnvironment(b, result);
+    setFlushToZeroEnvironment(result);
   else if (operands.suppressExceptions)
     result.getOwner()->setAttr("x86.sae", b.getUnitAttr());
 }
@@ -512,7 +512,7 @@ Instruction *X86::Lifter::liftEstimate(EstimateKind kind, Attribute accuracy) {
   }
   result.getOwner()->setAttr("x86.accuracy", accuracy);
   if (isa<x86::SSEEstimateAttr>(accuracy))
-    setFlushToZeroEnvironment(b, result);
+    setFlushToZeroEnvironment(result);
   else if (isa<x86::Estimate14Attr>(accuracy))
     result.getOwner()->setAttr("x86.sae", b.getUnitAttr());
   else
@@ -978,9 +978,9 @@ Instruction *X86::Lifter::liftHalfDotProduct(FloatType element) {
     return wide;
   };
   Value partial = b.fma(widen(lhs, true), widen(rhs, true), acc);
-  setFlushToZeroEnvironment(b, partial);
+  setFlushToZeroEnvironment(partial);
   Value result = b.fma(widen(lhs, false), widen(rhs, false), partial);
-  setFlushToZeroEnvironment(b, result);
+  setFlushToZeroEnvironment(result);
   operands.vectorType = floats;
   return writeOperand(0, result, acc);
 }
@@ -2344,7 +2344,7 @@ Value X86::Lifter::scaleByPowerOfTwo(Value input, Value power) {
     mode = b.constant(b.getI2Type(), 1);
   Value exponent = b.fptosiSat(getIntSameWidth(type), power, mode);
   if (isBFloat(type))
-    setFlushToZeroEnvironment(b, exponent);
+    setFlushToZeroEnvironment(exponent);
   Value scaled = b.ldexp(input, exponent, getRoundingMode());
   setFloatEnvironment(scaled);
 
@@ -3475,6 +3475,12 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_TDPBUUD:
   case XED_ICLASS_TOP4BUUD:
     return liftTileIntegerProduct(/*lhsSigned=*/false, /*rhsSigned=*/false);
+  case XED_ICLASS_TDPBF16PS:
+    return liftTileHalfProduct(b.getBF16Type());
+  case XED_ICLASS_TDPFP16PS:
+  case XED_ICLASS_TCMMIMFP16PS:
+  case XED_ICLASS_TCMMRLFP16PS:
+    return liftTileHalfProduct(b.getF16Type());
   case XED_ICLASS_TILEZERO:
     return liftTileZero();
   case XED_ICLASS_TILELOADD:
