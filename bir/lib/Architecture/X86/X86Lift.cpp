@@ -3757,6 +3757,30 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_PSHUFB:
   case XED_ICLASS_VPSHUFB:
     return liftLaneShuffle(16);
+  case XED_ICLASS_VPMULTISHIFTQB:
+  case XED_ICLASS_VPSHUFBITQMB: {
+    // Both instructions select a bit position in each qword for every
+    // control byte. Only MULTISHIFT wraps a byte across the qword boundary.
+    bool singleBit = operands.maskDestination;
+    unsigned lanes = operands.vectorLength / 8;
+    auto bytes = b.getVectorType({lanes}, b.getI8Type());
+    auto words = b.getVectorType({lanes / 8}, b.getI64Type());
+    auto wide = b.getVectorType({lanes}, b.getI64Type());
+    operands.vectorType = words;
+    if (operands.memory.elementType && !singleBit)
+      operands.memory.elementType =
+          operands.broadcast ? Type(b.getI64Type()) : Type(words);
+    Value source = readOperand(singleBit ? 0 : 1);
+    operands.vectorType = bytes;
+    Value control = readOperand(singleBit ? 1 : 0, bytes);
+    Value indices = b.lshr(b.create<vector::Step>(bytes), b.constant(bytes, 3));
+    Value input =
+        b.create<vector::Shuffle>(source, b.constant(words, 0), indices);
+    Value count = b.zext(wide, b.bitAnd(control, b.constant(bytes, 63)));
+    if (singleBit)
+      return writeMask(b.trunc(getMaskType(bytes), b.lshr(input, count)));
+    return writeOperand(0, b.trunc(bytes, b.fshr(input, input, count)));
+  }
   case XED_ICLASS_VBITREV:
     return writeOperand(0, b.bitReverse(readOperand(0)));
   case XED_ICLASS_VPPERM: {

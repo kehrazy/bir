@@ -1,0 +1,26 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# VPMULTISHIFTQB xmm30, xmm29, [rcx]{1to2}
+# CHECK: xmm30 = bitcast(trunc(fshr(vector.shuffle(vector.broadcast(load([load(rcx)] : i64))
+# CHECK-SAME: vector.step() : vector<16xi8> u>> 3
+# CHECK-SAME: zext(bitcast(load(xmm29)) : vector<16xi8> & 63)
+# CHECK-SAME: : vector<16xi8>
+62 62 95 10 83 31
+
+# VPMULTISHIFTQB xmm0 {k1} {z}, xmm0, xmm2
+# CHECK: xmm0 = bitcast(select(bitcast(trunc(load(k1)) : i16)
+# CHECK-SAME: fshr(vector.shuffle(bitcast(load(xmm2)) : vector<2xi64>
+# CHECK-SAME: : vector<16xi8>, 0 : vector<16xi8>
+62 f2 fd 89 83 c2
+
+# VPSHUFBITQMB k1 {k2}, zmm23, [rcx]
+# CHECK: k1 = bitcast(trunc(vector.shuffle(bitcast(load(zmm23)) : vector<8xi64>
+# CHECK-SAME: u>> zext(vector.maskedload([load(rcx)] : vector<64xi8>
+# CHECK-SAME: & 63) : vector<64xi64>) : vector<64xi1> & bitcast(load(k2))
+62 f2 45 42 8f 09
+
+# VPSHUFBITQMB k1 {k1}, xmm0, xmm2
+# CHECK: k1 = zext(bitcast(trunc(vector.shuffle(
+# CHECK-SAME: u>> zext(bitcast(load(xmm2)) : vector<16xi8> & 63)
+# CHECK-SAME: : vector<16xi1> & bitcast(trunc(load(k1)) : i16) : vector<16xi1>) : i16) : i64
+62 f2 7d 09 8f ca
