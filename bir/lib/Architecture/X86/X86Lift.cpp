@@ -4480,8 +4480,25 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VPSUBD:
   case XED_ICLASS_VPSUBQ:
   case XED_ICLASS_SUB_LOCK:
-  case XED_ICLASS_SUB:
     return writeOperand(0, b.sub(readOperand(0), readOperand(1), flags));
+  case XED_ICLASS_SUB:
+  case XED_ICLASS_XOR: {
+    Value lhs, rhs;
+    // Both the result and the defined flags of a self-subtract or self-XOR
+    // are independent of the old bits. Keep the flag producer without
+    // introducing a spurious read of a possible incoming argument.
+    auto *source = std::get_if<Operands::Storage>(&operands.inputs[0]);
+    if (source && isa<Value>(*source) &&
+        operands.inputs[0] == operands.inputs[1]) {
+      lhs = rhs = b.constant(cast<Value>(*source).getType(), 0);
+    } else {
+      lhs = readOperand(0);
+      rhs = readOperand(1);
+    }
+    if (inst.getIClass() == XED_ICLASS_SUB)
+      return writeOperand(0, b.sub(lhs, rhs, flags));
+    return writeOperand(0, b.bitXor(lhs, rhs, flags));
+  }
   case XED_ICLASS_KANDB:
   case XED_ICLASS_KANDW:
   case XED_ICLASS_KANDD:
@@ -4520,7 +4537,6 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_KXORQ:
   case XED_ICLASS_XOR_LOCK:
   case XED_ICLASS_AXOR:
-  case XED_ICLASS_XOR:
   case XED_ICLASS_PXOR:
   case XED_ICLASS_XORPS:
   case XED_ICLASS_XORPD:
