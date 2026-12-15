@@ -666,6 +666,48 @@ def X86_ResumeFromSMM : AttrDef<X86, "ResumeFromSMM"> {
   }];
 }
 
+def X86_Address : Type<Or<[Bits<32>.predicate, Bits<64>.predicate]>,
+                       "32- or 64-bit integer", "::bir::IntegerType">;
+
+class X86_TransactionOp<string name> : X86_Op<name, [
+    DeclareOpInterfaceMethods<ControlFlowInterface>,
+    MemoryEffects<[MemRead, MemWrite]>]> {
+  let assemblyFormat = "attr-dict";
+}
+
+def X86_BeginTransaction : X86_TransactionOp<"begin_transaction"> {
+  let summary = "Start a transaction with a fallback continuation";
+  let description = [{
+    Checkpoint registers and start speculative memory accesses at the
+    outermost begin. On abort, roll back to that checkpoint, place the
+    abort status in EAX and transfer to the saved fallback. A nested
+    begin increases nesting depth without replacing the outer fallback.
+  }];
+  let arguments = (ins X86_Address:$fallback);
+  let assemblyFormat = "$fallback attr-dict";
+}
+
+def X86_AbortTransaction : X86_TransactionOp<"abort_transaction"> {
+  let summary = "Abort the outermost transaction if one is active";
+  let description = [{
+    Restore the checkpoint and resume at the outermost fallback with
+    bit zero of EAX set and the reason in bits 31:24. Outside RTM this
+    instruction falls through without changing state.
+  }];
+  let arguments = (ins Bits<8>:$reason);
+  let assemblyFormat = "$reason attr-dict";
+}
+
+def X86_EndTransaction : X86_TransactionOp<"end_transaction"> {
+  let summary = "Finish a transaction and publish the outermost writes";
+  let description = [{
+    Decrease nesting depth. At depth zero, commit the speculative writes
+    atomically or roll back to the saved fallback on failure. Ending a
+    transaction while tracking is suspended aborts it. Executing outside
+    a transaction raises a general protection fault.
+  }];
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",

@@ -38,6 +38,18 @@ static std::optional<uint64_t> getFarTarget(Value selector, Value offset,
   return static_cast<uint32_t>((*segment << 4) + *ip);
 }
 
+ControlFlow x86::BeginTransaction::getControlFlow() {
+  return ControlFlow::getConditionalJump(getConstantBits(getFallback()));
+}
+
+ControlFlow x86::AbortTransaction::getControlFlow() {
+  return ControlFlow::getConditionalJump(std::nullopt);
+}
+
+ControlFlow x86::EndTransaction::getControlFlow() {
+  return ControlFlow::getConditionalJump(std::nullopt);
+}
+
 ControlFlow x86::FarCall::getControlFlow() {
   return ControlFlow::getCall(
       getFarTarget(getSelector(), getOffset(), getRealMode()));

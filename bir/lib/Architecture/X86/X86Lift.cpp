@@ -6444,6 +6444,12 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return b.store(flags, mergeArithmeticFlags(b.select(active, zero, zf)))
         .getInstruction();
   }
+  case XED_ICLASS_XBEGIN:
+    return b.create<x86::BeginTransaction>(readOperand(0)).getInstruction();
+  case XED_ICLASS_XABORT:
+    return b.create<x86::AbortTransaction>(readOperand(0)).getInstruction();
+  case XED_ICLASS_XEND:
+    return b.create<x86::EndTransaction>().getInstruction();
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));

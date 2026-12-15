@@ -138,7 +138,8 @@ IntegerAttr X86::DecodedInstruction::getBranchTarget() const {
   }
 
   IntegerType type = arch->getLinearAddressType();
-  if (!arch->is64Bit())
+  // XBEGIN sign-extends rel16 to EIP even outside 64-bit mode.
+  if (!arch->is64Bit() && getIClass() != XED_ICLASS_XBEGIN)
     type = IntegerType::get(
         loc.getContext(), xed_operand_values_get_effective_operand_width(&xed));
   if (getIClass() == XED_ICLASS_JMPABS)
@@ -174,6 +175,8 @@ std::optional<int32_t> X86::DecodedInstruction::getStackAdjustment() const {
 
 ControlFlow X86::DecodedInstruction::getControlFlow() const {
   switch (getIClass()) {
+  case XED_ICLASS_XABORT:
+    return ControlFlow::getConditionalJump(std::nullopt);
   case XED_ICLASS_ERETS:
   case XED_ICLASS_ERETU:
   case XED_ICLASS_RSM:
@@ -756,6 +759,7 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
     if (kind == XED_OPERAND_IMM0) {
       auto type = b.getIntegerType(xed_decoded_inst_get_operand_width(xed));
       if (inst.getIClass() == XED_ICLASS_INT ||
+          inst.getIClass() == XED_ICLASS_XABORT ||
           inst.getIClass() == XED_ICLASS_AAD ||
           inst.getIClass() == XED_ICLASS_AAM)
         type = b.getI8Type();
