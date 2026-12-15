@@ -23,3 +23,9 @@ c5 f8 98 d3
 # CHECK-NEXT: (load(k6) | load(k2)
 c4 e1 f9 99 e5
 c4 e1 f8 98 f2
+
+# The flag producer observes only the active bits of both operands.
+# CHECK: (trunc(load(k1)) : i8 | trunc(load(k2)) : i8 {flags = #x86.mask_test_flags})
+# CHECK-NEXT: (load(k1) & load(k2) {flags = #x86.mask_test_flags})
+c5 f9 98 ca
+c4 e1 f8 99 ca

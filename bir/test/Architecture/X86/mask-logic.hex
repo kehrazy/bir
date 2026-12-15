@@ -61,3 +61,11 @@ c5 f8 44 c9  # KNOTW
 c4 e1 f9 44 c9  # KNOTD
 # CHECK-NEXT: k1 = load(k1) ^ -1
 c4 e1 f8 44 c9  # KNOTQ
+
+# Arithmetic wraps at the selected mask width before zero extension.
+# CHECK: k1 = zext(trunc(load(k1)) : i8 + trunc(load(k2)) : i8) : i64
+# CHECK-NEXT: k1 = zext(trunc(load(k1)) : i32 + trunc(load(k2)) : i32) : i64
+# CHECK-NEXT: k1 = load(k1) + load(k2)
+c5 f5 4a ca
+c4 e1 f5 4a ca
+c4 e1 f4 4a ca
