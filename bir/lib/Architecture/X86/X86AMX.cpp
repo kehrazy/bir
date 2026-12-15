@@ -129,7 +129,8 @@ Instruction *X86::Lifter::liftTileTransfer() {
     Value strides = b.create<vector::Broadcast>(offsetType, stride);
     offsets = b.add(b.mul(b.zext(offsetType, row), strides), offsets);
   }
-  auto [ref, indices] = getIndexedAddress(offsets);
+  Value ref, indices;
+  std::tie(ref, indices) = getIndexedAddress(offsets);
 
   // A restarted load leaves earlier rows intact. Subsequent rows are
   // zero-filled outside the active rectangle. Stores touch only the
