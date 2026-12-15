@@ -87,6 +87,16 @@ def X86_SSEEstimate : AttrDef<X86, "SSEEstimate"> {
   }];
 }
 
+def X86_AMDEstimate : AttrDef<X86, "AMDEstimate"> {
+  let mnemonic = "amd_estimate";
+  let summary = "3DNow reciprocal and reciprocal square root estimates";
+  let description = [{
+    PFRCP supplies 14 bits of significand precision and PFRSQRT supplies
+    15. The low input element supplies both outputs. A signed zero gives
+    the largest normal value with the same sign.
+  }];
+}
+
 def X86_Estimate14 : AttrDef<X86, "Estimate14"> {
   let mnemonic = "estimate14";
   let summary = "AVX-512 reciprocal or reciprocal square root estimate";

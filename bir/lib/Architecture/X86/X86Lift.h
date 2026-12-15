@@ -39,6 +39,9 @@ private:
   Instruction *liftRound(RoundKind kind);
   enum class EstimateKind { Rcp, Rsqrt, Exp2 };
   Instruction *liftEstimate(EstimateKind kind, Attribute accuracy);
+  Instruction *lift3DNowEstimate(bool squareRoot);
+  Instruction *lift3DNowIteration(bool squareRoot);
+  Value saturate3DNow(Value result);
   Instruction *writeFloatResult(Value result, Value previous = {});
   Value getStackSlot(Value offset);
   Value getFrameRegister();

@@ -544,6 +544,61 @@ Instruction *X86::Lifter::liftEstimate(EstimateKind kind, Attribute accuracy) {
   return writeFloatResult(result);
 }
 
+Instruction *X86::Lifter::lift3DNowEstimate(bool squareRoot) {
+  // PFRSQRT computes on the magnitude and copies the original sign,
+  // including for negative zero. Only the low source element participates.
+  Value input = splatElement(readOperand(1), 0);
+  auto bits = getIntSameWidth(input.getType());
+  Value raw = b.bitcast(bits, input);
+  Value estimate;
+  if (squareRoot) {
+    Value magnitude = b.bitAnd(raw, b.constant(bits, 0x7fffffff));
+    estimate = b.rsqrt(b.bitcast(input.getType(), magnitude));
+  } else {
+    estimate = b.div(1.0, input);
+  }
+  estimate.getOwner()->setAttr("x86.accuracy",
+                               b.getAttr<x86::AMDEstimateAttr>());
+  setFloatEnvironment(estimate);
+  Value result = saturate3DNow(estimate);
+  if (squareRoot)
+    result = b.bitOr(result, b.bitAnd(raw, b.constant(bits, 0x80000000)));
+  return writeOperand(0, result);
+}
+
+Instruction *X86::Lifter::lift3DNowIteration(bool squareRoot) {
+  // The first step computes the Newton correction from the original
+  // input and an estimate (its square for PFRSQIT1). PFRCPIT2 multiplies
+  // this correction by the saved estimate in either sequence.
+  Value x = readOperand(0), y = readOperand(1);
+  auto type = operands.vectorType;
+  auto bits = getIntSameWidth(type);
+  auto magnitude = [&](Value value) -> Value {
+    if (!squareRoot)
+      return value;
+    return b.bitcast(
+        type, b.bitAnd(b.bitcast(bits, value), b.constant(bits, 0x7fffffff)));
+  };
+  Value factor = b.fma(negate(magnitude(x)), magnitude(y),
+                       b.constant(type, squareRoot ? 3.0 : 2.0));
+  setFloatEnvironment(factor);
+  if (squareRoot) {
+    factor = b.mul(factor, 0.5);
+    setFloatEnvironment(factor);
+  }
+
+  // The numerical range tables specify signed zero for either zero
+  // operand, with the sign of the product. Subnormals count as zeros.
+  auto zero = [&](Value input) {
+    return b.isFPClass(input, llvm::fcZero | llvm::fcSubnormal);
+  };
+  Value sign = b.bitXor(b.bitcast(bits, x), b.bitcast(bits, y));
+  Value signedZero =
+      b.bitcast(type, b.bitAnd(sign, b.constant(bits, 0x80000000)));
+  return writeOperand(0,
+                      b.select(b.bitOr(zero(x), zero(y)), signedZero, factor));
+}
+
 Instruction *X86::Lifter::liftRound(RoundKind kind) {
   unsigned control = *operands.getControlByte();
   unsigned scale = kind == RoundKind::Integral ? 0 : control >> 4;
@@ -604,15 +659,18 @@ Instruction *X86::Lifter::liftRound(RoundKind kind) {
 /// inactive lanes. A masked-off subnormal must survive an ordinary merge.
 Instruction *X86::Lifter::writeFloatResult(Value result, Value previous) {
   setFloatEnvironment(result);
+  if (operands.threeDNow)
+    result = saturate3DNow(result);
+  return writeOperand(0, result, previous);
+}
+
+Value X86::Lifter::saturate3DNow(Value result) {
   // AMD saturates overflowing finite results to the largest finite value
   // of the same sign. The adjacent binary32 encoding below infinity is
   // exactly that value for either sign.
-  if (operands.threeDNow) {
-    auto bits = b.getVectorType({2}, b.getI32Type());
-    Value overflow = b.isFPClass(result, llvm::fcInf);
-    result = b.sub(b.bitcast(bits, result), b.zext(bits, overflow));
-  }
-  return writeOperand(0, result, previous);
+  auto bits = b.getVectorType({2}, b.getI32Type());
+  Value overflow = b.isFPClass(result, llvm::fcInf);
+  return b.sub(b.bitcast(bits, result), b.zext(bits, overflow));
 }
 
 Value X86::Lifter::getMask() {
@@ -3777,6 +3835,15 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VSUBPD:
     return writeFloatResult(
         b.sub(readOperand(0), readOperand(1), getRoundingMode()));
+  case XED_ICLASS_PFRCP:
+    return lift3DNowEstimate(/*squareRoot=*/false);
+  case XED_ICLASS_PFRSQRT:
+    return lift3DNowEstimate(/*squareRoot=*/true);
+  case XED_ICLASS_PFRCPIT1:
+    return lift3DNowIteration(/*squareRoot=*/false);
+  case XED_ICLASS_PFRSQIT1:
+    return lift3DNowIteration(/*squareRoot=*/true);
+  case XED_ICLASS_PFRCPIT2:
   case XED_ICLASS_PFMUL:
   case XED_ICLASS_MULSS:
   case XED_ICLASS_MULPS:
