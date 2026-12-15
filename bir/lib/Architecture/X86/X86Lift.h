@@ -234,7 +234,9 @@ private:
   Value isPadLockAligned(Value address);
   Instruction *liftPadLockHash(unsigned width);
   Value getPadLockControlBit(unsigned bit);
-  Instruction *liftPadLockCipher();
+  enum class CipherMode { ECB, CBC, CFB, CTR, OFB };
+  Instruction *liftPadLockCipher(CipherMode mode);
+  void liftPadLockBlock(CipherMode mode, Value source, Value dest, Value iv);
   Instruction *liftCRC32();
   std::pair<Value, Value> broadcastRowsAndColumns(Value lhs, Value rhs);
   Instruction *liftConflict();

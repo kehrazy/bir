@@ -155,7 +155,7 @@ Value X86::Lifter::getPadLockControlBit(unsigned bit) {
                  b.lshr(control, b.constant(control.getType(), bit)));
 }
 
-Instruction *X86::Lifter::liftPadLockCipher() {
+Instruction *X86::Lifter::liftPadLockCipher(CipherMode mode) {
   const X86 &arch = *inst.arch;
   const auto &regs = operands.padLock;
   Value src = getPadLockAddress(regs.si);
@@ -179,6 +179,14 @@ Instruction *X86::Lifter::liftPadLockCipher() {
     });
 
     Value aligned = isPadLockAligned(b.bitOr(src, dst));
+    Value iv;
+    if (mode != CipherMode::ECB) {
+      Value address = getPadLockAddress(regs.ax);
+      iv = b.deref(block, address);
+      // Only the data buffers admit unaligned access under CW[5].
+      aligned = b.bitAnd(isPadLockAligned(address),
+                         b.bitOr(aligned, getPadLockControlBit(5)));
+    }
     guardTransfer(aligned, [&] {
       b.create<scf::While>(
           [&](OpBuilder &, Location) {
@@ -186,14 +194,72 @@ Instruction *X86::Lifter::liftPadLockCipher() {
                 b.ult(b.constant(regs.cx.getType(), 0), b.load(regs.cx)));
           },
           [&](OpBuilder &, Location) {
-            Value input = b.load(b.deref(block, src));
-            Value output = b.create<x86::PadLockAES>(
-                block, input, b.load(arch.padlock_cw), getPadLockControlBit(9));
-            b.parallelStore({b.deref(block, dst), regs.si, regs.di, regs.cx},
-                            {output, b.add(b.load(regs.si), 16),
-                             b.add(b.load(regs.di), 16),
-                             b.sub(b.load(regs.cx), 1)});
+            liftPadLockBlock(mode, b.deref(block, src), b.deref(block, dst),
+                             iv);
           });
     });
   });
+}
+
+/// Only the final two bytes form the big-endian counter. Carry out of
+/// that field must not change the nonce in the low 112 bits.
+static Value advanceCounter(OpBuilder &b, Value iv) {
+  auto word = b.getI16Type();
+  auto type = iv.getType();
+  Value shift = b.constant(type, 112);
+  Value count = b.trunc(word, b.lshr(iv, shift));
+  auto swap = [&](Value n) { return b.fshl(n, n, b.constant(word, 8)); };
+  Value next = swap(b.add(swap(count), 1));
+  Value nonce = b.trunc(b.getIntegerType(112), iv);
+  return b.bitOr(b.zext(type, nonce), b.shl(b.zext(type, next), shift));
+}
+
+void X86::Lifter::liftPadLockBlock(CipherMode mode, Value source, Value dest,
+                                   Value iv) {
+  const auto &regs = operands.padLock;
+  Value input = b.load(source);
+  Value next = b.add(b.load(regs.di), 16);
+  auto commit = [&](Value output, Value state = {}, Value feedback = {}) {
+    SmallVector<Value, 5> dests{dest, regs.si, regs.di, regs.cx};
+    SmallVector<Value, 5> values{output, b.add(b.load(regs.si), 16), next,
+                                 b.sub(b.load(regs.cx), 1)};
+    if (state) {
+      dests.push_back(state);
+      values.push_back(feedback);
+    }
+    b.parallelStore(dests, values);
+  };
+  auto cipher = [&](Value value, Value inverse) -> Value {
+    return b.create<x86::PadLockAES>(value.getType(), value,
+                                     b.load(inst.arch->padlock_cw), inverse);
+  };
+  if (mode == CipherMode::ECB)
+    return commit(cipher(input, getPadLockControlBit(9)));
+
+  Value prev = b.load(iv);
+  Value forward = b.constant(b.getI1Type(), 0);
+  if (mode == CipherMode::OFB || mode == CipherMode::CTR) {
+    Value stream = cipher(prev, forward);
+    Value feedback = mode == CipherMode::OFB ? stream : advanceCounter(b, prev);
+    return commit(b.bitXor(input, stream), iv, feedback);
+  }
+
+  // CBC and CFB feed back the ciphertext even when decrypting in
+  // place. In MAC mode every output overwrites the same block.
+  next = b.select(getPadLockControlBit(4), b.load(regs.di), next);
+  b.create<scf::If>(
+      getPadLockControlBit(9),
+      [&](OpBuilder &, Location) {
+        Value output =
+            mode == CipherMode::CBC
+                ? b.bitXor(cipher(input, b.constant(b.getI1Type(), 1)), prev)
+                : b.bitXor(input, cipher(prev, forward));
+        commit(output, iv, input);
+      },
+      [&](OpBuilder &, Location) {
+        Value output = mode == CipherMode::CBC
+                           ? cipher(b.bitXor(input, prev), forward)
+                           : b.bitXor(input, cipher(prev, forward)).getResult();
+        commit(output, regs.ax, b.load(regs.di));
+      });
 }

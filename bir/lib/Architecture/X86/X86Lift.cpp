@@ -5479,7 +5479,15 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_REP_XSHA256:
     return liftPadLockHash(256);
   case XED_ICLASS_REP_XCRYPTECB:
-    return liftPadLockCipher();
+    return liftPadLockCipher(CipherMode::ECB);
+  case XED_ICLASS_REP_XCRYPTCBC:
+    return liftPadLockCipher(CipherMode::CBC);
+  case XED_ICLASS_REP_XCRYPTCFB:
+    return liftPadLockCipher(CipherMode::CFB);
+  case XED_ICLASS_REP_XCRYPTCTR:
+    return liftPadLockCipher(CipherMode::CTR);
+  case XED_ICLASS_REP_XCRYPTOFB:
+    return liftPadLockCipher(CipherMode::OFB);
   case XED_ICLASS_CRC32:
     return liftCRC32();
   case XED_ICLASS_PCLMULQDQ:

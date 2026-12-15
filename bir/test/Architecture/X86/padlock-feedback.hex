@@ -1,0 +1,30 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# CBC decrypts before XOR, retaining the input even for in-place writes.
+# CHECK: if ((load(rax) & 15) == 0
+# CHECK-SAME: trunc(load(padlock_cw) u>> 5) : i1
+# CHECK: if (trunc(load(padlock_cw) u>> 9) : i1)
+# CHECK-NEXT: rcx, [load(rax)] : i128) = (x86.padlock_aes(load([load(rsi)] : i128), load(padlock_cw), 1 : i1) ^ load([load(rax)] : i128)
+# CHECK-SAME: select(trunc(load(padlock_cw) u>> 4) : i1, load(rdi), load(rdi) + 16)
+# CHECK-SAME: load(rcx) - 1, load([load(rsi)] : i128))
+# CHECK: rcx, rax) = (x86.padlock_aes(load([load(rsi)] : i128) ^ load([load(rax)] : i128)
+# CHECK-SAME: load(rcx) - 1, load(rdi))
+f3 0f a7 d0
+
+# CFB encrypts the IV in either direction.
+# CHECK: rcx, [load(rax)] : i128) = (load([load(rsi)] : i128) ^ x86.padlock_aes(load([load(rax)] : i128), load(padlock_cw), 0 : i1)
+# CHECK: rcx, rax) = (load([load(rsi)] : i128) ^ x86.padlock_aes(load([load(rax)] : i128), load(padlock_cw), 0 : i1)
+f3 0f a7 e0
+
+# CTR keeps the nonce and updates only the big-endian counter.
+# CHECK: rcx, [load(rax)] : i128) =
+# CHECK-SAME: zext(trunc(load([load(rax)] : i128)) : i112)
+# CHECK-SAME: fshl(fshl(trunc(load([load(rax)] : i128) u>> 112) : i16,
+# CHECK-SAME: 8 : i16) + 1
+# CHECK-SAME: 8 : i16)) : i128 << 112
+f3 0f a7 d8
+
+# OFB writes the encrypted IV back independently of the input.
+# CHECK: ecx, [zext(load(eax)) : i64] : i128)
+# CHECK-SAME: load(ecx) - 1, x86.padlock_aes(load([zext(load(eax)) : i64] : i128)
+67 f3 0f a7 e8
