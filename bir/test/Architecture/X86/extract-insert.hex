@@ -1,0 +1,87 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# Encodings from Binary Ninja's X86 instruction class manifest.
+
+# Extract element 1 at the selected width.
+# CHECK: vector<1xi32> {mask = array<i64: 1>})) : i32
+66 0f 3a 17 00 01  # EXTRACTPS
+# CHECK-NEXT: vector<1xi8> {mask = array<i64: 1>})) : i8
+66 0f 3a 14 00 01  # PEXTRB
+# CHECK-NEXT: vector<1xi32> {mask = array<i64: 1>})) : i32
+66 0f 3a 16 00 01  # PEXTRD
+# CHECK-NEXT: vector<1xi64> {mask = array<i64: 1>})) : i64
+66 48 0f 3a 16 00 01  # PEXTRQ
+# CHECK-NEXT: vector<1xi16> {mask = array<i64: 1>})) : i16
+0f c5 c0 01  # PEXTRW
+# CHECK-NEXT: vector<1xi32> {mask = array<i64: 1>})) : i32
+c4 e3 79 17 00 01  # VEXTRACTPS
+# CHECK-NEXT: vector<1xi8> {mask = array<i64: 1>})) : i8
+c4 e3 79 14 00 01  # VPEXTRB
+# CHECK-NEXT: vector<1xi32> {mask = array<i64: 1>})) : i32
+c4 e3 79 16 00 01  # VPEXTRD
+# CHECK-NEXT: vector<1xi64> {mask = array<i64: 1>})) : i64
+c4 e3 f9 16 00 01  # VPEXTRQ
+# CHECK-NEXT: vector<1xi16> {mask = array<i64: 1>})) : i16
+c4 e3 79 15 00 01  # VPEXTRW
+
+# Replace element 1 and preserve the other lanes.
+# CHECK: vector<1xi8>{{.*}}vector<16xi8> {mask = array<i64: 0, 16, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15>
+66 0f 3a 20 00 01  # PINSRB
+# CHECK-NEXT: vector<1xi32>{{.*}}vector<4xi32> {mask = array<i64: 0, 4, 2, 3>
+66 0f 3a 22 00 01  # PINSRD
+# CHECK-NEXT: vector<1xi64>{{.*}}vector<2xi64> {mask = array<i64: 0, 2>
+66 48 0f 3a 22 00 01  # PINSRQ
+# CHECK-NEXT: vector<1xi16>{{.*}}vector<4xi16> {mask = array<i64: 0, 4, 2, 3>
+0f c4 00 01  # PINSRW
+# CHECK-NEXT: vector<1xi8>{{.*}}vector<16xi8> {mask = array<i64: 0, 16, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15>
+c4 e3 79 20 00 01  # VPINSRB
+# CHECK-NEXT: vector<1xi32>{{.*}}vector<4xi32> {mask = array<i64: 0, 4, 2, 3>
+c4 e3 79 22 00 01  # VPINSRD
+# CHECK-NEXT: vector<1xi64>{{.*}}vector<2xi64> {mask = array<i64: 0, 2>
+c4 e3 f9 22 00 01  # VPINSRQ
+# CHECK-NEXT: vector<1xi16>{{.*}}vector<8xi16> {mask = array<i64: 0, 8, 2, 3, 4, 5, 6, 7>
+c5 f9 c4 00 01  # VPINSRW
+
+# Extract the second 128-bit or 256-bit subvector.
+# CHECK: vector<4xi32> {mask = array<i64: 4, 5, 6, 7>
+c4 e3 7d 19 00 01  # VEXTRACTF128
+# CHECK-NEXT: vector<4xi32> {mask = array<i64: 4, 5, 6, 7>
+62 f3 7d 49 19 c0 01  # VEXTRACTF32X4
+# CHECK-NEXT: vector<8xi32> {mask = array<i64: 8, 9, 10, 11, 12, 13, 14, 15>
+62 f3 7d 49 1b c0 01  # VEXTRACTF32X8
+# CHECK-NEXT: vector<2xi64> {mask = array<i64: 2, 3>
+62 f3 fd 29 19 c0 01  # VEXTRACTF64X2
+# CHECK-NEXT: vector<4xi64> {mask = array<i64: 4, 5, 6, 7>
+62 f3 fd 49 1b c0 01  # VEXTRACTF64X4
+# CHECK-NEXT: vector<4xi32> {mask = array<i64: 4, 5, 6, 7>
+c4 e3 7d 39 00 01  # VEXTRACTI128
+# CHECK-NEXT: vector<4xi32> {mask = array<i64: 4, 5, 6, 7>
+62 f3 7d 49 39 c0 01  # VEXTRACTI32X4
+# CHECK-NEXT: vector<8xi32> {mask = array<i64: 8, 9, 10, 11, 12, 13, 14, 15>
+62 f3 7d 49 3b c0 01  # VEXTRACTI32X8
+# CHECK-NEXT: vector<2xi64> {mask = array<i64: 2, 3>
+62 f3 fd 29 39 c0 01  # VEXTRACTI64X2
+# CHECK-NEXT: vector<4xi64> {mask = array<i64: 4, 5, 6, 7>
+62 f3 fd 49 3b c0 01  # VEXTRACTI64X4
+
+# Insert at subvector index 1. Indices above the original width select the second input.
+# CHECK: vector<8xi32> {mask = array<i64: 0, 1, 2, 3, 8, 9, 10, 11>
+c4 e3 7d 18 00 01  # VINSERTF128
+# CHECK-NEXT: vector<16xi32> {mask = array<i64: 0, 1, 2, 3, 16, 17, 18, 19, 8, 9, 10, 11, 12, 13, 14, 15>
+62 f3 7d 49 18 c0 01  # VINSERTF32X4
+# CHECK-NEXT: vector<16xi32> {mask = array<i64: 0, 1, 2, 3, 4, 5, 6, 7, 16, 17, 18, 19, 20, 21, 22, 23>
+62 f3 7d 49 1a c0 01  # VINSERTF32X8
+# CHECK-NEXT: vector<4xi64> {mask = array<i64: 0, 1, 4, 5>
+62 f3 fd 29 18 c0 01  # VINSERTF64X2
+# CHECK-NEXT: vector<8xi64> {mask = array<i64: 0, 1, 2, 3, 8, 9, 10, 11>
+62 f3 fd 49 1a c0 01  # VINSERTF64X4
+# CHECK-NEXT: vector<8xi32> {mask = array<i64: 0, 1, 2, 3, 8, 9, 10, 11>
+c4 e3 7d 38 00 01  # VINSERTI128
+# CHECK-NEXT: vector<16xi32> {mask = array<i64: 0, 1, 2, 3, 16, 17, 18, 19, 8, 9, 10, 11, 12, 13, 14, 15>
+62 f3 7d 49 38 c0 01  # VINSERTI32X4
+# CHECK-NEXT: vector<16xi32> {mask = array<i64: 0, 1, 2, 3, 4, 5, 6, 7, 16, 17, 18, 19, 20, 21, 22, 23>
+62 f3 7d 49 3a c0 01  # VINSERTI32X8
+# CHECK-NEXT: vector<4xi64> {mask = array<i64: 0, 1, 4, 5>
+62 f3 fd 29 38 c0 01  # VINSERTI64X2
+# CHECK-NEXT: vector<8xi64> {mask = array<i64: 0, 1, 2, 3, 8, 9, 10, 11>
+62 f3 fd 49 3a c0 01  # VINSERTI64X4
