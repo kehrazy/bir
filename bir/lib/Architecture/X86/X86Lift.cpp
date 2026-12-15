@@ -1297,18 +1297,11 @@ Instruction *X86::Lifter::liftGroupBroadcast(unsigned width, unsigned count) {
     Value ref = getStorage(&operands.memory);
     if (operands.memory.masked) {
       // Read a source element if any of its copies is active.
-      Value active = getMask();
-      while (cast<VectorType>(active.getType()).getShape().front() > count) {
-        unsigned half =
-            cast<VectorType>(active.getType()).getShape().front() / 2;
-        SmallVector<int64_t, 8> low, high;
-        for (unsigned i = 0; i != half; ++i) {
-          low.push_back(i);
-          high.push_back(i + half);
-        }
-        active = b.bitOr(b.create<vector::Shuffle>(active, active, low),
-                         b.create<vector::Shuffle>(active, active, high));
-      }
+      auto rows = b.getVectorType({lanes / count}, b.getIntegerType(count));
+      Value masks = b.bitcast(rows, getMask());
+      Value bits =
+          b.create<vector::Reduction>(vector::CombiningKind::OR, masks);
+      Value active = b.bitcast(getMaskType(group), bits);
       source = b.create<vector::MaskedLoad>(ref, active, b.constant(group, 0));
     } else {
       source = b.load(ref);
@@ -1316,10 +1309,11 @@ Instruction *X86::Lifter::liftGroupBroadcast(unsigned width, unsigned count) {
   } else {
     source = readOperand(0, group);
   }
-  SmallVector<int64_t, 16> indices;
-  for (unsigned i = 0; i != lanes; ++i)
-    indices.push_back(i % count);
-  return writeOperand(0, b.create<vector::Shuffle>(source, source, indices));
+  // Broadcast the group along a new leading dimension. This keeps one
+  // source access in the printed expression, even for a masked load.
+  auto rows = b.getVectorType({lanes / count, count}, element);
+  Value repeated = b.create<vector::Broadcast>(rows, source);
+  return writeOperand(0, b.bitcast(operands.vectorType, repeated));
 }
 
 Instruction *X86::Lifter::liftPermuteHalves() {
