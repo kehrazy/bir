@@ -15,6 +15,7 @@
 #include "llvm/ADT/DepthFirstIterator.h"
 #include "llvm/ADT/Sequence.h"
 #include "llvm/Support/MathExtras.h"
+#include <limits>
 #include <tuple>
 
 using namespace bir;
@@ -121,6 +122,8 @@ private:
   Instruction *liftVectorTest(unsigned signWidth);
   Instruction *liftFloatCompare(unsigned predicate);
   Instruction *liftFloatClass();
+  Value testFloatClass(Value input, llvm::FPClassTest test);
+  Instruction *liftGetExponent();
   Value prepareCompareOperand(Value value);
   Instruction *liftScalarCompare(FloatType type, bool quiet, bool enhanced);
   Instruction *liftPackedCompare(bool isSigned, bool xop = false);
@@ -1675,9 +1678,7 @@ Value X86::Lifter::prepareCompareOperand(Value value) {
   if (!isBFloat(type) && !operands.threeDNow)
     return value;
   unsigned width = getFloatWidth(type);
-  Type bits = b.getIntegerType(width);
-  if (auto vec = dyn_cast<VectorType>(type))
-    bits = b.getVectorType(vec.getShape(), bits);
+  Type bits = getIntSameWidth(type);
   Value raw = value;
   if (auto cast = value.getOwner<Bitcast>())
     raw = cast.getInput();
@@ -1735,7 +1736,10 @@ Instruction *X86::Lifter::liftFloatClass() {
     if (imm & (1u << i))
       test |= bits;
 
-  Value input = readOperand(0);
+  return writeMask(testFloatClass(readOperand(0), test));
+}
+
+Value X86::Lifter::testFloatClass(Value input, llvm::FPClassTest test) {
   // Under DAZ the subnormal bit patterns belong to the zero class of
   // matching sign. Translate the test so the input remains unmodified.
   auto flushed = test & ~llvm::fcSubnormal;
@@ -1744,14 +1748,34 @@ Instruction *X86::Lifter::liftFloatClass() {
   if (test & llvm::fcNegZero)
     flushed |= llvm::fcNegSubnormal;
   if (isBFloat(input.getType()))
-    return writeMask(b.isFPClass(input, flushed));
+    return b.isFPClass(input, flushed);
   Value result = b.isFPClass(input, test);
   if (flushed == test || operands.vectorType.getElementType() == b.getF16Type())
-    return writeMask(result);
+    return result;
   Value daz = b.trunc(b.getI1Type(), b.lshr(b.load(inst.arch->mxcsr),
                                             b.constant(b.getI32Type(), 6)));
   Value mask = b.create<vector::Broadcast>(result.getType(), daz);
-  return writeMask(b.select(mask, b.isFPClass(input, flushed), result));
+  return b.select(mask, b.isFPClass(input, flushed), result);
+}
+
+Instruction *X86::Lifter::liftGetExponent() {
+  Value input = readOperand(operands.inputs.size() - 1);
+  Type type = input.getType();
+  // frexp normalizes into [0.5, 1), so its exponent is one greater
+  // than the unbiased exponent even for a nonzero subnormal input.
+  auto parts = b.frexp(input);
+  setFloatEnvironment(parts.getFraction());
+  Value exponent = b.sitofp(type, b.sub(parts.getExponent(), 1));
+  constexpr double inf = std::numeric_limits<double>::infinity();
+  Value result = b.select(testFloatClass(input, llvm::fcZero),
+                          b.constant(type, -inf), exponent);
+  result =
+      b.select(b.isFPClass(input, llvm::fcInf), b.constant(type, inf), result);
+  // Quiet a signaling NaN without discarding the payload.
+  Value quiet = b.add(input, 0.0);
+  setFloatEnvironment(quiet);
+  result = b.select(b.isFPClass(input, llvm::fcNan), quiet, result);
+  return writeOperand(0, result);
 }
 
 Instruction *X86::Lifter::liftFloatCompare(unsigned predicate) {
@@ -4008,6 +4032,14 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_CMPSS:
   case XED_ICLASS_CMPSD_XMM:
     return liftFloatCompare(*operands.getControlByte() & 7);
+  case XED_ICLASS_VGETEXPBF16:
+  case XED_ICLASS_VGETEXPPH:
+  case XED_ICLASS_VGETEXPPS:
+  case XED_ICLASS_VGETEXPPD:
+  case XED_ICLASS_VGETEXPSH:
+  case XED_ICLASS_VGETEXPSS:
+  case XED_ICLASS_VGETEXPSD:
+    return liftGetExponent();
   case XED_ICLASS_VFPCLASSBF16:
   case XED_ICLASS_VFPCLASSPH:
   case XED_ICLASS_VFPCLASSPS:
