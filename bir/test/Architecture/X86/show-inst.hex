@@ -1,0 +1,23 @@
+# RUN: bir-lift --mode=long64 --show-inst --hex %s | FileCheck %s
+# RUN: bir-lift --mode=long64 --show-inst --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s --check-prefix=IR
+
+# XED's encoder has NOP2 through NOP9. Decoding folds all nine
+# lengths into NOP without evaluating any addressing expressions.
+# CHECK-COUNT-2: // NOP NOP_90
+# CHECK-COUNT-7: // NOP NOP_MEMv_0F1F
+# CHECK-NEXT: nop
+# IR-COUNT-9: nop
+90
+66 90
+0f 1f 00
+0f 1f 40 00
+0f 1f 44 00 00
+66 0f 1f 44 00 00
+0f 1f 80 00 00 00 00
+0f 1f 84 00 00 00 00 00
+66 0f 1f 84 00 00 00 00 00
+
+# CHECK-NEXT: // CPUID CPUID
+# CHECK-NEXT: x86.cpuid(
+# IR-NEXT: x86.cpuid(
+0f a2

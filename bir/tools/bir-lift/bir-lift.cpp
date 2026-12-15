@@ -25,6 +25,8 @@ cl::opt<bool>
     hexBytes("hex", cl::desc("Read hexadecimal bytes instead of binary data"));
 cl::opt<uint64_t> baseAddress("base-address",
                               cl::desc("Address of the first byte"));
+cl::opt<bool> showInst("show-inst",
+                       cl::desc("Show the decoded instruction class and form"));
 cl::opt<bool>
     printGeneric("bir-print-op-generic",
                  cl::desc("Print generic assembly with types and locations"));
@@ -72,6 +74,9 @@ static LogicalResult lift(ArrayRef<uint8_t> bytes) {
     auto root = stream.lift(*inst, builder);
     if (failed(root) || failed(verify(*root)))
       return failure();
+    if (showInst)
+      llvm::outs() << "// " << inst->getMnemonic() << ' '
+                   << inst->getIFormName() << '\n';
     (*root)->print(llvm::outs(), flags);
     llvm::outs() << '\n';
     offset += inst->loc.getLength();
