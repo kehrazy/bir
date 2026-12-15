@@ -1,0 +1,30 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# The last output lane reads the first word of the following block.
+# CHECK: xmm0 = bitcast(bitcast(load(xmm0)) : vector<4xi32> + (fshr(
+# CHECK-SAME: mask = array<i64: 1, 2, 3, 4>
+# CHECK-SAME: 7 : vector<4xi32>) ^ fshr(
+# CHECK-SAME: 18 : vector<4xi32>)
+# CHECK-SAME: u>> 3
+# CHECK-NEXT: ymm0 =
+# CHECK-SAME: bitcast(load(xmm1)) : vector<2xi64>
+# CHECK-SAME: 1 : vector<4xi64>) ^ fshr(
+# CHECK-SAME: 8 : vector<4xi64>)
+# CHECK-SAME: u>> 7
+0f 38 cc c1
+c4 e2 7f cc c1
+
+# W16 and W17 supply both the low half and the input to the second sigma.
+# CHECK-NEXT: xmm0 = bitcast((vector.shuffle(
+# CHECK-SAME: mask = array<i64: 2, 3>
+# CHECK-SAME: 17 : vector<2xi32>) ^ fshr(
+# CHECK-SAME: 19 : vector<2xi32>)
+# CHECK-SAME: u>> 10) u>> 10
+# CHECK-SAME: mask = array<i64: 0, 1, 2, 3>
+# CHECK-NEXT: ymm0 =
+# CHECK-SAME: 19 : vector<2xi64>) ^ fshr(
+# CHECK-SAME: 61 : vector<2xi64>)
+# CHECK-SAME: u>> 6) u>> 6
+# CHECK-SAME: mask = array<i64: 0, 1, 2, 3>
+0f 38 cd c1
+c4 e2 7f cd c1

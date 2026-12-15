@@ -5328,6 +5328,12 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_SHA1MSG2:
   case XED_ICLASS_SHA1NEXTE:
     return liftSHA1Schedule();
+  case XED_ICLASS_SHA256MSG1:
+  case XED_ICLASS_VSHA512MSG1:
+    return liftSHA2Schedule(/*first=*/true);
+  case XED_ICLASS_SHA256MSG2:
+  case XED_ICLASS_VSHA512MSG2:
+    return liftSHA2Schedule(/*first=*/false);
   case XED_ICLASS_CRC32:
     return liftCRC32();
   case XED_ICLASS_PCLMULQDQ:

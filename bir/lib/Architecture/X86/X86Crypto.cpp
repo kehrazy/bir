@@ -291,3 +291,50 @@ Instruction *X86::Lifter::liftSHA1Schedule() {
     llvm_unreachable("unexpected SHA-1 schedule operation");
   }
 }
+
+static Value rotateRight(OpBuilder &b, Value x, unsigned amount) {
+  return b.fshr(x, x, b.constant(x.getType(), amount));
+}
+
+static Value xorThree(OpBuilder &b, Value x, Value y, Value z) {
+  return b.bitXor(b.bitXor(x, y), z);
+}
+
+/// The two small sigma functions in the SHA-2 message schedule each use
+/// two rotates and a logical shift. The counts depend on the word width.
+static Value scheduleSigma(OpBuilder &b, Value words, bool first, bool wide) {
+  struct Counts {
+    unsigned rotate1, rotate2, shift;
+  };
+  constexpr Counts sha256[] = {{7, 18, 3}, {17, 19, 10}};
+  constexpr Counts sha512[] = {{1, 8, 7}, {19, 61, 6}};
+  auto [r1, r2, shift] = (wide ? sha512 : sha256)[first ? 0 : 1];
+  return xorThree(b, rotateRight(b, words, r1), rotateRight(b, words, r2),
+                  b.lshr(words, b.constant(words.getType(), shift)));
+}
+
+Instruction *X86::Lifter::liftSHA2Schedule(bool first) {
+  auto type = operands.vectorType;
+  bool wide = type.getElementType() == b.getI64Type();
+  auto half = b.getVectorType({2}, type.getElementType());
+  Value lhs = readOperand(0);
+  Value rhs = readOperand(1, first && wide ? half : type);
+  if (first) {
+    // SHA-2 orders the schedule from low to high. The fourth lane
+    // consumes the low word of the following block.
+    Value next =
+        b.create<vector::Shuffle>(lhs, rhs, ArrayRef<int64_t>{1, 2, 3, 4});
+    return writeOperand(0, b.add(lhs, scheduleSigma(b, next, true, wide)));
+  }
+
+  // W18 and W19 use W16 and W17. Work on pairs to keep that dependency
+  // explicit without four separate scalar message expressions.
+  auto pair = [&](Value x, int64_t i) -> Value {
+    return b.create<vector::Shuffle>(x, b.constant(type, 0),
+                                     ArrayRef<int64_t>{i, i + 1});
+  };
+  Value low = b.add(pair(lhs, 0), scheduleSigma(b, pair(rhs, 2), false, wide));
+  Value high = b.add(pair(lhs, 2), scheduleSigma(b, low, false, wide));
+  return writeOperand(
+      0, b.create<vector::Shuffle>(low, high, ArrayRef<int64_t>{0, 1, 2, 3}));
+}
