@@ -1,0 +1,14 @@
+// RUN: bir-opt --arch=x86 --mode=long64 --split-input-file --verify-diagnostics %s
+
+// expected-error @+1 {{'x86.pmc' op expected a reference to i64}}
+x86.pmc(load(ecx)) : ref<i16>
+
+// -----
+
+// expected-error @+1 {{'x86.processor_register' op expected a reference to i64}}
+x86.processor_register(load(ecx)) : ref<f64>
+
+// -----
+
+// expected-error @+1 {{'x86.pmc' op operand #0 must be 32-bit string, but got 'i64'}}
+x86.pmc(load(rcx)) : ref<i64>

@@ -292,6 +292,32 @@ def X86_Greater : X86_Condition<"Greater", "g", [X86_ZF, X86_SF, X86_OF]>;
 // System instructions
 //===----------------------------------------------------------------------===//
 
+class X86_IndexedStorage<string name> : X86_Op<name, [NoMemoryEffect,
+    PredOpTrait<"expected a reference to i64",
+      SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",
+                  Bits<64>.predicate>>]> {
+  let arguments = (ins Bits<32>:$index);
+  let results = (outs BIR_Ref:$result);
+  let assemblyFormat = "`(` $index `)` `:` type($result) attr-dict";
+}
+
+def X86_PerformanceCounter : X86_IndexedStorage<"pmc"> {
+  let summary = "Select a performance counter for RDPMC";
+  let description = [{
+    ECX selects the counter and the counter class. The architecture
+    determines which bits of the counter are implemented. The load
+    samples the counter once before splitting the result into EDX:EAX.
+  }];
+}
+
+def X86_ProcessorRegister : X86_IndexedStorage<"processor_register"> {
+  let summary = "Select a processor register in the RDPRU address space";
+  let description = [{
+    The processor interprets ECX in the RDPRU numbering space. Its
+    indices are independent of performance counter and MSR numbers.
+  }];
+}
+
 def X86_Port : X86_Op<"port", [NoMemoryEffect]> {
   let summary = "Form a reference in the X86 I/O port address space";
   let description = [{

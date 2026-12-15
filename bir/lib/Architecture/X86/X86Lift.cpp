@@ -5383,6 +5383,16 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_JMPABS:
   case XED_ICLASS_JMP:
     return b.jump(readOperand(0)).getInstruction();
+  case XED_ICLASS_RDPMC: {
+    Value counter = b.create<x86::PerformanceCounter>(
+        RefType::get(b.getI64Type()), b.load(inst.arch->ecx));
+    return writeEDXEAX(b.load(counter));
+  }
+  case XED_ICLASS_RDPRU: {
+    Value reg = b.create<x86::ProcessorRegister>(RefType::get(b.getI64Type()),
+                                                 b.load(inst.arch->ecx));
+    return writeEDXEAX(b.load(reg));
+  }
   case XED_ICLASS_RDTSC:
     return writeEDXEAX(b.load(inst.arch->tsc));
   case XED_ICLASS_RDTSCP: {
