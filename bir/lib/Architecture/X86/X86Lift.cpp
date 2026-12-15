@@ -74,6 +74,7 @@ private:
   Instruction *writeMask(Value predicate);
   Instruction *liftVectorTest(unsigned signWidth);
   Instruction *liftFloatCompare(unsigned predicate);
+  Instruction *liftScalarCompare(FloatType type, bool quiet, bool enhanced);
   Instruction *liftPackedCompare(bool isSigned, bool xop = false);
   Instruction *liftTernaryLogic();
   Instruction *liftMove(Attribute hint = {});
@@ -936,6 +937,34 @@ Instruction *X86::Lifter::liftExtension(bool isSigned, unsigned sourceWidth) {
   if (isSigned)
     return writeOperand(0, b.sext(type, input));
   return writeOperand(0, b.zext(type, input));
+}
+
+/// Compare just the low elements. The ordered less-than result and both
+/// operands remain available when a later instruction requests a condition.
+Instruction *X86::Lifter::liftScalarCompare(FloatType type, bool quiet,
+                                            bool enhanced) {
+  auto readScalar = [&](unsigned index) -> Value {
+    auto storage = std::get<Operands::Storage>(operands.inputs[index]);
+    if (auto *mem = dyn_cast<Operands::MemoryOperand *>(storage)) {
+      mem->elementType = type;
+      return b.load(getStorage(mem));
+    }
+    Value bits = b.load(cast<Value>(storage));
+    return b.bitcast(type, b.trunc(b.getIntegerType(type.getWidth()), bits));
+  };
+  FlagWriteAttrInterface flags;
+  if (enhanced)
+    flags = b.getAttr<x86::EnhancedCompareFlagsAttr>();
+  else
+    flags = b.getAttr<x86::CompareFlagsAttr>();
+  Lt compare = b.lt(readScalar(0), readScalar(1), flags);
+  // UCOMI signals on signaling NaNs only. SAE suppresses exceptions for
+  // either form, without changing the relation reported in EFLAGS.
+  if (quiet)
+    compare->setAttr("x86.quiet", b.getUnitAttr());
+  if (operands.suppressExceptions)
+    compare->setAttr("x86.sae", b.getUnitAttr());
+  return compare;
 }
 
 Instruction *X86::Lifter::liftFloatCompare(unsigned predicate) {
@@ -2468,6 +2497,43 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     Value signedValue = b.select(b.slt(sign, zero), b.sub(zero, value), value);
     return writeOperand(0, b.select(b.eq(sign, zero), zero, signedValue));
   }
+  case XED_ICLASS_VCOMISH:
+    return liftScalarCompare(b.getF16Type(), /*quiet=*/false,
+                             /*enhanced=*/false);
+  case XED_ICLASS_COMISS:
+  case XED_ICLASS_VCOMISS:
+    return liftScalarCompare(b.getF32Type(), /*quiet=*/false,
+                             /*enhanced=*/false);
+  case XED_ICLASS_COMISD:
+  case XED_ICLASS_VCOMISD:
+    return liftScalarCompare(b.getF64Type(), /*quiet=*/false,
+                             /*enhanced=*/false);
+  case XED_ICLASS_VUCOMISH:
+    return liftScalarCompare(b.getF16Type(), /*quiet=*/true,
+                             /*enhanced=*/false);
+  case XED_ICLASS_UCOMISS:
+  case XED_ICLASS_VUCOMISS:
+    return liftScalarCompare(b.getF32Type(), /*quiet=*/true,
+                             /*enhanced=*/false);
+  case XED_ICLASS_UCOMISD:
+  case XED_ICLASS_VUCOMISD:
+    return liftScalarCompare(b.getF64Type(), /*quiet=*/true,
+                             /*enhanced=*/false);
+  case XED_ICLASS_VCOMXSH:
+    return liftScalarCompare(b.getF16Type(), /*quiet=*/false,
+                             /*enhanced=*/true);
+  case XED_ICLASS_VCOMXSS:
+    return liftScalarCompare(b.getF32Type(), /*quiet=*/false,
+                             /*enhanced=*/true);
+  case XED_ICLASS_VCOMXSD:
+    return liftScalarCompare(b.getF64Type(), /*quiet=*/false,
+                             /*enhanced=*/true);
+  case XED_ICLASS_VUCOMXSH:
+    return liftScalarCompare(b.getF16Type(), /*quiet=*/true, /*enhanced=*/true);
+  case XED_ICLASS_VUCOMXSS:
+    return liftScalarCompare(b.getF32Type(), /*quiet=*/true, /*enhanced=*/true);
+  case XED_ICLASS_VUCOMXSD:
+    return liftScalarCompare(b.getF64Type(), /*quiet=*/true, /*enhanced=*/true);
   case XED_ICLASS_CMPPS:
   case XED_ICLASS_CMPPD:
   case XED_ICLASS_CMPSS:

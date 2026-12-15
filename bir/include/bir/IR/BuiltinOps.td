@@ -400,9 +400,18 @@ def BIR_Eq : BIR_Compare<"eq", "==", [Commutative], BIR_Numeric> {
   }];
 }
 
-def BIR_Lt : BIR_Compare<"lt", "<", [], BIR_FloatLike> {
+def BIR_Lt : BIR_Compare<"lt", "<", [FlagsInterface, SupportedFlagWrite],
+                         BIR_FloatLike> {
   let summary = "Test whether the left floating-point operand is smaller";
   let description = [{ The result is false when either operand is a NaN. }];
+  let arguments = (ins BIR_FloatLike:$lhs, BIR_FloatLike:$rhs,
+                       OptionalAttr<FlagWriteAttrInterface>:$flags);
+  let builders = [
+    OpBuilder<(ins "::bir::Value":$lhs, "::bir::Value":$rhs,
+                   CArg<"::bir::FlagWriteAttrInterface", "{}">:$flags), [{
+      build($_builder, $_state, ::bir::getMaskType(lhs.getType()), lhs, rhs, flags);
+    }]>
+  ];
 }
 
 def BIR_SLt : BIR_Compare<"slt", "s<"> {

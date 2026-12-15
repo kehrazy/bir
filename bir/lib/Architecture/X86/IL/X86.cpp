@@ -180,6 +180,71 @@ static bool canMaterialize(FlagWriteAttrInterface flags, OpBuilder &builder,
   return true;
 }
 
+static bool isScalarCompare(Instruction *producer) {
+  return llvm::isa_and_present<Lt>(producer) &&
+         producer->getNumOperands() == 2 &&
+         isa<FloatType>(producer->getOperand(0).getType());
+}
+
+bool x86::CompareFlagsAttr::supportsProducer(Instruction *producer) const {
+  return isScalarCompare(producer);
+}
+
+bool x86::EnhancedCompareFlagsAttr::supportsProducer(
+    Instruction *producer) const {
+  return isScalarCompare(producer);
+}
+
+/// Ordered comparisons are false for NaNs, including a comparison with
+/// the same input. Construct the unordered test only for flags that use it.
+static FailureOr<Value> materializeFloatCompare(FlagWriteAttrInterface flags,
+                                                OpBuilder &builder,
+                                                Instruction *producer,
+                                                Attribute condition) {
+  using namespace x86;
+  if (!canMaterialize(flags, builder, producer, condition))
+    return failure();
+  ImplicitLocOpBuilder b(producer->getLoc(), builder);
+  Value lhs = producer->getOperand(0), rhs = producer->getOperand(1);
+  bool enhanced = isa<EnhancedCompareFlagsAttr>(flags);
+  if (enhanced && isa<LessAttr>(condition))
+    return producer->getResult(0);
+  if (enhanced && isa<GreaterAttr>(condition))
+    return b.lt(rhs, lhs).getResult();
+  Value unordered;
+  auto isUnordered = [&] {
+    if (!unordered) {
+      Value ordered = b.bitAnd(b.eq(lhs, lhs), b.eq(rhs, rhs));
+      unordered = b.bitXor(ordered, b.constant(b.getI1Type(), 1));
+    }
+    return unordered;
+  };
+  return buildCondition(b, condition, [&](Attribute flag) -> Value {
+    if (isa<PFAttr>(flag))
+      return isUnordered();
+    if (isa<CFAttr>(flag))
+      return b.bitOr(producer->getResult(0), isUnordered());
+    if (isa<ZFAttr>(flag) && enhanced)
+      return b.eq(lhs, rhs);
+    if (isa<ZFAttr>(flag) || (enhanced && isa<SFAttr>(flag)))
+      return b.bitOr(b.eq(lhs, rhs), isUnordered());
+    if (enhanced && isa<OFAttr>(flag))
+      return b.bitXor(b.lt(rhs, lhs), b.constant(b.getI1Type(), 1));
+    return b.constant(b.getI1Type(), 0);
+  });
+}
+
+FailureOr<Value>
+x86::CompareFlagsAttr::materializeCondition(OpBuilder &b, Instruction *producer,
+                                            Attribute condition) const {
+  return materializeFloatCompare(*this, b, producer, condition);
+}
+
+FailureOr<Value> x86::EnhancedCompareFlagsAttr::materializeCondition(
+    OpBuilder &b, Instruction *producer, Attribute condition) const {
+  return materializeFloatCompare(*this, b, producer, condition);
+}
+
 bool x86::BitTestFlagsAttr::supportsProducer(Instruction *producer) const {
   if (!llvm::isa_and_present<And, Or, Xor>(producer) ||
       producer->getNumResults() != 1)

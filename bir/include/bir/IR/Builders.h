@@ -284,7 +284,7 @@ public:
   RemSI remsi(Value lhs, Value rhs);
   RemUI remui(Value lhs, Value rhs);
   Eq eq(Value lhs, Value rhs);
-  Lt lt(Value lhs, Value rhs);
+  Lt lt(Value lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
   SLt slt(Value lhs, Value rhs);
   ULt ult(Value lhs, Value rhs);
   ExtF extf(Type type, Value input);

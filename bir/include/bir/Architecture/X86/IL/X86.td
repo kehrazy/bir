@@ -74,6 +74,27 @@ defvar X86Flags = ["CF", "PF", "AF", "ZF", "SF", "OF", "TF", "IF", "DF",
 foreach flag = X86Flags in
   def X86_#flag : X86_Flag<flag, !tolower(flag)>;
 
+class X86_FloatCompareFlags<string name, string mnemonic>
+    : FlagWriteAttr<X86, name, mnemonic,
+                    [X86_CF, X86_PF, X86_AF, X86_ZF, X86_SF, X86_OF]>;
+
+def X86_CompareFlags : X86_FloatCompareFlags<"CompareFlags", "comi"> {
+  let summary = "COMI flags for a scalar floating-point comparison";
+  let description = [{
+    Unordered inputs set CF, PF and ZF. Ordered comparisons set CF for
+    less than and ZF for equality. OF, SF and AF are cleared.
+  }];
+}
+
+def X86_EnhancedCompareFlags
+    : X86_FloatCompareFlags<"EnhancedCompareFlags", "comx"> {
+  let summary = "AVX10.2 scalar comparison flags";
+  let description = [{
+    ZF reports ordered equality. SF includes unordered inputs as well.
+    OF is clear only for greater than. CF and PF follow COMI.
+  }];
+}
+
 def X86_BitTestFlags : FlagWriteAttr<X86, "BitTestFlags", "bit_test_flags",
     [X86_CF], [X86_PF, X86_AF, X86_SF, X86_OF]> {
   let summary = "Copy the selected bit of a bit string into carry";

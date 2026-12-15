@@ -306,7 +306,9 @@ CtPop OpBuilder::ctpop(Value input, FlagWriteAttrInterface flags) {
   return CtPop::create(*this, input, flags);
 }
 
-Lt OpBuilder::lt(Value lhs, Value rhs) { return Lt::create(*this, lhs, rhs); }
+Lt OpBuilder::lt(Value lhs, Value rhs, FlagWriteAttrInterface flags) {
+  return Lt::create(*this, lhs, rhs, flags);
+}
 
 AddCarry OpBuilder::addCarry(Value lhs, Value rhs, Value carry,
                              FlagWriteAttrInterface flags) {

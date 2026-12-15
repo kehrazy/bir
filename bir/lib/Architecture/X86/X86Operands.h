@@ -64,6 +64,7 @@ struct X86::Operands {
   bool maskDestination = false;
   bool zeroing = false;
   bool broadcast = false;
+  bool suppressExceptions = false;
 };
 } // namespace bir
 

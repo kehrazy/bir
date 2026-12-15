@@ -89,3 +89,10 @@ eax = (eax + 1 {written = [cf], flags = #x86.flags<read = [], written = [#x86.cf
 
 // expected-error @+1 {{'divsi' op operand #1 has type 'i64', expected 'i32'}}
 "divsi"(eax, rbx) : (i32, i64) -> i32
+
+// -----
+
+// Scalar X86 comparisons cannot write flags from a vector predicate.
+// expected-error @+1 {{'lt' op unsupported flag write for this operation}}
+"lt"("unknown"() : () -> vector<4xf32>, "unknown"() : () -> vector<4xf32>)
+    {flags = #x86.comi} : (vector<4xf32>, vector<4xf32>) -> vector<4xi1>

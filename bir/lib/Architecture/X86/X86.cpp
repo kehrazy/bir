@@ -494,6 +494,7 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
   scalar = xed_decoded_inst_get_attribute(xed, XED_ATTRIBUTE_SIMD_SCALAR) &&
            inst.getIClass() != XED_ICLASS_PABSD;
   vectorLength = xed_decoded_inst_vector_length_bits(xed);
+  suppressExceptions = xed3_operand_get_sae(xed);
   if (unsigned control = xed3_operand_get_roundc(xed))
     roundingMode = b.getIntegerAttr(b.getI2Type(), control - 1);
   for (unsigned i = 0, e = xed_inst_noperands(instruction); i != e; ++i) {
