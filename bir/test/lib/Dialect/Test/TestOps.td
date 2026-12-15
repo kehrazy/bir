@@ -35,6 +35,12 @@ def WriteSlotOp : TEST_Op<"write_slot", [
   let assemblyFormat = "$destination `,` $source attr-dict";
 }
 
+def StagedEffectsOp : TEST_Op<"staged_effects", [
+    DefaultFallThrough,
+    MemoryEffects<[MemReadAt<1>, MemWriteAt<0>, MemReadAt<0>]>]> {
+  let assemblyFormat = "attr-dict";
+}
+
 def UnknownTransferOp : TEST_Op<"unknown_transfer", [NoMemoryEffect]> {
   let assemblyFormat = "attr-dict";
 }

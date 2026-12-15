@@ -1,0 +1,8 @@
+// RUN: bir-opt --test-ssa %s 2>&1 | FileCheck %s
+
+// At stage zero the read precedes the write. The later read consumes the
+// new memory version, even though its effect was declared first.
+// CHECK: test.staged_effects read mem.0 write mem.1 read mem.1
+// CHECK-NEXT: mem.0 multiple uses test.staged_effects test.staged_effects
+// CHECK-NEXT: mem.1 result #0 one use test.staged_effects
+test.staged_effects
