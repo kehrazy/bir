@@ -277,15 +277,16 @@ Instruction *X86::Lifter::liftTileExtract() {
       {b.bitcast(dest.getType(), data), clearTileStart(config)});
 }
 
-/// Interpret one packed byte group per row or column and extend it
+/// Interpret one packed dword per row or column and extend its elements
 /// before multiplication. The two inputs have independent signedness.
-static Value extendBytes(OpBuilder &b, Value input, ArrayRef<int64_t> shape,
-                         bool isSigned) {
-  Value bytes = b.bitcast(b.getVectorType(shape, b.getI8Type()), input);
+static Value extendTileIntegers(OpBuilder &b, Value input,
+                                ArrayRef<int64_t> shape, bool isSigned) {
+  auto element = b.getIntegerType(32 / shape.back());
+  Value packed = b.bitcast(b.getVectorType(shape, element), input);
   auto type = b.getVectorType(shape, b.getI32Type());
   if (isSigned)
-    return b.sext(type, bytes);
-  return b.zext(type, bytes);
+    return b.sext(type, packed);
+  return b.zext(type, packed);
 }
 
 /// Mask off the rows and columns outside the active rectangle. All
@@ -346,33 +347,45 @@ Instruction *X86::Lifter::liftTileMultiply(
       [&](OpBuilder &, Location) { b.trap(b.constant(b.getI8Type(), 6)); });
 }
 
-Instruction *X86::Lifter::liftTileIntegerProduct(bool lhsSigned,
-                                                 bool rhsSigned) {
+Instruction *X86::Lifter::liftTileIntegerProduct(bool lhsSigned, bool rhsSigned,
+                                                 unsigned width) {
   // ACE forms an outer product of ZMM groups. AMX additionally reduces
-  // over K. In both cases each dword contributes four byte products.
+  // over K. Scaled outer products carry a scale-group immediate.
   bool outer = !isa<VectorType>(getInputStorage(1).getType());
+  bool scaled = operands.inputs.size() > 3;
   auto multiply = [&](Value x, Value y, Value acc) -> Value {
-    SmallVector<int64_t, 4> shape{16, 16, 4};
+    SmallVector<int64_t, 4> shape{16, 16, 32 / width};
     SmallVector<int64_t, 2> dims{2};
     if (!outer) {
       shape.insert(shape.begin() + 1, 16);
       dims = {1, 3};
     }
     auto products = b.getVectorType(shape, b.getI32Type());
-    Value rhs =
-        extendBytes(b, y, ArrayRef<int64_t>(shape).drop_front(), rhsSigned);
+    Value rhs = extendTileIntegers(b, y, ArrayRef<int64_t>(shape).drop_front(),
+                                   rhsSigned);
     shape[shape.size() - 2] = 1;
-    Value lhs = extendBytes(b, x, shape, lhsSigned);
+    Value lhs = extendTileIntegers(b, x, shape, lhsSigned);
     Value product = b.mul(b.create<vector::Broadcast>(products, lhs),
                           b.create<vector::Broadcast>(products, rhs));
     auto words = b.getVectorType({16, 16}, b.getI32Type());
-    return b.create<vector::MultiDimReduction>(
-        vector::CombiningKind::ADD, product, b.bitcast(words, acc), dims);
+    Value init = acc ? b.bitcast(words, acc).getResult()
+                     : b.constant(words, 0).getResult();
+    return b.create<vector::MultiDimReduction>(vector::CombiningKind::ADD,
+                                               product, init, dims);
   };
   if (!outer)
     return liftTileMultiply(multiply);
   Value tile = getStorage(operands.outputs.front());
-  Value sum = multiply(readOperand(1), readOperand(2), readOperand(0));
+  Value sum = multiply(readOperand(1), readOperand(2),
+                       scaled ? Value() : readOperand(0));
+  if (scaled) {
+    // All four-byte and eight-nibble sums are exact in FP32.
+    auto fp = b.getVectorType({16, 16}, b.getF32Type());
+    Value dot = b.sitofp(fp, sum);
+    dot.getOwner()->setAttr("x86.sae", b.getUnitAttr());
+    // Each MX byte has six fractional bits, each MX nibble has none.
+    return writeScaledTile(dot, width == 8 ? -12 : 0, /*allowE5M3=*/width == 4);
+  }
   return b.store(tile, b.bitcast(tile.getType(), sum));
 }
 
@@ -518,4 +531,54 @@ Instruction *X86::Lifter::liftTileFP8Product(FloatType lhs, FloatType rhs) {
     return b.select(b.isFPClass(result, llvm::fcNan),
                     b.constant(words, 0xffc00000), flushed);
   });
+}
+
+/// Select interleaved scale bytes from BSR0. The upper half holds
+/// row scales and the lower half holds column scales. Apply the scales
+/// to the dot product before adding the old FP32 accumulator.
+Instruction *X86::Lifter::writeScaledTile(Value dot, int bias, bool allowE5M3) {
+  unsigned imm =
+      std::get<IntegerAttr>(operands.inputs[3]).getValue().getZExtValue();
+  auto bytes = b.getVectorType({128}, b.getI8Type());
+  auto matrix = b.getVectorType({16, 16}, b.getI8Type());
+  Value scales = b.bitcast(bytes, b.load(inst.arch->bsr0));
+  auto group = [&](unsigned start, bool column) -> Value {
+    SmallVector<int64_t, 16> indices;
+    for (unsigned i = 0; i < 16; ++i)
+      indices.push_back(start + 4 * i);
+    Value selected =
+        b.create<vector::Shuffle>(scales, b.constant(bytes, 0), indices);
+    if (column)
+      selected = b.bitcast(b.getVectorType({16, 1}, b.getI8Type()), selected);
+    return b.create<vector::Broadcast>(matrix, selected);
+  };
+  Value a = group(64 + (imm & 3), /*column=*/true);
+  Value c = group((imm >> 3) & 3, /*column=*/false);
+  Type words = getIntSameWidth(dot.getType());
+  Value scaled;
+  if (allowE5M3 && (imm & 0x40)) {
+    // An E5M3 scale has at most four significant bits. Their product
+    // and the rank-eight dot product fit together in the FP32 significand.
+    auto format = b.getF8E5M3FNUType();
+    Value rows = extendTileFloats(b, a, {16, 16}, format);
+    Value cols = extendTileFloats(b, c, {16, 16}, format);
+    Value factor = b.mul(rows, cols);
+    factor.getOwner()->setAttr("x86.sae", b.getUnitAttr());
+    scaled = b.mul(dot, factor);
+  } else {
+    // Combine both E8M0 exponents before scaling. Applying one at a
+    // time can overflow even when the final result is representable.
+    Value exp = b.add(b.zext(words, a), b.zext(words, c));
+    scaled = b.ldexp(dot, b.sub(exp, 254 - bias));
+  }
+  setFlushToZeroEnvironment(scaled);
+  Value result = b.add(b.bitcast(dot.getType(), readOperand(0)), scaled);
+  setFlushToZeroEnvironment(result);
+  Value nan = b.constant(matrix, 255);
+  Value invalid = b.bitOr(b.eq(a, nan), b.eq(c, nan));
+  invalid = b.bitOr(invalid, b.isFPClass(result, llvm::fcNan));
+  Value bits = b.select(invalid, b.constant(words, 0xffc00000),
+                        b.bitcast(words, result));
+  Value tile = getStorage(operands.outputs.front());
+  return b.store(tile, b.bitcast(tile.getType(), bits));
 }

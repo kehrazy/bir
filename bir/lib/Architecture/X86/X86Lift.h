@@ -30,7 +30,9 @@ private:
   Value getTileIndex();
   Instruction *liftTileInsert(bool column);
   Instruction *liftTileExtract();
-  Instruction *liftTileIntegerProduct(bool lhsSigned, bool rhsSigned);
+  Instruction *liftTileIntegerProduct(bool lhsSigned, bool rhsSigned,
+                                      unsigned width = 8);
+  Instruction *writeScaledTile(Value dot, int bias, bool allowE5M3);
   Instruction *
   liftTileMultiply(llvm::function_ref<Value(Value, Value, Value)> multiply);
   Instruction *liftTileHalfProduct(FloatType element);

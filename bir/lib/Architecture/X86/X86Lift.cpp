@@ -3463,18 +3463,30 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_TCVTROWPS2PHH:
   case XED_ICLASS_TCVTROWPS2PHL:
     return liftTileExtract();
+  case XED_ICLASS_TOP4MXBSSPS:
   case XED_ICLASS_TDPBSSD:
   case XED_ICLASS_TOP4BSSD:
     return liftTileIntegerProduct(/*lhsSigned=*/true, /*rhsSigned=*/true);
+  case XED_ICLASS_TOP4MXBSUPS:
   case XED_ICLASS_TDPBSUD:
   case XED_ICLASS_TOP4BSUD:
     return liftTileIntegerProduct(/*lhsSigned=*/true, /*rhsSigned=*/false);
+  case XED_ICLASS_TOP4MXBUSPS:
   case XED_ICLASS_TDPBUSD:
   case XED_ICLASS_TOP4BUSD:
     return liftTileIntegerProduct(/*lhsSigned=*/false, /*rhsSigned=*/true);
+  case XED_ICLASS_TOP4MXBUUPS:
   case XED_ICLASS_TDPBUUD:
   case XED_ICLASS_TOP4BUUD:
     return liftTileIntegerProduct(/*lhsSigned=*/false, /*rhsSigned=*/false);
+  case XED_ICLASS_TOP8FMXNSSPS:
+    return liftTileIntegerProduct(/*lhsSigned=*/true, /*rhsSigned=*/true, 4);
+  case XED_ICLASS_TOP8FMXNSUPS:
+    return liftTileIntegerProduct(/*lhsSigned=*/true, /*rhsSigned=*/false, 4);
+  case XED_ICLASS_TOP8FMXNUSPS:
+    return liftTileIntegerProduct(/*lhsSigned=*/false, /*rhsSigned=*/true, 4);
+  case XED_ICLASS_TOP8FMXNUUPS:
+    return liftTileIntegerProduct(/*lhsSigned=*/false, /*rhsSigned=*/false, 4);
   case XED_ICLASS_TDPBF16PS:
   case XED_ICLASS_TOP2BF16PS:
     return liftTileHalfProduct(b.getBF16Type());
