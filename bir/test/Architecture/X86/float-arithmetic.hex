@@ -1,0 +1,47 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# Encodings from Binary Ninja's X86 instruction class manifest.
+
+# Scalar arithmetic merges the low element into the original XMM value.
+# CHECK: vector.shuffle(add({{.*}}trunc(load(mxcsr) u>> 13) : i2) : vector<1xf64>, bitcast(load(xmm0))
+f2 0f 58 00  # ADDSD
+# CHECK-NEXT: vector.shuffle(add({{.*}}trunc(load(mxcsr) u>> 13) : i2) : vector<1xf32>, bitcast(load(xmm0))
+f3 0f 58 00  # ADDSS
+# CHECK-NEXT: vector.shuffle(div({{.*}}trunc(load(mxcsr) u>> 13) : i2) : vector<1xf64>, bitcast(load(xmm0))
+f2 0f 5e 00  # DIVSD
+# CHECK-NEXT: vector.shuffle(div({{.*}}trunc(load(mxcsr) u>> 13) : i2) : vector<1xf32>, bitcast(load(xmm0))
+f3 0f 5e 00  # DIVSS
+# CHECK-NEXT: vector.shuffle(mul({{.*}}trunc(load(mxcsr) u>> 13) : i2) : vector<1xf64>, bitcast(load(xmm0))
+f2 0f 59 00  # MULSD
+# CHECK-NEXT: vector.shuffle(mul({{.*}}trunc(load(mxcsr) u>> 13) : i2) : vector<1xf32>, bitcast(load(xmm0))
+f3 0f 59 00  # MULSS
+# CHECK-NEXT: vector.shuffle(sqrt({{.*}}trunc(load(mxcsr) u>> 13) : i2) : vector<1xf64>, bitcast(load(xmm0))
+f2 0f 51 00  # SQRTSD
+# CHECK-NEXT: vector.shuffle(sqrt({{.*}}trunc(load(mxcsr) u>> 13) : i2) : vector<1xf32>, bitcast(load(xmm0))
+f3 0f 51 00  # SQRTSS
+# CHECK-NEXT: vector.shuffle(sub({{.*}}trunc(load(mxcsr) u>> 13) : i2) : vector<1xf64>, bitcast(load(xmm0))
+f2 0f 5c 00  # SUBSD
+# CHECK-NEXT: vector.shuffle(sub({{.*}}trunc(load(mxcsr) u>> 13) : i2) : vector<1xf32>, bitcast(load(xmm0))
+f3 0f 5c 00  # SUBSS
+
+# Packed lanes share the rounding mode.
+# CHECK: add({{.*}}trunc(load(mxcsr) u>> 13) : i2) : vector<2xf64>
+66 0f 58 00  # ADDPD
+# CHECK-NEXT: add({{.*}}trunc(load(mxcsr) u>> 13) : i2) : vector<4xf32>
+0f 58 00  # ADDPS
+# CHECK-NEXT: div({{.*}}trunc(load(mxcsr) u>> 13) : i2) : vector<2xf64>
+66 0f 5e 00  # DIVPD
+# CHECK-NEXT: div({{.*}}trunc(load(mxcsr) u>> 13) : i2) : vector<4xf32>
+0f 5e 00  # DIVPS
+# CHECK-NEXT: mul({{.*}}trunc(load(mxcsr) u>> 13) : i2) : vector<2xf64>
+66 0f 59 00  # MULPD
+# CHECK-NEXT: mul({{.*}}trunc(load(mxcsr) u>> 13) : i2) : vector<4xf32>
+0f 59 00  # MULPS
+# CHECK-NEXT: sqrt({{.*}}trunc(load(mxcsr) u>> 13) : i2) : vector<2xf64>
+66 0f 51 00  # SQRTPD
+# CHECK-NEXT: sqrt({{.*}}trunc(load(mxcsr) u>> 13) : i2) : vector<4xf32>
+0f 51 00  # SQRTPS
+# CHECK-NEXT: sub({{.*}}trunc(load(mxcsr) u>> 13) : i2) : vector<2xf64>
+66 0f 5c 00  # SUBPD
+# CHECK-NEXT: sub({{.*}}trunc(load(mxcsr) u>> 13) : i2) : vector<4xf32>
+0f 5c 00  # SUBPS
