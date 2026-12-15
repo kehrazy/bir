@@ -189,6 +189,15 @@ LogicalResult Execution::evaluate(Instruction *op) {
     values[ext.getResult()] = values.at(ext.getInput()).zext(type.getWidth());
     return success();
   }
+  if (auto mul = dyn_cast<MulSIExtended>(op)) {
+    const APInt &lhs = values.at(mul.getLhs());
+    const APInt &rhs = values.at(mul.getRhs());
+    unsigned width = lhs.getBitWidth();
+    APInt product = lhs.sext(2 * width) * rhs.sext(2 * width);
+    values[mul.getLow()] = product.trunc(width);
+    values[mul.getHigh()] = product.extractBits(width, width);
+    return success();
+  }
   if (op->getNumOperands() != 2 || op->getNumResults() != 1)
     return op->emitOpError("unsupported operation in execution test");
   const auto &lhs = values.at(op->getOperand(0));
@@ -196,6 +205,7 @@ LogicalResult Execution::evaluate(Instruction *op) {
   auto result = llvm::TypeSwitch<Instruction *, std::optional<APInt>>(op)
                     .Case<Add>([&](auto) { return lhs + rhs; })
                     .Case<Sub>([&](auto) { return lhs - rhs; })
+                    .Case<Mul>([&](auto) { return lhs * rhs; })
                     .Case<And>([&](auto) { return lhs & rhs; })
                     .Case<Xor>([&](auto) { return lhs ^ rhs; })
                     .Case<Shl>([&](auto) { return lhs.shl(rhs); })

@@ -50,6 +50,8 @@ def cases():
         yield "distance", args, []
     for key in [0, DATA, MAX]:
         yield "stamp", [key, HIGH, DATA], [MAX, 41]
+    for lhs, rhs in [(MAX, 2), (HIGH, HIGH), (HIGH, MAX), (HIGH - 1, 3)]:
+        yield "wide", [lhs, rhs, DATA], [42, MAX]
 
 
 def execute(path, args, memory):
@@ -97,7 +99,7 @@ def generate(name, inputs, lib):
     paths = sorted(HERE.parent.glob(f"{name}-*.hex"))
     if not paths:
         raise ValueError(f"missing fixture for {name}")
-    native = None if name == "stamp" else getattr(lib, name)
+    native = getattr(lib, name) if (HERE / f"{name}.c").is_file() else None
     if native:
         native.restype = ctypes.c_ulong
         native.argtypes = [ctypes.c_ulong] * 3
