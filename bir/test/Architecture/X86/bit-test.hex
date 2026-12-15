@@ -37,3 +37,6 @@ f0 48 0f ba 28 44
 # CHECK-LABEL: [load(fsbase) + zext(load(eax) + trunc((load(rcx) s>> 6) * 8) : i32) : i64]
 # CHECK-SAME: #x86.locked
 64 67 f0 48 0f b3 08
+
+# CHECK: eax = (load(eax) ^ 1 << (load(ebx) & 31) {flags = #x86.bit_test_flags})
+0f bb d8

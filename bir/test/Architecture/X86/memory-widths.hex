@@ -1,0 +1,16 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# CHECK: eax = sext(load([load(rax)] : i8)) : i32
+0f be 00
+
+# CHECK: vector.maskedstore([load(rdi)] : vector<8xi8>, bitcast(load(mm1)) : vector<8xi8> s< 0, bitcast(load(mm0)) : vector<8xi8>)
+0f f7 c1
+
+# CHECK: [load(rax)] : i32 = load(mxcsr)
+0f ae 18
+
+# CHECK: [load(rax)] : i64 = trunc(load(xmm0)) : i64 {x86.cache = #x86.nontemporal}
+f2 0f 2b 00
+
+# CHECK: vector.maskedload([load(rax)] : vector<2xi64>, bitcast(load(xmm0)) : vector<2xi64> s< 0
+c4 e2 79 2d 00
