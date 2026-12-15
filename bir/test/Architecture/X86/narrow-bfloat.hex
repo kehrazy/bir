@@ -1,0 +1,33 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s --implicit-check-not=mxcsr
+
+# A four-lane result clears the unused high half of the destination.
+# CHECK-LABEL: xmm1 = zext(bitcast((truncf(bitcast(load(xmm2))
+# CHECK-SAME: vector<4xbf16> {x86.denormals = #x86.preserve_sign, x86.sae}
+# CHECK-SAME: i64) : i128
+c4 e2 7a 72 ca
+
+# CHECK-LABEL: xmm3 = bitcast((truncf(load([load(rax)] : vector<8xf32>))
+# CHECK-SAME: vector<8xbf16>
+c4 e2 7e 72 18
+
+# VCVTNEPS2BF16 suppresses memory accesses in inactive lanes.
+# CHECK-LABEL: ymm30 = bitcast(select(
+# CHECK-SAME: truncf(vector.maskedload([load(rcx)] : vector<16xf32>
+# CHECK-SAME: bitcast(load(ymm30)) : vector<16xbf16>
+62 62 7e 4f 72 31
+
+# VCVTNE2PS2BF16 places the second source in the low half.
+# CHECK-LABEL: zmm30 = bitcast((truncf((vector.shuffle(
+# CHECK-SAME: bitcast(load(zmm28)) : vector<16xf32>, bitcast(load(zmm29))
+# CHECK-SAME: vector<32xbf16>
+62 02 17 40 72 f4
+
+# The two-source form reads its full memory operand even with a writemask.
+# CHECK-LABEL: zmm30 = bitcast(select(bitcast(trunc(load(k7)) : i32)
+# CHECK-SAME: vector.shuffle(load([load(rcx)] : vector<16xf32>), bitcast(load(zmm29))
+# CHECK-SAME: bitcast(load(zmm30)) : vector<32xbf16>
+62 62 17 47 72 31
+
+# CHECK: vector.shuffle(vector.broadcast(load([load(rcx)] : f32)) : vector<16xf32>
+# CHECK-SAME: 0.0 : vector<32xbf16>
+62 62 17 d7 72 31
