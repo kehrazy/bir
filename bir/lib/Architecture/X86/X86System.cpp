@@ -52,6 +52,44 @@ Instruction *X86::Lifter::liftMSR(bool write, bool user) {
   return store;
 }
 
+/// RCX is both the selection mask and the restart state. Retire the
+/// lowest selected entry only after the entire transfer has succeeded.
+Instruction *X86::Lifter::liftMSRList() {
+  const X86 &arch = *inst.arch;
+  auto word = b.getI64Type();
+  Value indices = b.load(arch.rsi);
+  Value values = b.load(arch.rdi);
+  Value aligned = b.eq(b.bitAnd(b.bitOr(indices, values), b.constant(word, 7)),
+                       b.constant(word, 0));
+  Value privileged = b.eq(getPrivilegeLevel(), b.constant(b.getI2Type(), 0));
+  return guardTransfer(b.bitAnd(privileged, aligned), [&] {
+    b.create<scf::While>(
+        [&](OpBuilder &, Location) {
+          b.create<scf::Condition>(
+              b.ult(b.constant(word, 0), b.load(arch.rcx)));
+        },
+        [&](OpBuilder &, Location) {
+          Value pending = b.load(arch.rcx);
+          Value offset = b.mul(b.cttz(pending), 8);
+          Value number = b.load(b.deref(word, b.add(indices, offset)));
+          Value valid = b.ult(number, b.constant(word, uint64_t(1) << 32));
+          guardTransfer(valid, [&] {
+            Value msr = b.create<x86::MSR>(RefType::get(word),
+                                           b.trunc(b.getI32Type(), number));
+            Value data = b.deref(word, b.add(values, offset));
+            if (inst.getIClass() == XED_ICLASS_WRMSRLIST) {
+              auto store = b.store(msr, b.load(data));
+              store->setAttr("x86.ordering",
+                             b.getAttr<x86::NonSerializingAttr>());
+            } else {
+              b.store(data, b.load(msr));
+            }
+            b.store(arch.rcx, b.bitAnd(pending, b.sub(pending, 1)));
+          });
+        });
+  });
+}
+
 Instruction *X86::Lifter::liftMachineStatus() {
   Value cr0 = inst.arch->cr0, old = b.load(cr0);
   Type type = cr0.getType();

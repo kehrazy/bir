@@ -6513,6 +6513,9 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_BNDCU:
   case XED_ICLASS_BNDCN:
     return liftBoundCheck();
+  case XED_ICLASS_RDMSRLIST:
+  case XED_ICLASS_WRMSRLIST:
+    return liftMSRList();
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));
