@@ -10,6 +10,7 @@
 #include "bir/Dialect/SCF/IR/SCFOps.h"
 #include "bir/Dialect/Vector/IR/VectorOps.h"
 #include "bir/IR/BuiltinOps.h"
+#include "llvm/ADT/Sequence.h"
 
 using namespace bir;
 
@@ -423,4 +424,27 @@ Instruction *X86::Lifter::liftTileHalfProduct(FloatType element) {
     setFlushToZeroEnvironment(result);
     return result;
   });
+}
+
+/// In both formats the left vector has sixteen rows. For FP64 it
+/// occupies a register pair, and each tile row has only eight columns.
+Instruction *X86::Lifter::liftTileOuterProduct(FloatType element) {
+  int64_t cols = 512 / element.getWidth();
+  auto type = b.getVectorType({16, cols}, element);
+  auto row = b.getVectorType({cols}, element);
+  Value x = readOperand(1);
+  if (cols == 8) {
+    auto indices = llvm::to_vector_of<int64_t>(llvm::seq(16));
+    x = b.create<vector::Shuffle>(b.bitcast(row, x),
+                                  b.bitcast(row, readOperand(2)), indices);
+  }
+  Value column = b.bitcast(b.getVectorType({16, 1}, element), x);
+  Value y = b.bitcast(row, readOperand(operands.inputs.size() - 1));
+  Value acc = b.bitcast(type, readOperand(0));
+  Value result =
+      b.fma(b.create<vector::Broadcast>(type, column),
+            b.create<vector::Broadcast>(type, y), acc, getRoundingMode());
+  setFloatEnvironment(result);
+  Value tile = getStorage(operands.outputs.front());
+  return b.store(tile, b.bitcast(tile.getType(), result));
 }

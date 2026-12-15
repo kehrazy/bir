@@ -1,0 +1,19 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# CHECK: tmm1 = bitcast(fma(vector.broadcast(bitcast(load(zmm2)) : vector<16x1xf32>)
+# CHECK-SAME: vector.broadcast(bitcast(load(zmm3)) : vector<16xf32>)
+# CHECK-SAME: bitcast(load(tmm1)) : vector<16x16xf32>, trunc(load(mxcsr) u>> 13)
+62 f2 64 48 48 ca
+
+# The FP64 left operand is the pair zmm2:zmm3.
+# CHECK-NEXT: tmm1 = bitcast(fma(
+# CHECK-SAME: vector.shuffle(bitcast(load(zmm2)) : vector<8xf64>, bitcast(load(zmm3)) : vector<8xf64>)
+# CHECK-SAME: vector<16x1xf64>) : vector<16x8xf64>
+# CHECK-SAME: vector.broadcast(bitcast(load(zmm5)) : vector<8xf64>)
+# CHECK-SAME: bitcast(load(tmm1)) : vector<16x8xf64>
+62 f2 d7 48 48 ca
+
+# Embedded rounding overrides MXCSR.
+# CHECK-NEXT: tmm1 =
+# CHECK-SAME: -1 : i2) : vector<16x16xf32> {x86.sae}
+62 f2 64 78 48 ca

@@ -3481,6 +3481,10 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_TCMMIMFP16PS:
   case XED_ICLASS_TCMMRLFP16PS:
     return liftTileHalfProduct(b.getF16Type());
+  case XED_ICLASS_TOP1PD:
+    return liftTileOuterProduct(b.getF64Type());
+  case XED_ICLASS_TOP1PS:
+    return liftTileOuterProduct(b.getF32Type());
   case XED_ICLASS_TILEZERO:
     return liftTileZero();
   case XED_ICLASS_TILELOADD:

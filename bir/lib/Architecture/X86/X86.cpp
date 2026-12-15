@@ -830,14 +830,20 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
         }
         continue;
       }
-      // MULTISOURCE4 encodes one aligned group in the VEX.vvvv field.
-      // The low two bits never select a different starting register.
-      if (kind == XED_OPERAND_REG2 &&
-          xed_decoded_inst_get_attribute(xed, XED_ATTRIBUTE_MULTISOURCE4)) {
+      // XED rejects odd register pairs. Four-register groups ignore
+      // the low two bits of the encoded source register.
+      bool pair =
+          kind == XED_OPERAND_REG1 &&
+          xed_decoded_inst_get_attribute(xed, XED_ATTRIBUTE_MULTISOURCE2);
+      bool group =
+          kind == XED_OPERAND_REG2 &&
+          xed_decoded_inst_get_attribute(xed, XED_ATTRIBUTE_MULTISOURCE4);
+      if (pair || group) {
         unsigned first = xed_reg_class(reg) == XED_REG_CLASS_XMM ? XED_REG_XMM0
                                                                  : XED_REG_ZMM0;
-        unsigned base = first + ((reg - first) & ~3u);
-        for (unsigned j = 0; j < 4; ++j)
+        unsigned count = pair ? 2 : 4;
+        unsigned base = first + llvm::alignDown(reg - first, count);
+        for (unsigned j = 0; j < count; ++j)
           inputs.emplace_back(
               getInput(inst.arch, static_cast<xed_reg_enum_t>(base + j)));
         continue;

@@ -34,6 +34,7 @@ private:
   Instruction *
   liftTileMultiply(llvm::function_ref<Value(Value, Value, Value)> multiply);
   Instruction *liftTileHalfProduct(FloatType element);
+  Instruction *liftTileOuterProduct(FloatType element);
   Instruction *liftTileZero();
   Value getTileField(Value config, unsigned byte, unsigned width);
   std::pair<Value, Value> getTileShape(Value config, Value tile);
