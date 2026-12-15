@@ -1091,6 +1091,75 @@ Instruction *X86::Lifter::liftBiasedFP4() {
   return writeOperand(0, b.bitcast(operands.vectorType, nibbles));
 }
 
+/// Biased rounding adds bits from the first source to the significand of
+/// the second. Carry can change both the exponent and the subnormal shift.
+Instruction *X86::Lifter::liftBiasedFP8(bool saturate) {
+  FloatType from = operands.conversionSource, to = operands.conversionResult;
+  Value input = readNarrowingInput(from, to, /*pair=*/false);
+  auto words = cast<VectorType>(getIntSameWidth(input.getType()));
+  Type bytes = getIntSameWidth(operands.vectorType);
+  auto c = [&](int64_t n) -> Value { return b.constant(words, n); };
+  bool half = from == b.getF16Type();
+  bool bf16 = isBFloat(from);
+  bool e5 = to == b.getF8E5M2Type();
+  unsigned srcBits = APFloat::semanticsPrecision(from.getFloatSemantics()) - 1;
+  unsigned dstBits = e5 ? 2 : 3;
+  unsigned discarded = srcBits - dstBits;
+  int hidden = 1 << srcBits;
+  Value raw = b.bitcast(words, input);
+  Value sign = b.bitAnd(b.lshr(raw, c(from.getWidth() - 8)), c(0x80));
+  Value fraction = b.bitAnd(raw, c(hidden - 1));
+  Value exp = b.bitAnd(b.lshr(raw, c(srcBits)), c(half ? 31 : 255));
+  if (half && e5) {
+    // FP16 subnormals can reach E5M2. Normalize before adding the bias
+    // so that it applies relative to the leading one, even below 2^-14.
+    Value shift = b.sub(b.ctlz(fraction), c(5));
+    Value subnormal = b.eq(exp, c(0));
+    exp = b.select(subnormal, b.sub(c(1), shift), exp);
+    Value normalized = b.bitAnd(b.shl(fraction, shift), c(hidden - 1));
+    fraction = b.select(subnormal, normalized, fraction);
+  }
+  if (int delta = (half ? 15 : 127) - (e5 ? 15 : 7))
+    exp = b.sub(exp, c(delta));
+  Value bias = readOperand(0, words);
+  if (bf16) {
+    bias = b.sext(words, b.trunc(bytes, bias));
+  } else if (half) {
+    bias = b.bitAnd(bias, c(255));
+    if (!e5)
+      bias = b.lshr(bias, c(1));
+  } else {
+    bias = b.bitAnd(bias, c((1 << discarded) - 1));
+  }
+
+  Value sum = b.add(fraction, bias);
+  Value carry = b.ult(c(hidden - 1), sum);
+  Value biasedExp = b.add(exp, b.zext(words, carry));
+  // BF16 uses a signed byte and resets the fraction on exponent carry.
+  Value biased = bf16 ? Value(b.select(carry, c(0), sum))
+                      : Value(b.bitAnd(sum, c(hidden - 1)));
+  Value normal =
+      b.bitOr(b.shl(biasedExp, c(dstBits)), b.lshr(biased, c(discarded)));
+  Value limit = c(e5 ? (saturate ? 0x7b : 0x7c) : (saturate ? 0x7e : 0x7f));
+  Value magnitude = b.minui(normal, limit);
+  Value small = c(0);
+  if (half || (!bf16 && e5)) {
+    // Truncate the implicit leading bit along with the fraction. Cap the
+    // count one bit beyond the significand for inputs that round to zero.
+    Value shift = b.minui(b.sub(c(discarded + 1), biasedExp), c(srcBits + 1));
+    small = b.lshr(b.bitOr(biased, c(hidden)), shift);
+  }
+  Value underflow = b.slt(bf16 ? exp : biasedExp, c(1));
+  magnitude = b.select(underflow, small, magnitude);
+  // E5M2 quiets NaNs and retains one payload bit for FP16 and FP32.
+  Value nan = c(e5 ? 0x7e : 0x7f);
+  if (e5 && !bf16)
+    nan = b.bitOr(nan, b.bitAnd(b.lshr(raw, c(discarded)), c(1)));
+  magnitude = b.select(b.isFPClass(input, llvm::fcNan), nan, magnitude);
+  Value result = b.trunc(bytes, b.bitOr(sign, magnitude));
+  return writeOperand(0, b.bitcast(operands.vectorType, result));
+}
+
 Instruction *X86::Lifter::liftNarrowFloat(bool saturate, bool roundToOdd) {
   FloatType from = operands.conversionSource, to = operands.conversionResult;
   Value input = readNarrowingInput(from, to, operands.inputs.size() == 2);
@@ -3568,6 +3637,20 @@ FailureOr<Instruction *> X86::Lifter::lift() {
           }
         })
         .getInstruction();
+  case XED_ICLASS_VCVTBIASBF162BF8:
+  case XED_ICLASS_VCVTBIASBF162HF8:
+  case XED_ICLASS_VCVTBIASPH2BF8:
+  case XED_ICLASS_VCVTBIASPH2HF8:
+  case XED_ICLASS_VCVTBIASPS2BF8:
+  case XED_ICLASS_VCVTBIASPS2HF8:
+    return liftBiasedFP8(/*saturate=*/false);
+  case XED_ICLASS_VCVTBIASBF162BF8S:
+  case XED_ICLASS_VCVTBIASBF162HF8S:
+  case XED_ICLASS_VCVTBIASPH2BF8S:
+  case XED_ICLASS_VCVTBIASPH2HF8S:
+  case XED_ICLASS_VCVTBIASPS2BF8S:
+  case XED_ICLASS_VCVTBIASPS2HF8S:
+    return liftBiasedFP8(/*saturate=*/true);
   case XED_ICLASS_VCVTBIASBF162BF4S:
   case XED_ICLASS_VCVTBIASPH2BF4S:
     return liftBiasedFP4();

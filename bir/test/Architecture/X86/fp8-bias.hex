@@ -1,0 +1,69 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# BF16 uses a signed byte bias. Saturation changes the maximum encoding.
+# CHECK: xmm0 = zext(
+# CHECK-SAME: - 112 s< 1, 0 : vector<8xi16>
+# CHECK-SAME: sext(trunc(bitcast(load(xmm1)) : vector<8xi16>) : vector<8xi8>
+# CHECK-SAME: u>> 5, 124 : vector<8xi16>
+# CHECK-SAME: vector<8xf8E5M2>
+62 f2 f4 08 74 c2
+# CHECK-NEXT: ymm0 = bitcast(select(
+# CHECK-SAME: load([load(rax)] : vector<32xbf16>)
+# CHECK-SAME: u>> 5, 123 : vector<32xi16>
+# CHECK-SAME: 0.0 : vector<32xf8E5M2>
+62 f5 f4 ca 74 00
+# CHECK-NEXT: xmm0 = bitcast(
+# CHECK-SAME: vector.broadcast(load([load(rax)] : bf16))
+# CHECK-SAME: - 120 s< 1
+# CHECK-SAME: u>> 4, 127 : vector<16xi16>
+# CHECK-SAME: vector<16xf8E4M3FN>
+62 f5 f4 38 18 00
+# CHECK-NEXT: ymm0 = bitcast(select(
+# CHECK-SAME: load(k1)
+# CHECK-SAME: u>> 4, 126 : vector<32xi16>
+# CHECK-SAME: bitcast(load(ymm0))
+62 f5 f4 49 1b c2
+
+# FP16 normalizes subnormal BF8 inputs and aligns the bias to the HF8 fraction.
+# CHECK: xmm0 = zext(
+# CHECK-SAME: u>> 8 & 1
+# CHECK-SAME: ctlz(
+# CHECK-SAME: & 1023) - 5
+# CHECK-SAME: bitcast(load(xmm1)) : vector<8xi16> & 255
+# CHECK-SAME: u>> 8, 124 : vector<8xi16>
+62 f2 74 08 74 c2
+# CHECK-NEXT: ymm0 = bitcast(select(
+# CHECK-SAME: ctlz(
+# CHECK-SAME: u>> 8, 123 : vector<32xi16>
+62 f5 74 ca 74 00
+# CHECK-NEXT: xmm0 = bitcast(
+# CHECK-SAME: vector.broadcast(load([load(rax)] : f16))
+# CHECK-SAME: & 255) u>> 1
+# CHECK-SAME: u>> 7, 127 : vector<16xi16>
+62 f5 74 38 18 00
+# CHECK-NEXT: ymm0 = bitcast(select(
+# CHECK-SAME: & 255) u>> 1
+# CHECK-SAME: u>> 7, 126 : vector<32xi16>
+62 f5 74 49 1b c2
+
+# FP32 consumes 21 bits of bias for BF8 and 20 for HF8.
+# CHECK: xmm0 = zext(
+# CHECK-SAME: u>> 21 & 1
+# CHECK-SAME: & 2097151
+# CHECK-SAME: u>> 21, 124 : vector<4xi32>
+62 f5 74 08 39 c2
+# CHECK-NEXT: xmm0 = bitcast(select(
+# CHECK-SAME: vector.maskedload([load(rax)] : vector<16xf32>
+# CHECK-SAME: & 2097151
+# CHECK-SAME: u>> 21, 123 : vector<16xi32>
+62 f5 74 ca 3b 00
+# CHECK-NEXT: xmm0 = zext(
+# CHECK-SAME: & 1048575
+# CHECK-SAME: s< 1, 0 : vector<8xi32>
+# CHECK-SAME: u>> 20, 127 : vector<8xi32>
+62 f5 74 38 38 00
+# CHECK-NEXT: xmm0 = bitcast(select(
+# CHECK-SAME: & 1048575
+# CHECK-SAME: u>> 20, 126 : vector<16xi32>
+# CHECK-SAME: bitcast(load(xmm0))
+62 f5 74 49 3a c2
