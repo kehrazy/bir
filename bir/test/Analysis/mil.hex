@@ -1,6 +1,7 @@
 # RUN: bir-lift --arch=x86 --x86-mode=long64 --base-address=4096 --hex --view=mil --arg=edi %s | FileCheck %s
 # RUN: bir-lift --arch=x86 --x86-mode=long64 --base-address=4096 --hex --view=mil --arg=esi,edi %s | FileCheck %s --check-prefix=ORDER
 # RUN: echo '83 c0 01 75 fb' | bir-lift --arch=x86 --x86-mode=long64 --base-address=4096 --hex --view=mil | FileCheck %s --check-prefix=LOOP
+# RUN: echo '83 04 24 01 8b 0c 24' | bir-lift --arch=x86 --x86-mode=long64 --base-address=4096 --hex --view=mil | FileCheck %s --check-prefix=UPDATE
 # RUN: echo '89 04 24 66 8b 44 24 02 89 44 24 04' | bir-lift --arch=x86 --x86-mode=long64 --base-address=4096 --hex --view=mil | FileCheck %s --check-prefix=OVERLAP
 # RUN: echo '89 04 24 e8 00 00 00 00 8b 04 24' | bir-lift --arch=x86 --x86-mode=long64 --base-address=4096 --hex --view=mil | FileCheck %s --check-prefix=CALL
 # RUN: echo '13 01 01 ff 23 24 a1 00 83 25 81 00' | bir-lift --arch=riscv --riscv-isa=rv64i --base-address=4096 --hex --view=mil --arg=a0 | FileCheck %s --check-prefix=RISCV
@@ -24,6 +25,10 @@
 # LOOP-NEXT: 0x1000 t1 = (t0 + 1
 # LOOP-NEXT: 0x1003 scf.if(t1 == 0 ^ 1)
 # LOOP: -> ^bb0(t1)
+
+# The load operand and the store result bind to the same stack object.
+# UPDATE: 0x1000 local0 = (local0 + 1
+# UPDATE-NEXT: 0x1004 t0 = local0
 
 # OVERLAP: mem.1 = store(mem.0, [rsp.0] : i32, eax.0)
 # OVERLAP-NEXT: 0x1003 t0 = load(mem.1, [rsp.0 + 2] : i16)

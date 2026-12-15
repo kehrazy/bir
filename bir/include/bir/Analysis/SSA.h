@@ -84,13 +84,16 @@ public:
   ArrayRef<SSAAccess> getAccesses() const;
 
   ArrayRef<SSAOperand> getOpOperands() const;
+  const SSAOperand &getOpOperand(unsigned index) const {
+    return getOpOperands()[index];
+  }
   SSAOperandRange getOperands() const {
     auto operands = getOpOperands();
     return SSAOperandRange(operands.data(), operands.size());
   }
   unsigned getNumOperands() const { return getOpOperands().size(); }
   SSAValue getOperand(unsigned index) const {
-    return getOpOperands()[index].get();
+    return getOpOperand(index).get();
   }
   ArrayRef<SSAOpResult> getResults() const;
   unsigned getNumResults() const { return getResults().size(); }

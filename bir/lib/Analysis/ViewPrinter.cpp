@@ -83,8 +83,8 @@ void ViewPrinter::printExpression(Value value) {
       printName(def);
       return true;
     }
-    if (mil) {
-      if (auto *local = mil->getLocal(source)) {
+    if (mil && view.getNumOperands() == 1) {
+      if (auto *local = view.getMIL().getOperand(0)) {
         local->printAsOperand(os);
         return true;
       }
@@ -108,18 +108,15 @@ void ViewPrinter::printStatement(SSAView view) {
       store && !accesses.empty() &&
       accesses.back().access.getKind() == StorageAccess::Write &&
       accesses.back().access.getReference() == store.getDestination()) {
-    if (mil) {
-      if (auto *local = mil->getLocal(store.getDestination())) {
-        local->printAsOperand(os);
-        os << " = ";
-        printExpression(store.getSource());
-        return;
-      }
-    }
     const auto &write = accesses.back();
-    printName(write.output);
+    auto *binding =
+        mil ? view.getMIL().getResult(view.getNumResults() - 1) : nullptr;
+    if (binding)
+      binding->printAsOperand(os);
+    else
+      printName(write.output);
     os << " = ";
-    if (write.input) {
+    if (write.input && !binding) {
       os << "store(";
       printName(write.input);
       os << ", ";
@@ -127,7 +124,7 @@ void ViewPrinter::printStatement(SSAView view) {
       os << ", ";
     }
     printExpression(store.getSource());
-    if (write.input)
+    if (write.input && !binding)
       os << ')';
     return;
   }

@@ -66,11 +66,14 @@ public:
   Instruction *getIL() const { return op; }
   SSAView getSSA() const { return op->getSSA(); }
   const MILInfo &getInfo() const;
-  const Variable *getOperand(unsigned index) const {
-    return getInfo().getVariable(getSSA().getOperand(index));
-  }
-  const Variable *getResult(unsigned index) const {
-    return getInfo().getVariable(getSSA().getResult(index));
+  /// Look up the binding for a storage read or write. The memory input of
+  /// a store orders it after earlier effects and does not read the local.
+  const Variable *getOperand(unsigned index) const;
+  const Variable *getResult(unsigned index) const;
+
+  /// Expression results use the original IL result numbering.
+  const Variable *getTemporary(unsigned index) const {
+    return getInfo().getTemporary(op->getResult(index));
   }
   ArrayRef<SSAAccess> getAccesses() const { return getSSA().getAccesses(); }
 

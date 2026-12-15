@@ -97,6 +97,26 @@ MILView::operator bool() const {
   return op && getSSA() && getSSA().getInfo().mil;
 }
 
+const Variable *MILView::getOperand(unsigned index) const {
+  const SSAOperand &operand = getSSA().getOpOperand(index);
+  if (!operand.get().isMemory())
+    return getInfo().getVariable(operand.get());
+  const auto &access = operand.getAccess()->access;
+  return access.getKind() == StorageAccess::Read
+             ? getInfo().getLocal(access.getReference())
+             : nullptr;
+}
+
+const Variable *MILView::getResult(unsigned index) const {
+  auto result = getSSA().getResult(index);
+  if (!result.isMemory())
+    return getInfo().getVariable(result);
+  const auto &access = result.getAccess().access;
+  return access.getKind() == StorageAccess::Write
+             ? getInfo().getLocal(access.getReference())
+             : nullptr;
+}
+
 const MILInfo &MILView::getInfo() const {
   assert(*this && "expected an attached MIL view");
   return *getSSA().getInfo().mil;

@@ -93,6 +93,9 @@ LogicalResult checkAnalysis(Block &block, BIRContext &context) {
           if (inputs != view.getSSA().getNumOperands() ||
               outputs != view.getSSA().getNumResults())
             return op->emitOpError("missing storage effect");
+          for (auto [i, result] : llvm::enumerate(op->getResults()))
+            if (view.getTemporary(i) != mil.getTemporary(result))
+              return op->emitOpError("invalid temporary binding");
           for (auto result : view.getSSA().getResults()) {
             auto *var = view.getResult(result.getResultNumber());
             if (var && (var->definition != result ||
