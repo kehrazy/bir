@@ -202,6 +202,7 @@ ControlFlow X86::DecodedInstruction::getControlFlow() const {
       return ControlFlow::getTrap();
     return ControlFlow::getFallThrough();
   case XED_ICLASS_PBNDKB:
+  case XED_ICLASS_PCONFIG:
   case XED_ICLASS_BOUND:
   case XED_ICLASS_VMRUN:
   case XED_ICLASS_VMLOAD:

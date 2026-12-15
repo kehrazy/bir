@@ -1377,6 +1377,42 @@ def X86_BindKey : X86_Op<"bind_key"> {
   }];
 }
 
+def X86_PlatformKeys : Resource<"::bir::x86::PlatformKeysResource">;
+
+class X86_ProgramKeyOp<string name> : X86_Op<name, [
+    MemoryEffects<[MemWrite<X86_PlatformKeys>]>]> {
+  let results = (outs Bits<64>:$status);
+}
+
+def X86_ProgramKey : X86_ProgramKeyOp<"program_key"> {
+  let summary = "Program the memory or storage encryption key table";
+  let description = [{
+    Check the key ID, active algorithm and target against the platform
+    configuration. Commands 0 and 1 supply key material directly or as
+    entropy. Memory encryption also permits reverting to the default
+    key (2) or disabling encryption (3). Return zero on success or a
+    platform status code on failure. Invalid parameters raise #GP.
+  }];
+  let arguments = (ins Bits<1>:$storage, Bits<16>:$keyID,
+                       Bits<2>:$command, Bits<16>:$algorithm,
+                       Bits<512>:$data, Bits<512>:$tweak);
+  let assemblyFormat = [{
+    `(` $storage `,` $keyID `,` $command `,` $algorithm `,` $data `,` $tweak `)` attr-dict
+  }];
+}
+
+def X86_ProgramBoundKey : X86_ProgramKeyOp<"program_bound_key"> {
+  let summary = "Install a platform-bound key in the storage key table";
+  let description = [{
+    Validate the key ID and the selected storage algorithm, authenticate
+    the bind structure and unwrap the data and tweak keys. Report the
+    platform status without exposing the plaintext. Reserved fields in
+    the bind structure cause #GP.
+  }];
+  let arguments = (ins Bits<16>:$keyID, Bits<16>:$algorithm, Bits<2048>:$bound);
+  let assemblyFormat = "`(` $keyID `,` $algorithm `,` $bound `)` attr-dict";
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",

@@ -1,0 +1,23 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s --check-prefix=LONG
+# RUN: bir-lift --mode=legacy32 --hex %s | bir-opt --arch=x86 --mode=legacy32 --verify-roundtrip | FileCheck %s --check-prefix=LEGACY
+
+
+# The wrapped form uses RBX for control and RCX for the bind buffer.
+# LONG: if (load(eax) == 2)
+# LONG: rax = x86.program_bound_key(trunc(load(rbx)) : i16, trunc(load(rbx) u>> 24) : i16, load([load(rcx)] : i2048))
+# LONG-NEXT: rflags =
+# LONG-SAME: zext(0 : i64 u< load(rax)) : i64 << 6
+
+# The other leaves take a 256-byte aligned programming structure.
+# LONG: if ((load(rbx) & 255) == 0 & load(eax) u< 2)
+# LONG: rax = x86.program_key(trunc(load(eax)) : i1, load([load(rbx)] : i16)
+# LONG-SAME: load([load(rbx) + 64] : i512), load([load(rbx) + 128] : i512)
+# LONG: trap 13
+# LONG: trap 6
+
+# Only memory encryption is available outside long mode.
+# LEGACY: if ((load(dsbase) + load(ebx) & 255) == 0 & load(eax) u< 1)
+# LEGACY: eax = trunc(x86.program_key(
+# LEGACY-SAME: load([load(dsbase) + load(ebx)] : i16)
+# LEGACY-NEXT: rflags = {{.*}}zext(0 : i32 u< load(eax)) : i64 << 6
+0f 01 c5

@@ -1456,3 +1456,66 @@ Instruction *X86::Lifter::liftBindKey() {
     });
   });
 }
+
+Instruction *X86::Lifter::liftPlatformConfig() {
+  const X86 &arch = *inst.arch;
+  auto word = b.getI32Type();
+  auto wide = b.getI64Type();
+  Value leaf = b.load(arch.eax);
+  Value privileged = b.eq(getPrivilegeLevel(), b.constant(b.getI2Type(), 0));
+  return guardFeature(privileged, [&] {
+    auto program = [&] {
+      Value address = b.load(arch.is64Bit() ? arch.rbx : arch.ebx);
+      if (arch.dsbase)
+        address = b.add(b.load(arch.dsbase), address);
+      auto type = address.getType();
+      Value low = b.bitAnd(address, b.constant(type, 255));
+      Value aligned = b.eq(low, b.constant(type, 0));
+      Value supported = b.ult(leaf, b.constant(word, arch.is64Bit() ? 2 : 1));
+      guardTransfer(b.bitAnd(aligned, supported), [&] {
+        Value id = b.load(b.deref(b.getI16Type(), address));
+        Value control = b.load(b.deref(word, b.add(address, 2)));
+        Value storage = b.trunc(b.getI1Type(), leaf);
+        // Storage keys support only the direct and random commands.
+        Value mask = b.select(storage, b.constant(word, 0xff0000fe),
+                              b.constant(word, 0xff0000fc));
+        Value valid = b.eq(b.bitAnd(control, mask), b.constant(word, 0));
+        guardTransfer(valid, [&] {
+          auto key = b.getIntegerType(512);
+          Value command = b.trunc(b.getI2Type(), control);
+          Value algorithm =
+              b.trunc(b.getI16Type(), b.lshr(control, b.constant(word, 8)));
+          Value data = b.load(b.deref(key, b.add(address, 64)));
+          Value tweak = b.load(b.deref(key, b.add(address, 128)));
+          Value status = b.create<x86::ProgramKey>(wide, storage, id, command,
+                                                   algorithm, data, tweak);
+          if (!arch.is64Bit())
+            status = b.trunc(word, status);
+          writePlatformStatus(status);
+        });
+      });
+    };
+    if (!arch.is64Bit())
+      return program();
+
+    // The wrapped-key leaf moves the control word into RBX and names
+    // the bind structure through RCX instead of the usual RBX pointer.
+    b.create<scf::If>(
+        b.eq(leaf, b.constant(word, 2)),
+        [&](OpBuilder &, Location) {
+          Value control = b.load(arch.rbx);
+          Value address = b.load(arch.rcx);
+          Value reserved = b.bitAnd(control, b.constant(wide, 0xff0000));
+          Value low = b.bitAnd(address, b.constant(wide, 255));
+          guardTransfer(b.eq(b.bitOr(reserved, low), b.constant(wide, 0)), [&] {
+            Value id = b.trunc(b.getI16Type(), control);
+            Value algorithm =
+                b.trunc(b.getI16Type(), b.lshr(control, b.constant(wide, 24)));
+            Value bound = b.load(b.deref(b.getIntegerType(2048), address));
+            writePlatformStatus(
+                b.create<x86::ProgramBoundKey>(wide, id, algorithm, bound));
+          });
+        },
+        [&](OpBuilder &, Location) { program(); });
+  });
+}

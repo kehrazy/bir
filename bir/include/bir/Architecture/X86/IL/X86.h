@@ -20,6 +20,11 @@ struct WrappingKeyResource : SideEffects::Resource::Base<WrappingKeyResource> {
 struct PadLockKeyResource : SideEffects::Resource::Base<PadLockKeyResource> {
   StringRef getName() const final { return "X86::PadLockKey"; }
 };
+/// Processor-managed memory and storage encryption key tables.
+struct PlatformKeysResource
+    : SideEffects::Resource::Base<PlatformKeysResource> {
+  StringRef getName() const final { return "X86::PlatformKeys"; }
+};
 } // namespace bir::x86
 
 #define GET_ATTRDEF_CLASSES
