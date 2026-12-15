@@ -1517,6 +1517,93 @@ def X86_SetEnclaveContext : X86_Op<"set_enclave_context"> {
   let assemblyFormat = "`(` $secs `,` $context `)` attr-dict";
 }
 
+def X86_CreateReport : X86_Op<"create_report"> {
+  let summary = "Produce an enclave report authenticated for another enclave";
+  let arguments = (ins Arg<X86_ByteRef, "target identity", [MemRead]>:$target,
+                       Arg<X86_ByteRef, "report data", [MemRead]>:$data,
+                       Arg<X86_ByteRef, "report", [MemWrite]>:$dest);
+  let assemblyFormat = "$target `,` $data `into` $dest attr-dict";
+}
+
+def X86_GetEnclaveKey : X86_Op<"get_enclave_key"> {
+  let summary = "Derive an enclave key from a key request";
+  let description = [{
+    Check the requested policy, versions and attributes against the
+    running enclave. Write the 128-bit key only on success and return
+    the SGX status.
+  }];
+  let arguments = (ins Arg<X86_ByteRef, "key request", [MemRead]>:$request,
+                       Arg<X86_ByteRef, "key buffer", [MemWrite]>:$dest);
+  let results = (outs Bits<32>:$status);
+  let assemblyFormat = "`(` $request `into` $dest `)` attr-dict";
+}
+
+class X86_EnclaveTransfer<string name> : X86_Op<name, [
+    DeclareOpInterfaceMethods<ControlFlowInterface>,
+    MemoryEffects<[MemRead, MemWrite]>]>;
+
+def X86_EnterEnclave : X86_EnclaveTransfer<"enter_enclave"> {
+  let summary = "Enter an enclave through a thread control structure";
+  let description = [{
+    Validate and acquire the TCS, save the asynchronous exit pointer
+    and enter the enclave at its base plus OENTRY. Supply the frame
+    index in the accumulator and the continuation in the count register.
+  }];
+  let arguments = (ins X86_ByteRef:$tcs, X86_Address:$aep, X86_Address:$continuation);
+  let assemblyFormat = "$tcs `,` $aep `return_to` $continuation attr-dict";
+}
+
+def X86_ResumeEnclave : X86_EnclaveTransfer<"resume_enclave"> {
+  let summary = "Restore the interrupted enclave thread from its state save area";
+  let arguments = (ins X86_ByteRef:$tcs, X86_Address:$aep);
+  let assemblyFormat = "$tcs `,` $aep attr-dict";
+}
+
+def X86_ExitEnclave : X86_EnclaveTransfer<"exit_enclave"> {
+  let summary = "Leave enclave mode and transfer to the supplied outside address";
+  let description = [{
+    Release the TCS, restore the saved segment and extended control
+    state and return the asynchronous exit pointer in the count register.
+    The stack pointer remains under software control.
+  }];
+  let arguments = (ins X86_Address:$target);
+  let assemblyFormat = "$target attr-dict";
+}
+
+def X86_AcceptPage : X86_Op<"accept_page"> {
+  let summary = "Accept a pending change to an enclave page";
+  let description = [{
+    Match SECINFO against the pending EPC metadata. The copy form
+    initializes a new regular page from another enclave page before
+    accepting it. On failure return the SGX status without copying.
+  }];
+  let arguments = (ins Arg<X86_ByteRef, "SECINFO", [MemRead]>:$info,
+                       Arg<X86_ByteRef, "destination", [MemRead, MemWrite]>:$page,
+                       Arg<Optional<X86_ByteRef>, "source", [MemRead]>:$source);
+  let results = (outs Bits<32>:$status);
+  let assemblyFormat = "`(` $info `,` $page (`from` $source^)? `)` attr-dict";
+}
+
+def X86_ExtendPagePermissions : X86_Op<"extend_page_permissions"> {
+  let summary = "Add SECINFO permissions to a regular enclave page";
+  let arguments = (ins Arg<X86_ByteRef, "SECINFO", [MemRead]>:$info,
+                       Arg<X86_ByteRef, "EPC page", [MemRead, MemWrite]>:$page);
+  let assemblyFormat = "$info `,` $page attr-dict";
+}
+
+def X86_VerifyReport : X86_Op<"verify_report"> {
+  let summary = "Check the CPU security version and MAC of a TD report";
+  let arguments = (ins Arg<X86_ByteRef, "report MAC structure", [MemRead]>:$report);
+  let results = (outs Bits<32>:$status);
+  let assemblyFormat = "`(` $report `)` attr-dict";
+}
+
+def X86_PopEnclaveFrame : X86_Op<"pop_enclave_frame", [
+    MemoryEffects<[MemRead, MemWrite]>]> {
+  let summary = "Decrement the active thread's state save area frame index";
+  let assemblyFormat = "attr-dict";
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",

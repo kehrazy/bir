@@ -58,6 +58,18 @@ static std::optional<uint64_t> getFarTarget(Value selector, Value offset,
   return static_cast<uint32_t>((*segment << 4) + *ip);
 }
 
+ControlFlow x86::EnterEnclave::getControlFlow() {
+  return ControlFlow::getCall(std::nullopt);
+}
+
+ControlFlow x86::ResumeEnclave::getControlFlow() {
+  return ControlFlow::getJump();
+}
+
+ControlFlow x86::ExitEnclave::getControlFlow() {
+  return ControlFlow::getJump(getConstantBits(getTarget()));
+}
+
 ControlFlow x86::EnterAC::getControlFlow() {
   return ControlFlow::getCall(std::nullopt);
 }

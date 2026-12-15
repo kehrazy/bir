@@ -1,0 +1,37 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s --check-prefix=LONG
+# RUN: bir-lift --mode=legacy32 --hex %s | bir-opt --arch=x86 --mode=legacy32 --verify-roundtrip | FileCheck %s --check-prefix=LEGACY
+
+
+# CR0.TS faults before reading the SGX feature-control MSR.
+# LONG: if (trunc(load(cr0) u>> 3) : i1)
+# LONG-NEXT: trap 7
+# LONG: load(x86.msr(58 : i32) : ref<i64>)
+# LONG: index_switch(load(eax))
+# LONG: x86.create_report [load(rbx)] : i8, [load(rcx)] : i8 into [load(rdx)] : i8
+# LONG: x86.get_enclave_key([load(rbx)] : i8 into [load(rcx)] : i8)
+
+# Only entry and resume originate outside an enclave.
+# LONG: case 2
+# LONG-NEXT: if (load(enclave) == 0)
+# LONG-NEXT: x86.enter_enclave [load(rbx)] : i8, load(rcx) return_to 3 : i64
+# LONG: case 3
+# LONG-NEXT: if (load(enclave) == 0)
+# LONG-NEXT: x86.resume_enclave [load(rbx)] : i8, load(rcx)
+# LONG: case 4
+# LONG-NEXT: if (load(enclave) == 1)
+# LONG-NEXT: x86.exit_enclave load(rbx)
+# LEGACY: x86.enter_enclave [load(ebx)] : i8, load(ecx) return_to 3 : i32
+# LEGACY: x86.exit_enclave load(ebx)
+
+# SGX2, report verification and frame management have distinct feature bits.
+# LONG: x86.cpuid(18 : i32, 0 : i32)#0 u>> 1)
+# LONG-NEXT: rax = zext(x86.accept_page([load(rbx)] : i8, [load(rcx)] : i8))
+# LONG: x86.extend_page_permissions
+# LONG: x86.accept_page([load(rbx)] : i8, [load(rcx)] : i8 from [load(rdx)] : i8)
+# LONG: x86.cpuid(18 : i32, 0 : i32)#0 u>> 7)
+# LONG-NEXT: rax = zext(x86.verify_report([load(rbx)] : i8))
+# LONG: x86.cpuid(18 : i32, 0 : i32)#0 u>> 11)
+# LONG-NEXT: x86.pop_enclave_frame
+# LONG: default {
+# LONG-NEXT: trap 13
+0f 01 d7

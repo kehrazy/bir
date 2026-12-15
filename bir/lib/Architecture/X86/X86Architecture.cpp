@@ -24,6 +24,7 @@ X86::X86(BIRContext *context, x86::Mode mode, x86::Features features)
 
   xinuse = addValue("xinuse", IntegerType::get(context, 64));
   pkru = addValue("pkru", IntegerType::get(context, 32));
+  enclave = addValue("enclave", IntegerType::get(context, 1));
   smm = addValue("smm", IntegerType::get(context, 1));
   vmx = addValue("vmx", IntegerType::get(context, 1));
   vmx_nonroot = addValue("vmx_nonroot", IntegerType::get(context, 1));
@@ -96,6 +97,7 @@ Value X86::lookupInput(StringRef name) {
 #include "bir/Architecture/X86/X86Values.def"
       .Case("xinuse", xinuse)
       .Case("pkru", pkru)
+      .Case("enclave", enclave)
       .Case("smm", smm)
       .Case("vmx", vmx)
       .Case("vmx_nonroot", vmx_nonroot)

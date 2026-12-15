@@ -147,6 +147,8 @@ public:
   Value xinuse;
   /// User protection key rights, two bits for each of the 16 keys.
   Value pkru;
+  /// Set during execution inside an SGX enclave.
+  Value enclave;
   /// Whether the processor is in system management mode.
   Value smm;
   /// Set during VMX operation, including periods with no current VMCS.
