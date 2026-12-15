@@ -314,3 +314,13 @@ test.format_access "read|missing"
 
 // expected-error @+1 {{attribute 'size' must be word size, but got 31 : i32}}
 "test.format_word_size"() {size = 31 : i32} : () -> ()
+
+// -----
+
+// expected-error @+1 {{expected three consecutive dots for an ellipsis}}
+test.format_punctuation { . ? * + - }
+
+// -----
+
+// expected-error @+1 {{expected '}'}}
+test.format_punctuation { ... ? * + - } {

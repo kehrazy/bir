@@ -492,3 +492,15 @@ def FormatWordSizeOp : TEST_Op<"format_word_size"> {
   let arguments = (ins TestWordSize:$size);
   let assemblyFormat = "attr-dict $size";
 }
+
+def FormatPunctuationOp : TEST_Op<"format_punctuation"> {
+  let arguments = (ins BIR_UnitAttr:$ellipsis, BIR_UnitAttr:$question,
+                       BIR_UnitAttr:$star, BIR_UnitAttr:$plus,
+                       BIR_UnitAttr:$minus, BIR_UnitAttr:$braces);
+  let assemblyFormat = [{
+    `{` `...` `?` `*` `+` `-` `}`
+    (`...` $ellipsis^)? (`?` $question^)? (`*` $star^)?
+    (`+` $plus^)? (`-` $minus^)? (`{` $braces^ `}`)?
+    attr-dict-with-keyword
+  }];
+}

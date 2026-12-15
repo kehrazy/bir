@@ -30,3 +30,11 @@ nop {shape = #test.decimal_shape<>}
 nop {shape = #test.decimal_shape<5>}
 nop {shape = #test.decimal_shape<0x3x7>}
 nop {shape = #test.decimal_shape<-2x0x4>}
+
+// CHECK: test.format_punctuation{... ? * + -}
+// GENERIC: "test.format_punctuation"() : () -> ()
+test.format_punctuation { ... ? * + - }
+
+// CHECK: test.format_punctuation{... ? * + -} ... ? * + - {}
+// GENERIC: "test.format_punctuation"() {braces, ellipsis, minus, plus, question, star}
+test.format_punctuation { ... ? * + - } ... ? * + - {}
