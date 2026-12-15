@@ -1327,6 +1327,34 @@ def X86_PadLockHash : X86_Op<"padlock_hash", [AllTypesMatch<["state", "digest"]>
   }];
 }
 
+def X86_PadLockKey : Resource<"::bir::x86::PadLockKeyResource">;
+
+def X86_LoadPadLockKey : X86_Op<"load_padlock_key", [
+    MemoryEffects<[MemWrite<X86_PadLockKey>]>]> {
+  let summary = "Populate the PadLock key cache";
+  let description = [{
+    The key size and expansion bits in the control word select a
+    user key or a sequence of precomputed 128-bit round keys. Retain
+    the resulting schedule until the key-loaded flag is cleared.
+  }];
+  let arguments = (ins Arg<X86_ByteRef, "key material", [MemRead]>:$key,
+                       Bits<128>:$control);
+  let assemblyFormat = "$key `,` $control attr-dict";
+}
+
+def X86_PadLockAES : X86_Op<"padlock_aes", [
+    MemoryEffects<[MemRead<X86_PadLockKey>]>]> {
+  let summary = "Apply the programmed PadLock round sequence to one block";
+  let description = [{
+    Use the cached round keys and the round count in the low nibble
+    of the control word. An inverse round sequence uses the decryption
+    key order. The surrounding operations implement block chaining.
+  }];
+  let arguments = (ins Bits<128>:$input, Bits<128>:$control, Bits<1>:$inverse);
+  let results = (outs Bits<128>:$result);
+  let assemblyFormat = "`(` $input `,` $control `,` $inverse `)` attr-dict";
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",

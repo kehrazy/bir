@@ -148,3 +148,52 @@ Instruction *X86::Lifter::liftPadLockHash(unsigned width) {
     });
   });
 }
+
+Value X86::Lifter::getPadLockControlBit(unsigned bit) {
+  Value control = b.load(inst.arch->padlock_cw);
+  return b.trunc(b.getI1Type(),
+                 b.lshr(control, b.constant(control.getType(), bit)));
+}
+
+Instruction *X86::Lifter::liftPadLockCipher() {
+  const X86 &arch = *inst.arch;
+  const auto &regs = operands.padLock;
+  Value src = getPadLockAddress(regs.si);
+  Value dst = getPadLockAddress(regs.di);
+  auto block = b.getIntegerType(128);
+  return guardFeature(isPadLockEnabled(), [&] {
+    // When K is set, neither address is touched. In particular a
+    // restart need not find the original key schedule in memory.
+    Value flags = b.load(arch.rflags);
+    Value mask = b.constant(flags.getType(), 1LL << 30);
+    Value empty = b.eq(b.bitAnd(flags, mask), b.constant(flags.getType(), 0));
+    b.create<scf::If>(empty, [&](OpBuilder &, Location) {
+      Value key = getPadLockAddress(regs.bx);
+      Value control = getPadLockAddress(regs.dx);
+      guardTransfer(isPadLockAligned(b.bitOr(key, control)), [&] {
+        Value cw = b.load(b.deref(block, control));
+        b.create<x86::LoadPadLockKey>(b.deref(b.getI8Type(), key), cw);
+        b.parallelStore({arch.padlock_cw, arch.rflags},
+                        {cw, b.bitOr(flags, mask)});
+      });
+    });
+
+    Value aligned = isPadLockAligned(b.bitOr(src, dst));
+    guardTransfer(aligned, [&] {
+      b.create<scf::While>(
+          [&](OpBuilder &, Location) {
+            b.create<scf::Condition>(
+                b.ult(b.constant(regs.cx.getType(), 0), b.load(regs.cx)));
+          },
+          [&](OpBuilder &, Location) {
+            Value input = b.load(b.deref(block, src));
+            Value output = b.create<x86::PadLockAES>(
+                block, input, b.load(arch.padlock_cw), getPadLockControlBit(9));
+            b.parallelStore({b.deref(block, dst), regs.si, regs.di, regs.cx},
+                            {output, b.add(b.load(regs.si), 16),
+                             b.add(b.load(regs.di), 16),
+                             b.sub(b.load(regs.cx), 1)});
+          });
+    });
+  });
+}

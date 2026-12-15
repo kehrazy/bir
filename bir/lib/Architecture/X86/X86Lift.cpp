@@ -5478,6 +5478,8 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return liftPadLockHash(160);
   case XED_ICLASS_REP_XSHA256:
     return liftPadLockHash(256);
+  case XED_ICLASS_REP_XCRYPTECB:
+    return liftPadLockCipher();
   case XED_ICLASS_CRC32:
     return liftCRC32();
   case XED_ICLASS_PCLMULQDQ:

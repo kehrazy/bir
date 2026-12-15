@@ -24,6 +24,7 @@ X86::X86(BIRContext *context, x86::Mode mode, x86::Features features)
 
   xinuse = addValue("xinuse", IntegerType::get(context, 64));
   pkru = addValue("pkru", IntegerType::get(context, 32));
+  padlock_cw = addValue("padlock_cw", IntegerType::get(context, 128));
   vmcs = addValue("vmcs", IntegerType::get(context, 64));
   auto segment = IntegerType::get(context, 128);
   fsState = addValue("fs_state", segment);
@@ -92,6 +93,7 @@ Value X86::lookupInput(StringRef name) {
 #include "bir/Architecture/X86/X86Values.def"
       .Case("xinuse", xinuse)
       .Case("pkru", pkru)
+      .Case("padlock_cw", padlock_cw)
       .Case("vmcs", vmcs)
       .Case("fs_state", fsState)
       .Case("gs_state", gsState)

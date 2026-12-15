@@ -233,6 +233,8 @@ private:
   Instruction *liftMontgomeryMultiply();
   Value isPadLockAligned(Value address);
   Instruction *liftPadLockHash(unsigned width);
+  Value getPadLockControlBit(unsigned bit);
+  Instruction *liftPadLockCipher();
   Instruction *liftCRC32();
   std::pair<Value, Value> broadcastRowsAndColumns(Value lhs, Value rhs);
   Instruction *liftConflict();

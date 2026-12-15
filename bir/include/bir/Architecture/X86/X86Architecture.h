@@ -147,6 +147,8 @@ public:
   Value xinuse;
   /// User protection key rights, two bits for each of the 16 keys.
   Value pkru;
+  /// Control word cached by the PadLock cipher engine while RFLAGS.K is set.
+  Value padlock_cw;
   /// Current VMCS physical address, or all ones when none is current.
   Value vmcs;
   /// VMCB views of the complete segment state, aliasing the selector

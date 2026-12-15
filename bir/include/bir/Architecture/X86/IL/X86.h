@@ -16,6 +16,10 @@ namespace bir::x86 {
 struct WrappingKeyResource : SideEffects::Resource::Base<WrappingKeyResource> {
   StringRef getName() const final { return "X86::WrappingKey"; }
 };
+/// The expanded round keys retained between PadLock operations.
+struct PadLockKeyResource : SideEffects::Resource::Base<PadLockKeyResource> {
+  StringRef getName() const final { return "X86::PadLockKey"; }
+};
 } // namespace bir::x86
 
 #define GET_ATTRDEF_CLASSES
