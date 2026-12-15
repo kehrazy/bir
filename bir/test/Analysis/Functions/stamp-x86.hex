@@ -1,4 +1,4 @@
-# RUN: bir-lift --arch=x86 --x86-mode=long64 --x86-abi=sysv --base-address=4096 --hex --view=mil %s | FileCheck %s --implicit-check-not=arg1
+# RUN: bir-lift --arch=x86 --x86-mode=long64 --x86-abi=sysv --base-address=4096 --hex --test-data-flow --view=mil %s | FileCheck %s --implicit-check-not=arg1
 
 # Inputs/stamp.S. Self-subtraction feeds both the condition and a store.
 # The later XOR consumes two different inputs.

@@ -21,6 +21,13 @@
 #include "llvm/Support/SourceMgr.h"
 
 using namespace bir;
+
+#ifdef BIR_INCLUDE_TESTS
+namespace test {
+LogicalResult checkDataFlow(const SSAInfo &);
+} // namespace test
+#endif
+
 namespace cl = llvm::cl;
 
 namespace {
@@ -118,6 +125,10 @@ static LogicalResult printAnalysis(Architecture *arch,
   }
   DominatorTree tree(graph);
   SSAInfo ssa(graph, tree, arch->getAsObject());
+#ifdef BIR_INCLUDE_TESTS
+  if (failed(test::checkDataFlow(ssa)))
+    return failure();
+#endif
   if (view == View::SSA) {
     ssa.print(llvm::outs());
     return success();

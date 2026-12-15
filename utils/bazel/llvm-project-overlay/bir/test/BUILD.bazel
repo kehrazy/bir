@@ -10,6 +10,8 @@ package(default_visibility = ["//visibility:public"])
 
 licenses(["notice"])
 
+exports_files(["lib/Analysis/TestDataFlow.cpp"])
+
 lit_expand_template(
     name = "lit_site_cfg_py",
     testonly = True,

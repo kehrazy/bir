@@ -1,5 +1,5 @@
 # RUN: bir-lift --arch=riscv --riscv-isa=rv64i --base-address=4096 --hex --view=cfg %s | %python %S/Inputs/check-cfg.py %s
-# RUN: bir-lift --arch=riscv --riscv-isa=rv64i --base-address=4096 --hex --view=mil %s | FileCheck %s --implicit-check-not=local
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64i --base-address=4096 --hex --test-data-flow --view=mil %s | FileCheck %s --implicit-check-not=local
 
 # 1000 -> 1044 1004
 # 1010 -> 102c 1014

@@ -773,7 +773,11 @@ cc_library(
 
 cc_binary(
     name = "bir-lift",
-    srcs = ["tools/bir-lift/bir-lift.cpp"],
+    srcs = [
+        "tools/bir-lift/bir-lift.cpp",
+        "//bir/test:lib/Analysis/TestDataFlow.cpp",
+    ],
+    local_defines = ["BIR_INCLUDE_TESTS"],
     deps = [
         ":Analysis",
         ":ArchitectureRegistry",
