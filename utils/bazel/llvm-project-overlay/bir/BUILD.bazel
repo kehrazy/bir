@@ -513,6 +513,7 @@ string_list_flag(
 )
 
 RISCV_OP_GROUPS = [
+    "ScalarCrypto",
     "Atomic",
     "VectorInteger",
     "VectorFP",

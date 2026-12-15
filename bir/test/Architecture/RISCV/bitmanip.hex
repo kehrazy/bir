@@ -1,0 +1,18 @@
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64imcb_zbc_zcb_zk_zks --hex %s | bir-opt --arch=riscv --riscv-isa=rv64imcb_zbc_zcb_zk_zks --verify-roundtrip | FileCheck %s
+
+# CHECK: x10 = (zext(trunc(load(x11)) : i32) : i64 << 3) + load(x12)
+# CHECK-NEXT: x11 = sext(fshr(trunc(load(x12)) : i32, trunc(load(x12)) : i32, 29 : i32)) : i64
+# CHECK-NEXT: x10 = ctpop(load(x11))
+# CHECK-NEXT: x10 = load(x11) | 1 << 63
+# CHECK-NEXT: x10 = zext(load([load(x11) + 3] : i8)) : i64
+# CHECK-NEXT: [load(x12) + 2] : i16 = trunc(load(x11)) : i16
+# CHECK-NEXT: x10 = load(x10) * load(x11)
+# CHECK-NEXT: x10 = (riscv.aes64ks1i(load(x11), 10 : i8) : i64)
+3b e5 c5 20  # sh3add.uw a0,a1,a2
+9b 55 d6 61  # roriw a1,a2,29
+13 95 25 60  # cpop a0,a1
+13 95 f5 2b  # bseti a0,a1,63
+e8 81  # c.lbu a0,3(a1)
+2c 8e  # c.sh a1,2(a2)
+4d 9d  # c.mul a0,a1
+13 95 a5 31  # aes64ks1i a0,a1,10

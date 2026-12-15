@@ -249,6 +249,96 @@ Instruction *Lifter::lift() {
     return b.constant(b.getI32Type(), inst.immediate);
   };
   switch (inst.opcode) {
+  case Opcode::SH1ADD:
+  case Opcode::SH2ADD:
+  case Opcode::SH3ADD:
+  case Opcode::SH1ADD_UW:
+  case Opcode::SH2ADD_UW:
+  case Opcode::SH3ADD_UW: {
+    bool uw = inst.opcode == Opcode::SH1ADD_UW ||
+              inst.opcode == Opcode::SH2ADD_UW ||
+              inst.opcode == Opcode::SH3ADD_UW;
+    unsigned amount = inst.immediate;
+    Value value = lhs();
+    if (uw)
+      value = b.zext(word, low(value));
+    return write(b.add(b.shl(value, b.constant(word, amount)), rhs()));
+  }
+  case Opcode::ADD_UW:
+    return write(b.add(b.zext(word, low(lhs())), rhs()));
+  case Opcode::SLLI_UW:
+    return write(b.shl(b.zext(word, low(lhs())), imm()));
+  case Opcode::ANDN:
+    return write(b.bitAnd(lhs(), b.bitXor(rhs(), b.constant(word, -1))));
+  case Opcode::ORN:
+    return write(b.bitOr(lhs(), b.bitXor(rhs(), b.constant(word, -1))));
+  case Opcode::XNOR:
+    return write(b.bitXor(b.bitXor(lhs(), rhs()), b.constant(word, -1)));
+  case Opcode::CLZ:
+    return write(b.ctlz(lhs()));
+  case Opcode::CTZ:
+    return write(b.cttz(lhs()));
+  case Opcode::CPOP:
+    return write(b.ctpop(lhs()));
+  case Opcode::CLZW:
+    return writeWord(b.ctlz(low(lhs())));
+  case Opcode::CTZW:
+    return writeWord(b.cttz(low(lhs())));
+  case Opcode::CPOPW:
+    return writeWord(b.ctpop(low(lhs())));
+  case Opcode::MAX:
+    return write(b.maxsi(lhs(), rhs()));
+  case Opcode::MAXU:
+    return write(b.maxui(lhs(), rhs()));
+  case Opcode::MIN:
+    return write(b.minsi(lhs(), rhs()));
+  case Opcode::MINU:
+    return write(b.minui(lhs(), rhs()));
+  case Opcode::SEXT_B:
+    return write(b.sext(word, b.trunc(b.getI8Type(), lhs())));
+  case Opcode::SEXT_H:
+    return write(b.sext(word, b.trunc(b.getI16Type(), lhs())));
+  case Opcode::ZEXT_H:
+    return write(b.zext(word, b.trunc(b.getI16Type(), lhs())));
+  case Opcode::ROL:
+  case Opcode::ROR:
+  case Opcode::RORI: {
+    Value value = lhs();
+    if (inst.opcode == Opcode::ROL)
+      return write(b.fshl(value, value, rhs()));
+    return write(
+        b.fshr(value, value, inst.opcode == Opcode::RORI ? imm() : rhs()));
+  }
+  case Opcode::ROLW:
+  case Opcode::RORW:
+  case Opcode::RORIW: {
+    Value value = low(lhs());
+    if (inst.opcode == Opcode::ROLW)
+      return writeWord(b.fshl(value, value, low(rhs())));
+    return writeWord(b.fshr(
+        value, value, inst.opcode == Opcode::RORIW ? wordImm() : low(rhs())));
+  }
+  case Opcode::BEXT:
+  case Opcode::BEXTI:
+    return write(
+        b.bitAnd(b.lshr(lhs(), inst.opcode == Opcode::BEXT ? shift() : imm()),
+                 b.constant(word, 1)));
+  case Opcode::BSET:
+  case Opcode::BSETI:
+    return write(
+        b.bitOr(lhs(), b.shl(b.constant(word, 1),
+                             inst.opcode == Opcode::BSET ? shift() : imm())));
+  case Opcode::BINV:
+  case Opcode::BINVI:
+    return write(
+        b.bitXor(lhs(), b.shl(b.constant(word, 1),
+                              inst.opcode == Opcode::BINV ? shift() : imm())));
+  case Opcode::BCLR:
+  case Opcode::BCLRI: {
+    Value mask = b.shl(b.constant(word, 1),
+                       inst.opcode == Opcode::BCLR ? shift() : imm());
+    return write(b.bitAnd(lhs(), b.bitXor(mask, b.constant(word, -1))));
+  }
   case Opcode::LUI:
     return write(imm());
   case Opcode::AUIPC:

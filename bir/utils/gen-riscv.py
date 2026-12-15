@@ -19,6 +19,21 @@ from riscv_opcodes.shared_utils import create_inst_dict
 
 BASES = ("rv32i", "rv32e", "rv64i", "rv64e")
 BASE_SOURCES = ("i", "m", "c", "zicond", "zifencei", "zilx", "zicsr")
+BIT_SOURCES = (
+    "zba",
+    "zbb",
+    "zbc",
+    "zbs",
+    "zcb",
+    "zbkb",
+    "zbkc",
+    "zbkx",
+    "zknd",
+    "zkne",
+    "zknh",
+    "zksed",
+    "zksh",
+)
 ATOMIC_SOURCES = ("a", "zacas", "zabha", "zabha_zacas", "zalasr", "zawrs")
 VECTOR_SOURCES = (
     "v",
@@ -33,6 +48,7 @@ VECTOR_SOURCES = (
     "zvksh",
 )
 GROUPS = [
+    "ScalarCrypto",
     "Atomic",
     "VectorInteger",
     "VectorFP",
@@ -44,6 +60,11 @@ EXTENSIONS = (
     *BASE_SOURCES[1:],
     *VECTOR_SOURCES,
     *ATOMIC_SOURCES,
+    *BIT_SOURCES,
+    "b",
+    "zk",
+    "zkn",
+    "zks",
     "zaamo",
     "zalrsc",
     "zve32x",
@@ -137,6 +158,46 @@ class Operation:
 
 
 SIZES = {"b": 8, "h": 16, "w": 32, "d": 64, "q": 128}
+
+
+def scalar_crypto_op(name, record):
+    """Scalar permutations, carry-less products and cryptographic rounds."""
+    if not name.startswith(
+        (
+            "aes",
+            "sha",
+            "sm3",
+            "sm4",
+            "clmul",
+            "xperm",
+            "zip",
+            "unzip",
+            "orc_b",
+            "pack",
+            "rev8",
+            "brev8",
+        )
+    ):
+        return None
+    op = Operation(
+        "ScalarCrypto",
+        name,
+        "Transform XLEN-bit operands using the selected scalar bit or cryptographic operation.",
+    )
+    fields = record["variable_fields"]
+    op.arg("lhs", X, "x(rs1)")
+    if "rs2" in fields:
+        op.arg("rhs", X, "x(rs2)")
+    for field_name in ("bs", "rnum"):
+        if field_name in fields:
+            hi, lo = arg_lut[field_name]
+            op.arg(
+                "byteIndex" if field_name == "bs" else "round",
+                "BIR_IntegerAttr",
+                f"b.getI8IntegerAttr(field({hi},{lo}))",
+            )
+    op.returns(X, "word", "writeX({})")
+    return op
 
 
 def atomic_op(name, width):
@@ -419,6 +480,27 @@ def generate(output, directory, bases, extensions):
                     feature = "zmmul"
                 add(width, () if feature == "i" else (feature,), name, record)
 
+    for width in (32, 64):
+        for source in BIT_SOURCES:
+            for name, record in create_inst_dict(
+                [f"rv_{source}", f"rv{width}_{source}"]
+            ).items():
+                name = name.removesuffix("_rv32")
+                op = scalar_crypto_op(name, record)
+                if op is None:
+                    opcodes.add(name.upper())
+                if source not in extensions:
+                    continue
+                features = (source,)
+                if source == "zcb":
+                    if name == "c_mul":
+                        features += ("zmmul",)
+                    if name in ("c_sext_b", "c_sext_h", "c_zext_h"):
+                        features += ("zbb",)
+                    if name == "c_zext_w":
+                        features += ("zba",)
+                add(width, features, name, record, op)
+
     for width in widths:
         for source in ATOMIC_SOURCES:
             for name, record in create_inst_dict(
@@ -532,6 +614,14 @@ def main():
         if args.extensions == "all"
         else parse_set(parser, args.extensions, EXTENSIONS)
     )
+    for umbrella, subsets in {
+        "b": ("zba", "zbb", "zbs"),
+        "zk": ("zkn",),
+        "zkn": ("zbkb", "zbkc", "zbkx", "zknd", "zkne", "zknh"),
+        "zks": ("zbkb", "zbkc", "zbkx", "zksed", "zksh"),
+    }.items():
+        if umbrella in extensions:
+            extensions.update(subsets)
     with args.o.open("w", encoding="utf-8") as output:
         generate(output, args.o.parent / "IL", bases, extensions)
 

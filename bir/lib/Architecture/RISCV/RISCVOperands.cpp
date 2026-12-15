@@ -76,11 +76,28 @@ riscv::decodeOperands(const RISCV &arch, ByteRangeLoc loc, Opcode opcode,
     case Opcode::SD:
       imm = llvm::SignExtend32<12>(f.get(31, 25) << 5 | rd);
       break;
+    case Opcode::SH1ADD:
+    case Opcode::SH2ADD:
+    case Opcode::SH3ADD:
+    case Opcode::SH1ADD_UW:
+    case Opcode::SH2ADD_UW:
+    case Opcode::SH3ADD_UW:
+      imm = f.get(14, 13);
+      break;
+    case Opcode::SLLI_UW:
+    case Opcode::BCLRI:
+    case Opcode::BEXTI:
+    case Opcode::BINVI:
+    case Opcode::BSETI:
+    case Opcode::RORI:
+      imm = f.get(arch.getISA().getXLen() == 32 ? 24 : 25, 20);
+      break;
     case Opcode::SLLI:
     case Opcode::SRAI:
     case Opcode::SRLI:
       imm = f.get(25, 20);
       break;
+    case Opcode::RORIW:
     case Opcode::SLLIW:
     case Opcode::SRAIW:
     case Opcode::SRLIW:
@@ -99,6 +116,36 @@ riscv::decodeOperands(const RISCV &arch, ByteRangeLoc loc, Opcode opcode,
   unsigned shamt = f.bit(12) << 5 | rs2;
   int32_t imm = llvm::SignExtend32<6>(shamt);
   switch (opcode) {
+  case Opcode::C_LBU:
+  case Opcode::C_SB: {
+    int32_t offset = f.bit(5) << 1 | f.bit(6);
+    return opcode == Opcode::C_LBU ? build(Opcode::LBU, dst, src, 0, offset)
+                                   : build(Opcode::SB, 0, src, dst, offset);
+  }
+  case Opcode::C_LHU:
+  case Opcode::C_LH:
+    return build(opcode == Opcode::C_LHU ? Opcode::LHU : Opcode::LH, dst, src,
+                 0, f.bit(5) << 1);
+  case Opcode::C_SH:
+    return build(Opcode::SH, 0, src, dst, f.bit(5) << 1);
+  case Opcode::C_ZEXT_B:
+    return build(Opcode::ANDI, src, src, 0, 255);
+  case Opcode::C_ZEXT_H:
+    return build(Opcode::ZEXT_H, src, src, 0);
+  case Opcode::C_ZEXT_W:
+    return build(Opcode::ADD_UW, src, src, 0);
+  case Opcode::C_SEXT_B:
+    return build(Opcode::SEXT_B, src, src, 0);
+  case Opcode::C_SEXT_H:
+    return build(Opcode::SEXT_H, src, src, 0);
+  case Opcode::C_SEXT_W:
+    if (!rd)
+      break;
+    return build(Opcode::ADDIW, rd, rd, 0);
+  case Opcode::C_NOT:
+    return build(Opcode::XORI, src, src, 0, -1);
+  case Opcode::C_MUL:
+    return build(Opcode::MUL, src, src, dst);
   case Opcode::C_NOP:
     return build(Opcode::ADDI, 0, 0, 0);
   case Opcode::C_ADDI4SPN: {
