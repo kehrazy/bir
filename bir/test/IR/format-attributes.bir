@@ -50,3 +50,17 @@ test.format_attribute_list @mod::@"a b" : (i16) -> i32 [unit, i8, {nested = @inn
 // CHECK: test.format_attribute_list @foo : i16
 // GENERIC: "test.format_attribute_list"() {callee = @foo, signature = i16}
 test.format_attribute_list @foo : i16
+
+// The generic attribute parser must leave a closing delimiter untouched.
+// GENERIC: "test.format_optional_attributes"() : () -> ()
+test.format_optional_attributes(,,) () ()
+
+// CHECK: test.format_optional_attributes(@callee, "abc", [1 : i16, "x"]) (i32) (2 : i8)
+// GENERIC: "test.format_optional_attributes"() {callee = @callee, count = 2 : i8, label = "abc", params = [1 : i16, "x"], value = i32}
+test.format_optional_attributes(@callee, "abc", [1 : i16, "x"]) (i32) (2 : i8)
+
+// GENERIC: "test.format_optional_attributes"() {label = "lbl", value = -3 : i32}
+test.format_optional_attributes(, "lbl",) (-3 : i32) ()
+
+// GENERIC: "test.format_optional_attributes"() {params = [@abc], value}
+test.format_optional_attributes(,, [@abc]) (unit) ()

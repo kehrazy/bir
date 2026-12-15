@@ -451,3 +451,15 @@ def FormatOperandListsOp : TEST_Op<"format_operand_lists",
     attr-dict-with-keyword `:` functional-type(operands, results)
   }];
 }
+
+def FormatOptionalAttributesOp : TEST_Op<"format_optional_attributes"> {
+  let arguments = (ins OptionalAttr<BIR_SymbolRefAttr>:$callee,
+                       OptionalAttr<BIR_StringAttr>:$label,
+                       OptionalAttr<BIR_ArrayAttr>:$params,
+                       OptionalAttr<TestAnyAttr>:$value,
+                       OptionalAttr<BIR_IntegerAttr>:$count);
+  let assemblyFormat = [{
+    `(` ($callee^)? `,` ($label^)? `,` ($params^)? `)`
+    `(` ($value^)? `)` `(` ($count^)? `)` attr-dict
+  }];
+}

@@ -279,3 +279,13 @@ test.format_operand_lists {a)
 
 // expected-error @+1 {{expected 2 operand types, got 1}}
 test.format_operand_lists (a)[b] : (i32) -> ()
+
+// -----
+
+// expected-error @+1 {{invalid kind of attribute specified}}
+test.format_optional_attributes(,,) () ("x")
+
+// -----
+
+// expected-error @+1 {{expected attribute value}}
+test.format_optional_attributes(,, ["a", ]) () ()
