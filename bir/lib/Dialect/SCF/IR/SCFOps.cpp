@@ -9,12 +9,50 @@
 #include "bir/Dialect/SCF/IR/SCFOps.h"
 #include "bir/IR/DialectRegistry.h"
 #include "bir/IR/OpImplementation.h"
-
-#define GET_OP_CLASSES
-#include "bir/Dialect/SCF/IR/SCFOps.cpp.inc"
+#include "llvm/ADT/DenseSet.h"
+#include "llvm/Support/MathExtras.h"
 
 using namespace bir;
 using namespace bir::scf;
+
+static void ensureTerminator(Region &region, Builder &builder);
+
+static ParseResult
+parseSwitchCases(OpAsmParser &p, DenseI64ArrayAttr &cases,
+                 llvm::SmallVectorImpl<std::unique_ptr<Region>> &caseRegions,
+                 Region &defaultRegion) {
+  SmallVector<int64_t> caseValues;
+  while (succeeded(p.parseOptionalKeyword("case"))) {
+    int64_t value;
+    Region &region = *caseRegions.emplace_back(std::make_unique<Region>());
+    if (p.parseInteger(value) || p.parseRegion(region))
+      return failure();
+    ensureTerminator(region, p.getBuilder());
+    caseValues.push_back(value);
+  }
+  cases = p.getBuilder().getDenseI64ArrayAttr(caseValues);
+  if (p.parseKeyword("default") || p.parseRegion(defaultRegion))
+    return failure();
+  ensureTerminator(defaultRegion, p.getBuilder());
+  return success();
+}
+
+static void printSwitchCases(OpAsmPrinter &p, Instruction *op,
+                             ArrayRef<int64_t> cases,
+                             MutableArrayRef<Region> caseRegions,
+                             Region &defaultRegion) {
+  for (auto [value, region] : llvm::zip(cases, caseRegions)) {
+    p.printNewline();
+    p << "case " << value << ' ';
+    p.printRegion(region, op->getNumResults() != 0);
+  }
+  p.printNewline();
+  p << "default ";
+  p.printRegion(defaultRegion, op->getNumResults() != 0);
+}
+
+#define GET_OP_CLASSES
+#include "bir/Dialect/SCF/IR/SCFOps.cpp.inc"
 
 static void buildBody(OpBuilder &builder, InstructionState &state,
                       llvm::function_ref<void(OpBuilder &, Location)> build) {
@@ -226,11 +264,46 @@ LogicalResult While::verify() {
 
 ControlFlow While::getControlFlow() { return ControlFlow::getStructured(); }
 
+void IndexSwitch::build(OpBuilder &builder, InstructionState &state, Value arg,
+                        ArrayRef<int64_t> cases,
+                        llvm::function_ref<void(int64_t)> caseBuilder,
+                        llvm::function_ref<void()> defaultBuilder) {
+  state.addOperands(arg);
+  state.addAttribute("cases", builder.getDenseI64ArrayAttr(cases));
+  buildBody(builder, state, [&](OpBuilder &, Location) { defaultBuilder(); });
+  for (int64_t value : cases)
+    buildBody(builder, state,
+              [&](OpBuilder &, Location) { caseBuilder(value); });
+}
+
+LogicalResult IndexSwitch::verify() {
+  if (getCases().size() != getCaseRegions().size())
+    return emitOpError("has ")
+           << getCaseRegions().size() << " case regions but "
+           << getCases().size() << " case values";
+  unsigned width = getArg().getType().getWidth();
+  llvm::DenseSet<uint64_t> values;
+  for (int64_t value : getCases()) {
+    if (width < 64 && !llvm::isIntN(width, value) &&
+        !llvm::isUIntN(width, value))
+      return emitOpError("case value out of range: ") << value;
+    uint64_t bits =
+        width < 64 ? llvm::maskTrailingOnes<uint64_t>(width) & value : value;
+    if (!values.insert(bits).second)
+      return emitOpError("has duplicate case value: ") << value;
+  }
+  return verifyYields(getInstruction());
+}
+
+ControlFlow IndexSwitch::getControlFlow() {
+  return ControlFlow::getStructured();
+}
+
 LogicalResult Yield::verify() {
   Instruction *parent = getInstruction()->getParentOp();
-  if (!parent || !isa<If, ExecuteRegion, While>(parent))
-    return emitOpError(
-        "expected a parent scf.if, scf.while or scf.execute_region");
+  if (!parent || !isa<If, ExecuteRegion, While, IndexSwitch>(parent))
+    return emitOpError("expected a parent scf.if, scf.while, scf.index_switch "
+                       "or scf.execute_region");
   return success();
 }
 

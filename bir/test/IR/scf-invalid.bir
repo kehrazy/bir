@@ -27,3 +27,23 @@ scf.while { condition(0 : i1) } do { yield eax }
 
 // expected-error @+1 {{expected the after region to end with scf.yield}}
 "scf.while"() ({ "scf.condition"(x) : (i1) -> () }, { "nop"() : () -> () }) : () -> ()
+
+// -----
+
+// expected-error @+1 {{has duplicate case value: 255}}
+scf.index_switch(al) case -1 {} case 255 {} default {}
+
+// -----
+
+// expected-error @+1 {{case value out of range: 256}}
+scf.index_switch(al) case 256 {} default {}
+
+// -----
+
+// expected-error @+1 {{has 0 case regions but 1 case values}}
+"scf.index_switch"(eax) ({ "scf.yield"() : () -> () }) {cases = array<i64: 1>} : (i32) -> ()
+
+// -----
+
+// expected-error @+1 {{expected yielded types to match result types}}
+scf.index_switch(eax) -> i32 case 0 { yield al } default { yield eax }

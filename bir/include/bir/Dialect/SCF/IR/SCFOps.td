@@ -101,6 +101,35 @@ def SCF_While : SCF_Op<"while", [OpAsmOpInterface, RecursiveMemoryEffects,
   }];
 }
 
+def SCF_IndexSwitch : SCF_Op<"index_switch", [
+    OpAsmOpInterface, RecursiveMemoryEffects,
+    DeclareOpInterfaceMethods<ControlFlowInterface>]> {
+  let summary = "Select a region by an integer argument";
+  let description = [{
+    Evaluate the argument once and execute the region whose case value
+    matches its bits, or the default region if there is no match.
+    Each region yields the same result types. Case labels are distinct
+    after conversion to the width of the argument.
+  }];
+  let arguments = (ins AnyBits:$arg, BIR_DenseI64ArrayAttr:$cases);
+  let results = (outs Variadic<AnyValue>:$results);
+  let regions = (region SizedRegion<1>:$defaultRegion,
+                        VariadicRegion<SizedRegion<1>>:$caseRegions);
+  let assemblyFormat = [{
+    `(` $arg `)` attr-dict (`->` type($results)^)?
+    `` custom<SwitchCases>($cases, $caseRegions, $defaultRegion)
+  }];
+  let skipDefaultBuilders = 1;
+  let builders = [
+    OpBuilder<(ins "::bir::Value":$arg, "::llvm::ArrayRef<int64_t>":$cases,
+      "::llvm::function_ref<void(int64_t)>":$caseBuilder,
+      "::llvm::function_ref<void()>":$defaultBuilder)>
+  ];
+  let extraClassDeclaration = [{
+    static ::llvm::StringRef getDefaultDialect() { return "scf"; }
+  }];
+}
+
 def SCF_Yield : SCF_Op<"yield", [NoMemoryEffect, Terminator]> {
   let summary = "Return expressions to the enclosing structured operation";
   let arguments = (ins Variadic<AnyValue>:$values);

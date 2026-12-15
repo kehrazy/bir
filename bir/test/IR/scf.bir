@@ -66,3 +66,31 @@ scf.while {
 // CHECK-NEXT: } do {
 // CHECK-NEXT: } {test}
 scf.while { condition(0 : i1) } do {} {test}
+
+// CHECK: scf.index_switch(eax)
+// CHECK-NEXT: case 2 {
+// CHECK-NEXT: ebx = ecx
+// CHECK: case 4 {
+// CHECK-NEXT: nop
+// CHECK: default {
+// CHECK-NEXT: trap 6 : i8
+// GENERIC: "scf.index_switch"(eax)
+// GENERIC-NEXT: "trap"
+// GENERIC: {cases = array<i64: 2, 4>}
+scf.index_switch(eax)
+case 2 { ebx = ecx }
+case 4 { nop }
+default { trap 6 : i8 }
+
+// CHECK: scf.index_switch(al) -> i32
+// CHECK-NEXT: case -1 {
+// CHECK-NEXT: yield eax
+// CHECK: default {
+// CHECK-NEXT: yield ebx
+ecx = scf.index_switch(al) -> i32
+case -1 { yield eax }
+default { yield ebx }
+
+// CHECK: scf.index_switch(rax)
+// CHECK-NEXT: default {
+scf.index_switch(rax) default {}
