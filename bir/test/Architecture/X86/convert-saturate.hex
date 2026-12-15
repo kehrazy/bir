@@ -1,0 +1,51 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# vcvttsd2sis ecx, xmm22, {sae}
+# CHECK: ecx = (fptosi_sat({{.*}} : f64) : i32 {x86.sae}
+62 b5 7f 18 6d ce
+
+# vcvttsd2usis ecx, xmm22
+# CHECK: ecx = fptoui_sat({{.*}} : f64) : i32
+62 b5 7f 08 6c ce
+
+# vcvttss2sis ecx, xmm22
+# CHECK: ecx = fptosi_sat({{.*}} : f32) : i32
+62 b5 7e 08 6d ce
+
+# vcvttss2usis r9, dword ptr [rcx + 508]
+# CHECK: r9 = fptoui_sat(bitcast(load([load(rcx) + 508]{{.*}} : f32) : i64
+62 75 fe 08 6c 49 7f
+
+# vcvttpd2dqs xmm22 {k7}, xmm23
+# CHECK: select({{.*}}vector<2xi1>, fptosi_sat({{.*}}vector<2xf64>) : vector<2xi32>, bitcast(trunc(load(xmm22))
+62 a5 fc 0f 6d f7
+
+# vcvttpd2qqs xmm22, xmm23
+# CHECK: fptosi_sat({{.*}}vector<2xf64>) : vector<2xi64>
+62 a5 fd 08 6d f7
+
+# vcvttpd2udqs xmm22 {k7} {z}, xmmword ptr [rcx + 2032]
+# CHECK: fptoui_sat(vector.maskedload({{.*}}vector<2xf64>) : vector<2xi32>, 0
+62 e5 fc 8f 6c 71 7f
+
+# vcvttpd2uqqs xmm22, xmm23
+# CHECK: fptoui_sat({{.*}}vector<2xf64>) : vector<2xi64>
+62 a5 fd 08 6c f7
+
+# vcvttps2dqs xmm22 {k7}, xmm23
+# CHECK: select({{.*}}vector<4xi1>, fptosi_sat({{.*}}vector<4xf32>) : vector<4xi32>
+62 a5 7c 0f 6d f7
+
+# vcvttps2qqs xmm22, xmm23
+# CHECK: fptosi_sat({{.*}}vector<2xf32>) : vector<2xi64>
+62 a5 7d 08 6d f7
+
+# vcvttps2udqs xmm22, xmm23
+# CHECK: fptoui_sat({{.*}}vector<4xf32>) : vector<4xi32>
+62 a5 7c 08 6c f7
+
+# vcvttps2uqqs xmm22 {k7} {z}, dword ptr [rdx - 512]{1to2}
+# CHECK: fptoui_sat(vector.broadcast(vector.maskedload({{.*}}512] : vector<1xf32>
+# CHECK-SAME: 0 : i2 u< trunc(load(k7))
+# CHECK-SAME: vector<2xf32>) : vector<2xi64>, 0
+62 e5 7d 9f 6c 72 80
