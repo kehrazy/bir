@@ -2,6 +2,15 @@
 # RUN: bir-lift --arch=x86 --x86-mode=long64 --x86-abi=sysv --base-address=4096 --hex --live-out=rax --test-data-flow --view=mil %s | FileCheck %s --check-prefix=EXIT
 # RUN: bir-lift --arch=x86 --x86-mode=long64 --x86-abi=sysv --base-address=4096 --hex --test-data-flow --view=mil %s | FileCheck %s --implicit-check-not=arg1
 
+# RUN: bir-lift --arch=x86 --x86-mode=long64 --hex --show-inst --view=il --base-address=8192 %s | FileCheck %s --check-prefix=STREAM
+# STREAM: // SUB SUB_GPRv_GPRv_29
+# STREAM-NEXT: 0x2003 rsi = (0 - 0
+# STREAM-NEXT: // JNZ JNZ_RELBRb
+# STREAM-NEXT: 0x2006 scf.if (0 : i64 == 0 ^ 1)
+# STREAM-NEXT: jump 8211 : i64
+# STREAM: 0x2012 return
+# STREAM: 0x201a return
+
 # The two returns have separate producers, even though they use the same
 # output location. The success path also writes through the output pointer.
 # EXIT: 0x100c [[HASH:t[0-9]+]] =

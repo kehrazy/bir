@@ -90,6 +90,12 @@ public:
   /// Type of a linear address after applying the segment base.
   IntegerType getLinearAddressType() const { return linearAddressType; }
 
+  /// Register the optional XED-backed lifting model. Clients using only
+  /// the architecture's types and storage need not link the decoder.
+  static void registerLifter(BIRContext &context);
+  LogicalResult lift(ArrayRef<uint8_t> bytes, uint64_t address,
+                     OpBuilder &builder, LiftCallback emit) const;
+
   struct DecodedInstruction;
 
   /// Reaching flag writes for one straight-line instruction stream. A new

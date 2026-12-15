@@ -8,12 +8,10 @@
 
 #include "bir/Analysis/MIL.h"
 #include "bir/Architecture/RISCV/RISCVOptions.h"
-#include "bir/Architecture/X86/X86.h"
 #include "bir/Architecture/X86/X86Options.h"
 #include "bir/IR/Verifier.h"
 #include "bir/Tools/ArchitectureRegistry.h"
 #include "llvm/ADT/StringExtras.h"
-#include "llvm/ADT/TypeSwitch.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Format.h"
 #include "llvm/Support/InitLLVM.h"
@@ -196,62 +194,40 @@ static LogicalResult printAnalysis(Architecture *arch,
   return success();
 }
 
-/// Keep one stream across instruction boundaries so that conditional effects
-/// see preceding flag writes. A decode failure has no reliable next address.
-template <typename Arch, typename Lift>
-static LogicalResult liftStream(Arch *arch, ArrayRef<uint8_t> bytes,
-                                Lift lift) {
+static LogicalResult lift(Architecture *arch, ArrayRef<uint8_t> bytes) {
+  auto lifter = dyn_cast<LiftingInterface>(arch->getAsObject());
+  if (!lifter)
+    return emitError(UnknownLoc::get(arch->getContext()))
+           << "no lifter for architecture '" << arch->getName() << "'";
   OpBuilder builder(arch->getContext());
   OpPrintingFlags flags;
   flags.assumeVerified()
       .printGenericOpForm(printGeneric)
       .enableDebugInfo(printGeneric);
   SmallVector<Instruction *> instructions;
-  for (size_t offset = 0; offset < bytes.size();) {
-    auto inst = arch->decode(bytes.drop_front(offset), baseAddress + offset);
-    if (failed(inst))
+  auto emit = [&](Instruction *root, StringRef mnemonic, StringRef form) {
+    if (failed(verify(root)))
       return failure();
-    auto root = lift(*inst, builder);
-    if (failed(root) || failed(verify(*root)))
-      return failure();
-    offset += inst->loc.getLength();
     if (view != View::IL) {
-      instructions.push_back(*root);
-      continue;
+      instructions.push_back(root);
+      return success();
     }
     if (showInst) {
-      llvm::outs() << "// " << inst->getMnemonic();
-      if constexpr (std::is_same_v<Arch, X86>)
-        llvm::outs() << ' ' << inst->getIFormName();
+      llvm::outs() << "// " << mnemonic;
+      if (!form.empty())
+        llvm::outs() << ' ' << form;
       llvm::outs() << '\n';
     }
     if (view.getNumOccurrences())
-      llvm::outs() << llvm::format_hex(inst->loc.getOffset(), 0) << ' ';
-    (*root)->getIL()->print(llvm::outs(), flags);
+      if (auto loc = dyn_cast<ByteRangeLoc>(root->getLoc()))
+        llvm::outs() << llvm::format_hex(loc.getOffset(), 0) << ' ';
+    root->getIL()->print(llvm::outs(), flags);
     llvm::outs() << '\n';
-  }
-  if (view != View::IL)
-    return printAnalysis(arch, instructions);
-  return success();
-}
-
-static LogicalResult lift(Architecture *arch, ArrayRef<uint8_t> bytes) {
-  return llvm::TypeSwitch<Architecture *, LogicalResult>(arch)
-      .Case<X86>([&](X86 *x86) {
-        X86::InstructionStream stream(*x86);
-        return liftStream(x86, bytes, [&](const auto &inst, OpBuilder &b) {
-          return stream.lift(inst, b);
-        });
-      })
-      .Case<RISCV>([&](RISCV *riscv) {
-        return liftStream(riscv, bytes, [](const auto &inst, OpBuilder &b) {
-          return inst.lift(b);
-        });
-      })
-      .Default([](Architecture *arch) -> LogicalResult {
-        return emitError(UnknownLoc::get(arch->getContext()))
-               << "no lifter for architecture '" << arch->getName() << "'";
-      });
+    return success();
+  };
+  if (failed(lifter.lift(bytes, baseAddress, builder, emit)))
+    return failure();
+  return view == View::IL ? success() : printAnalysis(arch, instructions);
 }
 
 int main(int argc, char **argv) {
@@ -261,6 +237,7 @@ int main(int argc, char **argv) {
   ArchitectureCLParser architecture("arch", "Architecture to decode");
   cl::ParseCommandLineOptions(argc, argv, "BIR instruction lifter\n");
   BIRContext context;
+  X86::registerLifter(context);
   Location loc = UnknownLoc::get(&context);
 #ifdef BIR_INCLUDE_TESTS
   if (testExecution.getNumOccurrences() && view != View::MIL) {

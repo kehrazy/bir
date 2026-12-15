@@ -74,6 +74,9 @@ public:
     FailureOr<Instruction *> lift(OpBuilder &builder) const;
   };
 
+  LogicalResult lift(ArrayRef<uint8_t> bytes, uint64_t address,
+                     OpBuilder &builder, LiftCallback emit) const;
+
   /// Decode one instruction, retaining the original length and mnemonic
   /// when expanding compressed instructions into base operations.
   FailureOr<DecodedInstruction>

@@ -529,6 +529,22 @@ Instruction *Lifter::lift() {
   }
 }
 
+LogicalResult RISCV::lift(ArrayRef<uint8_t> bytes, uint64_t address,
+                          OpBuilder &builder, LiftCallback emit) const {
+  while (!bytes.empty()) {
+    auto inst = decode(bytes, address);
+    if (failed(inst))
+      return failure();
+    auto root = inst->lift(builder);
+    if (failed(root) || failed(emit(*root, inst->getMnemonic(), {})))
+      return failure();
+    auto length = inst->loc.getLength();
+    bytes = bytes.drop_front(length);
+    address += length;
+  }
+  return success();
+}
+
 FailureOr<Instruction *>
 RISCV::DecodedInstruction::lift(OpBuilder &builder) const {
   if (builder.getContext() != arch->getContext())

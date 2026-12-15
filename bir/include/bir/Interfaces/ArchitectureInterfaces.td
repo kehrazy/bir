@@ -11,6 +11,20 @@
 
 include "bir/IR/Interface.td"
 
+def LiftingInterface : ObjectInterface<"LiftingInterface"> {
+  let description = [{
+    Lift a contiguous instruction stream in this architecture's configuration.
+    The architecture owns the decoder and any state shared between instructions.
+    Emit one root per instruction in address order, stopping on failure.
+  }];
+  let methods = [
+    InterfaceMethod<"Lift the bytes starting at the given address.",
+        "::bir::LogicalResult", "lift", (ins
+        "::llvm::ArrayRef<uint8_t>":$bytes, "uint64_t":$address,
+        "::bir::OpBuilder &":$builder, "::bir::LiftCallback":$emit)>
+  ];
+}
+
 def HasStackInterface : ObjectInterface<"HasStackInterface"> {
   let description = [{
     A byte-addressable stack relative to an implicit input on entry.

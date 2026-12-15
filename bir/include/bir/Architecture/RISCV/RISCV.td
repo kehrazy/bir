@@ -9,7 +9,7 @@
 include "bir/Architecture/ArchitectureBase.td"
 
 def RISCV : Architecture<"riscv"> {
-  let interfaces = [HasStackInterface, CallingConventionInterface];
+  let interfaces = [HasStackInterface, CallingConventionInterface, LiftingInterface];
   let summary = "RISC-V";
   let cppNamespace = "::bir::riscv";
   let options = [

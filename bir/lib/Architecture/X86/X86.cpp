@@ -16,6 +16,28 @@
 
 using namespace bir;
 
+void X86::registerLifter(BIRContext &context) {
+  context.attachInterface<LiftingInterface::Model<X86>>();
+}
+
+LogicalResult X86::lift(ArrayRef<uint8_t> bytes, uint64_t address,
+                        OpBuilder &builder, LiftCallback emit) const {
+  InstructionStream stream(*this);
+  while (!bytes.empty()) {
+    auto inst = decode(bytes, address);
+    if (failed(inst))
+      return failure();
+    auto root = stream.lift(*inst, builder);
+    if (failed(root) ||
+        failed(emit(*root, inst->getMnemonic(), inst->getIFormName())))
+      return failure();
+    auto length = inst->loc.getLength();
+    bytes = bytes.drop_front(length);
+    address += length;
+  }
+  return success();
+}
+
 static xed_state_t getDecoderState(x86::Mode mode) {
   switch (mode) {
   case x86::Mode::Real16:

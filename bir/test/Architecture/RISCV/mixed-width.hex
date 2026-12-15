@@ -4,6 +4,14 @@
 # RUN: not bir-lift --arch=riscv --riscv-isa=rv64ic --hex %s 2>&1 | FileCheck %s --check-prefix=NOM
 # RUN: bir-lift --arch=riscv --riscv-isa=rv64imc --riscv-abi-names --show-inst --hex %s | FileCheck %s --check-prefix=ABI
 
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64imc --hex --view=il --show-inst --base-address=8192 %s | FileCheck %s --check-prefix=STREAM
+# STREAM: // c.addiw
+# STREAM-NEXT: 0x2000 x16 =
+# STREAM-NEXT: // mul
+# STREAM-NEXT: 0x2002 x10 = load(x11) * load(x12)
+# STREAM-NEXT: // c.jr
+# STREAM-NEXT: 0x2006 return
+
 # The first parcel encodes C.JAL on RV32 and C.ADDIW on RV64.
 # RV32: call 16 : i32
 # RV64: x16 = sext(trunc(load(x16)) : i32 + 0) : i64
