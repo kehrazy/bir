@@ -2945,6 +2945,10 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_RET_NEAR:
     return b.ret().getInstruction();
   case XED_ICLASS_NOP:
+  case XED_ICLASS_FNOP:
+  case XED_ICLASS_FENI8087_NOP:
+  case XED_ICLASS_FDISI8087_NOP:
+  case XED_ICLASS_FSETPM287_NOP:
     return b.nop().getInstruction();
   case XED_ICLASS_INT1:
     return b.trap(b.constant(b.getI8Type(), 1)).getInstruction();
@@ -2962,6 +2966,38 @@ FailureOr<Instruction *> X86::Lifter::lift() {
 
   auto flags = inst.getFlags();
   switch (inst.getIClass()) {
+  case XED_ICLASS_FLDCW:
+    return b.store(inst.arch->fcw, readOperand(0)).getInstruction();
+  case XED_ICLASS_FNSTCW:
+    return writeOperand(0, b.load(inst.arch->fcw));
+  case XED_ICLASS_FNSTSW:
+    return writeOperand(0, b.load(inst.arch->fsw));
+  case XED_ICLASS_FNCLEX: {
+    // Clear the exception, stack fault, summary and busy bits. Preserve
+    // TOP and the four condition codes.
+    Value status = inst.arch->fsw;
+    return b
+        .store(status,
+               b.bitAnd(b.load(status), b.constant(status.getType(), 0x7f00)))
+        .getInstruction();
+  }
+  case XED_ICLASS_FNINIT: {
+    // Mark all eight slots empty without destroying their contents.
+    const X86 &arch = *inst.arch;
+    return b
+        .parallelStore(
+            {arch.fcw, arch.fsw, arch.ftw, arch.fop, arch.fip, arch.fdp},
+            {b.constant(b.getI16Type(), 0x037f), b.constant(b.getI16Type(), 0),
+             b.constant(b.getI16Type(), 0xffff),
+             b.constant(arch.fop.getType(), 0),
+             b.constant(arch.fip.getType(), 0),
+             b.constant(arch.fdp.getType(), 0)})
+        .getInstruction();
+  }
+  case XED_ICLASS_EMMS:
+  case XED_ICLASS_FEMMS:
+    return b.store(inst.arch->ftw, b.constant(b.getI16Type(), 0xffff))
+        .getInstruction();
   case XED_ICLASS_CMC: {
     Value reg = inst.arch->rflags;
     Value complement = b.bitXor(b.load(reg), b.constant(reg.getType(), 1),

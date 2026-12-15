@@ -1,0 +1,30 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# FNINIT empties the register file. FNCLEX preserves TOP and C0..C3.
+# CHECK-LABEL: parallel_store(fcw, fsw, ftw, fop, fip, fdp)
+# CHECK-SAME: = (895 : i16, 0 : i16, -1 : i16, 0 : i11, 0 : i64, 0 : i64)
+# CHECK-NEXT: fsw = load(fsw) & 32512
+db e3
+db e2
+
+# The status word can also be transferred directly to AX.
+# CHECK-LABEL: fcw = load([load(rax)] : i16)
+# CHECK-NEXT: [load(rax)] : i16 = load(fcw)
+# CHECK-NEXT: ax = load(fsw)
+# CHECK-NEXT: [load(rax)] : i16 = load(fsw)
+d9 28
+d9 38
+df e0
+dd 38
+
+# EMMS and FEMMS mark every slot empty without resetting the control word.
+# CHECK-COUNT-2: ftw = -1
+0f 77
+0f 0e
+
+# FNOP and obsolete 8087 and 287 control instructions.
+# CHECK-COUNT-4: nop
+d9 d0
+db e0
+db e1
+db e4
