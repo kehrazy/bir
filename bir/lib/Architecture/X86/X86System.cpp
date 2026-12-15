@@ -49,3 +49,22 @@ Instruction *X86::Lifter::liftMSR(bool write, bool user) {
     store->setAttr("x86.ordering", b.getAttr<x86::NonSerializingAttr>());
   return store;
 }
+
+Instruction *X86::Lifter::liftMachineStatus() {
+  Value cr0 = inst.arch->cr0, old = b.load(cr0);
+  Type type = cr0.getType();
+  if (inst.getIClass() == XED_ICLASS_SMSW) {
+    // Memory receives only the low word. A register can read all of CR0.
+    Type dest = getElementTypeOrSelf(getStorage(operands.outputs[0]).getType());
+    if (dest != type)
+      old = b.trunc(dest, old);
+    return writeOperand(0, old);
+  }
+  if (inst.getIClass() == XED_ICLASS_CLTS)
+    return b.store(cr0, b.bitAnd(old, b.constant(type, ~8)));
+
+  // LMSW replaces TS, EM and MP. It can set PE but cannot clear it.
+  Value source = b.zext(type, readOperand(0));
+  Value bits = b.bitAnd(source, b.constant(type, 15));
+  return b.store(cr0, b.bitOr(b.bitAnd(old, b.constant(type, ~14)), bits));
+}

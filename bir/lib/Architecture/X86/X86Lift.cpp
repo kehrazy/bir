@@ -6130,6 +6130,16 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return liftMSR(/*write=*/false, /*user=*/true);
   case XED_ICLASS_UWRMSR:
     return liftMSR(/*write=*/true, /*user=*/true);
+  case XED_ICLASS_CLTS:
+  case XED_ICLASS_LMSW:
+  case XED_ICLASS_SMSW:
+    return liftMachineStatus();
+  case XED_ICLASS_SWAPGS: {
+    // IA32_KERNEL_GS_BASE holds the inactive base across the exchange.
+    Value index = b.constant(b.getI32Type(), 0xc0000102);
+    Value base = b.create<x86::MSR>(RefType::get(b.getI64Type()), index);
+    return b.exchange(inst.arch->gsbase, base).getInstruction();
+  }
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));

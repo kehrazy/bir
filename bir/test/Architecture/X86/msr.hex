@@ -30,3 +30,7 @@ f3 0f 38 f8 cb
 62 ec 7e 08 f8 fb
 62 d7 7f 08 f8 c1 7b 00 00 00
 62 d7 7e 08 f8 c1 7b 00 00 00
+
+# SWAPGS exchanges the active GS base with IA32_KERNEL_GS_BASE.
+# CHECK-LABEL: exchange(gsbase, x86.msr(-1073741566 : i32) : ref<i64>)
+0f 01 f8
