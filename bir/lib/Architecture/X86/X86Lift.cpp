@@ -6454,6 +6454,10 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return b.create<x86::SuspendTracking>().getInstruction();
   case XED_ICLASS_XRESLDTRK:
     return b.create<x86::ResumeTracking>().getInstruction();
+  case XED_ICLASS_HLT: {
+    Value privileged = b.eq(getPrivilegeLevel(), b.constant(b.getI2Type(), 0));
+    return guardTransfer(privileged, [&] { b.create<x86::Halt>(); });
+  }
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));

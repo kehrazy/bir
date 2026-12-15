@@ -726,6 +726,17 @@ def X86_ResumeTracking : X86_TransactionOp<"resume_tracking"> {
   }];
 }
 
+def X86_Halt : X86_Op<"halt", [NoMemoryEffect,
+    DeclareOpInterfaceMethods<ControlFlowInterface>]> {
+  let summary = "Suspend the current logical processor";
+  let description = [{
+    Stop executing instructions until a wake event occurs. When an
+    interrupt wakes the processor the saved instruction pointer names
+    the instruction following the halt.
+  }];
+  let assemblyFormat = "attr-dict";
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",

@@ -38,6 +38,10 @@ static std::optional<uint64_t> getFarTarget(Value selector, Value offset,
   return static_cast<uint32_t>((*segment << 4) + *ip);
 }
 
+ControlFlow x86::Halt::getControlFlow() {
+  return ControlFlow::getFallThrough();
+}
+
 ControlFlow x86::BeginTransaction::getControlFlow() {
   return ControlFlow::getConditionalJump(getConstantBits(getFallback()));
 }

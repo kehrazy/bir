@@ -194,6 +194,7 @@ ControlFlow X86::DecodedInstruction::getControlFlow() const {
       return ControlFlow::getTrap();
     return ControlFlow::getFallThrough();
   case XED_ICLASS_BOUND:
+  case XED_ICLASS_HLT:
   case XED_ICLASS_INTO:
     return ControlFlow::getStructured();
   default:
