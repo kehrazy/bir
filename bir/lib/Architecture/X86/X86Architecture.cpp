@@ -14,9 +14,10 @@ using namespace bir;
 
 MLIR_DEFINE_EXPLICIT_TYPE_ID(bir::X86)
 
-X86::X86(BIRContext *context, x86::Mode mode, x86::Features features)
+X86::X86(BIRContext *context, x86::Mode mode, x86::Features features,
+         x86::ABI abi)
     : Architecture("x86", context, TypeID::get<X86>()), mode(mode),
-      features(features),
+      features(features), abi(abi),
       linearAddressType(IntegerType::get(context, is64Bit() ? 64 : 32)) {
 #define X86_VALUE(name, reg, width)                                            \
   name = addValue(#name, IntegerType::get(context, width));
@@ -83,6 +84,29 @@ X86::X86(BIRContext *context, x86::Mode mode, x86::Features features)
     esbase = addValue("esbase", linearAddressType);
     ssbase = addValue("ssbase", linearAddressType);
   }
+}
+
+std::optional<unsigned> X86::getIntegerArgumentSlot(Value input) const {
+  if (!is64Bit() || abi == x86::ABI::Unknown)
+    return std::nullopt;
+
+  // Match the integer locations in X86CallingConv.td. A partial read
+  // identifies a slot without establishing the declared parameter width.
+  if (abi == x86::ABI::SysV) {
+    if (input == rdi || input == edi || input == di || input == dil)
+      return 0;
+    if (input == rsi || input == esi || input == si || input == sil)
+      return 1;
+  }
+  if (input == rdx || input == edx || input == dx || input == dl)
+    return abi == x86::ABI::SysV ? 2 : 1;
+  if (input == rcx || input == ecx || input == cx || input == cl)
+    return abi == x86::ABI::SysV ? 3 : 0;
+  if (input == r8 || input == r8d || input == r8w || input == r8b)
+    return abi == x86::ABI::SysV ? 4 : 2;
+  if (input == r9 || input == r9d || input == r9w || input == r9b)
+    return abi == x86::ABI::SysV ? 5 : 3;
+  return std::nullopt;
 }
 
 void X86::getStorageAliases(

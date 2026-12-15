@@ -9,7 +9,7 @@
 include "bir/Architecture/ArchitectureBase.td"
 
 def X86 : Architecture<"x86"> {
-  let interfaces = [HasStackInterface, StorageAliasInterface];
+  let interfaces = [HasStackInterface, StorageAliasInterface, CallingConventionInterface];
   let summary = "X86";
   let cppNamespace = "::bir::x86";
   let aliases = ["mode"];
@@ -23,6 +23,13 @@ def X86 : Architecture<"x86"> {
         clEnumValN(::bir::x86::Mode::Legacy16, "legacy16", "16-bit protected"),
         clEnumValN(::bir::x86::Mode::Real32, "real32", "32-bit real"),
         clEnumValN(::bir::x86::Mode::Real16, "real16", "16-bit real")
+      )}]>,
+    Option<"abi", "abi", "::bir::x86::ABI", "::bir::x86::ABI::Unknown",
+           "Calling convention for argument recovery",
+      [{::llvm::cl::values(
+        clEnumValN(::bir::x86::ABI::Unknown, "unknown", "Unspecified (default)"),
+        clEnumValN(::bir::x86::ABI::SysV, "sysv", "System V AMD64"),
+        clEnumValN(::bir::x86::ABI::Win64, "win64", "Microsoft x64")
       )}]>
   ];
   let features = [

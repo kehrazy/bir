@@ -35,4 +35,17 @@ def StorageAliasInterface : ObjectInterface<"StorageAliasInterface"> {
   ];
 }
 
+def CallingConventionInterface : ObjectInterface<"CallingConventionInterface"> {
+  let description = [{
+    A configured calling convention can identify incoming argument locations.
+    Slot numbers refer to the integer argument sequence. They do not imply a
+    complete source signature or a type for any unused argument.
+  }];
+  let methods = [
+    InterfaceMethod<"Return the incoming integer argument slot, if known.",
+                    "::std::optional<unsigned>", "getIntegerArgumentSlot",
+                    (ins "::bir::Value":$input)>
+  ];
+}
+
 #endif // BIR_INTERFACES_ARCHITECTUREINTERFACES_TD

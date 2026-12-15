@@ -29,7 +29,8 @@ struct Variable {
 
 /// Recover bindings for storage versions and shared expression results.
 /// Preserve distinct definitions until there is evidence for coalescing.
-/// The caller supplies any known argument order and optional stack analysis.
+/// Explicit arguments specify the known input order. Otherwise use observed
+/// live-in reads and the optional calling convention of this architecture.
 /// Both the SSA and stack information must outlive this view.
 class MILInfo {
 public:

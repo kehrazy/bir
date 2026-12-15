@@ -8,20 +8,63 @@
 
 #include "bir/Analysis/MIL.h"
 #include "bir/Interfaces/DataFlowInterfaces.h"
+#include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/MapVector.h"
 
 using namespace bir;
+
+/// A version passed through a block argument can reach a real read. A
+/// dependency on an unknown clobber alone is insufficient evidence.
+static bool reachesRead(SSAValue input) {
+  SmallVector<SSAValue, 4> pending = {input};
+  llvm::SmallDenseSet<SSAValue, 4> visited;
+  while (!pending.empty()) {
+    SSAValue def = pending.pop_back_val();
+    if (!visited.insert(def).second)
+      continue;
+    for (const SSAOperand &use : def.getUses()) {
+      if (auto arg = use.getArgument())
+        pending.push_back(arg);
+      else if (use.getAccess()->access.getKind() == StorageAccess::Read)
+        return true;
+    }
+  }
+  return false;
+}
 
 MILInfo::MILInfo(SSAInfo &ssa, ArrayRef<Value> arguments,
                  const StackAnalysis *stack)
     : ssa(ssa), types(ssa, stack), stack(stack) {
   assert(!ssa.mil && "SSA already has an attached MIL view");
-  for (auto [index, input] : llvm::enumerate(arguments)) {
-    auto def = ssa.getLiveIn(input);
+  auto bindArgument = [&](unsigned index, SSAValue def) {
     if (!def || def.isMemory() ||
         !bindings.try_emplace(def, variables.size()).second)
-      continue;
-    variables.push_back({Variable::Argument, static_cast<unsigned>(index),
-                         types.getType(def), def, input});
+      return;
+    variables.push_back(
+        {Variable::Argument, index, types.getType(def), def, def.getStorage()});
+  };
+  if (!arguments.empty()) {
+    for (auto [index, input] : llvm::enumerate(arguments))
+      bindArgument(index, ssa.getLiveIn(input));
+  } else if (auto convention = dyn_cast_if_present<CallingConventionInterface>(
+                 ssa.getArchitecture())) {
+    // Preserve holes in the argument sequence. If two differently typed
+    // inputs name one slot, leave both explicit until their relation is known.
+    llvm::SmallMapVector<unsigned, SSAValue, 8> slots;
+    for (SSAValue def : ssa.getDefinitions()) {
+      if (!def.isLiveIn() || def.isMemory())
+        continue;
+      auto index = convention.getIntegerArgumentSlot(def.getStorage());
+      if (index && reachesRead(def)) {
+        auto [it, inserted] = slots.try_emplace(*index, def);
+        if (!inserted)
+          it->second = {};
+      }
+    }
+    auto ordered = slots.takeVector();
+    llvm::sort(ordered, llvm::less_first());
+    for (auto [index, def] : ordered)
+      bindArgument(index, def);
   }
 
   unsigned nextTemp = 0;

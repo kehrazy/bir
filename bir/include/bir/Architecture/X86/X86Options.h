@@ -41,7 +41,9 @@ inline LogicalResult X86Options::addToRegistry(DialectRegistry &registry,
   if (wrappingKeyControls & ~3u)
     return emitError(loc,
                      "--x86-wrapping-key-controls only accepts bits 0 and 1");
-  registry.addArchitecture<X86>(mode.getValue(), getFeatures());
+  if (abi != x86::ABI::Unknown && mode != x86::Mode::Long64)
+    return emitError(loc, "--x86-abi requires --x86-mode=long64");
+  registry.addArchitecture<X86>(mode.getValue(), getFeatures(), abi.getValue());
   return success();
 }
 } // namespace bir

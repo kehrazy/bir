@@ -18,6 +18,7 @@
 
 namespace bir {
 namespace x86 {
+enum class ABI { Unknown, SysV, Win64 };
 enum class Mode {
   Real16,
   Real32,
@@ -37,16 +38,21 @@ public:
 #define GEN_ARCH_X86_INTERFACES
 #include "bir/Architecture/Architectures.h.inc"
 
-  X86(BIRContext *context, x86::Mode mode, x86::Features features = {});
+  X86(BIRContext *context, x86::Mode mode, x86::Features features = {},
+      x86::ABI abi = x86::ABI::Unknown);
 
   static bool classof(const Architecture *arch) {
     return arch->getTypeID() == TypeID::get<X86>();
   }
   static void profile(llvm::FoldingSetNodeID &id, x86::Mode mode,
-                      x86::Features features = {}) {
+                      x86::Features features = {},
+                      x86::ABI abi = x86::ABI::Unknown) {
     id.AddInteger(static_cast<unsigned>(mode));
+    id.AddInteger(static_cast<unsigned>(abi));
     features.profile(id);
   }
+  x86::ABI getABI() const { return abi; }
+  std::optional<unsigned> getIntegerArgumentSlot(Value input) const;
   x86::Mode getMode() const { return mode; }
   bool is64Bit() const { return mode == x86::Mode::Long64; }
   /// Compatibility mode uses the same system descriptors as 64-bit code.
@@ -172,6 +178,7 @@ private:
 
   x86::Mode mode;
   x86::Features features;
+  x86::ABI abi;
   IntegerType linearAddressType;
   Value stackPointer, framePointer;
 };

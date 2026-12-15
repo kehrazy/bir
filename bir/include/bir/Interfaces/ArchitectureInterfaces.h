@@ -11,6 +11,7 @@
 
 #include "bir/IR/Interface.h"
 #include "bir/IR/Value.h"
+#include <optional>
 
 #include "bir/Interfaces/ArchitectureInterfaces.h.inc"
 
