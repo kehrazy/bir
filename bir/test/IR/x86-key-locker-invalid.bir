@@ -1,0 +1,9 @@
+// RUN: bir-opt --arch=x86 --mode=long64 --split-input-file --verify-diagnostics %s
+
+// expected-error @+1 {{operand #0 must be 128- or 256-bit AES key}}
+x86.wrap_key(load(rax), load(xmm1)) : i64
+
+// -----
+
+// expected-error @+1 {{operand has type 'i128', expected 'i256'}}
+x86.wrap_key(load(xmm0), load(xmm1)) : i256

@@ -1464,6 +1464,24 @@ def X86_InstallWrappingKey : X86_Op<"install_wrapping_key", [
   }];
 }
 
+def X86_AESKey : Type<Or<[Bits<128>.predicate, Bits<256>.predicate]>,
+                      "128- or 256-bit AES key", "::bir::IntegerType">;
+
+def X86_WrapKey : X86_Op<"wrap_key", [
+    MemoryEffects<[MemRead<X86_WrappingKey>]>,
+    AllTypesMatch<["key", "ciphertext"]>]> {
+  let summary = "Authenticate metadata and wrap an AES key under the internal key";
+  let description = [{
+    Use the processor's Key Locker wrapping algorithm with the metadata
+    as authenticated data. Return the integrity tag, encrypted key and
+    the five control bits of the wrapping key used for this handle.
+    The ciphertext has the same width as the plaintext.
+  }];
+  let arguments = (ins X86_AESKey:$key, Bits<128>:$metadata);
+  let results = (outs Bits<128>:$tag, X86_AESKey:$ciphertext, Bits<5>:$controls);
+  let assemblyFormat = "`(` $key `,` $metadata `)` `:` type($ciphertext) attr-dict";
+}
+
 def X86_CPUID : X86_Op<"cpuid", [NoMemoryEffect]> {
   let summary = "Query processor identification and feature information";
   let description = [{

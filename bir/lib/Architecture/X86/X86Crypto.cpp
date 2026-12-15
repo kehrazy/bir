@@ -685,3 +685,42 @@ Instruction *X86::Lifter::liftLoadWrappingKey() {
     b.store(arch.rflags, getFailureFlags(failed));
   });
 }
+
+Instruction *X86::Lifter::liftEncodeKey() {
+  const X86 &arch = *inst.arch;
+  auto block = b.getIntegerType(128);
+  Value restrictions = readOperand(0);
+  Value reserved = b.bitAnd(
+      restrictions, b.constant(b.getI32Type(), ~arch.getKeyRestrictions()));
+  return guardTransfer(b.eq(reserved, b.constant(b.getI32Type(), 0)), [&] {
+    Value key = readOperand(1);
+    Value metadata = b.zext(block, restrictions);
+    bool wide = inst.getIClass() == XED_ICLASS_ENCODEKEY256;
+    if (wide) {
+      key = join(readOperand(2), key);
+      metadata = b.bitOr(metadata, b.constant(block, 1 << 24));
+    }
+    auto wrapped = b.create<x86::WrapKey>(block, key.getType(),
+                                          b.getIntegerType(5), key, metadata);
+    // Write the clear metadata, integrity tag and ciphertext together.
+    // The short form leaves XMM3 alone. Both clear XMM4 through XMM6.
+    SmallVector<Value, 9> dests, values;
+    for (auto dest : operands.outputs)
+      dests.push_back(getStorage(dest));
+    values.push_back(b.zext(b.getI32Type(), wrapped.getControls()));
+    values.push_back(metadata);
+    values.push_back(wrapped.getTag());
+    Value ciphertext = wrapped.getCiphertext();
+    if (wide) {
+      values.push_back(b.trunc(block, ciphertext));
+      Value high = b.lshr(ciphertext, b.constant(key.getType(), 128));
+      values.push_back(b.trunc(block, high));
+    } else {
+      values.push_back(ciphertext);
+    }
+    values.append(3, b.constant(block, 0));
+    dests.push_back(arch.rflags);
+    values.push_back(mergeArithmeticFlags(b.constant(b.getI64Type(), 0)));
+    b.parallelStore(dests, values);
+  });
+}

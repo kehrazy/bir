@@ -5456,6 +5456,9 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return liftMLDSAButterfly();
   case XED_ICLASS_LOADIWKEY:
     return liftLoadWrappingKey();
+  case XED_ICLASS_ENCODEKEY128:
+  case XED_ICLASS_ENCODEKEY256:
+    return liftEncodeKey();
   case XED_ICLASS_CRC32:
     return liftCRC32();
   case XED_ICLASS_PCLMULQDQ:

@@ -1,0 +1,19 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# A short handle occupies XMM0 through XMM2. All outputs refer
+# to the same wrapping request, leaving XMM3 untouched.
+# CHECK: scf.if ((load(edx) & -8) == 0)
+# CHECK-NEXT: parallel_store(ecx, xmm0, xmm1, xmm2, xmm4, xmm5, xmm6, rflags)
+# CHECK-SAME: zext(x86.wrap_key(load(xmm0), zext(load(edx)) : i128) : i128#2) : i32,
+# CHECK-SAME: zext(load(edx)) : i128, x86.wrap_key({{[^#]*}}#0, x86.wrap_key({{[^#]*}}#1,
+# CHECK-SAME: 0 : i128, 0 : i128, 0 : i128, (load(rflags) & -2262 | 0
+# CHECK: trap 13 : i8
+f3 0f 38 fa ca
+
+# The AES-256 type is bit 24 of the authenticated metadata.
+# CHECK: parallel_store(ebx, xmm0, xmm1, xmm2, xmm3, xmm4, xmm5, xmm6, rflags)
+# CHECK-SAME: x86.wrap_key(zext(load(xmm1)) : i256 << 128 | zext(load(xmm0)) : i256,
+# CHECK-SAME: zext(load(esp)) : i128 | 16777216) : i256#2
+# CHECK-SAME: : i256#1) : i128
+# CHECK-SAME: : i256#1 u>> 128) : i128
+f3 0f 38 fb dc

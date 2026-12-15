@@ -206,6 +206,8 @@ ControlFlow X86::DecodedInstruction::getControlFlow() const {
   case XED_ICLASS_VMLOAD:
   case XED_ICLASS_VMSAVE:
   case XED_ICLASS_VMFUNC:
+  case XED_ICLASS_ENCODEKEY128:
+  case XED_ICLASS_ENCODEKEY256:
   case XED_ICLASS_LOADIWKEY:
   case XED_ICLASS_VMREAD:
   case XED_ICLASS_SENDUIPI:
@@ -681,9 +683,14 @@ static bool isImplicitDataOperand(const xed_decoded_inst_t *inst,
     return kind == XED_OPERAND_MEM0 || kind == XED_OPERAND_MEM1 || isGPR();
   }
   switch (xed_decoded_inst_get_iclass(inst)) {
+  case XED_ICLASS_ENCODEKEY128:
+  case XED_ICLASS_ENCODEKEY256:
   case XED_ICLASS_LOADIWKEY:
-    // Both EAX and the integrity key in XMM0 are inputs.
-    return xed_operand_is_register(kind);
+    // Key Locker transfers whole keys and handles via implicit XMM
+    // operands. LOADIWKEY also reads the controls from EAX.
+    return isGPR() || (xed_operand_is_register(kind) &&
+                       xed_reg_class(xed_decoded_inst_get_reg(inst, kind)) ==
+                           XED_REG_CLASS_XMM);
   case XED_ICLASS_SHA256RNDS2:
     // The two W + K words come from the low half of XMM0.
     return xed_operand_is_register(kind);
