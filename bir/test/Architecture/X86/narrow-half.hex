@@ -1,0 +1,21 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# VCVT2PS2PHX puts the converted second source in the low half.
+# CHECK-LABEL: ymm22 = bitcast(truncf(
+# CHECK-SAME: vector.shuffle(bitcast(load(ymm24)) : vector<8xf32>, bitcast(load(ymm23))
+# CHECK-SAME: trunc(load(mxcsr) u>> 13) : i2) : vector<16xf16>
+62 82 45 20 67 f0
+
+# Embedded rounding overrides MXCSR, even with zero masking.
+# CHECK-LABEL: zmm22 = bitcast(select(bitcast(trunc(load(k7)) : i32)
+# CHECK-NOT: mxcsr
+# CHECK-SAME: -1 : i2) : vector<32xf16> {x86.sae}
+# CHECK-SAME: 0.0 : vector<32xf16>
+62 82 45 f7 67 f0
+
+# The broadcast fills only the low source, before narrowing.
+# CHECK-LABEL: xmm22 = bitcast(select(bitcast(trunc(load(k7)) : i8)
+# CHECK-SAME: vector.broadcast(load([load(rdx) - 512] : f32)) : vector<4xf32>
+# CHECK-SAME: bitcast(load(xmm23)) : vector<4xf32>
+# CHECK-SAME: vector<8xf16>
+62 e2 45 97 67 72 80

@@ -67,7 +67,7 @@ private:
   Instruction *liftScalarConversion(FloatType from, FloatType to);
   enum class HalfSelection { Broadcast, Even, Odd };
   Instruction *liftWidenHalf(FloatType from, HalfSelection selection);
-  Instruction *liftNarrowBFloat(bool pair);
+  Instruction *liftNarrowHalf(FloatType to, bool pair);
   Instruction *liftBFloatDotProduct();
   Instruction *liftComplexMultiply(bool accumulate, bool conjugate);
   Instruction *liftPackedConversion(Type from, Type to,
@@ -947,9 +947,9 @@ Instruction *X86::Lifter::liftBFloatDotProduct() {
   return writeOperand(0, result, acc);
 }
 
-/// VCVTNE2PS2BF16 concatenates the second source below the first. Unlike
-/// the single-source form, its writemask never suppresses memory faults.
-Instruction *X86::Lifter::liftNarrowBFloat(bool pair) {
+/// Two-source conversions concatenate the second source below the first.
+/// The writemask selects individual half-width results after conversion.
+Instruction *X86::Lifter::liftNarrowHalf(FloatType to, bool pair) {
   unsigned lanes = operands.vectorLength / 32;
   auto element = b.getF32Type();
   operands.vectorType = b.getVectorType({lanes}, element);
@@ -966,8 +966,9 @@ Instruction *X86::Lifter::liftNarrowBFloat(bool pair) {
     auto indices = llvm::to_vector_of<int64_t>(llvm::seq(lanes));
     input = b.create<vector::Shuffle>(input, readOperand(0), indices);
   }
-  operands.vectorType = b.getVectorType({lanes}, b.getBF16Type());
-  return writeFloatResult(b.truncf(operands.vectorType, input));
+  operands.vectorType = b.getVectorType({lanes}, to);
+  return writeFloatResult(
+      b.truncf(operands.vectorType, input, getRoundingMode()));
 }
 
 Instruction *X86::Lifter::liftPackedConversion(Type from, Type to,
@@ -2648,10 +2649,12 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VFCMADDCPH:
   case XED_ICLASS_VFCMADDCSH:
     return liftComplexMultiply(/*accumulate=*/true, /*conjugate=*/true);
+  case XED_ICLASS_VCVT2PS2PHX:
+    return liftNarrowHalf(b.getF16Type(), /*pair=*/true);
   case XED_ICLASS_VCVTNE2PS2BF16:
-    return liftNarrowBFloat(/*pair=*/true);
+    return liftNarrowHalf(b.getBF16Type(), /*pair=*/true);
   case XED_ICLASS_VCVTNEPS2BF16:
-    return liftNarrowBFloat(/*pair=*/false);
+    return liftNarrowHalf(b.getBF16Type(), /*pair=*/false);
   case XED_ICLASS_VBCSTNEBF162PS:
     return liftWidenHalf(b.getBF16Type(), HalfSelection::Broadcast);
   case XED_ICLASS_VBCSTNESH2PS:
