@@ -2501,7 +2501,8 @@ std::pair<Value, Value> X86::Lifter::getIndexedAddress() {
 /// On normal completion the entire mask register is clear, including
 /// unused lanes.
 Instruction *X86::Lifter::liftIndexedMemory(bool gather) {
-  auto [ref, indices] = getIndexedAddress();
+  Value ref, indices;
+  std::tie(ref, indices) = getIndexedAddress();
   auto shape = operands.vectorType.getShape();
   Value maskReg = operands.mask;
   Value active;
