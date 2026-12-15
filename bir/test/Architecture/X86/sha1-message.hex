@@ -1,0 +1,20 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# The most significant word comes first in SHA-1.
+# CHECK: xmm0 = bitcast(bitcast(load(xmm0)) : vector<4xi32> ^
+# CHECK-SAME: load(xmm1)
+# CHECK-SAME: mask = array<i64: 6, 7, 0, 1>
+0f 38 c9 c1
+
+# W19 also uses W16 after the one-bit rotation.
+# CHECK-NEXT: xmm0 = bitcast(fshl(
+# CHECK-SAME: mask = array<i64: 4, 0, 1, 2>
+# CHECK-SAME: 1 : vector<4xi32>) ^ fshl(
+# CHECK-SAME: mask = array<i64: 3, 4, 4, 4>
+0f 38 ca c1
+
+# SHA1NEXTE adds only the rotated A word to the message.
+# CHECK-NEXT: xmm2 = bitcast(load([load(rax)] : vector<4xi32>) + fshl(
+# CHECK-SAME: mask = array<i64: 4, 4, 4, 3>
+# CHECK-SAME: 30 : vector<4xi32>
+0f 38 c8 10

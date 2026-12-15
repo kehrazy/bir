@@ -251,3 +251,43 @@ Instruction *X86::Lifter::liftAESRound(bool inverse, bool last) {
     state = mixColumns(state, inverse);
   return writeOperand(0, b.bitXor(state, readOperand(1)));
 }
+
+//===----------------------------------------------------------------------===//
+// Secure Hash Standard (FIPS 180-4)
+//===----------------------------------------------------------------------===//
+
+static Value rotateLeft(OpBuilder &b, Value x, unsigned amount) {
+  return b.fshl(x, x, b.constant(x.getType(), amount));
+}
+
+Instruction *X86::Lifter::liftSHA1Schedule() {
+  // SHA-1 places the earliest word at the high end of the XMM register.
+  Value lhs = readOperand(0);
+  Value rhs = readOperand(1);
+  Value zero = b.constant(lhs.getType(), 0);
+  switch (inst.getIClass()) {
+  case XED_ICLASS_SHA1MSG1: {
+    Value next =
+        b.create<vector::Shuffle>(lhs, rhs, ArrayRef<int64_t>{6, 7, 0, 1});
+    return writeOperand(0, b.bitXor(lhs, next));
+  }
+  case XED_ICLASS_SHA1MSG2: {
+    // W19 depends on the newly computed W16. Rotate the first three
+    // words together, then fold the missing contribution into lane zero.
+    Value prior =
+        b.create<vector::Shuffle>(rhs, zero, ArrayRef<int64_t>{4, 0, 1, 2});
+    Value words = rotateLeft(b, b.bitXor(lhs, prior), 1);
+    Value first =
+        b.create<vector::Shuffle>(words, zero, ArrayRef<int64_t>{3, 4, 4, 4});
+    return writeOperand(0, b.bitXor(words, rotateLeft(b, first, 1)));
+  }
+  case XED_ICLASS_SHA1NEXTE: {
+    // After four rounds E is the original A rotated left by 30.
+    Value a =
+        b.create<vector::Shuffle>(lhs, zero, ArrayRef<int64_t>{4, 4, 4, 3});
+    return writeOperand(0, b.add(rhs, rotateLeft(b, a, 30)));
+  }
+  default:
+    llvm_unreachable("unexpected SHA-1 schedule operation");
+  }
+}

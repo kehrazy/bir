@@ -155,6 +155,7 @@ private:
   Value mixColumns(Value input, bool inverse);
   Instruction *liftAESRound(bool inverse, bool last);
   Value readQWordPerByte(unsigned index, VectorType bytes);
+  Instruction *liftSHA1Schedule();
   Instruction *liftCRC32();
   std::pair<Value, Value> broadcastRowsAndColumns(Value lhs, Value rhs);
   Instruction *liftConflict();

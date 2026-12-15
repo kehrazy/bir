@@ -5324,6 +5324,10 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_PMULUDQ:
   case XED_ICLASS_VPMULUDQ:
     return liftEvenMultiply(/*isSigned=*/false);
+  case XED_ICLASS_SHA1MSG1:
+  case XED_ICLASS_SHA1MSG2:
+  case XED_ICLASS_SHA1NEXTE:
+    return liftSHA1Schedule();
   case XED_ICLASS_CRC32:
     return liftCRC32();
   case XED_ICLASS_PCLMULQDQ:
