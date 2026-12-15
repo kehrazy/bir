@@ -605,3 +605,64 @@ Instruction *X86::Lifter::liftBitMatrixProduct() {
       kind, b.bitAnd(lhs, rhs), readOperand(0, matrix), ArrayRef<int64_t>{2});
   return writeOperand(0, result);
 }
+
+/// VPMLDSABFLYDQ operates on signed 25-bit coefficients, two per
+/// quadword. The immediate selects the input pairing, the twiddle factors
+/// and whether the Montgomery multiplication precedes or follows the split.
+Instruction *X86::Lifter::liftMLDSAButterfly() {
+  int64_t n = operands.vectorLength / 64;
+  auto full = b.getVectorType({2 * n}, b.getI32Type());
+  auto words = b.getVectorType({n}, b.getI32Type());
+  auto wide = b.getVectorType({n}, b.getI64Type());
+  auto coeffs = b.getVectorType({n}, b.getIntegerType(25));
+  unsigned imm =
+      std::get<IntegerAttr>(operands.inputs[3]).getValue().getZExtValue();
+  unsigned pairing = (imm >> 2) & 3;
+  SmallVector<int64_t, 8> left, right, twiddle;
+  SmallVector<int64_t, 16> interleave;
+  for (int64_t j = 0; j < n; ++j) {
+    // Pairing 2 picks (0, 2) and (1, 3) within each 128-bit lane.
+    // Pairing 3 takes adjacent words of the second input.
+    int64_t lane = (j / 2) * 4;
+    int64_t i = pairing == 2 ? lane + j % 2 : 2 * j;
+    left.push_back(i + (pairing == 1));
+    right.push_back(i + (pairing == 2 ? 2 : pairing != 0));
+    unsigned mode = imm & 3;
+    twiddle.push_back(mode == 2 ? 2 * j : lane + (mode == 1 ? 2 : 0));
+    interleave.append({j, j + n});
+  }
+  auto select = [&](Value source, ArrayRef<int64_t> mask) -> Value {
+    Value selected =
+        b.create<vector::Shuffle>(source, b.constant(full, 0), mask);
+    return b.sext(words, b.trunc(coeffs, selected));
+  };
+  Value second = readOperand(1, full);
+  Value x = select(pairing < 2 ? readOperand(0, full) : second, left);
+  Value y = select(second, right);
+  Value z = select(readOperand(2, full), twiddle);
+
+  // Q = 2^23 - 2^13 + 1 and QInv = 1/Q modulo 2^32. The correction
+  // uses the unsigned low word, even when the product is negative.
+  auto montgomery = [&](Value v) -> Value {
+    constexpr int64_t q = 8380417, qInv = 58728449;
+    Value product = b.mul(b.sext(wide, v), b.sext(wide, z));
+    Value low = b.mul(b.trunc(words, product), qInv);
+    Value multiple = b.mul(b.zext(wide, low), q);
+    Value high = b.ashr(b.sub(product, multiple), b.constant(wide, 32));
+    return b.sext(words, b.trunc(coeffs, high));
+  };
+  bool inverse = imm & 16;
+  if (!inverse)
+    y = montgomery(y);
+  Value sum = b.add(x, y);
+  Value difference = b.sub(x, y);
+  if (inverse)
+    difference = montgomery(difference);
+
+  // Fold bits above bit 22 using 2^23 = 8191 (mod Q). The resulting
+  // signed representative need not be the least residue.
+  Value pairs = b.create<vector::Shuffle>(sum, difference, interleave);
+  Value low = b.bitAnd(pairs, b.constant(full, 0x7fffff));
+  Value high = b.ashr(pairs, b.constant(full, 23));
+  return writeOperand(0, b.add(low, b.mul(high, 8191)));
+}

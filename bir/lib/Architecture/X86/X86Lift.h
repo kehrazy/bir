@@ -188,6 +188,7 @@ private:
   Instruction *liftSM3Rounds();
   Instruction *liftSM4Rounds(bool keySchedule);
   Instruction *liftBitMatrixProduct();
+  Instruction *liftMLDSAButterfly();
   Instruction *liftCRC32();
   std::pair<Value, Value> broadcastRowsAndColumns(Value lhs, Value rhs);
   Instruction *liftConflict();

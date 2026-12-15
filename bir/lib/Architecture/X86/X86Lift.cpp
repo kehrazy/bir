@@ -5437,6 +5437,8 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VBMACOR16X16X16:
   case XED_ICLASS_VBMACXOR16X16X16:
     return liftBitMatrixProduct();
+  case XED_ICLASS_VPMLDSABFLYDQ:
+    return liftMLDSAButterfly();
   case XED_ICLASS_CRC32:
     return liftCRC32();
   case XED_ICLASS_PCLMULQDQ:
