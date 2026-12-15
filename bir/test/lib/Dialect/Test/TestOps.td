@@ -302,6 +302,12 @@ def TestAttrWithLoc : TEST_Op<"attr_with_loc"> {
   let assemblyFormat = "`(` $value `` custom<OptionalLoc>($loc) `)` attr-dict";
 }
 
+def TestDecimalShapeAttr : AttrDef<Test_Dialect, "TestDecimalShape"> {
+  let mnemonic = "decimal_shape";
+  let parameters = (ins ArrayRefParameter<"int64_t">:$shape);
+  let hasCustomAssemblyFormat = 1;
+}
+
 def TestCustomFloatAttr : AttrDef<Test_Dialect, "TestCustomFloat"> {
   let mnemonic = "custom_float";
   let parameters = (ins "::bir::StringAttr":$type_str, APFloatParameter<"">:$value);

@@ -224,3 +224,18 @@ test.format_qualified <name = "x", offset = 0>, #test.layout<name = "b", offset 
 
 // expected-error @+1 {{expected nested symbol reference identifier}}
 nop {name = @mod::name}
+
+// -----
+
+// expected-error @+1 {{expected decimal integer value}}
+nop {shape = #test.decimal_shape<1x0xb>}
+
+// -----
+
+// expected-error @+1 {{expected 'x' in dimension list}}
+nop {shape = #test.decimal_shape<3,4>}
+
+// -----
+
+// expected-error @+1 {{integer value too large}}
+nop {shape = #test.decimal_shape<18446744073709551616>}

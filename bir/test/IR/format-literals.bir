@@ -20,3 +20,13 @@ test.format_dimension_list 3x?x8
 // CHECK: test.format_dimension_list 0x4
 // GENERIC: "test.format_dimension_list"() {dims = array<i64: 0, 4>}
 test.format_dimension_list 0x4
+
+// Decimal parsing treats the x after zero as a dimension separator.
+// CHECK: #test.decimal_shape<>
+// CHECK: #test.decimal_shape<5>
+// CHECK: #test.decimal_shape<0x3x7>
+// CHECK: #test.decimal_shape<-2x0x4>
+nop {shape = #test.decimal_shape<>}
+nop {shape = #test.decimal_shape<5>}
+nop {shape = #test.decimal_shape<0x3x7>}
+nop {shape = #test.decimal_shape<-2x0x4>}

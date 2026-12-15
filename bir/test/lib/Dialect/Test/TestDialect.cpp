@@ -204,6 +204,27 @@ private:
   mutable DialectResourceBlobManager blobManager;
 };
 
+Attribute TestDecimalShapeAttr::parse(AsmParser &parser, Type type) {
+  if (parser.parseLess())
+    return {};
+  SmallVector<int64_t> shape;
+  if (failed(parser.parseOptionalGreater())) {
+    if (parser.parseDecimalInteger(shape.emplace_back()))
+      return {};
+    while (failed(parser.parseOptionalGreater()))
+      if (parser.parseXInDimensionList() ||
+          parser.parseDecimalInteger(shape.emplace_back()))
+        return {};
+  }
+  return get(parser.getContext(), shape);
+}
+
+void TestDecimalShapeAttr::print(AsmPrinter &printer) const {
+  printer << "<";
+  llvm::interleave(getShape(), printer, "x");
+  printer << ">";
+}
+
 void CustomPropertiesPrinterOp::printProperties(
     BIRContext *ctx, OpAsmPrinter &p, const Properties &properties,
     ArrayRef<StringRef> elided) {
