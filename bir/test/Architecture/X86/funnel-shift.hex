@@ -21,3 +21,11 @@
 # CHECK: xmm21 = bitcast(fshr(bitcast(load(xmm23))
 # CHECK-SAME: bitcast(load(xmm21)) : vector<8xi16>, bitcast(load(xmm22)) : vector<8xi16> & 15
 62 a2 c5 00 72 ee
+
+# For VPSHRD with an immediate, the last source is the high half.
+# CHECK: fshr(bitcast(load(xmm1)) : vector<8xi16>, bitcast(load(xmm0)) : vector<8xi16>, 1 : vector<8xi16>
+62 f3 fd 09 72 c1 11
+# CHECK: fshr(bitcast(load(xmm1)) : vector<4xi32>, bitcast(load(xmm0)) : vector<4xi32>, 1 : vector<4xi32>
+62 f3 7d 09 73 c1 21
+# CHECK: fshr(bitcast(load(xmm1)) : vector<2xi64>, bitcast(load(xmm0)) : vector<2xi64>, 1 : vector<2xi64>
+62 f3 fd 09 73 c1 41
