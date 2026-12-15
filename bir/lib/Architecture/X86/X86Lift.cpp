@@ -98,6 +98,7 @@ private:
   Instruction *liftMultiplyAdd52(bool high);
   Instruction *liftHighMultiply(bool isSigned, unsigned roundBits = 0);
   Instruction *liftEvenMultiply(bool isSigned);
+  Instruction *liftCarrylessMultiply();
   Instruction *liftSaturating(bool isSigned, bool subtract) {
     return writeSaturated(readOperand(0), readOperand(1), isSigned, subtract);
   }
@@ -1016,6 +1017,35 @@ Instruction *X86::Lifter::liftPackedConversion(Type from, Type to,
     result = b.zext(operands.vectorType, result);
   }
   return writeOperand(0, result);
+}
+
+/// Form all 64 partial products of each polynomial pair in parallel. Each
+/// column is one independent 128-bit lane. XOR is bitwise, so a reduction
+/// over packed rows cannot carry into a neighboring column.
+Instruction *X86::Lifter::liftCarrylessMultiply() {
+  Value dest = getStorage(operands.outputs.front());
+  unsigned width = cast<IntegerType>(dest.getType()).getWidth();
+  unsigned lanes = width / 128;
+  auto words = b.getVectorType({lanes * 2}, b.getI64Type());
+  auto wide = b.getIntegerType(128);
+  auto row = b.getVectorType({lanes}, wide);
+  auto products = b.getVectorType({64, lanes}, wide);
+  unsigned control = *operands.getControlByte();
+  auto splat = [&](unsigned index, bool high) -> Value {
+    Value selected = selectFromPairs(readOperand(index, words), high);
+    return b.create<vector::Broadcast>(products, b.zext(row, selected));
+  };
+  Value lhs = splat(0, control & 1);
+  Value rhs = splat(1, control & 16);
+  Value steps = b.create<vector::Step>(b.getVectorType({64}, wide));
+  Value column = b.bitcast(b.getVectorType({64, 1}, wide), steps);
+  Value shift = b.create<vector::Broadcast>(products, column);
+  Value bit = b.trunc(getMaskType(products), b.lshr(rhs, shift));
+  Value partial = b.select(bit, b.shl(lhs, shift), b.constant(products, 0));
+  auto rows = b.getVectorType({64}, dest.getType());
+  Value result = b.create<vector::Reduction>(vector::CombiningKind::XOR,
+                                             b.bitcast(rows, partial));
+  return b.store(dest, result);
 }
 
 Value X86::Lifter::selectFromPairs(Value value, bool odd) {
@@ -4074,6 +4104,9 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_PMULUDQ:
   case XED_ICLASS_VPMULUDQ:
     return liftEvenMultiply(/*isSigned=*/false);
+  case XED_ICLASS_PCLMULQDQ:
+  case XED_ICLASS_VPCLMULQDQ:
+    return liftCarrylessMultiply();
   case XED_ICLASS_PMULLW:
   case XED_ICLASS_PMULLD:
   case XED_ICLASS_VPMULLW:
