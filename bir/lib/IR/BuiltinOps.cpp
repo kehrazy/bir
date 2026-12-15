@@ -357,6 +357,22 @@ Log2P1 OpBuilder::log2p1(Value input, Value roundingMode) {
   return Log2P1::create(*this, input, roundingMode);
 }
 
+Atan2 OpBuilder::atan2(Value y, Value x, Value roundingMode) {
+  return Atan2::create(*this, y, x, roundingMode);
+}
+
+Cos OpBuilder::cos(Value input, Value roundingMode) {
+  return Cos::create(*this, input, roundingMode);
+}
+
+Sin OpBuilder::sin(Value input, Value roundingMode) {
+  return Sin::create(*this, input, roundingMode);
+}
+
+Tan OpBuilder::tan(Value input, Value roundingMode) {
+  return Tan::create(*this, input, roundingMode);
+}
+
 Rsqrt OpBuilder::rsqrt(Value input, Value roundingMode) {
   return Rsqrt::create(*this, input, roundingMode);
 }

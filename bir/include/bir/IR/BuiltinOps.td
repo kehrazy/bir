@@ -513,6 +513,42 @@ def BIR_Log2P1 : BIR_UnaryFloatOp<"log2p1"> {
   let summary = "Compute log2(1 + x) without rounding the sum first";
 }
 
+def BIR_Atan2 : BIR_Op<"atan2", [NoMemoryEffect,
+    PredOpTrait<"expected matching coordinates and result",
+      CPred<"$y.getType() == $x.getType() && "
+            "$y.getType() == $result.getType()">>]> {
+  let summary = "Compute the signed angle from the positive x axis in radians";
+  let description = [{
+    As in math.atan2, use the signs of both coordinates to select the
+    quadrant. The first operand is the y coordinate. The angle lies in
+    the closed interval [-pi, pi].
+  }];
+  let arguments = (ins BIR_FloatLike:$y, BIR_FloatLike:$x,
+                       Optional<Bits<2>>:$roundingMode);
+  let results = (outs BIR_FloatLike:$result);
+  let builders = [
+    OpBuilder<(ins "::bir::Value":$y, "::bir::Value":$x,
+                   CArg<"::bir::Value", "{}">:$roundingMode), [{
+      build($_builder, $_state, y.getType(), y, x, roundingMode);
+    }]>
+  ];
+  let assemblyFormat = [{
+    `(` $y `,` $x (`,` $roundingMode^)? `)` `:` type($result) attr-dict
+  }];
+}
+
+def BIR_Cos : BIR_UnaryFloatOp<"cos"> {
+  let summary = "Compute the cosine of an angle in radians";
+}
+
+def BIR_Sin : BIR_UnaryFloatOp<"sin"> {
+  let summary = "Compute the sine of an angle in radians";
+}
+
+def BIR_Tan : BIR_UnaryFloatOp<"tan"> {
+  let summary = "Compute the tangent of an angle in radians";
+}
+
 def BIR_Rsqrt : BIR_UnaryFloatOp<"rsqrt"> {
   let summary = "Compute the reciprocal square root of each element";
   let description = [{

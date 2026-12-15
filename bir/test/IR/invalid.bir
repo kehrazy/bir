@@ -204,3 +204,8 @@ nop {value}
 // expected-error @+1 {{duplicate attribute 'value'}}
 {value}
 nop
+
+// -----
+
+// expected-error @+1 {{expected matching coordinates and result}}
+atan2(y : f64, x : f32) : f64
