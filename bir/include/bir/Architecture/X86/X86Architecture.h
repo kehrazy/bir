@@ -46,6 +46,9 @@ public:
   x86::Mode getMode() const { return mode; }
   bool is64Bit() const { return mode == x86::Mode::Long64; }
 
+  /// VEX encodings can address the low bank even on machines with EVEX.
+  unsigned getNumVEXRegisters() const { return is64Bit() ? 16 : 8; }
+
   /// Look up an input in this machine mode's assembly scope.
   Value lookupInput(StringRef name) override;
 

@@ -644,6 +644,18 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
       outputs.push_back(storage);
   }
   switch (inst.getIClass()) {
+  case XED_ICLASS_VZEROALL:
+  case XED_ICLASS_VZEROUPPER:
+    // XED lists no operands. Use the full register for writeback so that
+    // upper bits beyond the VEX vector length are cleared as well.
+    for (unsigned i = 0; i < inst.arch->getNumVEXRegisters(); ++i) {
+      auto reg = static_cast<xed_reg_enum_t>(XED_REG_ZMM0 + i);
+      outputs.push_back(getInput(inst.arch, reg));
+      if (inst.getIClass() == XED_ICLASS_VZEROUPPER)
+        inputs.emplace_back(
+            getInput(inst.arch, static_cast<xed_reg_enum_t>(XED_REG_XMM0 + i)));
+    }
+    break;
   case XED_ICLASS_PTEST:
   case XED_ICLASS_VPTEST:
     // Test the whole register as one mask. No lane boundaries participate.

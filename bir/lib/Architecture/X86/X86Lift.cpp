@@ -2028,6 +2028,19 @@ FailureOr<Instruction *> X86::Lifter::lift() {
 
   auto flags = inst.getFlags();
   switch (inst.getIClass()) {
+  case XED_ICLASS_VZEROALL:
+  case XED_ICLASS_VZEROUPPER:
+    return b
+        .create<scf::ExecuteRegion>([&](OpBuilder &, Location) {
+          for (auto [i, output] : llvm::enumerate(operands.outputs)) {
+            Type type = getStorage(output).getType();
+            if (inst.getIClass() == XED_ICLASS_VZEROUPPER)
+              writeOperand(i, b.zext(type, readOperand(i)));
+            else
+              writeOperand(i, b.constant(type, 0));
+          }
+        })
+        .getInstruction();
   case XED_ICLASS_VCVTNE2PS2BF16:
     return liftNarrowBFloat(/*pair=*/true);
   case XED_ICLASS_VCVTNEPS2BF16:
