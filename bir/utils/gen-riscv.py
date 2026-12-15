@@ -127,48 +127,6 @@ GROUPS = [
     "VectorCrypto",
     "VectorFixed",
 ]
-EXTENSIONS = (
-    *BASE_SOURCES[1:],
-    *VECTOR_SOURCES,
-    *VECTOR_DRAFTS,
-    *ATOMIC_SOURCES,
-    *BIT_SOURCES,
-    "p",
-    "zibi",
-    "zbp",
-    "zabhlrsc",
-    *SYSTEM_SOURCES,
-    "zicbom",
-    "zicboz",
-    "zicbop",
-    "zihintpause",
-    "f",
-    "d",
-    "q",
-    "zfa",
-    "zfh",
-    "zfhmin",
-    "zfbfmin",
-    "zcd",
-    "zcf",
-    "zilsd",
-    "zclsd",
-    "zfinx",
-    "zdinx",
-    "zhinx",
-    "zhinxmin",
-    "b",
-    "zk",
-    "zkn",
-    "zks",
-    "zaamo",
-    "zalrsc",
-    "zve32x",
-    "zve64x",
-    "zve32f",
-    "zvkb",
-    "zvknhb",
-)
 HEADER = "// Generated from riscv-opcodes by gen-riscv.py. Do not edit."
 X = "RISCV_XLen"
 V = "RISCV_VReg"
@@ -893,14 +851,13 @@ def generate(output, directory, bases, extensions):
             for name, record in records.items():
                 name = name.removesuffix("_rv32")
                 opcodes.add(name.upper())
-                if source != "i" and source not in extensions:
-                    continue
                 feature = source
                 if source == "c":
                     feature = "zca"
                 elif source == "m" and name.startswith("mul"):
                     feature = "zmmul"
-                add(width, () if feature == "i" else (feature,), name, record)
+                if feature == "i" or feature in extensions:
+                    add(width, () if feature == "i" else (feature,), name, record)
 
     opcodes.update(("BEQI", "BNEI"))
     for width in widths:
@@ -952,9 +909,9 @@ def generate(output, directory, bases, extensions):
                     )
                 elif source.startswith("c_"):
                     features = ("zca", features[1])
-                if source not in extensions and (
-                    not features or not set(features).issubset(extensions)
-                ):
+                if source == "system" and source not in extensions:
+                    continue
+                if not set(features).issubset(extensions):
                     continue
                 if source == "zicntr":
                     add(width, features, name, record, alias="csrrs")
@@ -1044,7 +1001,7 @@ def generate(output, directory, bases, extensions):
                     features = (
                         ("zalrsc",) if name.startswith(("lr_", "sc_")) else ("zaamo",)
                     )
-                if source not in extensions and not set(features).issubset(extensions):
+                if not set(features).issubset(extensions):
                     continue
                 op = atomic_op(name, width)
                 if op.name.endswith("_pair"):
@@ -1078,7 +1035,7 @@ def generate(output, directory, bases, extensions):
                     feature = "zve64x"
             if source == "zvbb" and name in zvkb:
                 feature = "zvkb"
-            if source not in extensions and feature not in extensions:
+            if feature not in extensions:
                 continue
             op = vector_op(name, record)
             for width in widths:
@@ -1172,35 +1129,36 @@ def main():
     parser.add_argument(
         "--extensions", required=True, help="comma-separated extensions"
     )
+    parser.add_argument(
+        "--dependencies",
+        type=Path,
+        required=True,
+        help="extension prerequisites emitted by bir-tblgen",
+    )
     parser.add_argument("-o", type=Path, required=True)
     args = parser.parse_args()
     bases = parse_set(parser, args.bases, BASES)
     if not bases:
         parser.error("select at least one base ISA")
+    dependencies = {"system": []}
+    for line in args.dependencies.read_text().splitlines():
+        name, *implied = line.split()
+        dependencies[name] = implied
     extensions = (
-        set(EXTENSIONS)
+        set(dependencies)
         if args.extensions == "all"
-        else parse_set(parser, args.extensions, EXTENSIONS)
+        else parse_set(parser, args.extensions, dependencies)
     )
-    for umbrella, subsets in {
-        "p": ("zba", "zbb", "zicsr", "m"),
-        "zabhlrsc": ("zalrsc",),
-        "q": ("d",),
-        "d": ("f",),
-        "zfh": ("zfhmin",),
-        "zfhmin": ("f",),
-        "zfa": ("f",),
-        "zdinx": ("zfinx",),
-        "zhinx": ("zhinxmin",),
-        "zhinxmin": ("zfinx",),
-        "zclsd": ("zilsd",),
-        "b": ("zba", "zbb", "zbs"),
-        "zk": ("zkn",),
-        "zkn": ("zbkb", "zbkc", "zbkx", "zknd", "zkne", "zknh"),
-        "zks": ("zbkb", "zbkc", "zbkx", "zksed", "zksh"),
-    }.items():
-        if umbrella in extensions:
-            extensions.update(subsets)
+    worklist = list(extensions)
+    while worklist:
+        for implied in dependencies[worklist.pop()]:
+            if implied not in extensions:
+                extensions.add(implied)
+                worklist.append(implied)
+    if {"c", "d"} <= extensions:
+        extensions.add("zcd")
+    if "f" in extensions and extensions.intersection(("c", "zce")):
+        extensions.add("zcf")
     with args.o.open("w", encoding="utf-8") as output:
         generate(output, args.o.parent / "IL", bases, extensions)
 

@@ -4,7 +4,7 @@
 
 load("@bazel_skylib//rules:common_settings.bzl", "string_list_flag")
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
-load("//mlir:tblgen.bzl", "gentbl_cc_library", "td_library")
+load("//mlir:tblgen.bzl", "gentbl_cc_library", "gentbl_filegroup", "td_library")
 load(":riscv.bzl", "riscv_decoder")
 
 package(
@@ -534,6 +534,7 @@ riscv_decoder(
     name = "RISCVDecoderGen",
     out = "include/bir/Architecture/RISCV/RISCVDecoder.inc",
     bases = ":riscv_bases",
+    dependencies = "include/bir/Architecture/RISCV/RISCVExtensions.txt",
     extensions = ":riscv_extensions",
     generator = "utils/gen-riscv.py",
     opcodes = "//bir/third-party:riscv_opcodes",
@@ -545,6 +546,14 @@ td_library(
     srcs = ["include/bir/Architecture/RISCV/ISA.td"],
     includes = ["include"],
     deps = ["//mlir:OpBaseTdFiles"],
+)
+
+gentbl_filegroup(
+    name = "RISCVExtensionsGen",
+    tbl_outs = {"include/bir/Architecture/RISCV/RISCVExtensions.txt": ["-gen-riscv-extension-deps"]},
+    tblgen = ":bir-tblgen",
+    td_file = "include/bir/Architecture/RISCV/ISA.td",
+    deps = [":RISCVISATdFiles"],
 )
 
 gentbl_cc_library(

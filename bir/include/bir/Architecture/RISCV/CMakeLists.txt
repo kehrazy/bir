@@ -2,6 +2,7 @@ set(LLVM_TARGET_DEFINITIONS ISA.td)
 bir_tablegen(RISCVEnums.h.inc -gen-enum-decls)
 bir_tablegen(RISCVEnums.cpp.inc -gen-enum-defs)
 bir_tablegen(RISCVExtensionInfo.cpp.inc -gen-riscv-isa)
+bir_tablegen(RISCVExtensions.txt -gen-riscv-extension-deps)
 add_public_tablegen_target(BIRRISCVEnumsIncGen)
 
 set(BIR_RISCV_BASES "rv32i,rv32e,rv64i,rv64e" CACHE STRING
@@ -15,7 +16,10 @@ file(GLOB_RECURSE opcode_inputs CONFIGURE_DEPENDS
   "${opcodes_dir}/extensions/*"
   "${opcodes_dir}/src/riscv_opcodes/*.py")
 set(generator "${BIR_SOURCE_DIR}/utils/gen-riscv.py")
-set(BIR_RISCV_OP_GROUPS Tile Packed PackedPair PackedWide PackedWord System Float FloatConvert ScalarCrypto Atomic VectorInteger VectorFP VectorMemory VectorCrypto VectorFixed)
+set(BIR_RISCV_OP_GROUPS
+  Atomic Float FloatConvert Packed PackedPair PackedWide PackedWord
+  ScalarCrypto System Tile VectorCrypto VectorFixed VectorFP VectorInteger
+  VectorMemory)
 set(riscv_outputs RISCVDecoder.inc)
 foreach(group IN LISTS BIR_RISCV_OP_GROUPS)
   list(APPEND riscv_outputs "IL/${group}.td")
@@ -24,8 +28,8 @@ add_custom_command(
   OUTPUT ${riscv_outputs}
   COMMAND "${Python3_EXECUTABLE}" -B "${generator}"
           "--bases=${BIR_RISCV_BASES}" "--extensions=${BIR_RISCV_EXTENSIONS}"
-          -o RISCVDecoder.inc
-  DEPENDS "${generator}" ${opcode_inputs}
+          --dependencies=RISCVExtensions.txt -o RISCVDecoder.inc
+  DEPENDS RISCVExtensions.txt "${generator}" ${opcode_inputs}
   VERBATIM)
 add_custom_target(BIRRISCVDecoderGen DEPENDS ${riscv_outputs})
 
