@@ -607,9 +607,11 @@ void OpAsmPrinter::printFunctionalType(Instruction *op) {
 namespace {
 class InstructionPrinter final : public AsmPrinter::Impl, public OpAsmPrinter {
 public:
-  InstructionPrinter(raw_ostream &os, OpPrintingFlags flags)
+  InstructionPrinter(raw_ostream &os, OpPrintingFlags flags,
+                     llvm::function_ref<bool(Value)> printValue = {})
       : AsmPrinter::Impl(os),
-        OpAsmPrinter(static_cast<AsmPrinter::Impl &>(*this)), flags(flags) {}
+        OpAsmPrinter(static_cast<AsmPrinter::Impl &>(*this)), flags(flags),
+        printValue(printValue) {}
 
   using OpAsmPrinter::getStream;
   using OpAsmPrinter::printAttribute;
@@ -624,6 +626,8 @@ public:
       os << "<<NULL VALUE>>";
       return;
     }
+    if (printValue && printValue(value))
+      return;
     if (auto result = dyn_cast<OpResult>(value)) {
       Instruction *owner = result.getOwner();
       printCustomOrGenericOp(owner);
@@ -707,6 +711,7 @@ public:
 private:
   llvm::SmallPtrSet<Instruction *, 4> numbered;
   OpPrintingFlags flags;
+  llvm::function_ref<bool(Value)> printValue;
   Type expectedType;
   llvm::SmallPtrSet<Instruction *, 8> active;
 };
@@ -739,10 +744,11 @@ void Instruction::dumpPretty() {
 
 void Value::print(raw_ostream &os) const { print(os, {}); }
 
-void Value::print(raw_ostream &os, const OpPrintingFlags &flags) const {
+void Value::print(raw_ostream &os, const OpPrintingFlags &flags,
+                  llvm::function_ref<bool(Value)> printOperand) const {
   auto *owner = *this ? getOwner() : nullptr;
-  InstructionPrinter printer(os,
-                             owner ? getPrintingFlags(owner, flags) : flags);
+  InstructionPrinter printer(os, owner ? getPrintingFlags(owner, flags) : flags,
+                             printOperand);
   printer.printOperand(*this);
 }
 

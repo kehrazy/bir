@@ -12,6 +12,7 @@
 #include "bir/IR/Types.h"
 #include "bir/IR/UseDefLists.h"
 #include "llvm/ADT/PointerIntPair.h"
+#include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/SmallPtrSet.h"
 
 namespace bir {
@@ -177,7 +178,10 @@ public:
   Instruction *getOwner() const;
 
   void print(raw_ostream &os) const;
-  void print(raw_ostream &os, const OpPrintingFlags &flags) const;
+  /// Let a view name selected subexpressions. Return true from the callback
+  /// to consume the operand, or false to use its usual assembly syntax.
+  void print(raw_ostream &os, const OpPrintingFlags &flags,
+             llvm::function_ref<bool(Value)> printOperand = {}) const;
   LLVM_DUMP_METHOD void dump() const;
   LLVM_DUMP_METHOD void dumpPretty() const;
 
