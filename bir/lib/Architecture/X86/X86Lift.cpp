@@ -1023,7 +1023,9 @@ Value X86::Lifter::readNarrowingInput(FloatType element, Type to, bool pair) {
       mem.elementType =
           mem.masked ? Type(b.getVectorType({1}, element)) : Type(element);
   }
-  Value input = readOperand(pair ? 1 : 0);
+  // The last operand always holds data. A preceding operand can supply
+  // either the high half of a pair or the rounding bias for each lane.
+  Value input = readOperand(operands.inputs.size() - 1);
   if (pair) {
     lanes *= 2;
     auto indices = llvm::to_vector_of<int64_t>(llvm::seq(lanes));
@@ -1052,6 +1054,41 @@ Instruction *X86::Lifter::liftInt4(bool isSigned) {
     result = b.fptouiSat(operands.vectorType, input, nearest);
   result.getOwner()->setAttr("x86.sae", b.getUnitAttr());
   return writeOperand(0, result);
+}
+
+Instruction *X86::Lifter::liftBiasedFP4() {
+  FloatType from = operands.conversionSource;
+  Value input =
+      readNarrowingInput(from, operands.conversionResult, /*pair=*/false);
+  if (isBFloat(from)) {
+    // Both encodings use the exponent and fraction of a rounded FP16
+    // value. Widening through FP32 preserves all bits of the BF16 input.
+    unsigned lanes = operands.vectorLength / 16;
+    Value wide = b.extf(b.getVectorType({lanes}, b.getF32Type()), input);
+    input = b.truncf(b.getVectorType({lanes}, b.getF16Type()), wide);
+    input.getOwner()->setAttr("x86.sae", b.getUnitAttr());
+  }
+  auto words = cast<VectorType>(getIntSameWidth(input.getType()));
+  Value bias = readOperand(0, words);
+  Value raw = b.bitcast(words, input);
+  Value sign =
+      b.bitAnd(b.lshr(raw, b.constant(words, 12)), b.constant(words, 8));
+  Value exponent =
+      b.bitAnd(b.lshr(raw, b.constant(words, 10)), b.constant(words, 31));
+  // Bit seven of the biased high three fraction bits becomes the single
+  // E2M1 fraction bit. Higher bits of each bias word cannot affect it.
+  Value high =
+      b.bitAnd(b.lshr(raw, b.constant(words, 7)), b.constant(words, 7));
+  Value fraction = b.bitAnd(b.lshr(b.add(high, bias), b.constant(words, 7)),
+                            b.constant(words, 1));
+  Value rebased =
+      b.shl(b.sub(exponent, b.constant(words, 14)), b.constant(words, 1));
+  Value magnitude = b.maxsi(b.bitOr(rebased, fraction), b.constant(words, 0));
+  magnitude = b.minui(magnitude, b.constant(words, 7));
+  Value encoded = b.select(b.isFPClass(input, llvm::fcNan),
+                           b.constant(words, 8), b.bitOr(sign, magnitude));
+  Value nibbles = b.trunc(getIntSameWidth(operands.vectorType), encoded);
+  return writeOperand(0, b.bitcast(operands.vectorType, nibbles));
 }
 
 Instruction *X86::Lifter::liftNarrowFloat(bool saturate, bool roundToOdd) {
@@ -3531,6 +3568,9 @@ FailureOr<Instruction *> X86::Lifter::lift() {
           }
         })
         .getInstruction();
+  case XED_ICLASS_VCVTBIASBF162BF4S:
+  case XED_ICLASS_VCVTBIASPH2BF4S:
+    return liftBiasedFP4();
   case XED_ICLASS_VCVTROPS2HF8:
     return liftNarrowFloat(/*saturate=*/false, /*roundToOdd=*/true);
   case XED_ICLASS_VCVTROPS2HF8S:

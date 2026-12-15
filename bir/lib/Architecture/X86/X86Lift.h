@@ -85,6 +85,7 @@ private:
   Instruction *liftNarrowHalf(FloatType to, bool pair);
   Value readNarrowingInput(FloatType from, Type to, bool pair);
   Instruction *liftNarrowFloat(bool saturate, bool roundToOdd = false);
+  Instruction *liftBiasedFP4();
   Instruction *liftInt4(bool isSigned);
   Instruction *liftHalfDotProduct(FloatType element);
   Instruction *liftComplexMultiply(bool accumulate, bool conjugate);
