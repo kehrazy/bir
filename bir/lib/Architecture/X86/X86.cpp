@@ -195,6 +195,7 @@ ControlFlow X86::DecodedInstruction::getControlFlow() const {
     return ControlFlow::getFallThrough();
   case XED_ICLASS_BOUND:
   case XED_ICLASS_HLT:
+  case XED_ICLASS_HRESET:
   case XED_ICLASS_UMWAIT:
   case XED_ICLASS_TPAUSE:
   case XED_ICLASS_INTO:

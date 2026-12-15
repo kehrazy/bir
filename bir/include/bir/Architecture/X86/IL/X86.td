@@ -793,6 +793,17 @@ def X86_TimedWait : X86_Op<"timed_wait", [MemoryEffects<[MemRead]>]> {
   }];
 }
 
+def X86_ResetHistory : X86_Op<"reset_history", [NoMemoryEffect]> {
+  let summary = "Reset the requested components of processor history";
+  let description = [{
+    Reset each selected history component on the current logical
+    processor. The mask comes from EAX. Software can only request
+    components enabled by IA32_HRESET_ENABLE.
+  }];
+  let arguments = (ins Bits<32>:$mask);
+  let assemblyFormat = "$mask attr-dict";
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",

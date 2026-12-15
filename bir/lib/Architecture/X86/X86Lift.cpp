@@ -6467,6 +6467,18 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_UMWAIT:
   case XED_ICLASS_TPAUSE:
     return liftTimedWait();
+  case XED_ICLASS_HRESET: {
+    // The encoded immediate is ignored. Every requested component must
+    // be enabled in IA32_HRESET_ENABLE before any component is reset.
+    Value reg = b.create<x86::MSR>(RefType::get(b.getI64Type()),
+                                   b.constant(b.getI32Type(), 0x17da));
+    Value mask = b.load(inst.arch->eax);
+    Value enabled = b.trunc(b.getI32Type(), b.load(reg));
+    Value allowed = b.eq(b.bitAnd(mask, enabled), mask);
+    Value privileged = b.eq(getPrivilegeLevel(), b.constant(b.getI2Type(), 0));
+    return guardTransfer(b.bitAnd(privileged, allowed),
+                         [&] { b.create<x86::ResetHistory>(mask); });
+  }
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));

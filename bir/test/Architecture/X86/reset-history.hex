@@ -1,0 +1,9 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# The requested mask is EAX, independent of the encoded immediate.
+# CHECK: scf.if (trunc(load(cs)) : i2 == 0
+# CHECK-SAME: load(eax) & trunc(load(x86.msr(6106 : i32) : ref<i64>)) : i32) == load(eax)
+# CHECK-NEXT: x86.reset_history load(eax)
+# CHECK: else
+# CHECK-NEXT: trap 13 : i8
+f3 0f 3a f0 c0 01
