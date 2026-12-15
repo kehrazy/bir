@@ -1,0 +1,31 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s --check-prefix=LONG
+# RUN: bir-lift --mode=legacy32 --hex %s | bir-opt --arch=x86 --mode=legacy32 --verify-roundtrip | FileCheck %s --check-prefix=LEGACY
+
+# LGDT, LIDT, SGDT, SIDT transfer a limit followed by a linear base.
+# LONG: gdtr = load([load(rax)] : i80)
+# LONG-NEXT: idtr = load([load(rax)] : i80)
+# LONG-NEXT: [load(rax)] : i80 = load(gdtr)
+# LONG-NEXT: [load(rax)] : i80 = load(idtr)
+# LEGACY: gdtr = load([load(dsbase) + load(eax)] : i48)
+# LEGACY-NEXT: idtr = load([load(dsbase) + load(eax)] : i48)
+# LEGACY-NEXT: [load(dsbase) + load(eax)] : i48 = load(gdtr)
+# LEGACY-NEXT: [load(dsbase) + load(eax)] : i48 = load(idtr)
+0f 01 10
+0f 01 18
+0f 01 00
+0f 01 08
+
+# A 16-bit LGDT keeps only 24 base bits. Long mode ignores the prefix.
+# LONG-NEXT: gdtr = load([load(rax)] : i80){{$}}
+# LEGACY-NEXT: gdtr = load([load(dsbase) + load(eax)] : i48) & 1099511627775
+66 0f 01 10
+
+# SLDT and STR store selectors, extending only register destinations.
+# LONG: [load(rax)] : i16 = load(ldtr)
+# LONG-NEXT: [load(rax)] : i16 = load(tr)
+# LONG-NEXT: eax = zext(load(ldtr)) : i32
+# LONG-NEXT: ecx = zext(load(tr)) : i32
+0f 00 00
+0f 00 08
+0f 00 c0
+0f 00 c9

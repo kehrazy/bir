@@ -75,6 +75,7 @@ struct X86::Operands {
   bool broadcast = false;
   bool suppressExceptions = false;
   bool threeDNow = false;
+  bool shortDescriptorBase = false;
   bool x87 = false;
   unsigned x87Pops = 0;
 };

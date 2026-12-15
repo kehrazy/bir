@@ -578,6 +578,13 @@ static bool isImplicitDataOperand(const xed_decoded_inst_t *inst,
     return kind == XED_OPERAND_MEM0 || kind == XED_OPERAND_MEM1 || isGPR();
   }
   switch (xed_decoded_inst_get_iclass(inst)) {
+  case XED_ICLASS_LGDT:
+  case XED_ICLASS_LIDT:
+  case XED_ICLASS_SGDT:
+  case XED_ICLASS_SIDT:
+  case XED_ICLASS_SLDT:
+  case XED_ICLASS_STR:
+    return xed_operand_is_register(kind);
   case XED_ICLASS_XLAT:
     return kind == XED_OPERAND_MEM0 || isGPR();
   case XED_ICLASS_MOVDIR64B:
@@ -861,6 +868,12 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
       outputs.push_back(storage);
   }
   switch (inst.getIClass()) {
+  case XED_ICLASS_LGDT:
+  case XED_ICLASS_LIDT:
+    // A 16-bit operand-size override shortens only the loaded base.
+    // Stores still transfer all 32 base bits outside long mode.
+    shortDescriptorBase = xed_decoded_inst_get_operand_width(xed) == 16;
+    break;
   case XED_ICLASS_VZEROALL:
   case XED_ICLASS_VZEROUPPER:
     // XED lists no operands. Use the full register for writeback so that

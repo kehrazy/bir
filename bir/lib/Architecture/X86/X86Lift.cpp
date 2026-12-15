@@ -6140,6 +6140,20 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     Value base = b.create<x86::MSR>(RefType::get(b.getI64Type()), index);
     return b.exchange(inst.arch->gsbase, base).getInstruction();
   }
+  case XED_ICLASS_SGDT:
+  case XED_ICLASS_SIDT:
+  case XED_ICLASS_LGDT:
+  case XED_ICLASS_LIDT:
+  case XED_ICLASS_SLDT:
+  case XED_ICLASS_STR: {
+    Value value = readOperand(0);
+    Type dest = getElementTypeOrSelf(getStorage(operands.outputs[0]).getType());
+    if (operands.shortDescriptorBase)
+      value = b.bitAnd(value, b.constant(dest, 0xffffffffff));
+    if (value.getType() != dest)
+      value = b.zext(dest, value);
+    return writeOperand(0, value);
+  }
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));
