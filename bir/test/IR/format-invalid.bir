@@ -410,3 +410,34 @@ test.format_operand_pair [a,b] : i16, i16 -> i16
 
 // expected-error @+1 {{expected 3 operand types, got 2}}
 test.format_operand_pair [a,b], x : i64, i32 -> (i64)
+
+// -----
+
+// expected-error @+1 {{'and' op expected 2 operands, but found 1}}
+"and"(x) : (i32) -> i32
+
+// -----
+
+// expected-error @+1 {{'add' op expected 2 or more operands, but found 1}}
+"add"(x) : (i32) -> i32
+
+// -----
+
+// expected-error @+1 {{invalid kind of type specified: expected test.width, but found '!test.custom_type<-1>'}}
+test.format_qualified <name = "a", offset = 1>, #test.layout<name = "b", offset = 0> -> !test.custom_type<-1>, !test.width<32>
+
+// -----
+
+// expected-error @+1 {{invalid kind of attribute specified}}
+test.format_qualified #test.enum<Case0>, #test.layout<name = "foo", offset = 0> -> <32>, !test.width<32>
+
+// -----
+
+// expected-error @+1 {{result #1 must be a test width, but got '!test.custom_type<-1>'}}
+test.format_qualified <name = "a", offset = 1>, #test.layout<name = "b", offset = 0> -> !test.width<32>, !test.custom_type<-1>
+
+// -----
+
+// expected-error @+2 {{expects regions to end with 'test.end', found 'nop'}}
+// expected-note @+1 {{the absence of terminator implies 'test.end'}}
+"test.single_block"() ({ "nop"() : () -> () }) : () -> ()
