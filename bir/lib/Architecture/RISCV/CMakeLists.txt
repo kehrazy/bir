@@ -7,6 +7,9 @@ llvm_add_library(BIRRISCV
   DEPENDS
   BIRBuiltinOpsIncGen
 
+  LINK_COMPONENTS
+  TargetParser
+
   LINK_LIBS PUBLIC
   BIRIR
   )

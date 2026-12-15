@@ -10,18 +10,45 @@
 #define BIR_ARCHITECTURE_RISCV_RISCV_H
 
 #include "bir/IR/Architecture.h"
+#include "bir/IR/Location.h"
+#include "llvm/Support/RISCVISAUtils.h"
 
 namespace bir {
+namespace riscv {
+/// A normalized ISA, including versions and implied extensions. The default
+/// is RV64I. Parse the ISA once, before looking up the architecture.
+class ISA {
+public:
+  static FailureOr<ISA> parse(Location loc, StringRef march);
+
+  unsigned getXLen() const { return xlen; }
+  unsigned getNumRegisters() const { return hasExtension("e") ? 16 : 32; }
+  bool hasExtension(StringRef name) const {
+    return extensions.find(name) != extensions.end();
+  }
+  const llvm::RISCVISAUtils::OrderedExtensionMap &getExtensions() const {
+    return extensions;
+  }
+
+private:
+  unsigned xlen = 64;
+  llvm::RISCVISAUtils::OrderedExtensionMap extensions = {{"i", {2, 1}}};
+};
+} // namespace riscv
+
 class RISCV final : public Architecture {
 public:
-  explicit RISCV(BIRContext *context);
+  explicit RISCV(BIRContext *context, riscv::ISA isa = {});
+  static void profile(llvm::FoldingSetNodeID &id, const riscv::ISA &isa = {});
+  const riscv::ISA &getISA() const { return isa; }
 
-  /// Return zero for x0 and the implicit input for x1 through x31.
+  /// Return zero for x0. RV32E and RV64E only expose x1 through x15.
   Value getX(unsigned index) const;
   Value lookupInput(StringRef name) override;
 
 private:
-  Value registers[31];
+  riscv::ISA isa;
+  SmallVector<Value, 31> registers;
 };
 } // namespace bir
 

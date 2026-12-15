@@ -482,6 +482,7 @@ cc_library(
     includes = ["include"],
     deps = [
         ":IR",
+        "//llvm:RISCVISAInfo",
         "//llvm:Support",
     ],
 )
