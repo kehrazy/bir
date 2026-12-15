@@ -2094,6 +2094,21 @@ Instruction *X86::Lifter::liftAlign(bool bytes) {
 
 /// Look up each result element in one vector or two concatenated tables.
 /// The first operand of a two-table permute is also the merge destination.
+/// Each group of eight control bytes shares one qword of data. A memory
+/// broadcast supplies the same qword to all groups.
+Value X86::Lifter::readQWordPerByte(unsigned index, VectorType bytes) {
+  unsigned count = bytes.getShape().front() / 8;
+  auto words = b.getVectorType({count}, b.getI64Type());
+  operands.vectorType = words;
+  if (llvm::isa<Operands::MemoryOperand *>(
+          std::get<Operands::Storage>(operands.inputs[index])))
+    operands.setVectorMemoryType(b);
+  Value source = readOperand(index);
+  operands.vectorType = bytes;
+  Value indices = b.lshr(b.create<vector::Step>(bytes), b.constant(bytes, 3));
+  return b.create<vector::Shuffle>(source, b.constant(words, 0), indices);
+}
+
 Instruction *X86::Lifter::liftPermute(unsigned index) {
   VectorType type = operands.vectorType;
   bool twoTables = operands.inputs.size() == 3;
@@ -4739,18 +4754,9 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     bool singleBit = operands.maskDestination;
     unsigned lanes = operands.vectorLength / 8;
     auto bytes = b.getVectorType({lanes}, b.getI8Type());
-    auto words = b.getVectorType({lanes / 8}, b.getI64Type());
     auto wide = b.getVectorType({lanes}, b.getI64Type());
-    operands.vectorType = words;
-    if (operands.memory.elementType && !singleBit)
-      operands.memory.elementType =
-          operands.broadcast ? Type(b.getI64Type()) : Type(words);
-    Value source = readOperand(singleBit ? 0 : 1);
-    operands.vectorType = bytes;
+    Value input = readQWordPerByte(singleBit ? 0 : 1, bytes);
     Value control = readOperand(singleBit ? 1 : 0, bytes);
-    Value indices = b.lshr(b.create<vector::Step>(bytes), b.constant(bytes, 3));
-    Value input =
-        b.create<vector::Shuffle>(source, b.constant(words, 0), indices);
     Value count = b.zext(wide, b.bitAnd(control, b.constant(bytes, 63)));
     if (singleBit)
       return writeMask(b.trunc(getMaskType(bytes), b.lshr(input, count)));
