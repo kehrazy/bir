@@ -52,3 +52,15 @@ c5 f8 2e 00
 62 f5 7c 08 2e c1
 62 a1 7e 08 2f f7
 62 a1 7e 08 2e f7
+
+# Legacy memory comparisons preserve the scalar access width.
+# CHECK: f64 < load([load(rax)] : f64) {flags = #x86.comi}
+# CHECK-NEXT: f32 < load([load(rax)] : f32) {flags = #x86.comi, x86.quiet}
+66 0f 2f 00
+0f 2e 00
+
+# Quiet comparison and exception suppression are independent.
+# CHECK: f16 < {{.*}}f16 {flags = #x86.comx}
+# CHECK-NEXT: f64 < {{.*}}f64 {flags = #x86.comx, x86.quiet, x86.sae}
+62 a5 7e 08 2f f7
+62 a1 ff 18 2e f7
