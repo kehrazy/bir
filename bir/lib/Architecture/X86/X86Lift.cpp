@@ -3584,6 +3584,19 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VMOVNTPD:
   case XED_ICLASS_VMOVNTPS:
     return liftMove(b.getAttr<x86::NonTemporalAttr>());
+  case XED_ICLASS_XADD:
+  case XED_ICLASS_XADD_LOCK: {
+    Value dst = getStorage(operands.outputs[0]);
+    Value src = getStorage(operands.outputs[1]);
+    Value old = readOperand(0);
+    Value sum = b.add(old, readOperand(1), flags);
+    // Both inputs, including any base register of dst, must be read
+    // before replacing src. The sum wins if both registers coincide.
+    auto update = b.parallelStore({src, dst}, {old, sum});
+    if (operands.ordering)
+      update->setAttr("x86.ordering", operands.ordering);
+    return update.getInstruction();
+  }
   case XED_ICLASS_XCHG:
     return b
         .exchange(getStorage(operands.outputs[0]),
