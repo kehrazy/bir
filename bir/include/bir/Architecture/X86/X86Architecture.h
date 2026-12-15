@@ -27,32 +27,8 @@ enum class Mode {
   Long64
 };
 /// Processor features that affect instruction decoding or execution.
-struct Features {
-  bool lzcnt = true;
-  bool tzcnt = true;
-  bool prefetchIT = true;
-  bool movrs = true;
-  bool cldemote = true;
-  bool wbnoinvd = true;
-  bool pause = true;
-  /// CPUID may update IA32_BIOS_SIGN_ID on this processor.
-  bool microcodeUpdate = true;
-  /// Bytes per cache line, as reported by CPUID. A power of two.
-  unsigned cacheLineBytes = 64;
-  /// Interpret MPX opcodes as bounds operations when MPX is enabled.
-  bool mpx = true;
-  /// Additional linear address bits used for user MPX directory lookups.
-  unsigned mawau = 0;
-  /// Recognize the CET forms of the ENDBR and RDSSP NOP encodings.
-  bool cet = true;
-  /// Decode the indirect branch history fence in its reserved NOP slot.
-  bool ibhf = true;
-  /// CPUID.80000008H:EAX[7:0], including any memory encryption bit.
-  unsigned physicalAddressBits = 52;
-  /// Supported restriction and key-source bits from CPUID leaf 19H.
-  unsigned keyRestrictions = 7;
-  unsigned wrappingKeyControls = 3;
-};
+#define GEN_ARCH_X86_FEATURES
+#include "bir/Architecture/Architectures.h.inc"
 } // namespace x86
 
 class X86 final : public Architecture {
@@ -62,22 +38,7 @@ public:
   static void profile(llvm::FoldingSetNodeID &id, x86::Mode mode,
                       x86::Features features = {}) {
     id.AddInteger(static_cast<unsigned>(mode));
-    id.AddBoolean(features.lzcnt);
-    id.AddBoolean(features.tzcnt);
-    id.AddBoolean(features.prefetchIT);
-    id.AddBoolean(features.movrs);
-    id.AddBoolean(features.cldemote);
-    id.AddBoolean(features.wbnoinvd);
-    id.AddBoolean(features.pause);
-    id.AddBoolean(features.microcodeUpdate);
-    id.AddInteger(features.cacheLineBytes);
-    id.AddBoolean(features.mpx);
-    id.AddInteger(features.mawau);
-    id.AddBoolean(features.cet);
-    id.AddBoolean(features.ibhf);
-    id.AddInteger(features.physicalAddressBits);
-    id.AddInteger(features.keyRestrictions);
-    id.AddInteger(features.wrappingKeyControls);
+    features.profile(id);
   }
   x86::Mode getMode() const { return mode; }
   bool is64Bit() const { return mode == x86::Mode::Long64; }

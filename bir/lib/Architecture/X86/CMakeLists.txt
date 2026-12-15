@@ -8,6 +8,7 @@ llvm_add_library(BIRX86Architecture
   ${BIR_SOURCE_DIR}/include/bir/Architecture/X86
 
   DEPENDS
+  BIRArchitectureIncGen
   BIRX86IncGen
   BIRControlFlowInterfacesIncGen
 

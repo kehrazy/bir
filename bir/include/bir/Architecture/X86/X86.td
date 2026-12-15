@@ -10,11 +10,41 @@ include "bir/Architecture/ArchitectureBase.td"
 
 def X86 : Architecture<"x86"> {
   let summary = "X86";
+  let cppNamespace = "::bir::x86";
   let aliases = ["mode"];
   let options = [
     Option<"mode", "mode", "::bir::x86::Mode", "", "Machine mode",
-           "::bir::x86::getModeValues()">,
+           "::bir::x86::getModeValues()">
+  ];
+  let features = [
+    Option<"lzcnt", "lzcnt", "bool", "true", "Decode F3 BSR as LZCNT">,
+    Option<"tzcnt", "tzcnt", "bool", "true", "Decode F3 BSF as TZCNT">,
+    Option<"prefetchIT", "prefetchit", "bool", "true",
+           "Recognize instruction prefetch hints">,
+    Option<"movrs", "movrs", "bool", "true",
+           "Recognize the PREFETCHRST2 read-shared hint">,
+    Option<"cldemote", "cldemote", "bool", "true",
+           "Recognize the CLDEMOTE cache hint">,
+    Option<"wbnoinvd", "wbnoinvd", "bool", "true",
+           "Decode F3 WBINVD as WBNOINVD">,
+    Option<"pause", "pause", "bool", "true", "Decode F3 NOP as PAUSE">,
     Option<"microcodeUpdate", "microcode-update", "bool", "true",
-           "CPUID may update IA32_BIOS_SIGN_ID">
+           "CPUID may update IA32_BIOS_SIGN_ID">,
+    Option<"cacheLineBytes", "cache-line-bytes", "unsigned", "64",
+           "Cache line size in bytes (power of two, 8 to 1024)">,
+    Option<"mpx", "mpx", "bool", "true",
+           "Recognize MPX bounds instructions">,
+    Option<"mawau", "mawau", "unsigned", "0",
+           "Extra address bits for user MPX directory lookups (0 to 16)">,
+    Option<"cet", "cet", "bool", "true",
+           "Recognize the ENDBR and RDSSP forms of reserved NOPs">,
+    Option<"ibhf", "ibhf", "bool", "true",
+           "Recognize the indirect branch history fence">,
+    Option<"physicalAddressBits", "physical-address-bits", "unsigned", "52",
+           "Physical address width including any encryption bit (12 to 64)">,
+    Option<"keyRestrictions", "key-restrictions", "unsigned", "7",
+           "Supported Key Locker restriction bits (mask 0x7)">,
+    Option<"wrappingKeyControls", "wrapping-key-controls", "unsigned", "3",
+           "Supported LOADIWKEY control bits (mask 0x3)">
   ];
 }

@@ -1,0 +1,21 @@
+# RUN: bir-lift --arch=x86 --x86-mode=long64 --hex %s --x86-cache-line-bytes=32 \
+# RUN:   --x86-mawau=1 --x86-physical-address-bits=40 --x86-wrapping-key-controls=1 \
+# RUN:   --x86-key-restrictions=3 | bir-opt --arch=x86 --x86-mode=long64 --verify-roundtrip | FileCheck %s
+
+# CLZERO uses the same line size for alignment and for the store.
+# CHECK: [load(rax) & -32] : i256 = 0
+0f 01 fc
+
+# BNDLDX applies the extra address bit to user lookups only.
+# CHECK: load(rax) + 8 & select(trunc(load(cs)) : i2 == -1, 562949953421311 : i64, 281474976710655 : i64)
+0f 1a 44 c8 08
+
+# VMLOAD checks bits outside the physical page number (bits 12 to 39).
+# CHECK: (load(rax) & -1099511623681) == 0
+0f 01 da
+
+# LOADIWKEY and ENCODEKEY check independent capability masks.
+# CHECK: (load(eax) & -2) == 0
+f3 0f 38 dc d3
+# CHECK: (load(ecx) & -4) == 0
+f3 0f 38 fa c1

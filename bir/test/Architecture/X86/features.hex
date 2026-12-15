@@ -1,0 +1,34 @@
+# RUN: bir-lift --arch=x86 --x86-mode=long64 --show-inst --hex %s | FileCheck %s
+# RUN: bir-lift --arch=x86 --x86-mode=long64 --show-inst --hex %s \
+# RUN:   --x86-lzcnt=false --x86-tzcnt=false --x86-pause=false --x86-wbnoinvd=false \
+# RUN:   --x86-cet=false --x86-ibhf=false --x86-cldemote=false --x86-movrs=false \
+# RUN:   --x86-prefetchit=false --x86-mpx=false | FileCheck %s --check-prefix=BASE
+
+# The same F3-prefixed encodings select different operations.
+# CHECK: // LZCNT
+# CHECK: // TZCNT
+# CHECK: // PAUSE
+# CHECK: // WBNOINVD
+# BASE: // BSR
+# BASE: // BSF
+# BASE: // NOP
+# BASE: // WBINVD
+f3 0f bd c1
+f3 0f bc c1
+f3 90
+f3 0f 09
+
+# Each of these instructions occupies a reserved NOP encoding.
+# CHECK: // ENDBR64
+# CHECK: // IBHF
+# CHECK: // CLDEMOTE
+# CHECK: // PREFETCHRST2
+# CHECK: // PREFETCHIT0
+# CHECK: // BNDCL
+# BASE-COUNT-6: // NOP
+f3 0f 1e fa
+f3 48 0f 1e f8
+0f 1c 00
+0f 18 20
+0f 18 3d 20 00 00 00
+f3 0f 1a c1
