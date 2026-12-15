@@ -116,6 +116,7 @@ private:
   Instruction *liftCarrylessMultiply();
   Instruction *liftGFMultiply();
   Instruction *liftGFAffine(bool inverse);
+  Instruction *liftAESKeyGenAssist();
   Value readQWordPerByte(unsigned index, VectorType bytes);
   Instruction *liftCRC32();
   std::pair<Value, Value> broadcastRowsAndColumns(Value lhs, Value rhs);

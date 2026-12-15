@@ -1,0 +1,15 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# Duplicate the second and fourth words, rotate the odd copies before
+# substitution and XOR 0x1b into the low byte of each rotated word.
+# CHECK-LABEL: xmm0 = bitcast(bitcast(vector.shuffle(
+# CHECK-SAME: i2048) : vector<256xi8>
+# CHECK-SAME: vector.shuffle(bitcast(load(xmm1))
+# CHECK-SAME: mask = array<i64: 4, 5, 6, 7, 5, 6, 7, 4, 12, 13, 14, 15, 13, 14, 15, 12>
+# CHECK-SAME: vector<2xi64> ^ 115964116992
+66 0f 3a df c1 1b
+
+# CHECK-LABEL: xmm2 = bitcast(bitcast(vector.shuffle(
+# CHECK-SAME: vector.shuffle(bitcast(load(xmm5))
+# CHECK-SAME: vector<2xi64> ^ 38654705664
+c4 e3 79 df d5 09

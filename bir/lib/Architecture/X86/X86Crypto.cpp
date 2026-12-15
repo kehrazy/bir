@@ -9,6 +9,7 @@
 #include "X86Lift.h"
 #include "bir/Dialect/Vector/IR/VectorOps.h"
 #include "bir/IR/BuiltinOps.h"
+#include "llvm/ADT/bit.h"
 #include "llvm/Support/CRC.h"
 #include <array>
 
@@ -158,4 +159,29 @@ Instruction *X86::Lifter::liftGFAffine(bool inverse) {
   Value result = b.bitReverse(b.bitcast(bytes, parity));
   return writeOperand(
       0, b.bitXor(result, b.constant(bytes, *operands.getControlByte())));
+}
+
+/// FIPS 197, section 5.1.1. Apply the fixed affine map to each inverse.
+static constexpr auto sBox = [] {
+  std::array<uint8_t, 256> table = {};
+  for (unsigned i = 0; i < 256; ++i) {
+    uint8_t x = gfInverses[i];
+    table[i] = x ^ llvm::rotl(x, 1) ^ llvm::rotl(x, 2) ^ llvm::rotl(x, 3) ^
+               llvm::rotl(x, 4) ^ 0x63;
+  }
+  return table;
+}();
+
+Instruction *X86::Lifter::liftAESKeyGenAssist() {
+  // Select words 1 and 3. Each contributes SubWord followed by its
+  // one-byte rotation with the round constant in the least significant byte.
+  Value input = readOperand(0);
+  static constexpr int64_t mask[] = {4,  5,  6,  7,  5,  6,  7,  4,
+                                     12, 13, 14, 15, 13, 14, 15, 12};
+  Value words =
+      b.create<vector::Shuffle>(input, b.constant(input.getType(), 0), mask);
+  Value substituted = lookupBytes(b, words, packBytes(sBox));
+  auto halves = b.getVectorType({2}, b.getI64Type());
+  auto rcon = b.constant(halves, int64_t(*operands.getControlByte()) << 32);
+  return writeOperand(0, b.bitXor(b.bitcast(halves, substituted), rcon));
 }

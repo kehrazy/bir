@@ -329,6 +329,11 @@ x86::FlagsAttr X86::DecodedInstruction::getFlags() const {
 // XED describes some packed operands as undivided quadwords or as
 // doublewords even when the instruction compares adjacent pairs as i64.
 static unsigned getElementWidth(const xed_decoded_inst_t *inst, unsigned i) {
+  // XED treats an AES state as an opaque 128-bit block. The round
+  // transformations address the bytes of a column-major 4x4 matrix.
+  auto category = xed_decoded_inst_get_category(inst);
+  if (category == XED_CATEGORY_AES || category == XED_CATEGORY_VAES)
+    return 8;
   switch (xed_decoded_inst_get_iclass(inst)) {
   case XED_ICLASS_PSHUFB:
   case XED_ICLASS_VPSHUFB:

@@ -4672,6 +4672,9 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_GF2P8AFFINEINVQB:
   case XED_ICLASS_VGF2P8AFFINEINVQB:
     return liftGFAffine(/*inverse=*/true);
+  case XED_ICLASS_AESKEYGENASSIST:
+  case XED_ICLASS_VAESKEYGENASSIST:
+    return liftAESKeyGenAssist();
   case XED_ICLASS_PMULLW:
   case XED_ICLASS_PMULLD:
   case XED_ICLASS_VPMULLW:
