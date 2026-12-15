@@ -1,0 +1,33 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# Each qword supplies eight rows for each of eight successive bytes.
+# Row 7 contributes bit 0, so reverse the packed parity bits.
+# CHECK-LABEL: xmm0 = bitcast(bitreverse(bitcast(trunc(ctpop(
+# CHECK-SAME: load(xmm1)) : vector<2xi64>
+# CHECK-SAME: vector.step() : vector<16xi8> u>> 3
+# CHECK-SAME: & zext(bitcast(load(xmm0))
+# CHECK-SAME: * 72340172838076673
+# CHECK-SAME: vector<128xi1>) : vector<16xi8>) ^ 99
+66 0f 3a ce c1 63
+
+# CHECK-LABEL: ymm0 = bitcast(bitreverse(
+# CHECK-SAME: load(ymm2)) : vector<4xi64>
+# CHECK-SAME: & zext(bitcast(load(ymm1))
+# CHECK-SAME: vector<32xi8>) ^ 65
+c4 e3 f5 ce c2 41
+
+# Invert each source byte before the affine map.
+# CHECK-LABEL: xmm0 = bitcast(bitreverse(
+# CHECK-SAME: load(xmm3)
+# CHECK-SAME: & zext(vector.shuffle(
+# CHECK-SAME: i2048) : vector<256xi8>
+# CHECK-SAME: load(xmm0)
+# CHECK-SAME: vector<16xi8>) ^ 17
+66 0f 3a cf c3 11
+
+# CHECK-LABEL: zmm1 = bitcast(select(bitcast(load(k1))
+# CHECK-SAME: vector.broadcast(load([load(rax)] : i64)) : vector<8xi64>
+# CHECK-SAME: & zext(vector.shuffle(
+# CHECK-SAME: load(zmm2)
+# CHECK-SAME: vector<64xi8>) ^ 99, bitcast(load(zmm1))
+62 f3 ed 59 cf 08 63

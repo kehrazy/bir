@@ -115,6 +115,7 @@ private:
   Instruction *liftEvenMultiply(bool isSigned);
   Instruction *liftCarrylessMultiply();
   Instruction *liftGFMultiply();
+  Instruction *liftGFAffine(bool inverse);
   Value readQWordPerByte(unsigned index, VectorType bytes);
   Instruction *liftCRC32();
   std::pair<Value, Value> broadcastRowsAndColumns(Value lhs, Value rhs);

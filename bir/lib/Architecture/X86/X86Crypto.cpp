@@ -10,6 +10,7 @@
 #include "bir/Dialect/Vector/IR/VectorOps.h"
 #include "bir/IR/BuiltinOps.h"
 #include "llvm/Support/CRC.h"
+#include <array>
 
 using namespace bir;
 
@@ -118,4 +119,43 @@ Instruction *X86::Lifter::liftGFMultiply() {
   for (unsigned i = 0; i < 128; ++i)
     table.insertBits(reduceGF(i << 8), 8 * i, 8);
   return writeOperand(0, b.bitXor(low, lookupBytes(b, high, table)));
+}
+
+/// Three generates the multiplicative group. Pair each power with its
+/// reciprocal, leaving zero mapped to zero as required by GFNI and AES.
+static constexpr auto gfInverses = [] {
+  std::array<uint8_t, 256> powers = {1};
+  for (unsigned i = 1; i < 256; ++i) {
+    unsigned x = powers[i - 1];
+    powers[i] = reduceGF(x ^ (x << 1));
+  }
+  std::array<uint8_t, 256> inverse = {};
+  for (unsigned i = 0; i < 255; ++i)
+    inverse[powers[i]] = powers[255 - i];
+  return inverse;
+}();
+
+static APInt packBytes(ArrayRef<uint8_t> bytes) {
+  APInt result(8 * bytes.size(), 0);
+  for (auto [i, byte] : llvm::enumerate(bytes))
+    result.insertBits(byte, 8 * i, 8);
+  return result;
+}
+
+Instruction *X86::Lifter::liftGFAffine(bool inverse) {
+  auto bytes = operands.vectorType;
+  Value data = readOperand(0);
+  if (inverse)
+    data = lookupBytes(b, data, packBytes(gfInverses));
+
+  // Each byte of the qword is a matrix row. Replicate the input over the
+  // rows and take the parity of each dot product. Row 7 supplies bit 0.
+  Value matrix = readQWordPerByte(1, bytes);
+  Value columns = b.mul(b.zext(matrix.getType(), data), 0x0101010101010101);
+  auto rows = b.getVectorType({8 * bytes.getShape().front()}, b.getI8Type());
+  Value bits = b.ctpop(b.bitcast(rows, b.bitAnd(matrix, columns)));
+  Value parity = b.trunc(getMaskType(rows), bits);
+  Value result = b.bitReverse(b.bitcast(bytes, parity));
+  return writeOperand(
+      0, b.bitXor(result, b.constant(bytes, *operands.getControlByte())));
 }

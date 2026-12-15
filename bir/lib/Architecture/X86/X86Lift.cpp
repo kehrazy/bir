@@ -4666,6 +4666,12 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_GF2P8MULB:
   case XED_ICLASS_VGF2P8MULB:
     return liftGFMultiply();
+  case XED_ICLASS_GF2P8AFFINEQB:
+  case XED_ICLASS_VGF2P8AFFINEQB:
+    return liftGFAffine(/*inverse=*/false);
+  case XED_ICLASS_GF2P8AFFINEINVQB:
+  case XED_ICLASS_VGF2P8AFFINEINVQB:
+    return liftGFAffine(/*inverse=*/true);
   case XED_ICLASS_PMULLW:
   case XED_ICLASS_PMULLD:
   case XED_ICLASS_VPMULLW:
