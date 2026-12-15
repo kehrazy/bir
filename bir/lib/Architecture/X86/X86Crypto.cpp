@@ -395,6 +395,19 @@ Instruction *X86::Lifter::liftSHA1Rounds() {
   return writeOperand(0, packWords(b, stateD, stateC, stateB, stateA));
 }
 
+namespace {
+/// SHA-2 and SM3 split the compression state across the same two registers.
+struct HashState {
+  Value a, b, c, d, e, f, g, h;
+};
+} // namespace
+
+static HashState unpackState(ImplicitLocOpBuilder &b, Value cdgh, Value abef) {
+  return {getWord(b, abef, 3), getWord(b, abef, 2), getWord(b, cdgh, 3),
+          getWord(b, cdgh, 2), getWord(b, abef, 1), getWord(b, abef, 0),
+          getWord(b, cdgh, 1), getWord(b, cdgh, 0)};
+}
+
 /// SHA-2 compression uses three rotates in each of the capital sigmas.
 static Value roundSigma(OpBuilder &b, Value x, unsigned r1, unsigned r2,
                         unsigned r3) {
@@ -408,30 +421,20 @@ Instruction *X86::Lifter::liftSHA2Rounds() {
   Value cdgh = readOperand(0);
   Value abef = readOperand(1);
   Value wk = readOperand(2, b.getVectorType({2}, type.getElementType()));
-  Value stateA = getWord(b, abef, 3), stateB = getWord(b, abef, 2);
-  Value stateC = getWord(b, cdgh, 3), stateD = getWord(b, cdgh, 2);
-  Value stateE = getWord(b, abef, 1), stateF = getWord(b, abef, 0);
-  Value stateG = getWord(b, cdgh, 1), stateH = getWord(b, cdgh, 0);
+  HashState s = unpackState(b, cdgh, abef);
   for (unsigned i = 0; i != 2; ++i) {
-    Value s0 = wide ? roundSigma(b, stateA, 28, 34, 39)
-                    : roundSigma(b, stateA, 2, 13, 22);
-    Value s1 = wide ? roundSigma(b, stateE, 14, 18, 41)
-                    : roundSigma(b, stateE, 6, 11, 25);
-    Value ch = choose(b, stateE, stateF, stateG);
-    Value maj = majority(b, stateA, stateB, stateC);
-    Value t1 = b.add(b.add(stateH, getWord(b, wk, i)), b.add(s1, ch));
+    Value s0 =
+        wide ? roundSigma(b, s.a, 28, 34, 39) : roundSigma(b, s.a, 2, 13, 22);
+    Value s1 =
+        wide ? roundSigma(b, s.e, 14, 18, 41) : roundSigma(b, s.e, 6, 11, 25);
+    Value ch = choose(b, s.e, s.f, s.g);
+    Value maj = majority(b, s.a, s.b, s.c);
+    Value t1 = b.add(b.add(s.h, getWord(b, wk, i)), b.add(s1, ch));
     Value t2 = b.add(s0, maj);
-    stateH = stateG;
-    stateG = stateF;
-    stateF = stateE;
-    stateE = b.add(stateD, t1);
-    stateD = stateC;
-    stateC = stateB;
-    stateB = stateA;
-    stateA = b.add(t1, t2);
+    s = {b.add(t1, t2), s.a, s.b, s.c, b.add(s.d, t1), s.e, s.f, s.g};
   }
   // The old ABEF register already holds the new CDGH.
-  return writeOperand(0, packWords(b, stateF, stateE, stateB, stateA));
+  return writeOperand(0, packWords(b, s.f, s.e, s.b, s.a));
 }
 
 //===----------------------------------------------------------------------===//
@@ -461,4 +464,40 @@ Instruction *X86::Lifter::liftSM3Schedule(bool first) {
   Value carry = xorThree(b, rotateLeft(b, w16, 15), rotateLeft(b, w16, 30),
                          rotateLeft(b, w16, 6));
   return writeOperand(0, b.bitXor(words, carry));
+}
+
+Instruction *X86::Lifter::liftSM3Rounds() {
+  // Start at an even round. No pair straddles the change of functions
+  // and constants at round 16.
+  unsigned round = *operands.getControlByte() & 0x3e;
+  bool early = round < 16;
+  uint32_t k = early ? 0x79cc4519 : 0x7a879d8a;
+  HashState s = unpackState(b, readOperand(0), readOperand(1));
+  Value message = readOperand(2);
+  // CDGH arrives as the unrotated ABEF from two rounds earlier.
+  s.c = rotateLeft(b, s.c, 9);
+  s.d = rotateLeft(b, s.d, 9);
+  s.g = rotateLeft(b, s.g, 19);
+  s.h = rotateLeft(b, s.h, 19);
+  for (unsigned i = 0; i != 2; ++i) {
+    Value constant = b.constant(s.a.getType(), llvm::rotl(k, round + i));
+    Value w = getWord(b, message, i);
+    Value wPrime = b.bitXor(w, getWord(b, message, i + 2));
+    Value a12 = rotateLeft(b, s.a, 12);
+    Value ss1 = rotateLeft(b, b.add(b.add(a12, s.e), constant), 7);
+    Value ss2 = b.bitXor(ss1, a12);
+    Value ff = early ? xorThree(b, s.a, s.b, s.c) : majority(b, s.a, s.b, s.c);
+    Value gg = early ? xorThree(b, s.e, s.f, s.g) : choose(b, s.e, s.f, s.g);
+    Value t1 = b.add(b.add(ff, s.d), b.add(ss2, wPrime));
+    Value t2 = b.add(b.add(gg, s.h), b.add(ss1, w));
+    s = {t1,
+         s.a,
+         rotateLeft(b, s.b, 9),
+         s.c,
+         permuteSM3(b, t2, 9),
+         s.e,
+         rotateLeft(b, s.f, 19),
+         s.g};
+  }
+  return writeOperand(0, packWords(b, s.f, s.e, s.b, s.a));
 }

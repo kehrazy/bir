@@ -5343,6 +5343,8 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return liftSM3Schedule(/*first=*/true);
   case XED_ICLASS_VSM3MSG2:
     return liftSM3Schedule(/*first=*/false);
+  case XED_ICLASS_VSM3RNDS2:
+    return liftSM3Rounds();
   case XED_ICLASS_CRC32:
     return liftCRC32();
   case XED_ICLASS_PCLMULQDQ:
