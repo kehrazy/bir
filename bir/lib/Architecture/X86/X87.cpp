@@ -158,6 +158,45 @@ Instruction *X86::Lifter::liftX87Compare(bool quiet, bool writeFlags) {
   return update.commit(operands.x87Pops);
 }
 
+Instruction *X86::Lifter::liftX87Trigonometric() {
+  const X86 &arch = *inst.arch;
+  Value x = readX87Operand(0);
+  // Finite arguments outside (-2^63, 2^63) set C2 and leave the entire
+  // stack untouched. In particular FPTAN and FSINCOS must skip the push.
+  Value inRange = b.bitAnd(b.lt(b.constant(b.getF80Type(), -0x1p63), x),
+                           b.lt(x, b.constant(b.getF80Type(), 0x1p63)));
+  Value special = b.isFPClass(x, llvm::fcNan | llvm::fcInf);
+  auto evaluate = [&](OpBuilder &, Location) {
+    StackUpdate update(b, arch);
+    Value mode = getRoundingMode();
+    switch (inst.getIClass()) {
+    case XED_ICLASS_FSIN:
+      update.write(arch.st[0], b.sin(x, mode));
+      break;
+    case XED_ICLASS_FCOS:
+      update.write(arch.st[0], b.cos(x, mode));
+      break;
+    case XED_ICLASS_FSINCOS:
+      update.write(arch.st[0], b.sin(x, mode));
+      update.push(b.cos(x, mode));
+      break;
+    case XED_ICLASS_FPTAN:
+      update.write(arch.st[0], b.tan(x, mode));
+      update.push(b.constant(b.getF80Type(), 1.0),
+                  b.constant(b.getI2Type(), 0));
+      break;
+    default:
+      llvm_unreachable("expected an x87 trigonometric instruction");
+    }
+    update.set(arch.fc2, b.constant(b.getI1Type(), 0));
+    update.commit();
+  };
+  return b.create<scf::If>(b.bitOr(inRange, special), evaluate,
+                           [&](OpBuilder &, Location) {
+                             b.store(arch.fc2, b.constant(b.getI1Type(), 1));
+                           });
+}
+
 FailureOr<Instruction *> X86::Lifter::liftX87() {
   const X86 &arch = *inst.arch;
   StackUpdate update(b, arch);
@@ -368,6 +407,15 @@ FailureOr<Instruction *> X86::Lifter::liftX87() {
     update.write(arch.st[1], b.mul(readX87Operand(1), log, mode));
     return update.commit(operands.x87Pops);
   }
+  case XED_ICLASS_FSIN:
+  case XED_ICLASS_FCOS:
+  case XED_ICLASS_FSINCOS:
+  case XED_ICLASS_FPTAN:
+    return liftX87Trigonometric();
+  case XED_ICLASS_FPATAN:
+    update.write(arch.st[1], b.atan2(readX87Operand(1), readX87Operand(0),
+                                     getRoundingMode()));
+    return update.commit(operands.x87Pops);
   case XED_ICLASS_FFREE:
   case XED_ICLASS_FFREEP:
     update.free(getStorage(std::get<Operands::Storage>(operands.inputs[0])));
