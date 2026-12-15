@@ -12,10 +12,8 @@
 
 #include "CppGenUtilities.h"
 #include "FormatGen.h"
-#include "mlir/TableGen/Attribute.h"
 #include "mlir/TableGen/CodeGenHelpers.h"
 #include "mlir/TableGen/EnumInfo.h"
-#include "mlir/TableGen/Format.h"
 #include "mlir/TableGen/GenInfo.h"
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/SmallVector.h"
@@ -33,12 +31,8 @@ using llvm::PrintFatalError;
 using llvm::Record;
 using llvm::RecordKeeper;
 using namespace mlir;
-using mlir::tblgen::Attribute;
 using mlir::tblgen::EnumCase;
 using mlir::tblgen::EnumInfo;
-using mlir::tblgen::FmtContext;
-using mlir::tblgen::FmtOrigin;
-using mlir::tblgen::tgfmtOrFatal;
 
 static std::string makeIdentifier(StringRef str) {
   if (!str.empty() && isDigit(static_cast<unsigned char>(str.front()))) {
@@ -682,44 +676,24 @@ static void emitSpecializedAttrDef(const Record &enumDef, raw_ostream &os) {
   EnumInfo enumInfo(enumDef);
   StringRef enumName = enumInfo.getEnumClassName();
   StringRef attrClassName = enumInfo.getSpecializedAttrClassName();
-  const Record *baseAttrDef = enumInfo.getBaseAttrClass();
-  Attribute baseAttr(baseAttrDef);
+  StringRef underlyingType = enumInfo.getUnderlyingType();
+  int64_t bitwidth = enumInfo.getBitwidth();
 
-  // Emit classof method
+  // EnumAttrInfo's base predicate refers to MLIR's IntegerAttr. Reuse the
+  // generated integer lookup so BIR accepts exactly the declared cases or
+  // bit combinations, checking the width before extracting the value.
+  os << formatv(R"(bool {0}::classof(::bir::Attribute attr) {{
+  auto integer = ::llvm::dyn_cast<::bir::IntegerAttr>(attr);
+  return integer && integer.getType().getWidth() == {1} &&
+         {2}(integer.getValue().getZExtValue()).has_value();
+}
 
-  os << formatv("bool {0}::classof(::bir::Attribute attr) {{\n", attrClassName);
-
-  mlir::tblgen::Pred baseAttrPred = baseAttr.getPredicate();
-  if (baseAttrPred.isNull())
-    PrintFatalError("ERROR: baseAttrClass for EnumAttr has no Predicate\n");
-
-  std::string condition = baseAttrPred.getCondition();
-  FmtContext verifyCtx;
-  verifyCtx.withSelf("attr");
-  os << tgfmtOrFatal(
-      FmtOrigin::at(enumDef.getLoc(), "enum attribute predicate"),
-      "  return $0;\n", FmtContext{},
-      tgfmtOrFatal(
-          FmtOrigin::at(baseAttrDef->getLoc(), "enum attribute predicate")
-              .withUse(enumDef.getLoc(), "enum attribute"),
-          condition, verifyCtx));
-
-  os << "}\n";
-
-  // Emit get method
+)",
+                attrClassName, bitwidth,
+                enumInfo.getUnderlyingToSymbolFnName());
 
   os << formatv("{0} {0}::get(::bir::BIRContext *context, {1} val) {{\n",
                 attrClassName, enumName);
-
-  StringRef underlyingType = enumInfo.getUnderlyingType();
-
-  // Assuming that it is IntegerAttr constraint
-  int64_t bitwidth = 64;
-  if (baseAttrDef->getValue("valueType")) {
-    auto *valueTypeDef = baseAttrDef->getValueAsDef("valueType");
-    if (valueTypeDef->getValue("bitwidth"))
-      bitwidth = valueTypeDef->getValueAsInt("bitwidth");
-  }
 
   os << formatv("  ::bir::IntegerType intType = "
                 "::bir::IntegerType::get(context, {0});\n",

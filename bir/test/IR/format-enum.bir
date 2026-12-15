@@ -15,3 +15,20 @@ test.format_bit_enum <Bit0 | Bit1>
 
 // CHECK: nop {kind = #test.enum<Case1>}
 nop {kind = #test.enum<"Case1">}
+
+// CHECK: test.format_access read
+// GENERIC: "test.format_access"() {access = 1 : i32}
+test.format_access read
+
+// Print the primary group instead of repeating its constituent bits.
+// CHECK: test.format_access "rw"
+// GENERIC: "test.format_access"() {access = 3 : i32}
+test.format_access "read|write"
+
+// CHECK: test.format_word_size word
+// GENERIC: "test.format_word_size"() {size = 32 : i32}
+test.format_word_size word
+
+// CHECK: test.format_word_size "double-word"
+// GENERIC: "test.format_word_size"() {size = 64 : i32}
+test.format_word_size "double-word"

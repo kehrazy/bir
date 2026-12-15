@@ -463,3 +463,32 @@ def FormatOptionalAttributesOp : TEST_Op<"format_optional_attributes"> {
     `(` ($value^)? `)` `(` ($count^)? `)` attr-dict
   }];
 }
+
+def TestAccessNone : I32BitEnumAttrCaseNone<"None", "none">;
+def TestRead : I32BitEnumAttrCaseBit<"Read", 0, "read">;
+def TestWrite : I32BitEnumAttrCaseBit<"Write", 1, "write">;
+def TestReadWrite : I32BitEnumAttrCaseGroup<"ReadWrite", [TestRead, TestWrite],
+                                             "rw">;
+def TestAccess : I32BitEnumAttr<"Access", "access rights",
+                                [TestAccessNone, TestRead, TestWrite,
+                                 TestReadWrite]> {
+  let cppNamespace = "::test";
+  let printBitEnumPrimaryGroups = 1;
+}
+
+def FormatAccessOp : TEST_Op<"format_access"> {
+  let arguments = (ins TestAccess:$access);
+  let assemblyFormat = "attr-dict $access";
+}
+
+def TestWordSize : I32EnumAttr<"WordSize", "word size", [
+    I32EnumAttrCase<"32Bit", 32, "word">,
+    I32EnumAttrCase<"64Bit", 64, "double-word">
+  ]> {
+  let cppNamespace = "::test";
+}
+
+def FormatWordSizeOp : TEST_Op<"format_word_size"> {
+  let arguments = (ins TestWordSize:$size);
+  let assemblyFormat = "attr-dict $size";
+}

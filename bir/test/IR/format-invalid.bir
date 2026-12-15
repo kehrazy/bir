@@ -289,3 +289,28 @@ test.format_optional_attributes(,,) () ("x")
 
 // expected-error @+1 {{expected attribute value}}
 test.format_optional_attributes(,, ["a", ]) () ()
+
+// -----
+
+// expected-error @+1 {{expected string or keyword containing one of the following enum values for attribute 'access' [none, read, write, rw]}}
+test.format_access bad
+
+// -----
+
+// expected-error @+1 {{invalid access attribute specification: "read|missing"}}
+test.format_access "read|missing"
+
+// -----
+
+// expected-error @+1 {{attribute 'access' must be access rights, but got 4 : i32}}
+"test.format_access"() {access = 4 : i32} : () -> ()
+
+// -----
+
+// expected-error @+1 {{attribute 'access' must be access rights, but got 1 : i16}}
+"test.format_access"() {access = 1 : i16} : () -> ()
+
+// -----
+
+// expected-error @+1 {{attribute 'size' must be word size, but got 31 : i32}}
+"test.format_word_size"() {size = 31 : i32} : () -> ()
