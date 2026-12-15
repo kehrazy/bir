@@ -3431,6 +3431,8 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return failure();
   if (operands.x87)
     return liftX87();
+  if (operands.segment)
+    return liftSegmentTransfer();
 
   auto flags = inst.getFlags();
   switch (inst.getIClass()) {
@@ -6177,6 +6179,8 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return liftMSR(/*write=*/false, /*user=*/true);
   case XED_ICLASS_UWRMSR:
     return liftMSR(/*write=*/true, /*user=*/true);
+  case XED_ICLASS_LKGS:
+    return liftSegmentTransfer();
   case XED_ICLASS_CLTS:
   case XED_ICLASS_LMSW:
   case XED_ICLASS_SMSW:

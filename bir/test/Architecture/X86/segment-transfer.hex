@@ -1,0 +1,41 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# A selector store writes one word. GPR destinations zero-extend.
+# CHECK: [load(rax)] : i16 = load(ds)
+# CHECK-NEXT: eax = zext(load(ds)) : i32
+# CHECK-NEXT: rax = zext(load(fs)) : i64
+8c 18
+8c d8
+48 8c e0
+
+# MOV FS updates both visible and cached state.
+# CHECK-LABEL: parallel_store(fs, fsbase)
+# CHECK-SAME: x86.resolve_segment(load([load(rax)] : i16), trunc(load(cs)) : i2) long#0
+# CHECK-SAME: long#1) : i64
+8e 20
+
+# PUSH and POP reserve full stack slots.
+# CHECK: [load(rsp) - 8] : i64 = zext(load(fs)) : i64
+# CHECK: parallel_store(rsp, gs, gsbase) = (load(rsp) + 8,
+# CHECK-SAME: x86.resolve_segment(trunc(load([load(rsp)] : i64)) : i16
+0f a0
+0f a9
+
+# A far pointer contains a 16-bit selector above the offset.
+# CHECK-LABEL: parallel_store(rax, fs, fsbase)
+# CHECK-SAME: trunc(load([load(rax)] : i80)) : i64
+# CHECK-SAME: x86.resolve_segment(trunc(load([load(rax)] : i80) u>> 64) : i16
+# CHECK-NEXT: parallel_store(eax, gs, gsbase)
+# CHECK-SAME: x86.resolve_segment(trunc(load([load(rax)] : i48) u>> 32) : i16
+# CHECK-NEXT: parallel_store(ax, ss)
+# CHECK-SAME: x86.resolve_segment(trunc(load([load(rax)] : i32) u>> 16) : i16
+# CHECK-SAME: stack long#0
+# CHECK-SAME: #x86.stack_shadow
+48 0f b4 00
+0f b5 00
+66 0f b2 00
+
+# LKGS redirects only the base to the kernel GS MSR.
+# CHECK-LABEL: parallel_store(gs, x86.msr(-1073741566 : i32) : ref<i64>)
+# CHECK-SAME: x86.resolve_segment(load(ax)
+f2 0f 00 f0

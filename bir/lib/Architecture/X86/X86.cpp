@@ -602,6 +602,11 @@ static bool isImplicitDataOperand(const xed_decoded_inst_t *inst,
     return kind == XED_OPERAND_MEM0 || kind == XED_OPERAND_MEM1 || isGPR();
   }
   switch (xed_decoded_inst_get_iclass(inst)) {
+  case XED_ICLASS_LDS:
+  case XED_ICLASS_LES:
+  case XED_ICLASS_LFS:
+  case XED_ICLASS_LGS:
+  case XED_ICLASS_LSS:
   case XED_ICLASS_LGDT:
   case XED_ICLASS_LIDT:
   case XED_ICLASS_SGDT:
@@ -807,6 +812,10 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
         continue;
       }
       switch (xed_reg_class(reg)) {
+      case XED_REG_CLASS_SR:
+        segment = value;
+        segmentBase = getSegmentBase(inst.arch, reg);
+        break;
       case XED_REG_CLASS_MASK:
         maskDestination = xed_operand_written(operand);
         // MULTIDEST2 names an aligned mask pair with a single ModRM

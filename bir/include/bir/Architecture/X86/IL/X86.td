@@ -505,6 +505,38 @@ def X86_RestoreComponents : X86_ComponentOp<"restore_components"> {
   let hasVerifier = 1;
 }
 
+def X86_ResolveSegment : X86_Op<"resolve_segment",
+    [MemoryEffects<[MemRead, MemWrite]>]> {
+  let summary = "Check a protected-mode segment selector and resolve its base";
+  let description = [{
+    Read the descriptor from the GDT or current LDT and check the table
+    limit, type, privilege and presence before making either result
+    available. A successful lookup may set the descriptor's accessed bit.
+    Return the selector to install with its cached attributes and the
+    32-bit base field. A null data selector invalidates the segment.
+    Stack loads require writable data, RPL and DPL equal to CPL, and
+    enforce the mode-specific rules for null SS. Failure raises the
+    corresponding segment fault before the destination update.
+  }];
+  let arguments = (ins Bits<16>:$selector, Bits<2>:$privilege,
+                       BIR_UnitAttr:$stack, BIR_UnitAttr:$longMode);
+  let results = (outs Bits<16>:$checked, Bits<32>:$base);
+  let assemblyFormat = [{
+    `(` $selector `,` $privilege `)` (`stack` $stack^)?
+    (`long` $longMode^)? attr-dict
+  }];
+}
+
+def X86_StackShadow : AttrDef<X86, "StackShadow"> {
+  let mnemonic = "stack_shadow";
+  let summary = "Inhibit interrupts and debug traps after loading SS";
+  let description = [{
+    A successful SS load inhibits interrupt delivery and certain debug
+    exceptions until the next instruction completes or another event is
+    delivered.
+  }];
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",

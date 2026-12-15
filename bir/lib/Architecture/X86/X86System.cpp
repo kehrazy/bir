@@ -330,3 +330,96 @@ Instruction *X86::Lifter::liftRestoreState(bool supervisor, bool widePointers) {
     });
   });
 }
+
+/// A far load, segment POP or LKGS can change several locations. Resolve
+/// the descriptor before any write, even when the effective address uses
+/// the same segment or general register being loaded.
+Instruction *X86::Lifter::liftSegmentTransfer() {
+  const X86 &arch = *inst.arch;
+  Value segment = operands.segment;
+  Value base = operands.segmentBase;
+  Value sp = arch.getStackPointer();
+  SmallVector<Value, 3> dests, values;
+  auto assign = [&](Value dest, Value value) {
+    dests.push_back(dest);
+    values.push_back(value);
+  };
+  Value selector;
+  switch (inst.getIClass()) {
+  case XED_ICLASS_PUSH:
+    return b.create<scf::ExecuteRegion>([&](OpBuilder &, Location) {
+      Value word = readOperand(0);
+      if (operands.stackType != word.getType())
+        word = b.zext(operands.stackType, word);
+      push(word);
+    });
+  case XED_ICLASS_POP: {
+    Value offset = b.load(sp);
+    selector = b.load(getStackSlot(offset));
+    if (selector.getType() != b.getI16Type())
+      selector = b.trunc(b.getI16Type(), selector);
+    assign(sp, b.add(offset, operands.stackType.getWidth() / 8));
+    break;
+  }
+  case XED_ICLASS_MOV: {
+    Value dest = getStorage(operands.outputs.front());
+    selector = readOperand(0);
+    if (dest != segment) {
+      Type type = getElementTypeOrSelf(dest.getType());
+      if (type != selector.getType())
+        selector = b.zext(type, selector);
+      return b.store(dest, selector);
+    }
+    break;
+  }
+  case XED_ICLASS_LKGS:
+    // LKGS replaces the inactive base and leaves the active GS base alone.
+    segment = arch.gs;
+    base = b.create<x86::MSR>(RefType::get(b.getI64Type()),
+                              b.constant(b.getI32Type(), 0xc0000102));
+    selector = readOperand(0);
+    break;
+  case XED_ICLASS_LDS:
+  case XED_ICLASS_LES:
+  case XED_ICLASS_LFS:
+  case XED_ICLASS_LGS:
+  case XED_ICLASS_LSS: {
+    Value ptr = readOperand(0);
+    Value reg = getStorage(operands.outputs.front());
+    auto type = cast<IntegerType>(reg.getType());
+    assign(reg, b.trunc(type, ptr));
+    Value shift = b.constant(ptr.getType(), type.getWidth());
+    selector = b.trunc(b.getI16Type(), b.lshr(ptr, shift));
+    break;
+  }
+  default:
+    llvm_unreachable("unexpected segment transfer");
+  }
+  Value address;
+  if (arch.isRealMode()) {
+    address =
+        b.shl(b.zext(b.getI32Type(), selector), b.constant(b.getI32Type(), 4));
+  } else {
+    auto resolved = b.create<x86::ResolveSegment>(
+        b.getI16Type(), b.getI32Type(), selector, getPrivilegeLevel(),
+        segment == arch.ss ? b.getUnitAttr() : UnitAttr(),
+        arch.is64Bit() ? b.getUnitAttr() : UnitAttr());
+    selector = resolved.getChecked();
+    address = resolved.getBase();
+  }
+  assign(segment, selector);
+  if (base) {
+    Type type = getElementTypeOrSelf(base.getType());
+    if (address.getType() != type)
+      address = b.zext(type, address);
+    assign(base, address);
+  }
+  Instruction *result;
+  if (dests.size() == 1)
+    result = b.store(segment, selector);
+  else
+    result = b.parallelStore(dests, values);
+  if (segment == arch.ss)
+    result->setAttr("x86.interrupt_shadow", b.getAttr<x86::StackShadowAttr>());
+  return result;
+}

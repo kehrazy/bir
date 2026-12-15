@@ -66,6 +66,8 @@ struct X86::Operands {
   FloatType conversionSource, conversionResult;
   unsigned vectorLength = 0;
   Value counter;
+  /// Explicit selector and its cached linear base, when used in this mode.
+  Value segment, segmentBase;
   Value mask;
   bool scalar = false;
   Value upperSource;

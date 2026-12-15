@@ -1212,23 +1212,17 @@ TEST(X86Test, LiftIndirectJump) {
 
 TEST(X86Test, LiftFailure) {
   BIRContext ctx, other;
-  OpBuilder b(&ctx), foreign(&other);
+  OpBuilder foreign(&other);
   auto *target = ctx.getOrLoadArchitecture<X86>(x86::Mode::Long64);
   auto add = target->decode({0x83, 0xc4, 4}, 0x1000);
-  // MOV a segment selector to memory is not a general-purpose register move.
-  auto memory = target->decode({0x8c, 0x18}, 0x1003);
-  ASSERT_TRUE(succeeded(add) && succeeded(memory));
+  ASSERT_TRUE(succeeded(add));
   SmallVector<Diagnostic> messages;
   ScopedDiagnosticHandler handler(
       &ctx, [&](Diagnostic &diag) { messages.push_back(std::move(diag)); });
   EXPECT_TRUE(failed(add->lift(foreign)));
-  EXPECT_TRUE(failed(memory->lift(b)));
   EXPECT_TRUE(target->esp.use_empty());
-  EXPECT_TRUE(target->rax.use_empty());
-  ASSERT_EQ(messages.size(), 2u);
+  ASSERT_EQ(messages.size(), 1u);
   EXPECT_EQ(messages.front().getLocation(), add->loc);
-  EXPECT_EQ(messages.back().getLocation(), memory->loc);
-  EXPECT_EQ(messages.back().str(), "cannot lift register DS");
 }
 
 TEST(X86Test, UnsupportedForm) {
