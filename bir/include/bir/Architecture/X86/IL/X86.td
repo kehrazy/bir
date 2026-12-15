@@ -815,6 +815,15 @@ def X86_TraceWrite : X86_Op<"trace_write", [MemoryEffects<[MemWrite]>]> {
   let assemblyFormat = "$payload attr-dict";
 }
 
+def X86_ShadowStack : AttrDef<X86, "ShadowStack"> {
+  let mnemonic = "shadow_stack";
+  let summary = "Access a shadow stack at the current privilege level";
+  let description = [{
+    The addressed page must admit a shadow-stack access. A load can
+    fault even when its value is discarded, as on INCSSP.
+  }];
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",

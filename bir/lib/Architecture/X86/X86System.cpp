@@ -679,12 +679,14 @@ Value X86::Lifter::getCETControl() {
   return b.create<x86::MSR>(RefType::get(b.getI64Type()), index);
 }
 
-Value X86::Lifter::isCETEnabled(Value control, uint64_t mask) {
+Value X86::Lifter::isCETEnabled() {
   Value cr4 = b.load(inst.arch->cr4);
-  Value cet =
-      b.trunc(b.getI1Type(), b.lshr(cr4, b.constant(cr4.getType(), 23)));
+  return b.trunc(b.getI1Type(), b.lshr(cr4, b.constant(cr4.getType(), 23)));
+}
+
+Value X86::Lifter::isCETEnabled(Value control, uint64_t mask) {
   Value bits = b.constant(b.getI64Type(), mask);
-  return b.bitAnd(cet, b.eq(b.bitAnd(b.load(control), bits), bits));
+  return b.bitAnd(isCETEnabled(), b.eq(b.bitAnd(b.load(control), bits), bits));
 }
 
 /// ENDBR and RDSSP are NOPs when the corresponding CET facility is
@@ -710,5 +712,37 @@ Instruction *X86::Lifter::liftCETRead() {
     if (kind == XED_ICLASS_RDSSPD)
       pointer = b.trunc(b.getI32Type(), pointer);
     writeOperand(0, pointer);
+  });
+}
+
+/// Instructions without a NOP alias fault before accessing the stack
+/// if their CET facility is disabled.
+Instruction *X86::Lifter::guardCET(Value enabled,
+                                   llvm::function_ref<void()> transfer) {
+  return b.create<scf::If>(
+      enabled, [&](OpBuilder &, Location) { transfer(); },
+      [&](OpBuilder &, Location) { b.trap(b.constant(b.getI8Type(), 6)); });
+}
+
+Instruction *X86::Lifter::liftIncSSP() {
+  return guardCET(isCETEnabled(getCETControl(), 1), [&] {
+    Value count = readOperand(0);
+    auto slot = cast<IntegerType>(count.getType());
+    unsigned bytes = slot.getWidth() / 8;
+    Value old = b.load(inst.arch->ssp);
+    Value n = b.trunc(b.getI8Type(), count);
+    Value next = b.add(old, b.mul(b.zext(b.getI64Type(), n), bytes));
+    auto probe = [&](Value address) {
+      auto ref = b.deref(slot, address);
+      ref->setAttr("x86.access", b.getAttr<x86::ShadowStackAttr>());
+      b.load(ref);
+    };
+    // The first access is required even for a count of zero. For a
+    // nonempty range both endpoints must succeed before SSP changes.
+    probe(old);
+    b.create<scf::If>(
+        b.ult(b.constant(b.getI8Type(), 0), n),
+        [&](OpBuilder &, Location) { probe(b.sub(next, bytes)); });
+    b.store(inst.arch->ssp, next);
   });
 }

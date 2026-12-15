@@ -6486,6 +6486,9 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_RDSSPD:
   case XED_ICLASS_RDSSPQ:
     return liftCETRead();
+  case XED_ICLASS_INCSSPD:
+  case XED_ICLASS_INCSSPQ:
+    return liftIncSSP();
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));
