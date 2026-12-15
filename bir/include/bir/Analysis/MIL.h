@@ -11,6 +11,7 @@
 
 #include "bir/Analysis/Stack.h"
 #include "bir/Analysis/TypeInference.h"
+#include "llvm/ADT/EquivalenceClasses.h"
 
 namespace bir {
 /// A binding with provenance in the original stream. A temporary identifies
@@ -44,6 +45,10 @@ public:
   const TypeInference &getTypes() const { return types; }
   const StackAnalysis *getStack() const { return stack; }
   ArrayRef<Variable> getVariables() const { return variables; }
+  /// The def-use web connects versions meeting at block arguments. These
+  /// values may share a source variable, but remain distinct SSA definitions.
+  /// Memory, opaque clobbers and unused live-ins have no web.
+  auto getWeb(SSAValue def) const { return webs.members(def); }
   const Variable *getVariable(SSAValue def) const;
   const Variable *getTemporary(Value result) const;
   const Variable *getLocal(Value reference) const;
@@ -55,6 +60,7 @@ private:
   TypeInference types;
   const StackAnalysis *stack;
   SmallVector<Variable, 0> variables;
+  llvm::EquivalenceClasses<SSAValue> webs;
   llvm::DenseMap<SSAValue, unsigned> bindings;
   llvm::DenseMap<Value, unsigned> temporaries;
   llvm::DenseMap<const StackObject *, unsigned> locals;

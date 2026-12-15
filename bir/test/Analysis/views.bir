@@ -8,6 +8,9 @@
 // CHECK: ebx.1 = eax.4 + eax.4
 // CHECK: edi.0 one use load
 // CHECK: eax.1 result #0 multiple uses load load
+// The pre-branch value and the two branch assignments have separate
+// lifetimes. Only the latter two reach the join.
+// CHECK: web eax.4 = 2, 3, 4{{$}}
 // CHECK: eax.4 argument #0 multiple uses load load
 
 // The original expressions must still print unchanged after detaching SSA.

@@ -69,7 +69,16 @@ MILInfo::MILInfo(SSAInfo &ssa, ArrayRef<Value> arguments,
 
   unsigned nextTemp = 0;
   for (auto def : ssa.getDefinitions()) {
-    if (def.isMemory() || def.isLiveIn() || def.isClobber())
+    if (def.isMemory() || def.isClobber() ||
+        (def.isLiveIn() && def.use_empty()))
+      continue;
+    // The edge operand is the link between alternative definitions. Mere
+    // reuse of the same storage after a kill does not connect two lifetimes.
+    webs.insert(def);
+    for (const SSAOperand &use : def.getUses())
+      if (auto arg = use.getArgument())
+        webs.unionSets(def, arg);
+    if (def.isLiveIn())
       continue;
     Value expression;
     if (auto store = def.getOwner<StoreOpInterface>())

@@ -109,6 +109,29 @@ LogicalResult checkAnalysis(Block &block, BIRContext &context) {
       }
     }
     for (SSAValue value : info.getDefinitions()) {
+      auto web = mil.getWeb(value);
+      if (value.isMemory() || value.isClobber() ||
+          (value.isLiveIn() && value.use_empty())) {
+        if (!web.empty())
+          return emitError(UnknownLoc::get(&context),
+                           "unexpected variable web");
+      } else if (!llvm::is_contained(web, value)) {
+        return emitError(UnknownLoc::get(&context), "missing variable web");
+      } else if (isa<SSABlockArgument>(value)) {
+        SmallVector<unsigned> versions;
+        for (auto member : web) {
+          if (member.getStorage() != value.getStorage() ||
+              mil.getWeb(member).begin() != web.begin())
+            return emitError(UnknownLoc::get(&context),
+                             "inconsistent variable web");
+          versions.push_back(member.getVersion());
+        }
+        llvm::sort(versions);
+        os << "web " << value.getStorage().getName() << '.'
+           << value.getVersion() << " = ";
+        llvm::interleaveComma(versions, os);
+        os << '\n';
+      }
       if (value.use_empty() != (value.use_begin() == value.use_end()))
         return emitError(UnknownLoc::get(&context), "inconsistent use range");
       if (value.use_empty())

@@ -6,6 +6,7 @@
 // CHECK-NEXT: ^bb1(eax.2 : i32):
 // CHECK: -> ^bb1(eax.3)
 // CHECK: eax.1 result #0 one use{{$}}
+// CHECK-NEXT: web eax.2 = 1, 2, 3{{$}}
 // CHECK-NEXT: eax.2 argument #0 one use load
 // CHECK-NEXT: eax.3 result #0 one use jump
 "store"(eax, "load"(edi) : (i32) -> i32) : (i32, i32) -> () loc(bytes<0x40, 4>)
