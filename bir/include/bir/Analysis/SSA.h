@@ -84,9 +84,9 @@ public:
   }
 
   ArrayRef<SSAOperand> getOpOperands() const;
-  auto getOperands() const {
-    return llvm::map_range(getOpOperands(),
-                           [](const SSAOperand &use) { return use.get(); });
+  SSAOperandRange getOperands() const {
+    auto operands = getOpOperands();
+    return SSAOperandRange(operands.data(), operands.size());
   }
   unsigned getNumOperands() const { return getOpOperands().size(); }
   SSAValue getOperand(unsigned index) const {

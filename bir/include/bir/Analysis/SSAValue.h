@@ -119,6 +119,30 @@ private:
   CFGBlock *predecessor;
 };
 
+/// Index storage operands directly in the trailing use list, just as
+/// OperandRange indexes the original instruction's operand slots.
+class SSAOperandRange final
+    : public llvm::detail::indexed_accessor_range_base<
+          SSAOperandRange, const SSAOperand *, SSAValue, SSAValue, SSAValue> {
+public:
+  using RangeBaseT::RangeBaseT;
+  auto getTypes() const {
+    return llvm::map_range(*this,
+                           [](SSAValue value) { return value.getType(); });
+  }
+
+private:
+  static const SSAOperand *offset_base(const SSAOperand *base,
+                                       ptrdiff_t index) {
+    return base + index;
+  }
+  static SSAValue dereference_iterator(const SSAOperand *base,
+                                       ptrdiff_t index) {
+    return base[index].get();
+  }
+  friend RangeBaseT;
+};
+
 static_assert(sizeof(SSAValue) == sizeof(void *));
 } // namespace bir
 

@@ -66,6 +66,8 @@ LogicalResult checkAnalysis(Block &block, BIRContext &context) {
       }
     }
     for (SSAValue value : info.getDefinitions()) {
+      if (value.use_empty() != (value.use_begin() == value.use_end()))
+        return emitError(UnknownLoc::get(&context), "inconsistent use range");
       if (value.use_empty())
         continue;
       os << (value.isMemory() ? StringRef("mem") : value.getStorage().getName())
@@ -99,6 +101,10 @@ LogicalResult checkAnalysis(Block &block, BIRContext &context) {
         auto *owner = use.getOwner();
         auto view = owner->getSSA();
         if (view.getOperand(number) != value ||
+            view.getOperands()[number] != value ||
+            view.getOperands().size() != view.getNumOperands() ||
+            *std::next(view.getOperands().getTypes().begin(), number) !=
+                value.getType() ||
             &view.getOpOperands()[number] != &use ||
             !llvm::is_contained(view.getOperands(), value))
           return owner->emitOpError("invalid SSA use");
