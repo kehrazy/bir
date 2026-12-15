@@ -351,6 +351,18 @@ def BIR_CtPop : BIR_CountOp<"ctpop"> {
   let summary = "Count set bits in each integer";
 }
 
+def BIR_IPowI : BIR_Op<"ipowi", [NoMemoryEffect, SameOperandsAndResultType]> {
+  let summary = "Raise signed integers to integer powers elementwise";
+  let description = [{
+    As in math.ipowi, the base, exponent and result share an integer type.
+    A zero exponent gives one. Positive powers wrap at the element width.
+    Negative powers truncate toward zero, with a zero base undefined.
+  }];
+  let arguments = (ins BitsLike:$base, BitsLike:$exponent);
+  let results = (outs BitsLike:$result);
+  let assemblyFormat = "`(` $base `,` $exponent `)` attr-dict";
+}
+
 class BIR_IntegerMinMax<string mnemonic> : BIR_Op<mnemonic, [
     NoMemoryEffect, SameOperandsAndResultType, Commutative]> {
   let arguments = (ins BitsLike:$lhs, BitsLike:$rhs);

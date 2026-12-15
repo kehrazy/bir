@@ -48,6 +48,7 @@ class FPToUI;
 class FPToUISat;
 class FShl;
 class FShr;
+class IPowI;
 class IsFPClass;
 class Jump;
 class LShr;
@@ -339,6 +340,7 @@ public:
   FShr fshr(Value high, Value low, Value count,
             FlagWriteAttrInterface flags = nullptr);
   Shl shl(Value lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
+  IPowI ipowi(Value base, Value exponent);
   MaxSI maxsi(Value lhs, Value rhs);
   MaxUI maxui(Value lhs, Value rhs);
   MinSI minsi(Value lhs, Value rhs);

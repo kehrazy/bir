@@ -39,3 +39,9 @@ bounded : i32 = minsi(127 : i32, maxsi(a : i32, -128 : i32))
 
 // CHECK: limits : vector<4xi16> = minui(255 : vector<4xi16>, maxui(x : vector<4xi16>, y : vector<4xi16>))
 limits : vector<4xi16> = minui(255 : vector<4xi16>, maxui(x : vector<4xi16>, y : vector<4xi16>))
+
+// CHECK: power : i32 = ipowi(base : i32, exponent : i32)
+power : i32 = ipowi(base : i32, exponent : i32)
+
+// CHECK: places : vector<18xi64> = ipowi(10 : vector<18xi64>, vector.step() : vector<18xi64>)
+places : vector<18xi64> = ipowi(10 : vector<18xi64>, vector.step() : vector<18xi64>)

@@ -239,6 +239,10 @@ IsFPClass OpBuilder::isFPClass(Value input, llvm::FPClassTest classes) {
   return IsFPClass::create(*this, input, classes);
 }
 
+IPowI OpBuilder::ipowi(Value base, Value exponent) {
+  return IPowI::create(*this, base, exponent);
+}
+
 MaxSI OpBuilder::maxsi(Value lhs, Value rhs) {
   return MaxSI::create(*this, lhs, rhs);
 }
