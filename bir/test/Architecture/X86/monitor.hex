@@ -1,0 +1,19 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# MWAITX takes the optional timer count in EBX.
+# CHECK: x86.monitor load(rax), load(ecx), load(edx)
+# CHECK-NEXT: x86.mwait load(eax), load(ecx)
+# CHECK-NEXT: x86.monitor load(rax), load(ecx), load(edx) extended
+# CHECK-NEXT: x86.mwait load(eax), load(ecx) timeout load(ebx)
+0f 01 c8
+0f 01 c9
+0f 01 fa
+0f 01 fb
+
+# Address-size overrides apply before adding a segment base.
+# CHECK-NEXT: x86.monitor load(fsbase) + zext(load(eax)) : i64, load(ecx), load(edx)
+# CHECK-NEXT: x86.umonitor load(rcx)
+# CHECK-NEXT: x86.umonitor load(gsbase) + load(rdx)
+64 67 0f 01 c8
+f3 48 0f ae f1
+65 f3 0f ae f2

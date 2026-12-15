@@ -737,6 +737,47 @@ def X86_Halt : X86_Op<"halt", [NoMemoryEffect,
   let assemblyFormat = "attr-dict";
 }
 
+def X86_Monitor : X86_Op<"monitor", [MemoryEffects<[MemRead]>]> {
+  let summary = "Arm the processor's store monitor";
+  let description = [{
+    Watch the implementation-defined range containing the linear address.
+    A store to that range can end a subsequent wait. The extended form
+    arms the MONITORX facility used by MWAITX. ECX supplies extensions
+    and EDX supplies hints. No data value is loaded into a register.
+  }];
+  let arguments = (ins X86_Address:$address, Bits<32>:$extensions,
+                       Bits<32>:$hints, BIR_UnitAttr:$extended);
+  let assemblyFormat = [{
+    $address `,` $extensions `,` $hints (`extended` $extended^)? attr-dict
+  }];
+}
+
+def X86_UserMonitor : X86_Op<"umonitor", [MemoryEffects<[MemRead]>]> {
+  let summary = "Arm the user-mode store monitor for UMWAIT";
+  let description = [{
+    Monitor the range containing the given linear address and wake a
+    waiting logical processor on a matching store. This monitor pairs
+    with UMWAIT independently of the privileged MONITOR facility.
+  }];
+  let arguments = (ins X86_Address:$address);
+  let assemblyFormat = "$address attr-dict";
+}
+
+def X86_MonitorWait : X86_Op<"mwait", [MemoryEffects<[MemRead]>]> {
+  let summary = "Wait for a store or an event that ends the wait";
+  let description = [{
+    If the matching monitor is still armed, request the idle state in
+    the hints operand. Bit zero of extensions enables wakeup on masked
+    interrupts. The optional timeout selects MWAITX. Its value counts
+    clock ticks when bit one of extensions enables the timer.
+  }];
+  let arguments = (ins Bits<32>:$hints, Bits<32>:$extensions,
+                       Optional<Bits<32>>:$timeout);
+  let assemblyFormat = [{
+    $hints `,` $extensions (`timeout` $timeout^)? attr-dict
+  }];
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",

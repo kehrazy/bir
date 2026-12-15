@@ -631,3 +631,23 @@ Instruction *X86::Lifter::liftSystemCall() {
     call->setAttr("x86.linkage", b.getAttr<x86::SyscallAttr>());
   return call;
 }
+
+Instruction *X86::Lifter::liftMonitor() {
+  const X86 &arch = *inst.arch;
+  auto kind = inst.getIClass();
+  if (kind == XED_ICLASS_MWAIT || kind == XED_ICLASS_MWAITX) {
+    Value timeout;
+    if (kind == XED_ICLASS_MWAITX)
+      timeout = b.load(arch.ebx);
+    return b.create<x86::MonitorWait>(b.load(arch.eax), b.load(arch.ecx),
+                                      timeout);
+  }
+  Value address = operands.memory.getAddress(b, arch.getLinearAddressType());
+  if (kind == XED_ICLASS_UMONITOR)
+    return b.create<x86::UserMonitor>(address);
+  UnitAttr extended;
+  if (kind == XED_ICLASS_MONITORX)
+    extended = b.getUnitAttr();
+  return b.create<x86::Monitor>(address, b.load(arch.ecx), b.load(arch.edx),
+                                extended);
+}

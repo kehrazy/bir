@@ -1,0 +1,8 @@
+# RUN: bir-lift --mode=legacy32 --hex %s | bir-opt --arch=x86 --mode=legacy32 --verify-roundtrip | FileCheck %s
+
+# CHECK: x86.monitor load(dsbase) + zext(load(ax)) : i32, load(ecx), load(edx)
+# CHECK-NEXT: x86.monitor load(dsbase) + load(eax), load(ecx), load(edx) extended
+# CHECK-NEXT: x86.umonitor load(dsbase) + zext(load(cx)) : i32
+67 0f 01 c8
+0f 01 fa
+67 f3 0f ae f1

@@ -954,11 +954,18 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
       outputs.push_back(storage);
   }
   switch (inst.getIClass()) {
+  case XED_ICLASS_MONITOR:
+  case XED_ICLASS_MONITORX:
+  case XED_ICLASS_UMONITOR:
   case XED_ICLASS_CLZERO: {
-    // XED supplies an implicit address register in place of MEM0. Retain
+    // XED supplies an address register in place of MEM0. Retain
     // its address size and the segment override for normal address lowering.
     memory.base =
         getInput(inst.arch, xed_decoded_inst_get_reg(xed, XED_OPERAND_REG0));
+    // MONITOR names RAX even when 67h selects a 32-bit offset.
+    if (inst.getIClass() == XED_ICLASS_MONITOR && inst.arch->is64Bit() &&
+        xed_operand_values_get_effective_address_width(xed) == 32)
+      memory.base = inst.arch->eax;
     memory.offsetType = cast<IntegerType>(memory.base.getType());
     memory.displacement = 0;
     auto segment = xed_operand_values_segment_prefix(xed);

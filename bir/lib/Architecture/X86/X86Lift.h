@@ -59,6 +59,7 @@ private:
   Value getCacheLineAddress();
   Instruction *writeEDXEAX(Value value, Value auxiliary = {});
   Instruction *liftMSR(bool write, bool user);
+  Instruction *liftMonitor();
   Instruction *liftSystemCall();
   Instruction *liftSystemDescriptor();
   Instruction *liftDescriptorQuery();

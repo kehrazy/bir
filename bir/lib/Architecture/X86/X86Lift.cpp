@@ -6458,6 +6458,12 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     Value privileged = b.eq(getPrivilegeLevel(), b.constant(b.getI2Type(), 0));
     return guardTransfer(privileged, [&] { b.create<x86::Halt>(); });
   }
+  case XED_ICLASS_MONITOR:
+  case XED_ICLASS_MONITORX:
+  case XED_ICLASS_UMONITOR:
+  case XED_ICLASS_MWAIT:
+  case XED_ICLASS_MWAITX:
+    return liftMonitor();
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));
