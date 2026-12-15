@@ -316,6 +316,30 @@ FailureOr<Instruction *> X86::Lifter::liftX87() {
     update.clearC1();
     return update.commit();
   }
+  case XED_ICLASS_FXAM: {
+    Value value = readX87Operand(0);
+    Value bits = b.bitcast(b.getIntegerType(80), value);
+    auto bit = [&](unsigned index) {
+      return b.trunc(b.getI1Type(),
+                     b.lshr(bits, b.constant(bits.getType(), index)));
+    };
+    // Empty slots report 101 in C3:C2:C0. An unsupported encoding with
+    // a nonzero exponent and no explicit integer bit reports 000. In
+    // both cases C1 still reports the raw sign bit.
+    Value empty = b.eq(b.load(arch.ftag[0]), b.constant(b.getI2Type(), 3));
+    Value integer = bit(63);
+    Value exceptional = b.isFPClass(value, llvm::fcNan | llvm::fcInf);
+    Value nonzero = b.isFPClass(value, llvm::fcNormal | llvm::fcInf);
+    Value denormal = b.isFPClass(value, llvm::fcSubnormal);
+    Value small = b.isFPClass(value, llvm::fcZero | llvm::fcSubnormal);
+    update.set(arch.fc0, b.bitOr(empty, b.bitAnd(integer, exceptional)));
+    update.set(arch.fc1, bit(79));
+    update.set(arch.fc2,
+               b.select(empty, b.constant(b.getI1Type(), 0),
+                        b.bitOr(denormal, b.bitAnd(integer, nonzero))));
+    update.set(arch.fc3, b.bitOr(empty, small));
+    return update.commit();
+  }
   case XED_ICLASS_FFREE:
   case XED_ICLASS_FFREEP:
     update.free(getStorage(std::get<Operands::Storage>(operands.inputs[0])));
