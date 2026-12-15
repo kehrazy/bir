@@ -353,6 +353,21 @@ FailureOr<Instruction *> X86::Lifter::liftX87() {
     update.write(arch.st[0],
                  scaleByPowerOfTwo(readX87Operand(0), readX87Operand(1)));
     return update.commit();
+  case XED_ICLASS_F2XM1:
+    update.write(arch.st[0], b.exp2m1(readX87Operand(0), getRoundingMode()));
+    return update.commit();
+  case XED_ICLASS_FYL2X:
+  case XED_ICLASS_FYL2XP1: {
+    Value x = readX87Operand(0);
+    Value mode = getRoundingMode();
+    Value log;
+    if (inst.getIClass() == XED_ICLASS_FYL2XP1)
+      log = b.log2p1(x, mode);
+    else
+      log = b.log2(x, mode);
+    update.write(arch.st[1], b.mul(readX87Operand(1), log, mode));
+    return update.commit(operands.x87Pops);
+  }
   case XED_ICLASS_FFREE:
   case XED_ICLASS_FFREEP:
     update.free(getStorage(std::get<Operands::Storage>(operands.inputs[0])));
