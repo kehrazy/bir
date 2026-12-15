@@ -101,6 +101,7 @@ cc_library(
 cc_binary(
     name = "bir-tblgen",
     srcs = [
+        "tools/bir-tblgen/ArchitectureGen.cpp",
         "tools/bir-tblgen/AttrOrTypeDefGen.cpp",
         "tools/bir-tblgen/AttrOrTypeFormatGen.cpp",
         "tools/bir-tblgen/AttrOrTypeFormatGen.h",
@@ -122,6 +123,24 @@ cc_binary(
         "//mlir:Support",
         "//mlir:TableGen",
     ],
+)
+
+td_library(
+    name = "ArchitectureBaseTdFiles",
+    srcs = ["include/bir/Architecture/ArchitectureBase.td"],
+    includes = ["include"],
+    deps = ["//mlir:PassBaseTdFiles"],
+)
+
+gentbl_cc_library(
+    name = "ArchitectureIncGen",
+    tbl_outs = {
+        "include/bir/Architecture/Architectures.h.inc": ["-gen-architecture-decls"],
+    },
+    tblgen = ":bir-tblgen",
+    td_file = "include/bir/Architecture/Architectures.td",
+    td_srcs = glob(["include/bir/Architecture/*/*.td"]),
+    deps = [":ArchitectureBaseTdFiles"],
 )
 
 td_library(

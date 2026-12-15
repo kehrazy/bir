@@ -6,6 +6,7 @@ set(LLVM_LINK_COMPONENTS
 add_tablegen(bir-tblgen BIR
   DESTINATION "${BIR_TOOLS_INSTALL_DIR}"
   EXPORT BIR
+  ArchitectureGen.cpp
   AttrOrTypeDefGen.cpp
   AttrOrTypeFormatGen.cpp
   CppGenUtilities.cpp
