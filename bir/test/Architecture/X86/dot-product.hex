@@ -21,19 +21,35 @@ c4 e2 79 d2 c0  # VPDPWUSD
 c4 e2 78 d2 c0  # VPDPWUUD
 
 # Saturating variants accumulate in i64 before clamping to the signed or unsigned dword range.
-# CHECK: trunc(select(2147483647 : vector<{{.*}}xi64> s< select(sext({{.*}}xi64> + {{.*}}sext({{.*}}xi8>) : vector<{{.*}}xi64> * sext({{.*}}-2147483648
+# CHECK: trunc(minsi(2147483647 : vector<{{.*}}xi64>, maxsi(sext({{.*}}xi64> + {{.*}}sext({{.*}}xi8>) : vector<{{.*}}xi64> * sext({{.*}}-2147483648
 c4 e2 7b 51 c0  # VPDPBSSDS
-# CHECK-NEXT: trunc(select(2147483647 : vector<{{.*}}xi64> s< select(sext({{.*}}xi64> + {{.*}}sext({{.*}}xi8>) : vector<{{.*}}xi64> * zext({{.*}}-2147483648
+# CHECK-NEXT: trunc(minsi(2147483647 : vector<{{.*}}xi64>, maxsi(sext({{.*}}xi64> + {{.*}}sext({{.*}}xi8>) : vector<{{.*}}xi64> * zext({{.*}}-2147483648
 c4 e2 7a 51 c0  # VPDPBSUDS
-# CHECK-NEXT: trunc(select(2147483647 : vector<{{.*}}xi64> s< select(sext({{.*}}xi64> + {{.*}}zext({{.*}}xi8>) : vector<{{.*}}xi64> * sext({{.*}}-2147483648
+# CHECK-NEXT: trunc(minsi(2147483647 : vector<{{.*}}xi64>, maxsi(sext({{.*}}xi64> + {{.*}}zext({{.*}}xi8>) : vector<{{.*}}xi64> * sext({{.*}}-2147483648
 c4 e2 79 51 c0  # VPDPBUSDS
-# CHECK-NEXT: trunc(select(4294967295 : vector<{{.*}}xi64> u< zext({{.*}}xi64> + {{.*}}zext({{.*}}xi8>) : vector<{{.*}}xi64> * zext(
+# CHECK-NEXT: trunc(minui(4294967295 : vector<{{.*}}xi64>, zext({{.*}}xi64> + {{.*}}zext({{.*}}xi8>) : vector<{{.*}}xi64> * zext(
 c4 e2 78 51 c0  # VPDPBUUDS
-# CHECK-NEXT: trunc(select(2147483647 : vector<{{.*}}xi64> s< select(sext({{.*}}xi64> + {{.*}}sext({{.*}}xi16>) : vector<{{.*}}xi64> * sext({{.*}}-2147483648
+# CHECK-NEXT: trunc(minsi(2147483647 : vector<{{.*}}xi64>, maxsi(sext({{.*}}xi64> + {{.*}}sext({{.*}}xi16>) : vector<{{.*}}xi64> * sext({{.*}}-2147483648
 c4 e2 79 53 c0  # VPDPWSSDS
-# CHECK-NEXT: trunc(select(2147483647 : vector<{{.*}}xi64> s< select(sext({{.*}}xi64> + {{.*}}sext({{.*}}xi16>) : vector<{{.*}}xi64> * zext({{.*}}-2147483648
+# CHECK-NEXT: trunc(minsi(2147483647 : vector<{{.*}}xi64>, maxsi(sext({{.*}}xi64> + {{.*}}sext({{.*}}xi16>) : vector<{{.*}}xi64> * zext({{.*}}-2147483648
 c4 e2 7a d3 c0  # VPDPWSUDS
-# CHECK-NEXT: trunc(select(2147483647 : vector<{{.*}}xi64> s< select(sext({{.*}}xi64> + {{.*}}zext({{.*}}xi16>) : vector<{{.*}}xi64> * sext({{.*}}-2147483648
+# CHECK-NEXT: trunc(minsi(2147483647 : vector<{{.*}}xi64>, maxsi(sext({{.*}}xi64> + {{.*}}zext({{.*}}xi16>) : vector<{{.*}}xi64> * sext({{.*}}-2147483648
 c4 e2 79 d3 c0  # VPDPWUSDS
-# CHECK-NEXT: trunc(select(4294967295 : vector<{{.*}}xi64> u< zext({{.*}}xi64> + {{.*}}zext({{.*}}xi16>) : vector<{{.*}}xi64> * zext(
+# CHECK-NEXT: trunc(minui(4294967295 : vector<{{.*}}xi64>, zext({{.*}}xi64> + {{.*}}zext({{.*}}xi16>) : vector<{{.*}}xi64> * zext(
 c4 e2 78 d3 c0  # VPDPWUUDS
+
+# The byte form reduces four products per dword in two stages.
+# CHECK-LABEL: xmm21 = bitcast(bitcast(load(xmm21)) : vector<4xi32> +
+# CHECK-SAME: vector.shuffle((vector.shuffle(zext(
+# CHECK-SAME: vector<16xi32> * sext(
+# CHECK-SAME: vector<16xi32>,
+62 a2 4d 00 50 ef
+
+# The old destination supplies both the accumulator and the merge value.
+# CHECK-LABEL: xmm22 = bitcast(trunc(minsi(2147483647 : vector<4xi64>, maxsi(sext(
+# CHECK-SAME: , -2147483648 : vector<4xi64>
+62 82 45 00 d3 f0
+# CHECK-LABEL: xmm22 = bitcast(select(bitcast(trunc(load(k1))
+# CHECK-SAME: trunc(minui(4294967295 : vector<4xi64>, zext(bitcast(load(xmm22))
+# CHECK-SAME: : vector<4xi32>, bitcast(load(xmm22)) : vector<4xi32>
+62 82 44 01 d3 f0

@@ -887,48 +887,6 @@ TEST_F(X86VectorTest, MultiplyAdd52) {
   }
 }
 
-TEST_F(X86VectorTest, DotProduct) {
-  auto bytes = lift({0x62, 0xa2, 0x4d, 0, 0x50, 0xef});
-  ASSERT_TRUE(succeeded(bytes));
-  auto bits = cast<Store>(*bytes).getSource().getOwner<Bitcast>();
-  auto acc = bits.getInput().getOwner<Add>();
-  ASSERT_TRUE(acc);
-  EXPECT_EQ(acc.getType(), b.getVectorType({4}, b.getI32Type()));
-  auto pairs =
-      acc.getRhs().getOwner<Add>().getLhs().getOwner<vector::Shuffle>();
-  auto group = pairs.getV1().getOwner<Add>();
-  auto products =
-      group.getLhs().getOwner<vector::Shuffle>().getV1().getOwner<Mul>();
-  EXPECT_TRUE(products.getLhs().getOwner<ZExt>());
-  EXPECT_TRUE(products.getRhs().getOwner<SExt>());
-  EXPECT_EQ(products.getType(), b.getVectorType({16}, b.getI32Type()));
-
-  auto words = lift({0x62, 0x82, 0x45, 0, 0xd3, 0xf0});
-  ASSERT_TRUE(succeeded(words));
-  bits = cast<Store>(*words).getSource().getOwner<Bitcast>();
-  auto clamp = bits.getInput().getOwner<Trunc>().getInput().getOwner<Select>();
-  EXPECT_TRUE(clamp.getCondition().getOwner<SLt>());
-  EXPECT_EQ(clamp.getType(), b.getVectorType({4}, b.getI64Type()));
-  EXPECT_EQ(clamp.getTrueValue().getOwner<Constant>().getValue(),
-            b.getI64IntegerAttr(INT32_MAX));
-
-  auto bothUnsigned = lift({0x62, 0x82, 0x44, 1, 0xd3, 0xf0});
-  ASSERT_TRUE(succeeded(bothUnsigned));
-  bits = cast<Store>(*bothUnsigned).getSource().getOwner<Bitcast>();
-  auto merge = bits.getInput().getOwner<Select>();
-  ASSERT_TRUE(merge);
-  clamp = merge.getTrueValue().getOwner<Trunc>().getInput().getOwner<Select>();
-  EXPECT_TRUE(clamp.getCondition().getOwner<ULt>());
-  EXPECT_EQ(clamp.getTrueValue().getOwner<Constant>().getValue(),
-            b.getI64IntegerAttr(UINT32_MAX));
-  EXPECT_EQ(clamp.getFalseValue()
-                .getOwner<Add>()
-                .getLhs()
-                .getOwner<ZExt>()
-                .getInput(),
-            merge.getFalseValue());
-}
-
 TEST_F(X86VectorTest, RegisterPermute) {
   auto check = [&](ArrayRef<uint8_t> bytes, Type type, IntegerAttr mask) {
     auto root = lift(bytes);

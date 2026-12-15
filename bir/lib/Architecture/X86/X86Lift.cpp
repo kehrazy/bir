@@ -1272,8 +1272,7 @@ Value X86::Lifter::clampSigned(Value value, unsigned width) {
   };
   Value min = limit(APInt::getSignedMinValue(width));
   Value max = limit(APInt::getSignedMaxValue(width));
-  value = b.select(b.slt(value, min), min, value);
-  return b.select(b.slt(max, value), max, value);
+  return b.minsi(max, b.maxsi(value, min));
 }
 
 Instruction *X86::Lifter::liftMultiplyAccumulate(unsigned width, MACLanes lanes,
@@ -1338,7 +1337,7 @@ Instruction *X86::Lifter::liftDotProduct(unsigned width, bool lhsSigned,
   } else {
     result = b.add(b.zext(wide, acc), products);
     Value max = b.constant(wide, UINT32_MAX);
-    result = b.select(b.ult(max, result), max, result);
+    result = b.minui(max, result);
   }
   return writeOperand(0, b.trunc(type, result), acc);
 }
