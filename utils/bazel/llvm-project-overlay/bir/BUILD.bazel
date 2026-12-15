@@ -48,6 +48,7 @@ cc_library(
         "lib/IR/Value.cpp",
         "lib/IR/Verifier.cpp",
         "lib/Interfaces/ControlFlowInterfaces.cpp",
+        "lib/Interfaces/DataFlowInterfaces.cpp",
         "lib/Interfaces/FlagInterfaces.cpp",
         "lib/Interfaces/SideEffectInterfaces.cpp",
     ],
@@ -85,6 +86,7 @@ cc_library(
         "include/bir/IR/Verifier.h",
         "include/bir/Interfaces/ArchitectureInterfaces.h",
         "include/bir/Interfaces/ControlFlowInterfaces.h",
+        "include/bir/Interfaces/DataFlowInterfaces.h",
         "include/bir/Interfaces/FlagInterfaces.h",
         "include/bir/Interfaces/SideEffectInterfaces.h",
     ],
@@ -94,6 +96,7 @@ cc_library(
         ":BuiltinOpsIncGen",
         ":BuiltinTypesIncGen",
         ":ControlFlowInterfacesIncGen",
+        ":DataFlowInterfacesIncGen",
         ":FlagInterfacesIncGen",
         ":OpAsmInterfaceIncGen",
         ":SideEffectInterfacesIncGen",
@@ -230,6 +233,7 @@ gentbl_cc_library(
     deps = [
         ":BuiltinTypesTdFiles",
         ":ControlFlowInterfacesTdFiles",
+        ":DataFlowInterfacesTdFiles",
         ":FlagInterfacesTdFiles",
         ":OpAsmInterfaceTdFiles",
         ":OpBaseTdFiles",
@@ -252,6 +256,24 @@ gentbl_cc_library(
     },
     tblgen = ":bir-tblgen",
     td_file = "include/bir/Interfaces/ControlFlowInterfaces.td",
+    deps = [":InterfaceTdFiles"],
+)
+
+td_library(
+    name = "DataFlowInterfacesTdFiles",
+    srcs = ["include/bir/Interfaces/DataFlowInterfaces.td"],
+    includes = ["include"],
+    deps = [":InterfaceTdFiles"],
+)
+
+gentbl_cc_library(
+    name = "DataFlowInterfacesIncGen",
+    tbl_outs = {
+        "include/bir/Interfaces/DataFlowInterfaces.h.inc": ["-gen-op-interface-decls"],
+        "include/bir/Interfaces/DataFlowInterfaces.cpp.inc": ["-gen-op-interface-defs"],
+    },
+    tblgen = ":bir-tblgen",
+    td_file = "include/bir/Interfaces/DataFlowInterfaces.td",
     deps = [":InterfaceTdFiles"],
 )
 

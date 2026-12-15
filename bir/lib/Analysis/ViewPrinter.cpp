@@ -7,7 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/Analysis/SSA.h"
-#include "bir/IR/BuiltinOps.h"
+#include "bir/Interfaces/DataFlowInterfaces.h"
 #include "llvm/Support/Format.h"
 
 using namespace bir;
@@ -41,7 +41,7 @@ void ViewPrinter::printExpression(Value value) {
     SSAView view = op->getSSA();
     if (!view)
       return false;
-    auto load = dyn_cast<Load>(op);
+    auto load = dyn_cast<LoadOpInterface>(op);
     if (!load)
       return false;
     Value source = load.getSource();
@@ -66,7 +66,10 @@ void ViewPrinter::printStatement(SSAView view) {
   if (auto loc = dyn_cast<ByteRangeLoc>(op->getLoc()))
     os << llvm::format_hex(loc.getOffset(), 0) << ' ';
   auto accesses = view.getAccesses();
-  if (auto store = dyn_cast<Store>(op)) {
+  if (auto store = dyn_cast<StoreOpInterface>(op);
+      store && !accesses.empty() && accesses.back().access.operation == op &&
+      accesses.back().access.kind == StorageAccess::Write &&
+      accesses.back().access.reference == store.getDestination()) {
     const auto &write = accesses.back();
     printName(write.output);
     os << " = ";

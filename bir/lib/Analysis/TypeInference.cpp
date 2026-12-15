@@ -7,7 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/Analysis/TypeInference.h"
-#include "bir/IR/BuiltinOps.h"
+#include "bir/Interfaces/DataFlowInterfaces.h"
 
 using namespace bir;
 
@@ -25,18 +25,14 @@ TypeInference::TypeInference(const SSAInfo &ssa) : ssa(ssa) {
   for (auto &block : ssa.getGraph()) {
     for (auto *statement : block.getInstructions()) {
       for (auto *op : ssa.getStorage().getExpressions(statement)) {
-        if (auto deref = dyn_cast<Deref>(op))
+        if (auto deref = dyn_cast<MemoryReferenceOpInterface>(op))
           observe(deref.getAddress(), Role::Address);
-        else if (isa<SLt, DivSI, RemSI, MulSIExtended>(op))
-          for (Value operand : op->getOperands())
+        if (auto model = dyn_cast<SignedOperandsOpInterface>(op))
+          for (Value operand : model.getSignedOperands())
             observe(operand, Role::Signed);
-        else if (isa<ULt, DivUI, RemUI, MulUIExtended>(op))
-          for (Value operand : op->getOperands())
+        if (auto model = dyn_cast<UnsignedOperandsOpInterface>(op))
+          for (Value operand : model.getUnsignedOperands())
             observe(operand, Role::Unsigned);
-        else if (isa<SExt, AShr>(op))
-          observe(op->getOperand(0), Role::Signed);
-        else if (isa<ZExt, LShr>(op))
-          observe(op->getOperand(0), Role::Unsigned);
       }
     }
   }
@@ -48,14 +44,11 @@ TypeInference::TypeInference(const SSAInfo &ssa) : ssa(ssa) {
       continue;
     // A constant displacement preserves the base's role. Neither operand
     // of an arbitrary sum is necessarily an address.
-    if (role == Role::Address && isa<Add, Sub>(op)) {
-      if (op->getOperand(1).getOwner<Constant>())
-        observe(op->getOperand(0), role);
-      else if (isa<Add>(op) && op->getOperand(0).getOwner<Constant>())
-        observe(op->getOperand(1), role);
-      continue;
-    }
-    auto load = dyn_cast<Load>(op);
+    if (role == Role::Address)
+      if (auto model = dyn_cast<OffsetOpInterface>(op))
+        if (Value base = model.getBaseAndOffset().base)
+          observe(base, role);
+    auto load = dyn_cast<LoadOpInterface>(op);
     if (!load || load.getSource().getOwner() || !op->getSSA())
       continue;
     auto input = op->getSSA().getRead(load.getSource());
@@ -64,7 +57,7 @@ TypeInference::TypeInference(const SSAInfo &ssa) : ssa(ssa) {
     definitions[input] |= role;
     for (auto def : ssa.getReachingDefinitions(input)) {
       definitions[def] |= role;
-      if (auto store = dyn_cast_if_present<Store>(def.getOwner()))
+      if (auto store = dyn_cast_if_present<StoreOpInterface>(def.getOwner()))
         observe(store.getSource(), role);
     }
   }

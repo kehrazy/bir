@@ -17,6 +17,7 @@ llvm_add_library(BIRIR
   Verifier.cpp
 
   ../Interfaces/ControlFlowInterfaces.cpp
+  ../Interfaces/DataFlowInterfaces.cpp
   ../Interfaces/FlagInterfaces.cpp
   ../Interfaces/SideEffectInterfaces.cpp
 
@@ -28,6 +29,7 @@ llvm_add_library(BIRIR
   BIRBuiltinOpsIncGen
   BIRBuiltinTypesIncGen
   BIRControlFlowInterfacesIncGen
+  BIRDataFlowInterfacesIncGen
   BIRFlagInterfacesIncGen
   BIRSideEffectInterfacesIncGen
   BIROpAsmInterfaceIncGen

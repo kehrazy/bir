@@ -22,6 +22,33 @@ static void printLocalityHint(OpAsmPrinter &printer, Instruction *,
 #define GET_OP_CLASSES
 #include "bir/IR/BuiltinOps.cpp.inc"
 
+static BaseAndOffset getDisplacement(Value base, Value value, bool subtract) {
+  auto constant = value.getOwner<Constant>();
+  if (!constant || !isa<IntegerType>(base.getType()))
+    return {};
+  auto attr = dyn_cast<IntegerAttr>(constant.getValue());
+  if (!attr || !attr.getValue().isSignedIntN(64))
+    return {};
+  int64_t offset = attr.getValue().getSExtValue();
+  if (subtract && offset == INT64_MIN)
+    return {};
+  return {base, subtract ? -offset : offset};
+}
+
+BaseAndOffset Add::getBaseAndOffset() {
+  auto result = getDisplacement(getLhs(), getRhs(), /*subtract=*/false);
+  if (result.base)
+    return result;
+  return getDisplacement(getRhs(), getLhs(), /*subtract=*/false);
+}
+
+BaseAndOffset Sub::getBaseAndOffset() {
+  return getDisplacement(getLhs(), getRhs(), /*subtract=*/true);
+}
+
+OperandRange AShr::getSignedOperands() { return getOperands().take_front(); }
+OperandRange AShr::getUnsignedOperands() { return getOperands().drop_front(); }
+
 ParseResult Unknown::parse(OpAsmParser &parser, InstructionState &result) {
   if (parser.parseQuestion())
     return failure();

@@ -8,6 +8,8 @@
 
 include "bir/IR/OpBase.td"
 include "bir/IR/OpAsmInterface.td"
+include "bir/Interfaces/DataFlowInterfaces.td"
+include "bir/Interfaces/SideEffectInterfaces.td"
 include "mlir/IR/EnumAttr.td"
 
 def Test_Dialect : Dialect {
@@ -17,6 +19,19 @@ def Test_Dialect : Dialect {
 
 class TEST_Op<string mnemonic, list<Trait> traits = []>
     : Op<Test_Dialect, mnemonic, traits>;
+
+// Exercise data flow without using any of the built-in storage operations.
+def ReadSlotOp : TEST_Op<"read_slot", [LoadOpInterface, SameOperandsAndResultType]> {
+  let arguments = (ins Arg<AnyValue, "slot", [MemRead]>:$source);
+  let results = (outs AnyValue:$result);
+  let assemblyFormat = "`(` $source `)` attr-dict";
+}
+
+def WriteSlotOp : TEST_Op<"write_slot", [StoreOpInterface, SameTypeOperands]> {
+  let arguments = (ins Arg<AnyValue, "slot", [MemWrite]>:$destination,
+                       AnyValue:$source);
+  let assemblyFormat = "$destination `,` $source attr-dict";
+}
 
 def RegionsOp : TEST_Op<"regions"> {
   let regions = (region AnyRegion:$body);

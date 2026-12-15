@@ -7,7 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/Analysis/Stack.h"
-#include "bir/IR/BuiltinOps.h"
+#include "bir/Interfaces/DataFlowInterfaces.h"
 #include "llvm/Support/Format.h"
 #include "llvm/Support/MathExtras.h"
 
@@ -25,27 +25,18 @@ struct Address {
 static Address decompose(Value value) {
   int64_t offset = 0;
   while (Instruction *op = value.getOwner()) {
-    if (auto load = dyn_cast<Load>(op)) {
+    if (auto load = dyn_cast<LoadOpInterface>(op)) {
       if (load.getSource().getOwner() || !op->getSSA())
         return {};
       return {op->getSSA().getRead(load.getSource()), offset};
     }
-    if (!isa<Add, Sub>(op))
+    auto adjustment = dyn_cast<OffsetOpInterface>(op);
+    if (!adjustment)
       return {};
-    Value lhs = op->getOperand(0), rhs = op->getOperand(1);
-    if (isa<Add>(op) && lhs.getOwner<Constant>())
-      std::swap(lhs, rhs);
-    auto constant = rhs.getOwner<Constant>();
-    if (!constant)
+    auto [base, delta] = adjustment.getBaseAndOffset();
+    if (!base || llvm::AddOverflow(offset, delta, offset))
       return {};
-    auto integer = dyn_cast<IntegerAttr>(constant.getValue());
-    if (!integer || !integer.getValue().isSignedIntN(64))
-      return {};
-    int64_t amount = integer.getValue().getSExtValue();
-    if (isa<Sub>(op) ? llvm::SubOverflow(offset, amount, offset)
-                     : llvm::AddOverflow(offset, amount, offset))
-      return {};
-    value = lhs;
+    value = base;
   }
   return {};
 }
@@ -94,7 +85,7 @@ StackAnalysis::StackAnalysis(const SSAInfo &ssa, HasStackInterface arch,
       merge(def, 0);
       continue;
     }
-    if (auto store = dyn_cast_if_present<Store>(def.getOwner())) {
+    if (auto store = dyn_cast_if_present<StoreOpInterface>(def.getOwner())) {
       auto [base, delta] = decompose(store.getSource());
       if (base) {
         users[base].emplace_back(def, delta);
@@ -116,7 +107,7 @@ StackAnalysis::StackAnalysis(const SSAInfo &ssa, HasStackInterface arch,
         Value ref = entry.access.reference;
         if (!ref)
           continue;
-        auto deref = ref.getOwner<Deref>();
+        auto deref = ref.getOwner<MemoryReferenceOpInterface>();
         if (!deref)
           continue;
         auto [base, delta] = decompose(deref.getAddress());

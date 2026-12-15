@@ -53,8 +53,10 @@ gentbl_cc_library(
     tblgen = "//bir:bir-tblgen",
     td_file = "lib/Dialect/Test/TestOps.td",
     deps = [
+        "//bir:DataFlowInterfacesTdFiles",
         "//bir:OpAsmInterfaceTdFiles",
         "//bir:OpBaseTdFiles",
+        "//bir:SideEffectInterfacesTdFiles",
     ],
 )
 

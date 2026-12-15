@@ -13,6 +13,7 @@ include "bir/IR/BuiltinTypes.td"
 include "bir/IR/OpBase.td"
 include "bir/IR/OpAsmInterface.td"
 include "bir/Interfaces/ControlFlowInterfaces.td"
+include "bir/Interfaces/DataFlowInterfaces.td"
 include "bir/Interfaces/FlagInterfaces.td"
 include "bir/Interfaces/SideEffectInterfaces.td"
 
@@ -56,7 +57,7 @@ def BIR_Constant : BIR_Expression<"constant", [ConstantLike, NoMemoryEffect,
   ];
 }
 
-def BIR_Deref : BIR_Expression<"deref", [NoMemoryEffect]> {
+def BIR_Deref : BIR_Expression<"deref", [MemoryReferenceOpInterface, NoMemoryEffect]> {
   let summary = "Refer to storage at an address";
   let description = [{
     A dereference identifies a typed location without accessing its contents.
@@ -67,7 +68,7 @@ def BIR_Deref : BIR_Expression<"deref", [NoMemoryEffect]> {
   let results = (outs BIR_Ref:$result);
 }
 
-def BIR_Load : BIR_Op<"load", [
+def BIR_Load : BIR_Op<"load", [LoadOpInterface,
     PredOpTrait<"result must have the source element type",
       CPred<"::bir::getElementTypeOrSelf($source.getType()) == $result.getType()">>]> {
   let hasCustomAssemblyFormat = 1;
@@ -82,7 +83,7 @@ def BIR_Load : BIR_Op<"load", [
   ];
 }
 
-def BIR_Store : BIR_Expression<"store", [
+def BIR_Store : BIR_Expression<"store", [StoreOpInterface,
     PredOpTrait<"source must have the destination element type",
       CPred<"::bir::getElementTypeOrSelf($destination.getType()) == "
             "$source.getType()">>]> {
@@ -222,11 +223,13 @@ class BIR_ArithmeticOp<string mnemonic, string symbol, int precedence,
   ];
 }
 
-def BIR_Add : BIR_ArithmeticOp<"add", "+", 5, [Commutative]> {
+def BIR_Add : BIR_ArithmeticOp<"add", "+", 5,
+    [Commutative, DeclareOpInterfaceMethods<OffsetOpInterface>]> {
   let summary = "Add two values elementwise";
 }
 
-def BIR_Sub : BIR_ArithmeticOp<"sub", "-", 5> {
+def BIR_Sub : BIR_ArithmeticOp<"sub", "-", 5,
+    [DeclareOpInterfaceMethods<OffsetOpInterface>]> {
   let summary = "Subtract two values elementwise";
 }
 
@@ -234,7 +237,8 @@ def BIR_Mul : BIR_ArithmeticOp<"mul", "*", 6, [Commutative]> {
   let summary = "Multiply two values elementwise";
 }
 
-class BIR_ExtendedMulOp<string mnemonic> : BIR_Op<mnemonic, [
+class BIR_ExtendedMulOp<string mnemonic, Trait interpretation>
+    : BIR_Op<mnemonic, [interpretation,
     NoMemoryEffect, Commutative, SameOperandsAndResultType, FlagsInterface,
     SupportedFlagWrite]> {
   let description = [{
@@ -249,11 +253,13 @@ class BIR_ExtendedMulOp<string mnemonic> : BIR_Op<mnemonic, [
   let assemblyFormat = "`(` $lhs `,` $rhs `)` attr-dict";
 }
 
-def BIR_MulSIExtended : BIR_ExtendedMulOp<"mulsi_extended"> {
+def BIR_MulSIExtended : BIR_ExtendedMulOp<"mulsi_extended",
+    SignedOperandsOpInterface> {
   let summary = "Return both halves of a signed product";
 }
 
-def BIR_MulUIExtended : BIR_ExtendedMulOp<"mului_extended"> {
+def BIR_MulUIExtended : BIR_ExtendedMulOp<"mului_extended",
+    UnsignedOperandsOpInterface> {
   let summary = "Return both halves of an unsigned product";
 }
 
@@ -261,7 +267,8 @@ def BIR_Div : BIR_ArithmeticOp<"div", "/", 6, [], BIR_FloatLike> {
   let summary = "Divide two floating-point values elementwise";
 }
 
-class BIR_IntegerDivisionOp<string mnemonic> : BIR_Op<mnemonic, [
+class BIR_IntegerDivisionOp<string mnemonic, Trait interpretation>
+    : BIR_Op<mnemonic, [interpretation,
     NoMemoryEffect, SameOperandsAndResultType]> {
   let description = [{
     Divide elementwise, rounding the quotient toward zero. The remainder
@@ -274,19 +281,23 @@ class BIR_IntegerDivisionOp<string mnemonic> : BIR_Op<mnemonic, [
   let assemblyFormat = "`(` $lhs `,` $rhs `)` attr-dict";
 }
 
-def BIR_DivSI : BIR_IntegerDivisionOp<"divsi"> {
+def BIR_DivSI : BIR_IntegerDivisionOp<"divsi",
+    SignedOperandsOpInterface> {
   let summary = "Compute the signed integer quotient";
 }
 
-def BIR_DivUI : BIR_IntegerDivisionOp<"divui"> {
+def BIR_DivUI : BIR_IntegerDivisionOp<"divui",
+    UnsignedOperandsOpInterface> {
   let summary = "Compute the unsigned integer quotient";
 }
 
-def BIR_RemSI : BIR_IntegerDivisionOp<"remsi"> {
+def BIR_RemSI : BIR_IntegerDivisionOp<"remsi",
+    SignedOperandsOpInterface> {
   let summary = "Compute the signed integer remainder";
 }
 
-def BIR_RemUI : BIR_IntegerDivisionOp<"remui"> {
+def BIR_RemUI : BIR_IntegerDivisionOp<"remui",
+    UnsignedOperandsOpInterface> {
   let summary = "Compute the unsigned integer remainder";
 }
 
@@ -436,7 +447,7 @@ def BIR_Shl : BIR_BinaryOp<"shl", "<<", 4> {
   }];
 }
 
-def BIR_LShr : BIR_BinaryOp<"lshr", "u>>", 4> {
+def BIR_LShr : BIR_BinaryOp<"lshr", "u>>", 4, [UnsignedOperandsOpInterface]> {
   let summary = "Shift right, filling vacated bits with zeros";
   let description = [{
     The unsigned shift amount applies independently to each element. A shift
@@ -444,7 +455,9 @@ def BIR_LShr : BIR_BinaryOp<"lshr", "u>>", 4> {
   }];
 }
 
-def BIR_AShr : BIR_BinaryOp<"ashr", "s>>", 4> {
+def BIR_AShr : BIR_BinaryOp<"ashr", "s>>", 4, [
+    DeclareOpInterfaceMethods<SignedOperandsOpInterface, ["getSignedOperands"]>,
+    DeclareOpInterfaceMethods<UnsignedOperandsOpInterface, ["getUnsignedOperands"]>]> {
   let summary = "Shift right, filling vacated bits with the sign bit";
   let description = [{
     The unsigned shift amount applies independently to each element. A shift
@@ -694,15 +707,16 @@ def BIR_Lt : BIR_Compare<"lt", "<", [FlagsInterface, SupportedFlagWrite],
   ];
 }
 
-def BIR_SLt : BIR_Compare<"slt", "s<"> {
+def BIR_SLt : BIR_Compare<"slt", "s<", [SignedOperandsOpInterface]> {
   let summary = "Compare two signed integers";
 }
 
-def BIR_ULt : BIR_Compare<"ult", "u<"> {
+def BIR_ULt : BIR_Compare<"ult", "u<", [UnsignedOperandsOpInterface]> {
   let summary = "Compare two unsigned integers";
 }
 
-class BIR_Extend<string mnemonic> : BIR_Op<mnemonic, [NoMemoryEffect,
+class BIR_Extend<string mnemonic, Trait interpretation>
+    : BIR_Op<mnemonic, [interpretation, NoMemoryEffect,
     PredOpTrait<"expected the same shape and wider elements",
                 CPred<"::bir::isIntegerExtension($input.getType(), $result.getType())">>]> {
   let arguments = (ins BitsLike:$input);
@@ -710,11 +724,13 @@ class BIR_Extend<string mnemonic> : BIR_Op<mnemonic, [NoMemoryEffect,
   let assemblyFormat = "`(` $input `)` `:` type($result) attr-dict";
 }
 
-def BIR_ZExt : BIR_Extend<"zext"> {
+def BIR_ZExt : BIR_Extend<"zext",
+    UnsignedOperandsOpInterface> {
   let summary = "Zero-extend a bit string";
 }
 
-def BIR_SExt : BIR_Extend<"sext"> {
+def BIR_SExt : BIR_Extend<"sext",
+    SignedOperandsOpInterface> {
   let summary = "Sign-extend a bit string";
 }
 

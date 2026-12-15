@@ -1,0 +1,12 @@
+// RUN: bir-opt --arch=x86 --x86-mode=long64 --test-ssa %s 2>&1 | FileCheck %s
+
+// The same storage versions flow through an independently defined dialect.
+// CHECK: eax.1 = edi.0
+// CHECK-NEXT: ecx.1 = eax.1
+// CHECK-NEXT: ebx.1 = ecx.1
+// CHECK: edi.0 one use test.read_slot
+// CHECK: eax.1 result #0 one use test.read_slot
+// CHECK: ecx.1 result #0 one use load
+test.write_slot eax, test.read_slot(edi)
+test.write_slot ecx, test.read_slot(eax)
+ebx = load(ecx)
