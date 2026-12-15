@@ -1,0 +1,22 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s --check-prefix=LONG
+# RUN: bir-lift --mode=legacy32 --hex %s | bir-opt --arch=x86 --mode=legacy32 --verify-roundtrip | FileCheck %s --check-prefix=LEGACY
+
+# A valid restore token names the aligned slot containing it. Save the old
+# SSP, switch stacks, and copy the alignment-hole bit into CF atomically.
+# LONG: if (trunc(load(rax)) : i3 == 0)
+# LONG-NEXT: if (trunc(load(
+# LONG-SAME: : i2 == 1
+# LONG-SAME: - 8 & -8) == load(rax)
+# LONG-NEXT: parallel_store(
+# LONG-SAME: ssp, rflags) = (load(ssp) | 3, load(rax),
+# LONG-SAME: u>> 2 & 1 {flags = #x86.arithmetic_bits}
+# LONG: trap 21 : i8
+# LONG-NEXT: } {x86.ordering = #x86.locked}
+
+# A legacy token must also fit in the low four gigabytes.
+# LEGACY: if (trunc(load(([zext(load(dsbase) + load(eax)) : i64]
+# LEGACY-SAME: : i2 == 0
+# LEGACY-SAME: u< 4294967296
+# LEGACY-NEXT: parallel_store(
+# LEGACY-SAME: ssp, rflags) = (load(ssp) | 2,
+f3 0f 01 28

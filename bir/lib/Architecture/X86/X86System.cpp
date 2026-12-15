@@ -829,3 +829,39 @@ Instruction *X86::Lifter::liftShadowBusy(bool set) {
     });
   });
 }
+
+/// Exchange a restore token for the previous SSP under a single lock.
+/// Bit zero identifies the execution mode, bit one distinguishes the
+/// two token kinds and bit two records a four-byte alignment hole.
+Instruction *X86::Lifter::liftRestoreSSP() {
+  const X86 &arch = *inst.arch;
+  return guardCET(isCETEnabled(getCETControl(), 1), [&] {
+    Value address = getShadowAddress();
+    guardTransfer(isShadowAligned(address), [&] {
+      auto word = b.getI64Type();
+      Value slot = getShadowSlot(word, address);
+      Value token = b.load(slot);
+      Value tag = b.trunc(b.getI2Type(), token);
+      Value valid = b.eq(tag, b.constant(b.getI2Type(), arch.is64Bit()));
+      if (!arch.is64Bit())
+        valid = b.bitAnd(valid, b.ult(token, b.constant(word, 1LL << 32)));
+      Value base = b.bitAnd(b.sub(token, 8), b.constant(word, -8));
+      valid = b.bitAnd(valid, b.eq(base, address));
+      auto update = b.create<scf::If>(
+          valid,
+          [&](OpBuilder &, Location) {
+            Value previous =
+                b.bitOr(b.load(arch.ssp), b.constant(word, 2 | arch.is64Bit()));
+            Value hole = b.bitAnd(b.lshr(token, b.constant(word, 2)),
+                                  b.constant(word, 1));
+            b.parallelStore({slot, arch.ssp, arch.rflags},
+                            {previous, address, mergeArithmeticFlags(hole)});
+          },
+          [&](OpBuilder &, Location) {
+            b.store(slot, token);
+            b.trap(b.constant(b.getI8Type(), 21));
+          });
+      update->setAttr("x86.ordering", b.getAttr<x86::LockedAttr>());
+    });
+  });
+}

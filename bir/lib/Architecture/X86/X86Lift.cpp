@@ -6499,6 +6499,8 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return liftShadowBusy(/*set=*/true);
   case XED_ICLASS_CLRSSBSY:
     return liftShadowBusy(/*set=*/false);
+  case XED_ICLASS_RSTORSSP:
+    return liftRestoreSSP();
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));
