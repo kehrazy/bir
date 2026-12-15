@@ -118,6 +118,7 @@ private:
   Instruction *liftGFAffine(bool inverse);
   Instruction *liftAESKeyGenAssist();
   Value mixColumns(Value input, bool inverse);
+  Instruction *liftAESRound(bool inverse, bool last);
   Value readQWordPerByte(unsigned index, VectorType bytes);
   Instruction *liftCRC32();
   std::pair<Value, Value> broadcastRowsAndColumns(Value lhs, Value rhs);

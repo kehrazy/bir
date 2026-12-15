@@ -4678,6 +4678,18 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_AESIMC:
   case XED_ICLASS_VAESIMC:
     return writeOperand(0, mixColumns(readOperand(0), /*inverse=*/true));
+  case XED_ICLASS_AESENC:
+  case XED_ICLASS_VAESENC:
+    return liftAESRound(/*inverse=*/false, /*last=*/false);
+  case XED_ICLASS_AESENCLAST:
+  case XED_ICLASS_VAESENCLAST:
+    return liftAESRound(/*inverse=*/false, /*last=*/true);
+  case XED_ICLASS_AESDEC:
+  case XED_ICLASS_VAESDEC:
+    return liftAESRound(/*inverse=*/true, /*last=*/false);
+  case XED_ICLASS_AESDECLAST:
+  case XED_ICLASS_VAESDECLAST:
+    return liftAESRound(/*inverse=*/true, /*last=*/true);
   case XED_ICLASS_PMULLW:
   case XED_ICLASS_PMULLD:
   case XED_ICLASS_VPMULLW:

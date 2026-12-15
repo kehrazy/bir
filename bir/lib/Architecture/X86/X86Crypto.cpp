@@ -222,3 +222,32 @@ Value X86::Lifter::mixColumns(Value input, bool inverse) {
   Value bits = b.trunc(getMaskType(shape), b.ctpop(b.bitAnd(data, masks)));
   return b.bitcast(operands.vectorType, bits);
 }
+
+Instruction *X86::Lifter::liftAESRound(bool inverse, bool last) {
+  static constexpr auto inverseSBox = [] {
+    std::array<uint8_t, 256> table = {};
+    for (unsigned i = 0; i < 256; ++i)
+      table[sBox[i]] = i;
+    return table;
+  }();
+
+  // ShiftRows operates within each independent 128-bit state. The byte
+  // substitution commutes with the permutation in both directions.
+  auto bytes = operands.vectorType;
+  SmallVector<int64_t, 64> indices;
+  for (int64_t i = 0; i < bytes.getShape().front(); ++i) {
+    int64_t row = i % 4;
+    int64_t column = (i / 4 + (inverse ? 4 - row : row)) % 4;
+    indices.push_back(i / 16 * 16 + 4 * column + row);
+  }
+  Value shifted =
+      b.create<vector::Shuffle>(readOperand(0), b.constant(bytes, 0), indices);
+  Value state =
+      lookupBytes(b, shifted, packBytes(inverse ? inverseSBox : sBox));
+
+  // AESDEC takes the transformed round key of the equivalent inverse
+  // cipher. The key addition therefore follows InvMixColumns.
+  if (!last)
+    state = mixColumns(state, inverse);
+  return writeOperand(0, b.bitXor(state, readOperand(1)));
+}
