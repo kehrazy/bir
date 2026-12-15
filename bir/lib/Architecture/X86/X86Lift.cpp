@@ -123,6 +123,7 @@ private:
   Instruction *liftMove(Attribute hint = {});
   Instruction *liftMaskMove(unsigned maskIndex);
   Instruction *liftCompact(bool expand);
+  Instruction *liftIndexedMemory(bool gather);
   Instruction *liftInsert(unsigned width, unsigned count = 1);
   Instruction *liftExtract(unsigned width, unsigned count = 1);
   Instruction *liftInsertPS();
@@ -2435,6 +2436,67 @@ Instruction *X86::Lifter::liftLowMove(unsigned width) {
   return b.store(dest, value);
 }
 
+/// VSIB uses signed indices and byte scales even for floating-point data.
+/// Apply address-size wrapping before adding the segment base. On normal
+/// completion the entire mask register is clear, including unused lanes.
+Instruction *X86::Lifter::liftIndexedMemory(bool gather) {
+  auto mem = operands.memory;
+  auto linear = inst.arch->getLinearAddressType();
+  auto shape = mem.indexType.getShape();
+  auto offsets = b.getVectorType(shape, mem.offsetType);
+  Value indices = readVector(mem.index, mem.indexType);
+  unsigned bits = getElementWidth(mem.indexType);
+  if (bits < mem.offsetType.getWidth())
+    indices = b.sext(offsets, indices);
+  else if (bits > mem.offsetType.getWidth())
+    indices = b.trunc(offsets, indices);
+  if (mem.scale > 1)
+    indices = b.mul(indices, mem.scale);
+
+  mem.index = {};
+  Value base;
+  if (linear == mem.offsetType) {
+    base = mem.getAddress(b, linear);
+  } else {
+    base = mem.segmentBase ? Value(b.load(mem.segmentBase))
+                           : Value(b.constant(linear, 0));
+    mem.segmentBase = {};
+    Value start = mem.getAddress(b, mem.offsetType);
+    Value addresses =
+        b.add(b.create<vector::Broadcast>(offsets, start), indices);
+    indices = b.zext(b.getVectorType(shape, linear), addresses);
+  }
+  Value ref = b.deref(mem.elementType, base);
+  Value maskReg = operands.mask;
+  Value active;
+  if (maskReg) {
+    active = getMask();
+  } else {
+    // AVX2 encodes the mask in a vector register. Only the sign bit of
+    // each element controls the access.
+    maskReg = getStorage(operands.outputs.back());
+    auto type = b.getVectorType(
+        shape, b.getIntegerType(getElementWidth(operands.vectorType)));
+    active = b.slt(readVector(maskReg, type), b.constant(type, 0));
+  }
+  Value cleared = b.constant(maskReg.getType(), 0);
+  if (!gather)
+    return b.create<scf::ExecuteRegion>([&](OpBuilder &, Location) {
+      b.create<vector::Scatter>(ref, indices, active, readOperand(0));
+      b.store(maskReg, cleared);
+    });
+
+  Value dest = getStorage(operands.outputs.front());
+  Value old = readVector(dest, operands.vectorType);
+  Value data = b.create<vector::Gather>(ref, indices, active, old);
+  auto packed =
+      b.getIntegerType(shape.front() * getElementWidth(operands.vectorType));
+  data = b.bitcast(packed, data);
+  if (packed != dest.getType())
+    data = b.zext(dest.getType(), data);
+  return b.parallelStore({dest, maskReg}, {data, cleared});
+}
+
 /// A compaction mask selects lanes of the unpacked vector. The packed
 /// side always uses consecutive lanes, including for a memory operand.
 Instruction *X86::Lifter::liftCompact(bool expand) {
@@ -4312,6 +4374,24 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VPERMT2PS:
   case XED_ICLASS_VPERMT2PD:
     return liftPermute(/*index=*/1);
+  case XED_ICLASS_VGATHERDPD:
+  case XED_ICLASS_VGATHERDPS:
+  case XED_ICLASS_VGATHERQPD:
+  case XED_ICLASS_VGATHERQPS:
+  case XED_ICLASS_VPGATHERDD:
+  case XED_ICLASS_VPGATHERDQ:
+  case XED_ICLASS_VPGATHERQD:
+  case XED_ICLASS_VPGATHERQQ:
+    return liftIndexedMemory(/*gather=*/true);
+  case XED_ICLASS_VSCATTERDPD:
+  case XED_ICLASS_VSCATTERDPS:
+  case XED_ICLASS_VSCATTERQPD:
+  case XED_ICLASS_VSCATTERQPS:
+  case XED_ICLASS_VPSCATTERDD:
+  case XED_ICLASS_VPSCATTERDQ:
+  case XED_ICLASS_VPSCATTERQD:
+  case XED_ICLASS_VPSCATTERQQ:
+    return liftIndexedMemory(/*gather=*/false);
   case XED_ICLASS_VCOMPRESSPS:
   case XED_ICLASS_VCOMPRESSPD:
   case XED_ICLASS_VPCOMPRESSB:

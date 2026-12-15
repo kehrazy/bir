@@ -25,6 +25,8 @@ struct X86::Operands {
   struct MemoryOperand {
     Type elementType;
     IntegerType offsetType;
+    /// VSIB addresses use a signed index per active data lane.
+    VectorType indexType;
     Value segmentBase, base, index;
     unsigned scale;
     int64_t displacement;

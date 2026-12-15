@@ -1,0 +1,34 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# An AVX2 gather selects lanes by the sign bits of the mask vector.
+# CHECK: parallel_store(xmm10, xmm8) = (bitcast(vector.gather([load(r15)] : f32,
+# CHECK-SAME: sext(bitcast(load(xmm9)) : vector<4xi32>) : vector<4xi64> * 2
+# CHECK-SAME: bitcast(load(xmm8)) : vector<4xi32> s< 0
+# CHECK-SAME: bitcast(load(xmm10)) : vector<4xf32>
+# CHECK-SAME: 0 : i128)
+c4 02 39 92 14 4f
+
+# Two qword indices only produce two dwords. Zero the high half.
+# CHECK: zext(bitcast(vector.gather([load(r15)] : f32, bitcast(load(xmm9)) : vector<2xi64> * 2
+# CHECK-SAME: vector<2xf32>) : i64) : i128, 0 : i128)
+c4 02 39 93 14 4f
+
+# CHECK: vector.gather([load(rdi)] : f64, sext(bitcast(load(xmm1)) : vector<4xi32>)
+# CHECK: vector.gather([load(rdi)] : f64, bitcast(load(ymm1)) : vector<4xi64>
+c4 e2 fd 92 14 4f
+c4 e2 fd 93 14 4f
+
+# CHECK: vector.gather([load(r15)] : i32, sext(bitcast(load(ymm9)) : vector<8xi32>)
+# CHECK: vector.gather([load(r15)] : i32, bitcast(load(ymm9)) : vector<4xi64>
+# CHECK: vector.gather([load(rdi)] : i64, sext(bitcast(load(xmm1)) : vector<4xi32>)
+# CHECK: vector.gather([load(rdi)] : i64, bitcast(load(ymm1)) : vector<4xi64>
+c4 02 3d 90 14 4f
+c4 02 3d 91 14 4f
+c4 e2 fd 90 14 4f
+c4 e2 fd 91 14 4f
+
+# CHECK-LABEL: parallel_store(zmm9, k1)
+# CHECK-SAME: vector.gather([load(r14) + 123] : f32, sext(bitcast(load(zmm19)) : vector<16xi32>) : vector<16xi64> * 8
+# CHECK-SAME: bitcast(trunc(load(k1)) : i16) : vector<16xi1>
+# CHECK-SAME: 0 : i64)
+62 52 7d 41 92 8c de 7b 00 00 00

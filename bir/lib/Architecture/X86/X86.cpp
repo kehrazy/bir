@@ -579,6 +579,8 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
   const auto *xed = &inst.xed;
   const auto *instruction = xed_decoded_inst_inst(xed);
   auto isaSet = xed_decoded_inst_get_isa_set(xed);
+  bool indexed = xed_decoded_inst_get_attribute(xed, XED_ATTRIBUTE_GATHER) ||
+                 xed_decoded_inst_get_attribute(xed, XED_ATTRIBUTE_SCATTER);
   if (xed_decoded_inst_get_attribute(xed, XED_ATTRIBUTE_LOCKED) ||
       isaSet == XED_ISA_SET_CMPCCXADD || isaSet == XED_ISA_SET_APX_F_CMPCCXADD)
     ordering = b.getAttr<x86::LockedAttr>();
@@ -718,10 +720,13 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
         if (packedFloat)
           bits = 32;
         Type element = b.getIntegerType(bits);
-        if (xed_decoded_inst_operand_element_type(xed, i) ==
-            XED_OPERAND_ELEMENT_TYPE_BFLOAT16)
+        auto elementKind = xed_decoded_inst_operand_element_type(xed, i);
+        bool floatTransfer =
+            indexed && (elementKind == XED_OPERAND_ELEMENT_TYPE_SINGLE ||
+                        elementKind == XED_OPERAND_ELEMENT_TYPE_DOUBLE);
+        if (elementKind == XED_OPERAND_ELEMENT_TYPE_BFLOAT16)
           element = b.getBF16Type();
-        else if ((packedFloat ||
+        else if ((packedFloat || floatTransfer ||
                   xed_decoded_inst_get_attribute(xed, XED_ATTRIBUTE_MXCSR)) &&
                  (bits == 16 || bits == 32 || bits == 64))
           element = FloatType::get(b.getContext(), bits);
@@ -809,7 +814,18 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
       xed_decoded_inst_get_category(xed) != XED_CATEGORY_FMA4)
     if (auto *source = std::get_if<Storage>(&inputs.front()))
       upperSource = dyn_cast<Value>(*source);
-  if (vectorType && memory.elementType) {
+  if (vectorType && memory.elementType && indexed) {
+    // Both vectors have the same number of active lanes. The wider of
+    // an index and a data element determines how many fit in VL bits.
+    unsigned indexBits =
+        xed_decoded_inst_get_attribute(xed, XED_ATTRIBUTE_DWORD_INDICES) ? 32
+                                                                         : 64;
+    unsigned dataBits = cast<IntegerType>(memory.elementType).getWidth();
+    unsigned lanes = vectorLength / std::max(indexBits, dataBits);
+    memory.indexType = b.getVectorType({lanes}, b.getIntegerType(indexBits));
+    memory.elementType = vectorType.getElementType();
+    vectorType = b.getVectorType({lanes}, memory.elementType);
+  } else if (vectorType && memory.elementType) {
     broadcast = xed_decoded_inst_is_broadcast(xed);
     // A writemask need not suppress reads of inactive source elements.
     memory.masked = mask && xed_decoded_inst_get_attribute(
