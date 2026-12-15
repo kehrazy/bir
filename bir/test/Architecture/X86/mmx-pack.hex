@@ -1,0 +1,25 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# Encodings from Binary Ninja's X86 instruction class manifest.
+
+# Compute the wrapping absolute value of each signed element.
+# CHECK: select(load([load(rax)] : vector<8xi8>) s< 0, 0 : vector<8xi8> - 
+0f 38 1c 00  # PABSB
+# CHECK-NEXT: select(load([load(rax)] : vector<4xi16>) s< 0, 0 : vector<4xi16> - 
+0f 38 1d 00  # PABSW
+
+# Multiply unsigned by signed bytes before summing adjacent products.
+# CHECK: vector.shuffle(zext({{.*}}vector<8xi16> * sext({{.*}}vector<8xi16>{{.*}}array<i64: 0, 2, 4, 6>
+0f 38 04 00  # PMADDUBSW
+
+# Clamp signed inputs to the destination range before narrowing and packing.
+# CHECK: vector.shuffle(trunc(select(127 : {{.*}} s< -128, -128 : {{.*}}xi8> {mask
+0f 63 00  # PACKSSWB
+# CHECK-NEXT: vector.shuffle(trunc(select(127 : {{.*}} s< -128, -128 : {{.*}}xi8> {mask
+c5 f9 63 00  # VPACKSSWB
+# CHECK-NEXT: vector.shuffle(trunc(select(32767 : {{.*}} s< -32768, -32768 : {{.*}}xi16> {mask
+0f 6b 00  # PACKSSDW
+# CHECK-NEXT: vector.shuffle(trunc(select(65535 : {{.*}} s< 0, 0 : {{.*}}xi16> {mask
+66 0f 38 2b 00  # PACKUSDW
+# CHECK-NEXT: vector.shuffle(trunc(select(65535 : {{.*}} s< 0, 0 : {{.*}}xi16> {mask
+c4 e2 79 2b 00  # VPACKUSDW
