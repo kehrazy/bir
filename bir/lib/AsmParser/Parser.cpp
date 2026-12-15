@@ -1460,12 +1460,13 @@ ParseResult OperationParser::parseExpression(Block &block, Value &value,
 
 ParseResult OperationParser::parseSuffix(Instruction *op) {
   if (getToken().is(Token::l_brace)) {
+    SMLoc attrsLoc = getToken().getLoc();
     NamedAttrList attrs;
     if (failed(parseAttributeDict(attrs, isa<FlagsInterface>(op))))
       return failure();
     for (NamedAttribute attr : attrs) {
       if (op->getAttr(attr.getName()))
-        return emitError("duplicate attribute '")
+        return emitError(attrsLoc, "duplicate attribute '")
                << attr.getName().getValue() << "'";
       op->setAttr(attr.getName(), attr.getValue());
     }

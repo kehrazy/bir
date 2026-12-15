@@ -200,5 +200,7 @@ test.regions { test.branches 0 [] }
 
 // -----
 
+nop {value}
 // expected-error @+1 {{duplicate attribute 'value'}}
-nop {value} {value}
+{value}
+nop
