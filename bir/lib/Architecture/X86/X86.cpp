@@ -196,6 +196,10 @@ ControlFlow X86::DecodedInstruction::getControlFlow() const {
       return ControlFlow::getTrap();
     return ControlFlow::getFallThrough();
   case XED_ICLASS_BOUND:
+  case XED_ICLASS_INVLPG:
+  case XED_ICLASS_INVLPGA:
+  case XED_ICLASS_INVLPGB:
+  case XED_ICLASS_TLBSYNC:
   case XED_ICLASS_RDMSRLIST:
   case XED_ICLASS_WRMSRLIST:
   case XED_ICLASS_BNDLDX:
@@ -693,6 +697,7 @@ static bool isImplicitDataOperand(const xed_decoded_inst_t *inst,
   case XED_ICLASS_IMUL:
   case XED_ICLASS_MUL:
   case XED_ICLASS_MULX:
+  case XED_ICLASS_INVLPGB:
   case XED_ICLASS_PUSHA:
   case XED_ICLASS_PUSHAD:
   case XED_ICLASS_POPA:

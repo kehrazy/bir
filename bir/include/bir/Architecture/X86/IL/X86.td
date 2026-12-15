@@ -833,6 +833,41 @@ def X86_UserShadowStack : AttrDef<X86, "UserShadowStack"> {
   }];
 }
 
+def X86_InvalidatePage : X86_Barrier<"invalidate_page"> {
+  let summary = "Invalidate local translations of a linear address";
+  let description = [{
+    The address selects a page without reading its contents. Invalidate
+    translations for the current context, including global mappings.
+    An explicit ASID selects the corresponding SVM address space instead.
+  }];
+  let arguments = (ins X86_Address:$address, Optional<Bits<32>>:$asid);
+  let assemblyFormat = "$address (`asid` $asid^)? attr-dict";
+}
+
+def X86_BroadcastInvalidation : X86_Barrier<"broadcast_invalidation"> {
+  let summary = "Issue a broadcast TLB invalidation";
+  let description = [{
+    The low bits of page select the address, PCID and ASID filters and
+    control inclusion of global translations. The context packs the ASID
+    below the PCID. The low 16 bits of range count additional pages, and
+    bit 31 selects the 2 MiB stride. A subsequent TLBSYNC waits for
+    completion on other processors.
+  }];
+  let arguments = (ins X86_Address:$page, Bits<32>:$contextID, Bits<32>:$range);
+  let assemblyFormat = "$page `,` $contextID `,` $range attr-dict";
+}
+
+def X86_TLBSync : X86_Barrier<"tlbsync"> {
+  let summary = "Wait for outstanding broadcast TLB invalidations";
+  let description = [{
+    The issuing processor waits for completion of its earlier INVLPGB
+    requests. With enhanced invalidation enabled, bit zero also requests
+    completion of the corresponding IOMMU invalidations.
+  }];
+  let arguments = (ins X86_Address:$control);
+  let assemblyFormat = "$control attr-dict";
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",

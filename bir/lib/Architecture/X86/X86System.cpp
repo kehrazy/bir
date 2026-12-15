@@ -1073,3 +1073,33 @@ Instruction *X86::Lifter::liftBoundTable() {
         b.trap(b.constant(b.getI8Type(), 5));
       });
 }
+
+Instruction *X86::Lifter::liftPageInvalidation() {
+  const X86 &arch = *inst.arch;
+  auto type = arch.getLinearAddressType();
+  Value privileged = b.eq(getPrivilegeLevel(), b.constant(b.getI2Type(), 0));
+  return guardTransfer(privileged, [&] {
+    switch (inst.getIClass()) {
+    case XED_ICLASS_INVLPG:
+      b.create<x86::InvalidatePage>(operands.memory.getAddress(b, type),
+                                    Value());
+      break;
+    case XED_ICLASS_INVLPGA: {
+      Value address = readOperand(0);
+      if (address.getType() != type)
+        address = b.zext(type, address);
+      b.create<x86::InvalidatePage>(address, readOperand(1));
+      break;
+    }
+    case XED_ICLASS_INVLPGB:
+      b.create<x86::BroadcastInvalidation>(readOperand(0), readOperand(1),
+                                           readOperand(2));
+      break;
+    case XED_ICLASS_TLBSYNC:
+      b.create<x86::TLBSync>(b.load(arch.is64Bit() ? arch.rax : arch.eax));
+      break;
+    default:
+      llvm_unreachable("unexpected page invalidation");
+    }
+  });
+}

@@ -6516,6 +6516,11 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_RDMSRLIST:
   case XED_ICLASS_WRMSRLIST:
     return liftMSRList();
+  case XED_ICLASS_INVLPG:
+  case XED_ICLASS_INVLPGA:
+  case XED_ICLASS_INVLPGB:
+  case XED_ICLASS_TLBSYNC:
+    return liftPageInvalidation();
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));
