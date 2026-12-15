@@ -3099,6 +3099,16 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VRNDSCALESS:
   case XED_ICLASS_VRNDSCALESD:
     return liftRound(/*scaled=*/true);
+  case XED_ICLASS_VFRCZPS:
+  case XED_ICLASS_VFRCZPD:
+  case XED_ICLASS_VFRCZSS:
+  case XED_ICLASS_VFRCZSD: {
+    // Truncate toward zero without raising inexact. The subtraction is
+    // exact, but MXCSR still determines the sign of a zero difference.
+    Value input = readOperand(0);
+    Value integral = b.nearbyint(input, b.constant(b.getI2Type(), 3));
+    return writeFloatResult(b.sub(input, integral, getRoundingMode()));
+  }
   case XED_ICLASS_SQRTSS:
   case XED_ICLASS_SQRTPS:
   case XED_ICLASS_SQRTSD:
