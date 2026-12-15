@@ -358,6 +358,10 @@ td_library(
 gentbl_cc_library(
     name = "VectorIncGen",
     tbl_outs = {
+        "include/bir/Dialect/Vector/IR/VectorEnums.h.inc": ["-gen-enum-decls"],
+        "include/bir/Dialect/Vector/IR/VectorEnums.cpp.inc": ["-gen-enum-defs"],
+        "include/bir/Dialect/Vector/IR/VectorAttributes.h.inc": ["-gen-attrdef-decls"],
+        "include/bir/Dialect/Vector/IR/VectorAttributes.cpp.inc": ["-gen-attrdef-defs"],
         "include/bir/Dialect/Vector/IR/VectorOps.h.inc": ["-gen-op-decls"],
         "include/bir/Dialect/Vector/IR/VectorOps.cpp.inc": ["-gen-op-defs"],
     },

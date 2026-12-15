@@ -11,6 +11,7 @@
 
 include "bir/IR/BuiltinTypes.td"
 include "bir/Interfaces/SideEffectInterfaces.td"
+include "mlir/IR/EnumAttr.td"
 
 def Vector : Dialect {
   let name = "vector";
@@ -20,6 +21,63 @@ def Vector : Dialect {
 
 class Vector_Op<string mnemonic, list<Trait> traits = []>
     : Op<Vector, mnemonic, traits>;
+
+def COMBINING_KIND_ADD : I32EnumCase<"ADD", 0, "add">;
+def COMBINING_KIND_MUL : I32EnumCase<"MUL", 1, "mul">;
+def COMBINING_KIND_MINUI : I32EnumCase<"MINUI", 2, "minui">;
+def COMBINING_KIND_MINSI : I32EnumCase<"MINSI", 3, "minsi">;
+def COMBINING_KIND_MINNUMF : I32EnumCase<"MINNUMF", 4, "minnumf">;
+def COMBINING_KIND_MAXUI : I32EnumCase<"MAXUI", 5, "maxui">;
+def COMBINING_KIND_MAXSI : I32EnumCase<"MAXSI", 6, "maxsi">;
+def COMBINING_KIND_MAXNUMF : I32EnumCase<"MAXNUMF", 7, "maxnumf">;
+def COMBINING_KIND_AND : I32EnumCase<"AND", 8, "and">;
+def COMBINING_KIND_OR  : I32EnumCase<"OR", 9, "or">;
+def COMBINING_KIND_XOR : I32EnumCase<"XOR", 10, "xor">;
+def COMBINING_KIND_MINIMUMF : I32EnumCase<"MINIMUMF", 11, "minimumf">;
+def COMBINING_KIND_MAXIMUMF : I32EnumCase<"MAXIMUMF", 12, "maximumf">;
+def COMBINING_KIND_MINIMUMNUMF : I32EnumCase<"MINIMUMNUMF", 13, "minimumnumf">;
+def COMBINING_KIND_MAXIMUMNUMF : I32EnumCase<"MAXIMUMNUMF", 14, "maximumnumf">;
+
+def CombiningKind : I32Enum<
+    "CombiningKind",
+    "Kind of combining function for contractions and reductions",
+    [COMBINING_KIND_ADD, COMBINING_KIND_MUL, COMBINING_KIND_MINUI,
+     COMBINING_KIND_MINSI, COMBINING_KIND_MINNUMF, COMBINING_KIND_MAXUI,
+     COMBINING_KIND_MAXSI, COMBINING_KIND_MAXNUMF, COMBINING_KIND_AND,
+     COMBINING_KIND_OR, COMBINING_KIND_XOR,
+     COMBINING_KIND_MAXIMUMF, COMBINING_KIND_MINIMUMF,
+     COMBINING_KIND_MAXIMUMNUMF, COMBINING_KIND_MINIMUMNUMF]> {
+  let cppNamespace = "::bir::vector";
+}
+
+def Vector_CombiningKindAttr : EnumAttr<Vector, CombiningKind, "kind">;
+
+def Vector_Reduction : Vector_Op<"reduction", [NoMemoryEffect,
+    OptionalTypesMatchWith<"expected result and accumulator types to match",
+                           "result", "acc", "$_self">]> {
+  let summary = "Reduce a rank-one vector to a scalar";
+  let description = [{
+    Combine the elements and optional scalar accumulator using the given
+    MLIR vector combining kind. Integer addition and multiplication wrap at
+    the element width. Floating-point addition and multiplication start
+    with the accumulator, if present, and proceed in lane order.
+  }];
+  let arguments = (ins Vector_CombiningKindAttr:$kind, BIR_Vector:$vector,
+                       Optional<BIR_Numeric>:$acc);
+  let results = (outs BIR_Numeric:$result);
+  let builders = [
+    OpBuilder<(ins "::bir::vector::CombiningKind":$kind,
+                   "::bir::Value":$vector, CArg<"::bir::Value", "{}">:$acc), [{
+      auto type = ::llvm::cast<::bir::VectorType>(vector.getType());
+      auto attr = ::bir::vector::CombiningKindAttr::get($_builder.getContext(), kind);
+      build($_builder, $_state, type.getElementType(), attr, vector, acc);
+    }]>
+  ];
+  let hasVerifier = 1;
+  let assemblyFormat = [{
+    `<` enum($kind) `>` `` `(` $vector (`,` $acc^)? `)` `:` type($result) attr-dict
+  }];
+}
 
 def Vector_Broadcast : Vector_Op<"broadcast", [NoMemoryEffect]> {
   let summary = "Broadcast a scalar or lower-rank vector";

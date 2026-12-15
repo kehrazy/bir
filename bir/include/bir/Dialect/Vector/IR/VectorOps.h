@@ -9,6 +9,10 @@
 #ifndef BIR_DIALECT_VECTOR_IR_VECTOROPS_H
 #define BIR_DIALECT_VECTOR_IR_VECTOROPS_H
 
+#include "bir/Dialect/Vector/IR/VectorEnums.h.inc"
+#define GET_ATTRDEF_CLASSES
+#include "bir/Dialect/Vector/IR/VectorAttributes.h.inc"
+
 #define GET_OP_CLASSES
 #include "bir/Dialect/Vector/IR/VectorOps.h.inc"
 

@@ -1,4 +1,8 @@
 set(LLVM_TARGET_DEFINITIONS VectorOps.td)
+bir_tablegen(VectorEnums.h.inc -gen-enum-decls)
+bir_tablegen(VectorEnums.cpp.inc -gen-enum-defs)
+bir_tablegen(VectorAttributes.h.inc -gen-attrdef-decls)
+bir_tablegen(VectorAttributes.cpp.inc -gen-attrdef-defs)
 bir_tablegen(VectorOps.h.inc -gen-op-decls)
 bir_tablegen(VectorOps.cpp.inc -gen-op-defs)
 add_public_tablegen_target(BIRVectorIncGen)

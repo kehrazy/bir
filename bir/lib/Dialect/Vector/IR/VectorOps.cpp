@@ -10,10 +10,48 @@
 #include "bir/IR/DialectRegistry.h"
 #include "bir/IR/OpImplementation.h"
 
+#include "bir/Dialect/Vector/IR/VectorEnums.cpp.inc"
+#define GET_ATTRDEF_CLASSES
+#include "bir/Dialect/Vector/IR/VectorAttributes.cpp.inc"
+
 #define GET_OP_CLASSES
 #include "bir/Dialect/Vector/IR/VectorOps.cpp.inc"
 
 using namespace bir;
+
+LogicalResult vector::Reduction::verify() {
+  VectorType type = getVector().getType();
+  if (type.getShape().size() != 1)
+    return emitOpError("expected a rank-one vector");
+  if (getType() != type.getElementType())
+    return emitOpError("expected result type to match vector element type");
+
+  switch (getKind()) {
+  case CombiningKind::ADD:
+  case CombiningKind::MUL:
+    return success();
+  case CombiningKind::MINUI:
+  case CombiningKind::MINSI:
+  case CombiningKind::MAXUI:
+  case CombiningKind::MAXSI:
+  case CombiningKind::AND:
+  case CombiningKind::OR:
+  case CombiningKind::XOR:
+    if (!isa<IntegerType>(getType()))
+      return emitOpError("expected integer elements for ") << getKind();
+    return success();
+  case CombiningKind::MINNUMF:
+  case CombiningKind::MAXNUMF:
+  case CombiningKind::MINIMUMF:
+  case CombiningKind::MAXIMUMF:
+  case CombiningKind::MINIMUMNUMF:
+  case CombiningKind::MAXIMUMNUMF:
+    if (!isa<FloatType>(getType()))
+      return emitOpError("expected floating-point elements for ") << getKind();
+    return success();
+  }
+  llvm_unreachable("unknown combining kind");
+}
 
 LogicalResult vector::Broadcast::verify() {
   Type source = getSource().getType();
@@ -77,6 +115,10 @@ LogicalResult vector::Shuffle::verify() {
 }
 
 void bir::registerVectorDialect(DialectRegistry &registry) {
+  registry.addAttributes<
+#define GET_ATTRDEF_LIST
+#include "bir/Dialect/Vector/IR/VectorAttributes.cpp.inc"
+      >();
   registry.addOperations<
 #define GET_OP_LIST
 #include "bir/Dialect/Vector/IR/VectorOps.cpp.inc"
