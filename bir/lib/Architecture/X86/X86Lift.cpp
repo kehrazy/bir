@@ -6685,6 +6685,8 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return liftEnclaveUser();
   case XED_ICLASS_ENCLS:
     return liftEnclaveSupervisor();
+  case XED_ICLASS_TDCALL:
+    return liftTDCall();
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));

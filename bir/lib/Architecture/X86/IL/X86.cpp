@@ -70,6 +70,10 @@ ControlFlow x86::ExitEnclave::getControlFlow() {
   return ControlFlow::getJump(getConstantBits(getTarget()));
 }
 
+ControlFlow x86::TDCall::getControlFlow() {
+  return ControlFlow::getCall(std::nullopt);
+}
+
 ControlFlow x86::EnterAC::getControlFlow() {
   return ControlFlow::getCall(std::nullopt);
 }

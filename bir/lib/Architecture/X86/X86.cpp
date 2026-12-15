@@ -182,6 +182,7 @@ ControlFlow X86::DecodedInstruction::getControlFlow() const {
     return ControlFlow::getJump();
   case XED_ICLASS_VMMCALL:
   case XED_ICLASS_VMCALL:
+  case XED_ICLASS_TDCALL:
     return ControlFlow::getCall(std::nullopt);
   case XED_ICLASS_VMLAUNCH:
   case XED_ICLASS_VMRESUME:

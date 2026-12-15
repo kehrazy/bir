@@ -1,0 +1,13 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s --check-prefix=LONG
+# RUN: bir-lift --mode=legacy32 --hex %s | bir-opt --arch=x86 --mode=legacy32 --verify-roundtrip | FileCheck %s --check-prefix=LEGACY
+
+
+# Outside a VMX guest the instruction is undefined. Inside a guest
+# the privilege check precedes the exit to the monitor.
+# LONG: scf.if (load(vmx_nonroot))
+# LONG-NEXT: if (trunc(load(cs)) : i2 == 0)
+# LONG-NEXT: x86.td_call(load(vmcs), load(rax), load(rcx))
+# LONG: trap 13
+# LONG: trap 6
+# LEGACY: x86.td_call(load(vmcs), load(eax), load(ecx))
+66 0f 01 cc

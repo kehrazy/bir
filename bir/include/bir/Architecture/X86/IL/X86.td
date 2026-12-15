@@ -1742,6 +1742,22 @@ def X86_UpdateSecurityVersion : X86_Op<"update_security_version", [
   let assemblyFormat = "`(` `)` attr-dict";
 }
 
+def X86_TDCall : X86_Op<"td_call", [
+    MemoryEffects<[MemRead, MemWrite]>,
+    DeclareOpInterfaceMethods<ControlFlowInterface>,
+    AllTypesMatch<["function", "argument"]>]> {
+  let summary = "Exit a VMX guest to request a trust domain service";
+  let description = [{
+    Generate VM exit reason 77 with zero qualification. A trust
+    domain exits to its TDX module. An ordinary guest exits to its
+    hypervisor. The monitor defines the register convention for each
+    service, including which registers a guest may share with the host.
+  }];
+  let arguments = (ins Bits<64>:$current, X86_Address:$function,
+                       X86_Address:$argument);
+  let assemblyFormat = "`(` $current `,` $function `,` $argument `)` attr-dict";
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",

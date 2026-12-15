@@ -1623,3 +1623,15 @@ void X86::Lifter::liftSecureFunction(int64_t leaf) {
     llvm_unreachable("unknown GETSEC leaf");
   }
 }
+
+Instruction *X86::Lifter::liftTDCall() {
+  const X86 &arch = *inst.arch;
+  return guardFeature(b.load(arch.vmx_nonroot), [&] {
+    Value privileged = b.eq(getPrivilegeLevel(), b.constant(b.getI2Type(), 0));
+    guardTransfer(privileged, [&] {
+      Value function = b.load(arch.is64Bit() ? arch.rax : arch.eax);
+      Value argument = b.load(arch.is64Bit() ? arch.rcx : arch.ecx);
+      b.create<x86::TDCall>(b.load(arch.vmcs), function, argument);
+    });
+  });
+}

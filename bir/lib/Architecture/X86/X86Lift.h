@@ -59,6 +59,7 @@ private:
   Value getCacheLineAddress();
   Instruction *writeEDXEAX(Value value, Value auxiliary = {});
   Instruction *liftMSR(bool write, bool user);
+  Instruction *liftTDCall();
   Instruction *liftEnclaveSupervisor();
   void liftEnclaveSupervisorLeaf(int64_t leaf);
   void writeEnclaveFlags(ArrayRef<unsigned> carryCodes);
