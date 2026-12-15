@@ -2757,6 +2757,12 @@ X86::Lifter::liftLoop(FlagConditionAttrInterface predicate) {
       .getInstruction();
 }
 
+Instruction *X86::Lifter::trapIf(Value condition, uint8_t vector) {
+  return b.create<scf::If>(condition, [&](OpBuilder &, Location) {
+    b.trap(b.constant(b.getI8Type(), vector));
+  });
+}
+
 Instruction *X86::Lifter::liftBranch(Value condition) {
   return b.create<scf::If>(
       condition, [&](OpBuilder &, Location) { b.jump(readOperand(0)); });
@@ -5617,6 +5623,22 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   }
   case XED_ICLASS_INT:
     return b.trap(readOperand(0)).getInstruction();
+  case XED_ICLASS_INTO: {
+    auto overflow = stream.getCondition(b, b.getAttr<x86::OverflowAttr>());
+    if (failed(overflow))
+      return b.emitError("missing overflow flag for INTO");
+    return trapIf(*overflow, 4);
+  }
+  case XED_ICLASS_BOUND: {
+    // Both endpoints are signed and inclusive. One load supplies the
+    // adjacent lower and upper bounds in little-endian order.
+    Value index = readOperand(0), bounds = readOperand(1);
+    auto type = cast<IntegerType>(index.getType());
+    Value shift = b.constant(bounds.getType(), type.getWidth());
+    Value lower = b.trunc(type, bounds);
+    Value upper = b.trunc(type, b.lshr(bounds, shift));
+    return trapIf(b.bitOr(b.slt(index, lower), b.slt(upper, index)), 5);
+  }
   case XED_ICLASS_CALL_NEAR:
     return b.call(readOperand(0)).getInstruction();
   case XED_ICLASS_JMPABS:

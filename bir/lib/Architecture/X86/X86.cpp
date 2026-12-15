@@ -160,6 +160,9 @@ ControlFlow X86::DecodedInstruction::getControlFlow() const {
   case XED_ICLASS_UD2:
   case XED_ICLASS_UDB:
     return ControlFlow::getTrap();
+  case XED_ICLASS_BOUND:
+  case XED_ICLASS_INTO:
+    return ControlFlow::getStructured();
   default:
     break;
   }

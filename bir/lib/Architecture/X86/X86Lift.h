@@ -169,6 +169,7 @@ private:
   Instruction *liftDuplicate(unsigned index);
   Instruction *liftLowMove(unsigned width);
   Instruction *liftBranch(Value condition);
+  Instruction *trapIf(Value condition, uint8_t vector);
   FailureOr<Instruction *> liftLoop(FlagConditionAttrInterface predicate = {});
   FailureOr<Instruction *>
   liftConditionalFaultingMove(FlagConditionAttrInterface predicate);
