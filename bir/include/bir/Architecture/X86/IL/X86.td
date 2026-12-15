@@ -122,6 +122,25 @@ def X86_EnhancedCompareFlags
   }];
 }
 
+def X86_CarryBit : FlagWriteAttr<X86, "CarryBit", "carry_bit", [X86_CF]> {
+  let summary = "Take CF from bit zero of the new RFLAGS value";
+}
+
+def X86_ComplementCarry : FlagWriteAttr<X86, "ComplementCarry",
+                                       "complement_carry", [X86_CF]> {
+  let summary = "Complement CF and preserve all other flags";
+  let extraClassDeclaration = [{
+    ::llvm::ArrayRef<::bir::Attribute> getReadFlags() const {
+      return getWrittenFlags();
+    }
+  }];
+}
+
+def X86_StatusBits : FlagWriteAttr<X86, "StatusBits", "status_bits",
+                                  [X86_CF, X86_PF, X86_AF, X86_ZF, X86_SF]> {
+  let summary = "Restore the five arithmetic flags in the low byte of RFLAGS";
+}
+
 def X86_BitTestFlags : FlagWriteAttr<X86, "BitTestFlags", "bit_test_flags",
     [X86_CF], [X86_PF, X86_AF, X86_SF, X86_OF]> {
   let summary = "Copy the selected bit of a bit string into carry";

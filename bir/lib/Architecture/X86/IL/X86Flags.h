@@ -12,6 +12,7 @@
 #include "bir/IR/Builders.h"
 
 namespace bir::x86 {
+Value extractFlag(OpBuilder &b, Value bits, Attribute flag);
 FailureOr<Value> buildCondition(OpBuilder &b, Attribute condition,
                                 llvm::function_ref<Value(Attribute)> read);
 Value getShiftFlag(OpBuilder &b, Instruction *shift, Attribute flag);

@@ -231,6 +231,61 @@ static bool canMaterialize(FlagWriteAttrInterface flags, OpBuilder &builder,
   return true;
 }
 
+Value x86::extractFlag(OpBuilder &b, Value bits, Attribute flag) {
+  unsigned shift = FlagsAttr::getRFlagsBit(flag);
+  if (shift)
+    bits = b.lshr(bits, b.constant(bits.getType(), shift));
+  return b.trunc(b.getI1Type(), bits);
+}
+
+/// Explicit flag transfers copy the corresponding result bits. In
+/// particular, the logical operation used to assemble RFLAGS does not
+/// compute arithmetic flags from the sign, parity or zero-ness of the word.
+static FailureOr<Value> materializeFlagBits(FlagWriteAttrInterface flags,
+                                            OpBuilder &builder,
+                                            Instruction *producer,
+                                            Attribute condition) {
+  if (!canMaterialize(flags, builder, producer, condition))
+    return failure();
+  ImplicitLocOpBuilder b(producer->getLoc(), builder);
+  return x86::buildCondition(b, condition, [&](Attribute flag) {
+    return x86::extractFlag(b, producer->getResult(0), flag);
+  });
+}
+
+static bool isFlagWord(Instruction *producer) {
+  return producer && producer->getNumResults() == 1 &&
+         producer->getResult(0).getType() ==
+             IntegerType::get(producer->getContext(), 64);
+}
+
+bool x86::CarryBitAttr::supportsProducer(Instruction *producer) const {
+  return isFlagWord(producer) && isa<And, Or>(producer);
+}
+
+bool x86::ComplementCarryAttr::supportsProducer(Instruction *producer) const {
+  return isFlagWord(producer) && isa<Xor>(producer);
+}
+
+bool x86::StatusBitsAttr::supportsProducer(Instruction *producer) const {
+  return isFlagWord(producer) && isa<Or>(producer);
+}
+
+FailureOr<Value> x86::CarryBitAttr::materializeCondition(
+    OpBuilder &builder, Instruction *producer, Attribute condition) const {
+  return materializeFlagBits(*this, builder, producer, condition);
+}
+
+FailureOr<Value> x86::ComplementCarryAttr::materializeCondition(
+    OpBuilder &builder, Instruction *producer, Attribute condition) const {
+  return materializeFlagBits(*this, builder, producer, condition);
+}
+
+FailureOr<Value> x86::StatusBitsAttr::materializeCondition(
+    OpBuilder &builder, Instruction *producer, Attribute condition) const {
+  return materializeFlagBits(*this, builder, producer, condition);
+}
+
 static bool isScalarCompare(Instruction *producer) {
   return llvm::isa_and_present<Lt>(producer) &&
          producer->getNumOperands() == 2 &&

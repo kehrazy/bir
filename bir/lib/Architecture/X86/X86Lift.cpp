@@ -2316,20 +2316,55 @@ FailureOr<Instruction *> X86::Lifter::lift() {
 
   auto flags = inst.getFlags();
   switch (inst.getIClass()) {
+  case XED_ICLASS_CMC: {
+    Value reg = inst.arch->rflags;
+    Value complement = b.bitXor(b.load(reg), b.constant(reg.getType(), 1),
+                                b.getAttr<x86::ComplementCarryAttr>());
+    return b.store(reg, complement).getInstruction();
+  }
+  case XED_ICLASS_CLC:
+  case XED_ICLASS_STC:
   case XED_ICLASS_CLD:
   case XED_ICLASS_STD:
   case XED_ICLASS_CLAC:
   case XED_ICLASS_STAC: {
-    bool set = inst.getIClass() == XED_ICLASS_STD ||
+    bool set = inst.getIClass() == XED_ICLASS_STC ||
+               inst.getIClass() == XED_ICLASS_STD ||
                inst.getIClass() == XED_ICLASS_STAC;
     Value reg = inst.arch->rflags;
     Value old = b.load(reg);
-    int64_t bit =
-        1 << x86::FlagsAttr::getRFlagsBit(flags.getWrittenFlags().front());
+    Attribute flag = flags.getWrittenFlags().front();
+    int64_t bit = 1 << x86::FlagsAttr::getRFlagsBit(flag);
+    FlagWriteAttrInterface effects = flags;
+    if (isa<x86::CFAttr>(flag))
+      effects = b.getAttr<x86::CarryBitAttr>();
     if (set)
-      return b.store(reg, b.bitOr(old, b.constant(reg.getType(), bit), flags))
+      return b.store(reg, b.bitOr(old, b.constant(reg.getType(), bit), effects))
           .getInstruction();
-    return b.store(reg, b.bitAnd(old, b.constant(reg.getType(), ~bit), flags))
+    return b.store(reg, b.bitAnd(old, b.constant(reg.getType(), ~bit), effects))
+        .getInstruction();
+  }
+  case XED_ICLASS_LAHF: {
+    // Bits 3 and 5 are reserved. Bit 1 is fixed to one.
+    Value low = b.trunc(b.getI8Type(), b.load(inst.arch->rflags));
+    Value status = b.bitAnd(low, b.constant(b.getI8Type(), 0xd5), flags);
+    return b.store(inst.arch->ah, b.bitOr(status, b.constant(b.getI8Type(), 2)))
+        .getInstruction();
+  }
+  case XED_ICLASS_SAHF: {
+    Value reg = inst.arch->rflags;
+    Value old = b.bitAnd(b.load(reg), b.constant(reg.getType(), ~0xd5));
+    Value status =
+        b.bitAnd(b.load(inst.arch->ah), b.constant(b.getI8Type(), 0xd5));
+    Value word = b.bitOr(old, b.zext(reg.getType(), status),
+                         b.getAttr<x86::StatusBitsAttr>());
+    return b.store(reg, word).getInstruction();
+  }
+  case XED_ICLASS_SALC: {
+    auto carry = stream.getCondition(b, b.getAttr<x86::BelowAttr>());
+    if (failed(carry))
+      return b.emitError("missing carry flag for SALC");
+    return b.store(inst.arch->al, b.sext(b.getI8Type(), *carry))
         .getInstruction();
   }
   case XED_ICLASS_MOVSB:

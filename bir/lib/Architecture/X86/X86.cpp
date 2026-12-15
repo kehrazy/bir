@@ -858,11 +858,7 @@ X86::InstructionStream::getCondition(OpBuilder &b,
     if (!state.writer) {
       if (!incoming)
         incoming = b.load(arch.rflags);
-      unsigned shift = x86::FlagsAttr::getRFlagsBit(flag);
-      Value value = incoming;
-      if (shift)
-        value = b.lshr(value, b.constant(value.getType(), shift));
-      bits[flag] = b.trunc(b.getI1Type(), value);
+      bits[flag] = x86::extractFlag(b, incoming, flag);
     } else if (!*state.writer) {
       if (state.conditional.empty())
         return failure();
