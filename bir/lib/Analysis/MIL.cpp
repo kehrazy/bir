@@ -32,9 +32,18 @@ static bool reachesRead(SSAValue input) {
   return false;
 }
 
+static std::unique_ptr<StackAnalysis> recoverStack(const SSAInfo &ssa) {
+  if (auto model =
+          dyn_cast_if_present<HasStackInterface>(ssa.getArchitecture()))
+    return std::make_unique<StackAnalysis>(ssa, model);
+  return nullptr;
+}
+
 MILInfo::MILInfo(SSAInfo &ssa, ArrayRef<Value> arguments,
-                 const StackAnalysis *stack)
-    : ssa(ssa), types(ssa, stack), stack(stack) {
+                 const StackAnalysis *providedStack)
+    : ssa(ssa), ownedStack(providedStack ? nullptr : recoverStack(ssa)),
+      stack(providedStack ? providedStack : ownedStack.get()),
+      types(ssa, stack) {
   assert(!ssa.mil && "SSA already has an attached MIL view");
   auto bindArgument = [&](unsigned index, SSAValue def) {
     if (!def || def.isMemory() ||

@@ -12,6 +12,7 @@
 #include "bir/Analysis/Stack.h"
 #include "bir/Analysis/TypeInference.h"
 #include "llvm/ADT/EquivalenceClasses.h"
+#include <memory>
 
 namespace bir {
 /// A binding with provenance in the original stream. A temporary identifies
@@ -32,7 +33,8 @@ struct Variable {
 /// Preserve distinct definitions until there is evidence for coalescing.
 /// Explicit arguments specify the known input order. Otherwise use observed
 /// live-in reads and the optional calling convention of this architecture.
-/// Both the SSA and stack information must outlive this view.
+/// The SSA and any supplied stack analysis must outlive this view. If the
+/// architecture provides a stack, MIL can also recover it directly.
 class MILInfo {
 public:
   explicit MILInfo(SSAInfo &ssa, ArrayRef<Value> arguments = {},
@@ -57,8 +59,9 @@ public:
 
 private:
   SSAInfo &ssa;
-  TypeInference types;
+  std::unique_ptr<StackAnalysis> ownedStack;
   const StackAnalysis *stack;
+  TypeInference types;
   SmallVector<Variable, 0> variables;
   llvm::EquivalenceClasses<SSAValue> webs;
   llvm::DenseMap<SSAValue, unsigned> bindings;
