@@ -1,6 +1,9 @@
 llvm_add_library(BIRAnalysis
   ControlFlowGraph.cpp
   Dominance.cpp
+  SSA.cpp
+  Storage.cpp
+  ViewPrinter.cpp
 
   ADDITIONAL_HEADER_DIRS
   ${BIR_SOURCE_DIR}/include/bir/Analysis

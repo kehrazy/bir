@@ -1,0 +1,21 @@
+# RUN: bir-lift --arch=x86 --x86-mode=long64 --base-address=4096 --hex --view=ssa %s | FileCheck %s
+# RUN: echo '83 00 01 8b 38' | bir-lift --arch=x86 --x86-mode=long64 --base-address=4096 --hex --view=ssa | FileCheck %s --check-prefix=RMW
+# RUN: echo 'e8 01 00 00 00 89 c1' | bir-lift --arch=x86 --x86-mode=long64 --base-address=4096 --hex --view=ssa | FileCheck %s --check-prefix=CALL
+
+# CHECK-LABEL: ^bb0:
+# CHECK-NEXT: 0x1000 eax.1 = edi.0
+# CHECK-NEXT: 0x1002 eax.2 = (eax.1 + 1
+# CHECK-NEXT: 0x1005 mem.1 = store(mem.0, [rsp.0 + 8] : i32, eax.2)
+# CHECK-NEXT: 0x1009 ecx.1 = load(mem.1, [rsp.0 + 8] : i32)
+89 f8        # mov eax, edi
+83 c0 01     # add eax, 1
+89 44 24 08  # mov [rsp+8], eax
+8b 4c 24 08  # mov ecx, [rsp+8]
+
+# The shared address and both memory accesses see the pre-store state.
+# RMW: mem.1 = store(mem.0, [rax.0] : i32, (load(mem.0, [rax.0] : i32) + 1
+# RMW-NEXT: edi.1 = load(mem.1, [rax.0] : i32)
+
+# Even a storage location first mentioned after an opaque call may change.
+# CALL: call(4102 : i64) clobber mem.1 clobber eax.1
+# CALL: ecx.2 = eax.1

@@ -16,6 +16,8 @@
 
 namespace bir {
 class IRMapping;
+class SSAInfo;
+class SSAView;
 
 namespace detail {
 /// This is a "tag" used for mapping the properties storage in
@@ -34,6 +36,11 @@ class alignas(8) Instruction final
 public:
   Instruction(const Instruction &) = delete;
   Instruction &operator=(const Instruction &) = delete;
+
+  /// Analysis views borrow the original instruction. An empty view indicates
+  /// that this instruction has no attached analysis.
+  Instruction *getIL() { return this; }
+  SSAView getSSA();
 
   static Instruction *create(const InstructionState &state);
 
@@ -303,6 +310,8 @@ private:
     return *getTrailingObjects<detail::OperandStorage>();
   }
 
+  friend class SSAInfo;
+  SSAInfo *ssa = nullptr;
   friend class Block;
   Block *block = nullptr;
   DictionaryAttr attrs;

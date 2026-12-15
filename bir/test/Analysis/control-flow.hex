@@ -1,3 +1,4 @@
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64i --base-address=4096 --hex --view=ssa %s | FileCheck %s --check-prefix=SSA
 # RUN: bir-lift --arch=riscv --riscv-isa=rv64i --base-address=4096 --hex --view=cfg %s | FileCheck %s
 
 # The conditional transfer reaches the loop header through a nested jump.
@@ -17,3 +18,12 @@
 e3 1e b5 fe  # bne a0, a1, -4
 67 80 00 00  # ret
 13 06 10 00  # li a2, 1
+
+# SSA: -> ^bb1(x10.1)
+# SSA-NEXT: ^bb1(x10.2 : i64):
+# SSA-NEXT: 0x1004 x10.3 = x10.2 + 1
+# SSA-NEXT: 0x1008 scf.if(x10.3 == x11.0 ^ 1)
+# SSA: -> ^bb1(x10.3)
+# SSA: 0x100c return
+# SSA-NEXT: ^bb4:
+# SSA-NEXT: unreachable

@@ -6,7 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "bir/Analysis/Dominance.h"
+#include "bir/Analysis/SSA.h"
 #include "bir/Architecture/RISCV/RISCVOptions.h"
 #include "bir/Architecture/X86/X86.h"
 #include "bir/Architecture/X86/X86Options.h"
@@ -24,10 +24,11 @@ using namespace bir;
 namespace cl = llvm::cl;
 
 namespace {
-enum class View { IL, CFG };
+enum class View { IL, CFG, SSA };
 cl::opt<View>
     view("view", cl::desc("Display an analysis view"),
          cl::values(clEnumValN(View::IL, "il", "Addressed instructions"),
+                    clEnumValN(View::SSA, "ssa", "Storage and memory SSA"),
                     clEnumValN(View::CFG, "cfg",
                                "Control flow, dominance and loops")));
 cl::opt<std::string> inputFilename(cl::Positional, cl::desc("<input file>"),
@@ -129,12 +130,18 @@ static LogicalResult liftStream(Arch *arch, ArrayRef<uint8_t> bytes,
     }
     if (view.getNumOccurrences())
       llvm::outs() << llvm::format_hex(inst->loc.getOffset(), 0) << ' ';
-    (*root)->print(llvm::outs(), flags);
+    (*root)->getIL()->print(llvm::outs(), flags);
     llvm::outs() << '\n';
   }
-  if (view == View::CFG && !instructions.empty()) {
+  if (!instructions.empty()) {
     ControlFlowGraph graph(instructions);
-    printCFG(graph, llvm::outs());
+    if (view == View::CFG)
+      printCFG(graph, llvm::outs());
+    else {
+      DominatorTree tree(graph);
+      SSAInfo ssa(graph, tree);
+      ssa.print(llvm::outs());
+    }
   }
   return success();
 }

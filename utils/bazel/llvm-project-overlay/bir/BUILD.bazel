@@ -316,10 +316,15 @@ cc_library(
     srcs = [
         "lib/Analysis/ControlFlowGraph.cpp",
         "lib/Analysis/Dominance.cpp",
+        "lib/Analysis/SSA.cpp",
+        "lib/Analysis/Storage.cpp",
+        "lib/Analysis/ViewPrinter.cpp",
     ],
     hdrs = [
         "include/bir/Analysis/ControlFlowGraph.h",
         "include/bir/Analysis/Dominance.h",
+        "include/bir/Analysis/SSA.h",
+        "include/bir/Analysis/Storage.h",
     ],
     includes = ["include"],
     deps = [

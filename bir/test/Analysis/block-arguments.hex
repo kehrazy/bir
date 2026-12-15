@@ -1,0 +1,32 @@
+# RUN: bir-lift --arch=x86 --x86-mode=long64 --base-address=4096 --hex --view=ssa %s | FileCheck %s
+# RUN: echo '85 ff 74 02 89 f8 89 d0 c3' | bir-lift --arch=x86 --x86-mode=long64 --base-address=4096 --hex --view=ssa | FileCheck %s --check-prefix=DEAD
+# RUN: echo '85 ff 74 02 89 08 8b 10 c3' | bir-lift --arch=x86 --x86-mode=long64 --base-address=4096 --hex --view=ssa | FileCheck %s --check-prefix=MEM
+# RUN: echo '83 c0 01 75 fb' | bir-lift --arch=x86 --x86-mode=long64 --base-address=4096 --hex --view=ssa | FileCheck %s --check-prefix=LOOP
+
+# CHECK: -> ^bb3(eax.0)
+# CHECK: eax.1 = edi.0
+# CHECK-NEXT: -> ^bb3(eax.1)
+# CHECK-NEXT: ^bb3(eax.2 : i32):
+# CHECK-NEXT: 0x1006 ecx.1 = eax.2
+85 ff  # test edi, edi
+74 02  # je 0x1006
+89 f8  # mov eax, edi
+89 c1  # mov ecx, eax
+c3     # ret
+
+# Overwriting eax at the join makes the incoming values dead.
+# DEAD: ^bb3:
+# DEAD-NEXT: 0x1006 eax.2 = edx.0
+
+# MEM: -> ^bb3(mem.0)
+# MEM: mem.1 = store(mem.0,
+# MEM-NEXT: -> ^bb3(mem.1)
+# MEM-NEXT: ^bb3(mem.2 : memory):
+# MEM-NEXT: 0x1006 edx.1 = load(mem.2,
+
+# The branch reuses the original flag producer. Its load predates the write.
+# LOOP: entry -> ^bb0(eax.0)
+# LOOP-NEXT: ^bb0(eax.1 : i32):
+# LOOP-NEXT: 0x1000 eax.2 = (eax.1 + 1
+# LOOP-NEXT: 0x1003 scf.if((eax.1 + 1
+# LOOP: -> ^bb0(eax.2)
