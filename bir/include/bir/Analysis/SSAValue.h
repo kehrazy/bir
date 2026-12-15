@@ -14,6 +14,7 @@
 
 namespace bir {
 class SSAInfo;
+struct SSAAccess;
 class SSAOperand;
 namespace detail {
 struct SSAOpStorage;
@@ -22,7 +23,7 @@ struct SSAOpStorage;
 /// Memory has no named storage and is distinguished by a null key.
 struct SSAValueImpl : IRObjectWithUseList<SSAOperand> {
   enum Kind { LiveIn, BlockArgument, Result, Clobber };
-  using Owner = llvm::PointerUnion<Instruction *, CFGBlock *>;
+  using Owner = llvm::PointerUnion<const SSAAccess *, CFGBlock *>;
   SSAValueImpl(Kind kind, Value storage, Owner owner, unsigned number,
                unsigned version)
       : storageAndKind(storage, kind), owner(owner), number(number),
@@ -53,9 +54,7 @@ public:
   bool isClobber() const { return getKind() == Impl::Clobber; }
 
   /// Return the producer of a result, or null for incoming values.
-  Instruction *getOwner() const {
-    return llvm::dyn_cast_if_present<Instruction *>(impl->owner);
-  }
+  Instruction *getOwner() const;
   template <typename OpTy>
   OpTy getOwner() const {
     return dyn_cast_if_present<OpTy>(getOwner());
@@ -95,6 +94,8 @@ public:
   using SSAValue::SSAValue;
   static bool classof(SSAValue value) { return value.getOwner() != nullptr; }
   unsigned getResultNumber() const { return impl->number; }
+  /// The exact effect producing this result, including implicit clobbers.
+  const SSAAccess &getAccess() const;
 };
 
 /// One use of a storage version. A successor operand records the exact
@@ -102,21 +103,27 @@ public:
 class SSAOperand final : public IROperand<SSAOperand, SSAValue> {
 public:
   SSABlockArgument getArgument() const { return argument; }
-  CFGBlock *getPredecessor() const { return predecessor; }
+  CFGBlock *getPredecessor() const { return argument ? predecessor : nullptr; }
+  /// A successor operand has no corresponding storage access.
+  const SSAAccess *getAccess() const { return argument ? nullptr : access; }
   unsigned getOperandNumber() const;
 
 private:
   friend class SSAInfo;
   friend struct detail::SSAOpStorage;
   friend class IROperand<SSAOperand, SSAValue>;
-  SSAOperand(Instruction *op, SSAValue value, CFGBlock *pred = nullptr,
-             SSABlockArgument arg = {})
+  explicit SSAOperand(const SSAAccess &effect);
+  SSAOperand(Instruction *op, SSAValue value, CFGBlock *pred,
+             SSABlockArgument arg)
       : IROperand(op, value), argument(arg), predecessor(pred) {}
   static SSAValue::Impl *getUseList(SSAValue value) { return value.getImpl(); }
   using IROperand::drop;
   using IROperand::set;
   SSABlockArgument argument;
-  CFGBlock *predecessor;
+  union {
+    CFGBlock *predecessor;
+    const SSAAccess *access;
+  };
 };
 
 /// Index storage operands directly in the trailing use list, just as

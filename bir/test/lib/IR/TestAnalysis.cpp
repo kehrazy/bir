@@ -78,8 +78,21 @@ LogicalResult checkAnalysis(Block &block, BIRContext &context) {
           auto view = op->getMIL();
           if (!view || view.getIL() != op || view.getSSA().getIL() != op ||
               &view.getSSA().getMIL().getInfo() != &mil ||
-              view.getAccesses().data() != info.getAccesses(statement).data())
+              view.getSSA().getStatement() != statement)
             return op->emitOpError("analysis lost the original instruction");
+          unsigned inputs = 0, outputs = 0;
+          for (const SSAAccess &access : view.getAccesses()) {
+            if (access.access.getOwner() != op ||
+                (access.input &&
+                 view.getSSA().getOpOperands()[inputs++].getAccess() !=
+                     &access) ||
+                (access.output &&
+                 &view.getSSA().getResult(outputs++).getAccess() != &access))
+              return op->emitOpError("invalid effect provenance");
+          }
+          if (inputs != view.getSSA().getNumOperands() ||
+              outputs != view.getSSA().getNumResults())
+            return op->emitOpError("missing storage effect");
           for (auto result : view.getSSA().getResults()) {
             auto *var = view.getResult(result.getResultNumber());
             if (var && (var->definition != result ||
@@ -121,7 +134,8 @@ LogicalResult checkAnalysis(Block &block, BIRContext &context) {
       for (auto &use : value.getUses()) {
         unsigned number = use.getOperandNumber();
         if (auto arg = use.getArgument()) {
-          if (info.getSuccessorOperands(use.getPredecessor(),
+          if (use.getAccess() ||
+              info.getSuccessorOperands(use.getPredecessor(),
                                         arg.getOwner())[number] != value)
             return emitError(UnknownLoc::get(&context), "invalid edge operand");
           continue;

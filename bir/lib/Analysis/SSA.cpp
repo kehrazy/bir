@@ -22,7 +22,7 @@ struct SSAOpStorage final
   friend TrailingObjects;
   SSAInfo *info;
   Instruction *statement;
-  CFGBlock *block;
+  ArrayRef<SSAAccess> accesses;
   unsigned numOperands = 0, numResults = 0;
 
   size_t numTrailingObjects(OverloadToken<SSAOperand>) const {
@@ -48,11 +48,11 @@ struct SSAOpStorage final
         new (allocator.Allocate(bytes, alignof(SSAOpStorage))) SSAOpStorage;
     data->info = info;
     data->statement = statement;
-    data->block = info->getGraph().getBlock(statement);
+    data->accesses = effects;
     for (auto &effect : effects)
       if (effect.input)
         new (data->getTrailingObjects<SSAOperand>() + data->numOperands++)
-            SSAOperand(effect.access.getOwner(), effect.input);
+            SSAOperand(effect);
     for (auto &effect : effects)
       if (effect.output)
         new (data->getTrailingObjects<SSAOpResult>() + data->numResults++)
@@ -173,7 +173,7 @@ SSAInfo::SSAInfo(ControlFlowGraph &graph, DominatorTree &tree)
         auto kind = access.getKind() == StorageAccess::Write ? Impl::Result
                                                              : Impl::Clobber;
         entry.output =
-            create(kind, key, owner, number++, ++locations[key].version);
+            create(kind, key, &entry, number++, ++locations[key].version);
       }
     }
   }
@@ -335,6 +335,18 @@ SSAValue SSAView::getRead(Value key) const {
   return getInfo().reads.lookup({op, key});
 }
 
+Instruction *SSAValue::getOwner() const {
+  auto *access = llvm::dyn_cast_if_present<const SSAAccess *>(impl->owner);
+  return access ? access->access.getOwner() : nullptr;
+}
+
+const SSAAccess &SSAOpResult::getAccess() const {
+  return *llvm::cast<const SSAAccess *>(impl->owner);
+}
+
+SSAOperand::SSAOperand(const SSAAccess &effect)
+    : IROperand(effect.access.getOwner(), effect.input), access(&effect) {}
+
 unsigned SSAOperand::getOperandNumber() const {
   if (argument)
     return argument.getArgNumber();
@@ -343,7 +355,10 @@ unsigned SSAOperand::getOperandNumber() const {
 
 Instruction *SSAView::getStatement() const { return op->ssa->statement; }
 const SSAInfo &SSAView::getInfo() const { return *op->ssa->info; }
-CFGBlock *SSAView::getBlock() const { return op->ssa->block; }
+CFGBlock *SSAView::getBlock() const {
+  return getInfo().getGraph().getBlock(getStatement());
+}
+ArrayRef<SSAAccess> SSAView::getAccesses() const { return op->ssa->accesses; }
 ArrayRef<SSAOperand> SSAView::getOpOperands() const {
   return op->ssa->getOperands();
 }

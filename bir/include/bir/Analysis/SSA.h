@@ -79,9 +79,9 @@ public:
   Instruction *getStatement() const;
   const SSAInfo &getInfo() const;
   CFGBlock *getBlock() const;
-  ArrayRef<SSAAccess> getAccesses() const {
-    return getInfo().getAccesses(getStatement());
-  }
+  /// Effects of this operation alone. For the entire expression DAG, use
+  /// getInfo().getAccesses(getStatement()).
+  ArrayRef<SSAAccess> getAccesses() const;
 
   ArrayRef<SSAOperand> getOpOperands() const;
   SSAOperandRange getOperands() const {
@@ -95,6 +95,8 @@ public:
   ArrayRef<SSAOpResult> getResults() const;
   unsigned getNumResults() const { return getResults().size(); }
   SSAOpResult getResult(unsigned index) const { return getResults()[index]; }
+  /// Return the first input for this storage. Use getOpOperands() to
+  /// distinguish multiple stages of an operation on the same storage.
   SSAValue getRead(Value key) const;
   MILView getMIL() const;
 
