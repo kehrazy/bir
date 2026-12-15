@@ -1,0 +1,17 @@
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64ia_zacas --hex %s | bir-opt --arch=riscv --riscv-isa=rv64ia_zacas --verify-roundtrip | FileCheck %s
+# RUN: not bir-lift --arch=riscv --riscv-isa=rv64i_zaamo --hex %s 2>&1 | FileCheck %s --check-prefix=NOLR
+# RUN: not bir-lift --arch=riscv --riscv-isa=rv64i_zalrsc --hex %s 2>&1 | FileCheck %s --check-prefix=NOAMO
+
+# NOLR: loc(bytes<0x0, 4>): error: invalid instruction
+# CHECK: x10 = riscv.lr_w([load(x11)] : i32, reservation, 1 : i1, 0 : i1)
+# CHECK-NEXT: x10 = riscv.sc_w([load(x11)] : i32, reservation, load(x12), 0 : i1, 1 : i1)
+2f a5 05 14  # lr.w.aq a0, (a1)
+2f a5 c5 1a  # sc.w.rl a0, a2, (a1)
+
+# NOAMO: loc(bytes<0x8, 4>): error: invalid instruction
+# CHECK-NEXT: riscv.amoadd_d([load(x11)] : i64, load(x12), 1 : i1, 1 : i1) : i64
+2f b0 c5 06  # amoadd.d.aqrl zero, a2, (a1)
+
+# CHECK-NEXT: riscv.pair(x10, x11) : ref<i128> = riscv.amocas_q_pair([load(x14)] : i128,
+# CHECK-SAME: load(riscv.pair(x10, x11) : ref<i128>), load(riscv.pair(x12, x13) : ref<i128>)
+2f 45 c7 28  # amocas.q a0, a2, (a4)

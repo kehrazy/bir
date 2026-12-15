@@ -11,6 +11,18 @@
 
 include "bir/Architecture/RISCV/IL/RISCVBase.td"
 
+def RISCV_RegisterPair : Op<RISCV, "pair", [NoMemoryEffect,
+    PredOpTrait<"expected two equal-width halves and a double-width reference",
+      CPred<"$low.getType() == $high.getType() && "
+            "::llvm::isa<::bir::IntegerType>(::bir::getElementTypeOrSelf($result.getType())) && "
+            "::llvm::cast<::bir::IntegerType>($low.getType()).getWidth() * 2 == "
+            "::llvm::cast<::bir::IntegerType>(::bir::getElementTypeOrSelf($result.getType())).getWidth()">>]> {
+  let summary = "Address an even and odd integer register as one location";
+  let arguments = (ins RISCV_XLen:$low, RISCV_XLen:$high);
+  let results = (outs BIR_Ref:$result);
+  let assemblyFormat = "`(` $low `,` $high `)` `:` type($result) attr-dict";
+}
+
 def RISCV_CSR : Op<RISCV, "csr", [NoMemoryEffect,
     PredOpTrait<"expected a reference to i32 or i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",

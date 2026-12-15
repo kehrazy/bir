@@ -36,6 +36,22 @@ public:
       return imm(0);
     return b.load(arch.getX(index));
   }
+  IntegerType pairType() { return b.getIntegerType(2 * word.getWidth()); }
+  Value pair(unsigned index) {
+    return b.create<RegisterPair>(RefType::get(pairType()), arch.getX(index),
+                                  arch.getX(index + 1));
+  }
+  Value readPair(unsigned index) {
+    if (!index)
+      return b.constant(pairType(), 0);
+    return b.load(pair(index));
+  }
+  Instruction *writePair(Value value) {
+    if (!rd)
+      return value.getOwner();
+    return b.store(pair(rd), value);
+  }
+
   Value v(unsigned index) { return b.load(arch.getV(index)); }
   Value f(unsigned index) { return b.load(arch.getF(index)); }
   Value csr(unsigned index) { return arch.getCSR(index); }

@@ -128,6 +128,9 @@ RISCV::RISCV(BIRContext *context, riscv::ISA isa, riscv::Features features,
     reg = features.abiNames ? addValue(abiNames[index + 1], type)
                             : addValue(("x" + Twine(index + 1)).str(), type);
 
+  if (this->isa.hasExtension(riscv::Extension::Zalrsc))
+    reservation = addValue("reservation", RefType::get(type));
+
   auto addCSR = [&](unsigned number, StringRef name) {
     csrs.emplace_back(number, addValue(name, RefType::get(type)));
   };
@@ -174,6 +177,8 @@ Value RISCV::getCSR(unsigned number) const {
 }
 
 Value RISCV::lookupInput(StringRef name) {
+  if (name == "reservation")
+    return reservation;
   for (auto [id, value] : csrs)
     if (name == value.getName())
       return value;

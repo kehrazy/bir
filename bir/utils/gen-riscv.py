@@ -19,6 +19,7 @@ from riscv_opcodes.shared_utils import create_inst_dict
 
 BASES = ("rv32i", "rv32e", "rv64i", "rv64e")
 BASE_SOURCES = ("i", "m", "c", "zicond", "zifencei", "zilx", "zicsr")
+ATOMIC_SOURCES = ("a", "zacas", "zabha", "zabha_zacas", "zalasr", "zawrs")
 VECTOR_SOURCES = (
     "v",
     "zvbb",
@@ -31,10 +32,20 @@ VECTOR_SOURCES = (
     "zvksed",
     "zvksh",
 )
-GROUPS = ["VectorInteger", "VectorFP", "VectorMemory", "VectorCrypto", "VectorFixed"]
+GROUPS = [
+    "Atomic",
+    "VectorInteger",
+    "VectorFP",
+    "VectorMemory",
+    "VectorCrypto",
+    "VectorFixed",
+]
 EXTENSIONS = (
     *BASE_SOURCES[1:],
     *VECTOR_SOURCES,
+    *ATOMIC_SOURCES,
+    "zaamo",
+    "zalrsc",
     "zve32x",
     "zve64x",
     "zve32f",
@@ -123,6 +134,62 @@ class Operation:
         if self.destination:
             return self.destination.replace("{}", expr + ".getResult()")
         return expr
+
+
+SIZES = {"b": 8, "h": 16, "w": 32, "d": 64, "q": 128}
+
+
+def atomic_op(name, width):
+    """AMOs return the sign-extended original value, even for unsigned min/max."""
+    if name.startswith("wrs_"):
+        op = Operation(
+            "Atomic",
+            name,
+            "Wait for the reservation to be invalidated or for the implementation timeout.",
+        )
+        op.arg("reservation", REF, "arch.getReservation()", READ)
+        return op
+    action, suffix = name.split("_")
+    size = SIZES[action[-1] if suffix in ("aq", "rl") else suffix]
+    pair = size > width
+    op = Operation(
+        "Atomic",
+        name + ("_pair" if pair else ""),
+        "Perform one atomic access with the specified acquire and release ordering. "
+        "Narrow returned values are sign-extended to XLEN.",
+    )
+    effects = UPDATE
+    if action == "lr" or suffix == "aq":
+        effects = READ
+    elif action == "sc" or suffix == "rl":
+        effects = WRITE
+    op.arg(
+        "address",
+        f"RISCV_Memory<{size}>",
+        f"b.deref(b.getIntegerType({size}),x(rs1))",
+        effects,
+    )
+    if action in ("lr", "sc"):
+        op.arg(
+            "reservation",
+            REF,
+            "arch.getReservation()",
+            WRITE if action == "lr" else UPDATE,
+        )
+    kind = f"Bits<{size}>" if pair else X
+    if action == "amocas":
+        op.arg("expected", kind, "readPair(rd)" if pair else "x(rd)")
+    if action != "lr" and suffix != "aq":
+        op.arg("data", kind, "readPair(rs2)" if pair else "x(rs2)")
+    op.arg("acquire", "Bits<1>", "b.constant(b.getI1Type(),field(26,26))")
+    op.arg("release", "Bits<1>", "b.constant(b.getI1Type(),field(25,25))")
+    if suffix != "rl":
+        op.returns(
+            kind,
+            "pairType()" if pair else "word",
+            "writePair({})" if pair else "writeX({})",
+        )
+    return op
 
 
 def vector_op(name, record):
@@ -313,7 +380,8 @@ def generate(output, directory, bases, extensions):
     widths = {int(base[2:4]) for base in bases}
 
     def add(width, features, name, record, op=None):
-        opcodes.add(name.upper())
+        identifier = op.name if op else name
+        opcodes.add(identifier.upper())
         if width not in widths:
             return
         mask = int(record["mask"], 0)
@@ -325,10 +393,10 @@ def generate(output, directory, bases, extensions):
             fields = [f for f in fields if f not in ("rs1", "rd")]
         callback = ""
         if op:
-            operations[op.group][name] = op
+            operations[op.group][op.name] = op
             callback = f", &riscv::lift{op.group}"
         groups[width, features].append(
-            (name, mask, match, register_mask(fields), callback)
+            (name, mask, match, register_mask(fields), callback, identifier)
         )
 
     for width in (32, 64):
@@ -350,6 +418,26 @@ def generate(output, directory, bases, extensions):
                 elif source == "m" and name.startswith("mul"):
                     feature = "zmmul"
                 add(width, () if feature == "i" else (feature,), name, record)
+
+    for width in widths:
+        for source in ATOMIC_SOURCES:
+            for name, record in create_inst_dict(
+                [f"rv_{source}", f"rv{width}_{source}"]
+            ).items():
+                features = tuple(source.split("_"))
+                if source == "a":
+                    features = (
+                        ("zalrsc",) if name.startswith(("lr_", "sc_")) else ("zaamo",)
+                    )
+                if source not in extensions and not set(features).issubset(extensions):
+                    continue
+                op = atomic_op(name, width)
+                if op.name.endswith("_pair"):
+                    # Odd starting registers are reserved for double-XLEN CAS.
+                    record = dict(
+                        record, mask=hex(int(record["mask"], 0) | 1 << 7 | 1 << 20)
+                    )
+                add(width, features, name, record, op)
 
     zvkb = create_inst_dict(["rv_zvkn"]).keys()
     for source in VECTOR_SOURCES:
@@ -411,9 +499,9 @@ def generate(output, directory, bases, extensions):
                 )
                 print(f"  if ({test})", file=output)
             print("  {", file=output)
-            for name, mask, match, reserved, callback in sorted(entries):
+            for name, mask, match, reserved, callback, identifier in sorted(entries):
                 print(
-                    f'    add(Opcode::{name.upper()}, "{name.replace("_", ".")}", '
+                    f'    add(Opcode::{identifier.upper()}, "{name.replace("_", ".")}", '
                     f"{mask:#010x}, {match:#010x}, {reserved:#010x}{callback});",
                     file=output,
                 )

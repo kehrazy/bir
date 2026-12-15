@@ -1,0 +1,13 @@
+# RUN: %python -B %S/Inputs/encodings.py rv_a rv_zabha rv_zabha_zacas rv_zacas rv_zalasr rv_zawrs > %t.hex
+# RUN: bir-lift --arch=riscv --riscv-isa=rv32ia_zabha_zacas_zalasr_zawrs --show-inst --hex %t.hex > %t.bir
+# RUN: %python -B %S/Inputs/encodings.py --check rv_a rv_zabha rv_zabha_zacas rv_zacas rv_zalasr rv_zawrs < %t.bir | FileCheck %s --check-prefix=COUNT41
+# RUN: bir-opt --arch=riscv --riscv-isa=rv32ia_zabha_zacas_zalasr_zawrs --verify-roundtrip %t.bir -o /dev/null
+
+# COUNT41: verified 41 instructions
+
+# RUN: %python -B %S/Inputs/encodings.py rv_a rv_zabha rv_zabha_zacas rv_zacas rv_zalasr rv_zawrs rv64_a rv64_zalasr rv64_zacas > %t.hex
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64ia_zabha_zacas_zalasr_zawrs --show-inst --hex %t.hex > %t.bir
+# RUN: %python -B %S/Inputs/encodings.py --check rv_a rv_zabha rv_zabha_zacas rv_zacas rv_zalasr rv_zawrs rv64_a rv64_zalasr rv64_zacas < %t.bir | FileCheck %s --check-prefix=COUNT55
+# RUN: bir-opt --arch=riscv --riscv-isa=rv64ia_zabha_zacas_zalasr_zawrs --verify-roundtrip %t.bir -o /dev/null
+
+# COUNT55: verified 55 instructions

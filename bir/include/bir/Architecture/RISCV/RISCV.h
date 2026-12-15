@@ -46,6 +46,7 @@ public:
   Value getV(unsigned index) const { return vectorRegisters[index]; }
   /// Named control registers used by instruction semantics and Zicsr alike.
   Value getCSR(unsigned number) const;
+  Value getReservation() const { return reservation; }
   Value lookupInput(StringRef name) override;
 
   struct DecodedInstruction {
@@ -77,6 +78,7 @@ private:
   std::unique_ptr<Decoder> decoder;
   SmallVector<Value, 31> registers;
   SmallVector<Value, 0> fpRegisters, vectorRegisters;
+  Value reservation;
   SmallVector<std::pair<unsigned, Value>, 0> csrs;
 };
 } // namespace bir

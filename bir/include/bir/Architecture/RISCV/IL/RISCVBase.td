@@ -20,6 +20,10 @@ def RISCV : Dialect {
 def RISCV_XLen : Type<Or<[Bits<32>.predicate, Bits<64>.predicate]>,
                          "i32 or i64", "::bir::IntegerType">;
 
+class RISCV_Memory<int size> : Type<And<[BIR_Ref.predicate,
+    SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($_self)", Bits<size>.predicate>]>,
+    "reference to i" # size, "::bir::RefType">;
+
 def RISCV_FLen : Type<Or<[RISCV_XLen.predicate, Bits<128>.predicate]>,
                          "i32, i64 or i128", "::bir::IntegerType">;
 
