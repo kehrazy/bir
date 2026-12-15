@@ -6160,6 +6160,15 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_RDPKRU:
   case XED_ICLASS_WRPKRU:
     return liftProtectionKeys(inst.getIClass() == XED_ICLASS_WRPKRU);
+  case XED_ICLASS_RDRAND:
+  case XED_ICLASS_RDSEED: {
+    auto type = cast<IntegerType>(getStorage(operands.outputs[0]).getType());
+    if (inst.getIClass() == XED_ICLASS_RDRAND)
+      return writeOperand(0,
+                          b.create<x86::RDRAND>(type, b.getI1Type()).getWord());
+    return writeOperand(0,
+                        b.create<x86::RDSEED>(type, b.getI1Type()).getWord());
+  }
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));

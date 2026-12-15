@@ -267,6 +267,22 @@ static FailureOr<Value> materializeFlagBits(FlagWriteAttrInterface flags,
   });
 }
 
+bool x86::RandomFlagsAttr::supportsProducer(Instruction *producer) const {
+  return producer && isa<RDRAND, RDSEED>(producer);
+}
+
+FailureOr<Value> x86::RandomFlagsAttr::materializeCondition(
+    OpBuilder &builder, Instruction *producer, Attribute condition) const {
+  if (!canMaterialize(*this, builder, producer, condition))
+    return failure();
+  ImplicitLocOpBuilder b(producer->getLoc(), builder);
+  return buildCondition(b, condition, [&](Attribute flag) -> Value {
+    if (isa<CFAttr>(flag))
+      return producer->getResult(1);
+    return b.constant(b.getI1Type(), 0);
+  });
+}
+
 static bool isFlagWord(Instruction *producer) {
   return producer && producer->getNumResults() == 1 &&
          producer->getResult(0).getType() ==

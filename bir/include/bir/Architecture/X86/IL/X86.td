@@ -375,6 +375,39 @@ def X86_Port : X86_Op<"port", [NoMemoryEffect]> {
   let hasVerifier = 1;
 }
 
+def X86_RandomFlags : FlagWriteAttr<X86, "RandomFlags", "random_flags",
+    [X86_CF, X86_PF, X86_AF, X86_ZF, X86_SF, X86_OF]> {
+  let summary = "Copy the success bit into CF and clear the other status flags";
+}
+
+def X86_Word : Type<Or<[Bits<16>.predicate, Bits<32>.predicate,
+                        Bits<64>.predicate]>,
+                    "16-, 32- or 64-bit integer", "::bir::IntegerType">;
+
+class X86_RandomOp<string name> : X86_Op<name, [NoMemoryEffect, FlagsInterface]> {
+  let description = [{
+    Return a word and a success bit from a single request to the hardware
+    random source. When the source is empty the word is zero and CF clears.
+    A successful request can also return zero. Consumers must test the
+    success bit, and independent requests cannot be commoned.
+  }];
+  let results = (outs X86_Word:$word, Bits<1>:$available);
+  let assemblyFormat = "`:` type($word) attr-dict";
+  let extraClassDeclaration = [{
+    ::bir::FlagWriteAttrInterface getFlagsAttr() {
+      return RandomFlagsAttr::get(getContext());
+    }
+  }];
+}
+
+def X86_RDRAND : X86_RandomOp<"rdrand"> {
+  let summary = "Sample the hardware random number generator";
+}
+
+def X86_RDSEED : X86_RandomOp<"rdseed"> {
+  let summary = "Obtain seed material from the hardware entropy source";
+}
+
 def X86_CPUID : X86_Op<"cpuid", [NoMemoryEffect]> {
   let summary = "Query processor identification and feature information";
   let description = [{
