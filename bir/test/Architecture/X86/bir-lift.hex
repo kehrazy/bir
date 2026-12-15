@@ -5,7 +5,7 @@
 # The raw bytes 0x50 0x58 are push rax and pop rax.
 # RAW: "load"(rax)
 # RAW-SAME: loc(bytes<0x1000, 1>)
-# RAW: "store"(rax,
+# RAW: "parallel_store"(rsp, rax,
 # RAW-SAME: loc(bytes<0x1001, 1>)
 
 # The diagnostic points at the truncated second instruction.
