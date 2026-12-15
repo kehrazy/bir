@@ -5469,6 +5469,9 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_AESDECWIDE128KL:
   case XED_ICLASS_AESDECWIDE256KL:
     return liftHandleAES(/*decrypt=*/true);
+  case XED_ICLASS_XSTORE:
+  case XED_ICLASS_REP_XSTORE:
+    return liftPadLockRandom();
   case XED_ICLASS_CRC32:
     return liftCRC32();
   case XED_ICLASS_PCLMULQDQ:

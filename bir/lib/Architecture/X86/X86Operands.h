@@ -67,6 +67,11 @@ struct X86::Operands {
   FloatType conversionSource, conversionResult;
   unsigned vectorLength = 0;
   Value counter;
+  /// PadLock addresses its buffers through an implicit register bank
+  /// selected by the effective address size.
+  struct PadLockOperands {
+    Value ax, bx, cx, dx, si, di;
+  } padLock;
   /// Explicit selector and its cached linear base, when used in this mode.
   Value segment, segmentBase;
   Value mask;

@@ -1,0 +1,32 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s --check-prefix=LONG
+# RUN: bir-lift --mode=legacy32 --hex %s | bir-opt --arch=x86 --mode=legacy32 --verify-roundtrip | FileCheck %s --check-prefix=LEGACY
+
+# An empty XSTORE poll reports zero bytes without accessing ES:DI.
+# LONG: scf.if (trunc(load(cr4) u>> 9)
+# LONG-SAME: load(x86.msr(4363 : i32) : ref<i64>)) : i32 u>> 6
+# LONG-NEXT: parallel_store(edx, eax)
+# LONG-SAME: & -32
+# LONG-NEXT: if (x86.padlock_random(trunc(load(edx)) : i2)#1)
+# LONG-NEXT: if (trunc(load(edx)) : i2 == 0)
+# LONG-NEXT: [load(rdi)] : i64 = x86.padlock_random({{.*}})#0
+# LONG: [load(rdi)] : i32 = trunc(x86.padlock_random(
+# LONG: parallel_store(rdi, eax) = (load(rdi) + (8 u>>
+# LONG-SAME: & -32 | 8 u>>
+# LEGACY: [load(esbase) + load(edi)] : i64 = x86.padlock_random(
+0f a7 c0
+
+# REP retries the poll while bytes remain, even on an empty sample.
+# The final store can extend past the request. Saturate the count at zero.
+# LONG: while {
+# LONG-NEXT: condition(0 : i64 u< load(rcx))
+# LONG: if (x86.padlock_random(
+# LONG: parallel_store(rdi, rcx)
+# LONG-SAME: load(rcx) - minui(load(rcx),
+# LEGACY: condition(0 : i32 u< load(ecx))
+f3 0f a7 c0
+
+# LONG: condition(0 : i32 u< load(ecx))
+# LEGACY: condition(0 : i16 u< load(cx))
+# LEGACY: [load(esbase) + zext(load(di)) : i32] : i64
+# LEGACY: parallel_store(di, cx)
+67 f3 0f a7 c0

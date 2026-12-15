@@ -1518,6 +1518,19 @@ def X86_CryptWithHandle : X86_Op<"crypt_with_handle", [
   }];
 }
 
+def X86_PadLockRandom : X86_Op<"padlock_random", [NoMemoryEffect]> {
+  let summary = "Poll the PadLock random source";
+  let description = [{
+    Consume one full hardware buffer when available. The quality
+    selector chooses 8, 4, 2 or 1 random bytes respectively. Unused
+    high bits of the sample are zero. The availability bit belongs to
+    the same observation as the sample. Independent polls can differ.
+  }];
+  let arguments = (ins Bits<2>:$quality);
+  let results = (outs Bits<64>:$sample, Bits<1>:$available);
+  let assemblyFormat = "`(` $quality `)` attr-dict";
+}
+
 def X86_CPUID : X86_Op<"cpuid", [NoMemoryEffect]> {
   let summary = "Query processor identification and feature information";
   let description = [{

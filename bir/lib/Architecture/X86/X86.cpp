@@ -218,6 +218,8 @@ ControlFlow X86::DecodedInstruction::getControlFlow() const {
   case XED_ICLASS_ENCODEKEY256:
   case XED_ICLASS_LOADIWKEY:
   case XED_ICLASS_VMREAD:
+  case XED_ICLASS_XSTORE:
+  case XED_ICLASS_REP_XSTORE:
   case XED_ICLASS_SENDUIPI:
   case XED_ICLASS_ENQCMD:
   case XED_ICLASS_ENQCMDS:
@@ -796,6 +798,23 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
   vectorLength = xed_decoded_inst_vector_length_bits(xed);
   suppressExceptions = xed3_operand_get_sae(xed);
   auto category = xed_decoded_inst_get_category(xed);
+  if (category == XED_CATEGORY_VIA_PADLOCK) {
+    const X86 &arch = *inst.arch;
+    switch (xed_operand_values_get_effective_address_width(xed)) {
+    case 16:
+      padLock = {arch.ax, arch.bx, arch.cx, arch.dx, arch.si, arch.di};
+      break;
+    case 32:
+      padLock = {arch.eax, arch.ebx, arch.ecx, arch.edx, arch.esi, arch.edi};
+      break;
+    case 64:
+      padLock = {arch.rax, arch.rbx, arch.rcx, arch.rdx, arch.rsi, arch.rdi};
+      break;
+    default:
+      llvm_unreachable("invalid PadLock address size");
+    }
+    return success();
+  }
   threeDNow = category == XED_CATEGORY_3DNOW;
   x87 = category == XED_CATEGORY_X87_ALU || category == XED_CATEGORY_FCMOV;
   if (xed_decoded_inst_get_attribute(xed, XED_ATTRIBUTE_DEFAULT_FLAGS)) {
