@@ -3001,6 +3001,12 @@ static void collect(FormatElement *element,
                     SmallVectorImpl<VariableElement *> &variables) {
   TypeSwitch<FormatElement *>(element)
       .Case([&](VariableElement *var) { variables.emplace_back(var); })
+      .Case([&](TypeDirective *type) {
+        // Results appear only through their types. Operands already have
+        // their own variables in the clause.
+        if (auto *result = dyn_cast<ResultVariable>(type->getArg()))
+          variables.push_back(result);
+      })
       .Case([&](CustomDirective *ele) {
         for (FormatElement *arg : ele->getElements())
           collect(arg, variables);
@@ -4451,7 +4457,7 @@ LogicalResult OpFormatParser::verifyOIListParsingElement(FormatElement *element,
                 return emitError(
                     loc,
                     "only default-valued or optional properties can be used in "
-                    "an olist parsing group");
+                    "an oilist parsing group");
               return success();
             })
             // Only optional-like(i.e. variadic) operands can be within an

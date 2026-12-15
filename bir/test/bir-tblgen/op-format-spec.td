@@ -146,6 +146,18 @@ def OIListCustom : TestFormat_Op<[{
         | `nowait`
         | `reduction` custom<ReductionClause>($arg1, type($arg1))) attr-dict
 }], [AttrSizedOperandSegments]>, Arguments<(ins Optional<AnyType>:$arg0, Optional<AnyType>:$arg1)>;
+// CHECK-LABEL: OIListOptionalResult::print(
+// CHECK: if (false || getOut())
+def OIListOptionalResult : TestFormat_Op<[{
+  oilist(`to` type($out)) attr-dict
+}]>, Results<(outs Optional<AnyType>:$out)>;
+
+// CHECK-LABEL: OIListVariadicResults::print(
+// CHECK: if (false || getOut().size())
+def OIListVariadicResults : TestFormat_Op<[{
+  oilist(`to` type($out)) attr-dict
+}]>, Results<(outs Variadic<AnyType>:$out)>;
+
 // CHECK-LABEL: OIListWithSeparator::parse(
 // CHECK: parser.parseOptionalComma()
 // CHECK: "expected ',' between oilist clauses"
