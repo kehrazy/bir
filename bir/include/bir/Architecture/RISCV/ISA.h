@@ -30,7 +30,7 @@ public:
 
   unsigned getXLen() const { return xlen; }
   /// Physical register widths in bits. Zero denotes an absent register file.
-  unsigned getFLen() const;
+  unsigned getFLen() const { return flen; }
   unsigned getMinVLen() const;
   unsigned getNumRegisters() const {
     return hasExtension(Extension::E) ? 16 : 32;
@@ -42,6 +42,7 @@ public:
 
 private:
   unsigned xlen = 64;
+  unsigned flen = 0;
   SmallVector<Extension, 8> extensions = {Extension::I};
 };
 } // namespace bir::riscv

@@ -11,6 +11,56 @@
 using namespace bir;
 using namespace bir::riscv;
 
+/// Narrow floating-point writes fill the unused high bits with ones.
+/// Integer register variants sign-extend instead and use pairs on RV32D.
+Instruction *LifterBase::writeFP(unsigned index, Value bits) {
+  auto type = llvm::cast<IntegerType>(bits.getType());
+  unsigned flen = arch.getISA().getFLen();
+  if (!flen) {
+    if (type.getWidth() > word.getWidth())
+      return writePair(bits);
+    if (type != word)
+      bits = b.sext(word, bits);
+    return writeX(bits);
+  }
+  Value dest = arch.getF(index);
+  if (type != dest.getType()) {
+    auto upper = APInt::getHighBitsSet(flen, flen - type.getWidth());
+    bits = b.bitOr(b.zext(dest.getType(), bits),
+                   b.constant(b.getIntegerAttr(dest.getType(), upper)));
+  }
+  return b.store(dest, bits);
+}
+
+/// Raw moves and stores preserve non-boxed payloads. Computational
+/// instructions treat a malformed box as a canonical quiet NaN.
+Value LifterBase::readFP(unsigned index, unsigned size, bool raw, bool bf16) {
+  auto type = b.getIntegerType(size);
+  unsigned flen = arch.getISA().getFLen();
+  if (!flen) {
+    if (size > word.getWidth())
+      return readPair(index);
+    if (type == word)
+      return x(index);
+    return b.trunc(type, x(index));
+  }
+  Value storage = f(index);
+  if (flen == size)
+    return storage;
+  Value bits = b.trunc(type, storage);
+  if (raw)
+    return bits;
+  Value upper = b.lshr(storage, b.constant(storage.getType(), size));
+  auto ones = APInt::getLowBitsSet(flen, flen - size);
+  Value boxed =
+      b.eq(upper, b.constant(b.getIntegerAttr(storage.getType(), ones)));
+  uint64_t nan = size == 64   ? 0x7ff8000000000000ULL
+                 : size == 32 ? 0x7fc00000
+                 : bf16       ? 0x7fc0
+                              : 0x7e00;
+  return b.select(boxed, bits, b.constant(type, nan));
+}
+
 Instruction *LifterBase::transfer(unsigned size, bool store, bool integerPair) {
   unsigned base = rs1, reg = store ? rs2 : rd;
   int32_t offset;

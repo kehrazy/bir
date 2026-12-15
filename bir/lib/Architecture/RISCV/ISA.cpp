@@ -31,14 +31,6 @@ Version riscv::getVersion(Extension extension) {
   return getExtensionInfo(extension).version;
 }
 
-unsigned ISA::getFLen() const {
-  if (hasExtension(Extension::Q))
-    return 128;
-  if (hasExtension(Extension::D))
-    return 64;
-  return hasExtension(Extension::F) ? 32 : 0;
-}
-
 unsigned ISA::getMinVLen() const {
   unsigned bits = 0;
   for (Extension ext : extensions)
@@ -159,6 +151,12 @@ FailureOr<ISA> ISA::parse(Location loc, StringRef name,
   if (has(Extension::Zvl32b) && !has(Extension::Zve32x))
     return error() << "a minimum vector length requires a vector extension";
 
+  if (has(Extension::Q))
+    isa.flen = 128;
+  else if (has(Extension::D))
+    isa.flen = 64;
+  else if (has(Extension::F))
+    isa.flen = 32;
   isa.extensions.assign(extensions.begin(), extensions.end());
   llvm::sort(isa.extensions);
   return isa;
