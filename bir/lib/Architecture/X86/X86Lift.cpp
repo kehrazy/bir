@@ -3282,10 +3282,8 @@ Instruction *X86::Lifter::liftPrefetch(PrefetchKind kind, unsigned locality) {
 }
 
 /// VSIB uses signed indices and byte scales even for floating-point data.
-/// Apply address-size wrapping before adding the segment base.
 std::pair<Value, Value> X86::Lifter::getIndexedAddress() {
-  auto mem = operands.memory;
-  auto linear = inst.arch->getLinearAddressType();
+  const auto &mem = operands.memory;
   auto shape = mem.indexType.getShape();
   auto offsets = b.getVectorType(shape, mem.offsetType);
   Value indices = readVector(mem.index, mem.indexType);
@@ -3296,7 +3294,14 @@ std::pair<Value, Value> X86::Lifter::getIndexedAddress() {
     indices = b.trunc(offsets, indices);
   if (mem.scale > 1)
     indices = b.mul(indices, mem.scale);
+  return getIndexedAddress(indices);
+}
 
+/// Each byte offset already includes its index contribution. Apply
+/// address-size wrapping before adding the segment base.
+std::pair<Value, Value> X86::Lifter::getIndexedAddress(Value indices) {
+  auto mem = operands.memory;
+  auto linear = inst.arch->getLinearAddressType();
   mem.index = {};
   Value base;
   if (linear == mem.offsetType) {
@@ -3306,9 +3311,10 @@ std::pair<Value, Value> X86::Lifter::getIndexedAddress() {
                            : Value(b.constant(linear, 0));
     mem.segmentBase = {};
     Value start = mem.getAddress(b, mem.offsetType);
+    auto offsets = cast<VectorType>(indices.getType());
     Value addresses =
         b.add(b.create<vector::Broadcast>(offsets, start), indices);
-    indices = b.zext(b.getVectorType(shape, linear), addresses);
+    indices = b.zext(b.getVectorType(offsets.getShape(), linear), addresses);
   }
   return {b.deref(mem.elementType, base), indices};
 }

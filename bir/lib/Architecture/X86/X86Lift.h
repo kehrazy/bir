@@ -207,6 +207,7 @@ private:
   Instruction *liftCompact(bool expand);
   Instruction *liftIndexedMemory(bool gather);
   std::pair<Value, Value> getIndexedAddress();
+  std::pair<Value, Value> getIndexedAddress(Value indices);
   enum class PrefetchKind { Read, Write, Instruction, ReadShared };
   Instruction *liftPrefetch(PrefetchKind kind, unsigned locality);
   Instruction *liftInsert(unsigned width, unsigned count = 1);
