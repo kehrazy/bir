@@ -1,0 +1,32 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# A byte consumes just the low eight bits of the seed. Capture the eight
+# CRC-32C basis columns to check the reflected polynomial and lane order.
+# CHECK-LABEL: eax = (vector.reduction<xor>(select(bitcast(load([load(rax)] : i8)
+# CHECK-SAME: ^ trunc(load(eax)) : i8) : vector<8xi1>
+# CHECK-SAME: bitcast(-56556364098432075682926071230014070841204267515233514899979245690996925955325 : i256) : vector<8xi32>
+# CHECK-SAME: ^ load(eax) u>> 8
+# CHECK-NEXT: bitcast(load(cx) ^ trunc(load(eax)) : i16) : vector<16xi1>
+# CHECK-SAME: ^ load(eax) u>> 16
+f2 0f 38 f0 00
+66 f2 0f 38 f1 c1
+
+# Dword and qword updates consume the entire seed. A qword destination
+# receives a zero-extended 32-bit result.
+# CHECK-LABEL: ecx = (vector.reduction<xor>(select(bitcast(load(edx) ^ load(ecx)) : vector<32xi1>
+# CHECK-NEXT: rbx = zext((vector.reduction<xor>(select(bitcast(load([load(rdi)] : i64)
+# CHECK-SAME: ^ zext(trunc(load(rbx)) : i32) : i64) : vector<64xi1>
+# CHECK-SAME: : i32)) : i64
+f2 0f 38 f1 ca
+f2 48 0f 38 f1 1f
+
+# APX encodings from llvm/test/MC/X86/apx/crc32-intel.s.
+# CHECK: load(al) ^ trunc(trunc(load(rbx)) : i32) : i8
+# CHECK-SAME: trunc(load(rbx)) : i32 u>> 8) : i64
+# CHECK-NEXT: load(ax) ^ trunc(load(ebx)) : i16
+# CHECK-NEXT: load(eax) ^ load(ebx)
+# CHECK-NEXT: load(rax) ^ zext(trunc(load(rbx)) : i32) : i64
+62 f4 fc 08 f0 d8
+62 f4 7d 08 f1 d8
+62 f4 7c 08 f1 d8
+62 f4 fc 08 f1 d8

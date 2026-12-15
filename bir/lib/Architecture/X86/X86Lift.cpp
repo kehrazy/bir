@@ -14,6 +14,7 @@
 #include "bir/IR/InstructionGraphTraits.h"
 #include "llvm/ADT/DepthFirstIterator.h"
 #include "llvm/ADT/Sequence.h"
+#include "llvm/Support/CRC.h"
 #include "llvm/Support/MathExtras.h"
 #include <limits>
 #include <tuple>
@@ -1029,6 +1030,45 @@ Instruction *X86::Lifter::liftIntersect() {
   Value odd = getStorage(operands.outputs[1]);
   return b.parallelStore({even, odd}, {b.zext(even.getType(), first),
                                        b.zext(odd.getType(), second)});
+}
+
+Instruction *X86::Lifter::liftCRC32() {
+  Value seed = readOperand(0);
+  Type dest = seed.getType();
+  if (dest != b.getI32Type())
+    seed = b.trunc(b.getI32Type(), seed);
+  Value data = readOperand(1);
+  auto type = cast<IntegerType>(data.getType());
+  unsigned width = type.getWidth();
+
+  // The reflected CRC update is linear over GF(2). Compute one column
+  // per input bit with LLVM's CRC helper. XOR the selected columns so the
+  // tree stays shallow even for a full quadword update.
+  constexpr uint32_t polynomial = 0x82f63b78; // Reflected Castagnoli.
+  APInt columns(width * 32, 0);
+  for (unsigned i = 0; i < width; ++i) {
+    uint32_t column = llvm::calculateReflectedCRC32(0, uint64_t(1) << i,
+                                                    width / 8, polynomial);
+    columns.insertBits(column, i * 32, 32);
+  }
+  auto lanes = b.getVectorType({width}, b.getI32Type());
+  auto packed = b.getIntegerType(columns.getBitWidth());
+  Value basis = b.bitcast(lanes, b.constant(b.getIntegerAttr(packed, columns)));
+
+  Value carry = seed;
+  if (width < 32)
+    carry = b.trunc(type, seed);
+  else if (width > 32)
+    carry = b.zext(type, seed);
+  Value mask = b.bitcast(getMaskType(lanes), b.bitXor(data, carry));
+  Value terms = b.select(mask, basis, b.constant(lanes, 0));
+  Value crc = b.create<vector::Reduction>(vector::CombiningKind::XOR, terms);
+  // For sub-dword inputs the high seed bits bypass the polynomial.
+  if (width < 32)
+    crc = b.bitXor(crc, b.lshr(seed, b.constant(b.getI32Type(), width)));
+  if (dest != b.getI32Type())
+    crc = b.zext(dest, crc);
+  return writeOperand(0, crc);
 }
 
 /// Form all 64 partial products of each polynomial pair in parallel. Each
@@ -4557,6 +4597,8 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_PMULUDQ:
   case XED_ICLASS_VPMULUDQ:
     return liftEvenMultiply(/*isSigned=*/false);
+  case XED_ICLASS_CRC32:
+    return liftCRC32();
   case XED_ICLASS_PCLMULQDQ:
   case XED_ICLASS_VPCLMULQDQ:
     return liftCarrylessMultiply();
