@@ -23,7 +23,10 @@ X86::X86(BIRContext *context, x86::Mode mode, x86::Features features)
 #include "bir/Architecture/X86/X86Values.def"
 
   ftop = addValue("ftop", IntegerType::get(context, 3));
+  fc0 = addValue("fc0", IntegerType::get(context, 1));
   fc1 = addValue("fc1", IntegerType::get(context, 1));
+  fc2 = addValue("fc2", IntegerType::get(context, 1));
+  fc3 = addValue("fc3", IntegerType::get(context, 1));
   for (unsigned i = 0; i < std::size(st); ++i) {
     st[i] =
         addValue(("st" + llvm::Twine(i)).str(), FloatType::get(context, 80));
@@ -70,7 +73,10 @@ Value X86::lookupInput(StringRef name) {
 #define X86_VALUE(name, reg, width) .Case(#name, name)
 #include "bir/Architecture/X86/X86Values.def"
       .Case("ftop", ftop)
+      .Case("fc0", fc0)
       .Case("fc1", fc1)
+      .Case("fc2", fc2)
+      .Case("fc3", fc3)
       .Case("csbase", csbase)
       .Case("dsbase", dsbase)
       .Case("esbase", esbase)

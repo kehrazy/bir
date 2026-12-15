@@ -24,6 +24,7 @@ public:
 private:
   FailureOr<Instruction *> liftX87();
   Value readX87Operand(unsigned index);
+  Instruction *liftX87Compare(bool quiet, bool writeFlags);
   Instruction *liftX87Constant(StringRef spelling, bool nearestIsUpper = true);
   Value getStorage(Operands::Storage storage);
   Value getRoundingMode();

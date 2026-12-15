@@ -95,8 +95,8 @@ public:
   /// Segment bases that contribute to addresses outside 64-bit mode.
   Value csbase, dsbase, esbase, ssbase;
 
-  /// Aliases of the TOP and C1 fields in the x87 status word.
-  Value ftop, fc1;
+  /// Aliases of TOP and the four condition codes in the x87 status word.
+  Value ftop, fc0, fc1, fc2, fc3;
 
   /// Logical views of the x87 data and tag words. Slot i names physical
   /// register (TOP + i) mod 8. A parallel store resolves every slot using

@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "X86Lift.h"
+#include "bir/Dialect/SCF/IR/SCFOps.h"
 #include "bir/IR/BuiltinOps.h"
 
 using namespace bir;
@@ -115,6 +116,46 @@ Instruction *X86::Lifter::liftX87Constant(StringRef spelling,
   StackUpdate update(b, *inst.arch);
   update.push(result, b.constant(b.getI2Type(), 0));
   return update.commit();
+}
+
+Instruction *X86::Lifter::liftX87Compare(bool quiet, bool writeFlags) {
+  const X86 &arch = *inst.arch;
+  StackUpdate update(b, arch);
+  auto compare = [&](Value lhs, Value rhs, FlagWriteAttrInterface flags = {}) {
+    auto lt = b.lt(lhs, rhs, flags);
+    if (quiet)
+      lt->setAttr("x86.quiet", b.getUnitAttr());
+    return lt;
+  };
+  if (writeFlags) {
+    // Keep the flag producer before the stack update. After a pop a
+    // subsequent condition must not reread the operands at their new TOP.
+    return b.create<scf::ExecuteRegion>([&](OpBuilder &, Location) {
+      compare(readX87Operand(0), readX87Operand(1),
+              b.getAttr<x86::CompareFlagsAttr>());
+      update.clearC1();
+      update.commit(operands.x87Pops);
+    });
+  }
+
+  Value lhs = readX87Operand(0);
+  Value rhs;
+  if (inst.getIClass() == XED_ICLASS_FTST)
+    rhs = b.constant(b.getF80Type(), 0.0);
+  else
+    rhs = readX87Operand(1);
+  // C0 and C3 include the unordered case. C2 distinguishes it from both
+  // less-than and equality, just as PF does for FCOMI.
+  Value unordered =
+      b.bitOr(b.isFPClass(lhs, llvm::fcNan), b.isFPClass(rhs, llvm::fcNan));
+  auto equal = b.eq(lhs, rhs);
+  if (quiet)
+    equal->setAttr("x86.quiet", b.getUnitAttr());
+  update.set(arch.fc0, b.bitOr(compare(lhs, rhs), unordered));
+  update.clearC1();
+  update.set(arch.fc2, unordered);
+  update.set(arch.fc3, b.bitOr(equal, unordered));
+  return update.commit(operands.x87Pops);
 }
 
 FailureOr<Instruction *> X86::Lifter::liftX87() {
@@ -241,6 +282,23 @@ FailureOr<Instruction *> X86::Lifter::liftX87() {
     return moveIf(b.getAttr<x86::AboveAttr>());
   case XED_ICLASS_FCMOVNU:
     return moveIf(b.getAttr<x86::NoParityAttr>());
+  case XED_ICLASS_FTST:
+  case XED_ICLASS_FCOM:
+  case XED_ICLASS_FCOMP:
+  case XED_ICLASS_FCOMPP:
+  case XED_ICLASS_FICOM:
+  case XED_ICLASS_FICOMP:
+    return liftX87Compare(/*quiet=*/false, /*writeFlags=*/false);
+  case XED_ICLASS_FUCOM:
+  case XED_ICLASS_FUCOMP:
+  case XED_ICLASS_FUCOMPP:
+    return liftX87Compare(/*quiet=*/true, /*writeFlags=*/false);
+  case XED_ICLASS_FCOMI:
+  case XED_ICLASS_FCOMIP:
+    return liftX87Compare(/*quiet=*/false, /*writeFlags=*/true);
+  case XED_ICLASS_FUCOMI:
+  case XED_ICLASS_FUCOMIP:
+    return liftX87Compare(/*quiet=*/true, /*writeFlags=*/true);
   case XED_ICLASS_FFREE:
   case XED_ICLASS_FFREEP:
     update.free(getStorage(std::get<Operands::Storage>(operands.inputs[0])));
