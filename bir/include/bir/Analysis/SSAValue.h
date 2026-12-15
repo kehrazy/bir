@@ -85,7 +85,7 @@ public:
   static bool classof(SSAValue value) {
     return value.getImpl()->storageAndKind.getInt() == Impl::BlockArgument;
   }
-  CFGBlock *getOwner() const { return llvm::cast<CFGBlock *>(impl->owner); }
+  CFGBlock *getOwner() const;
   unsigned getArgNumber() const { return impl->number; }
 };
 

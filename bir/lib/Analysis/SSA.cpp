@@ -366,6 +366,10 @@ Instruction *SSAValue::getOwner() const {
   return access ? access->access.getOwner() : nullptr;
 }
 
+CFGBlock *SSABlockArgument::getOwner() const {
+  return llvm::cast<CFGBlock *>(impl->owner);
+}
+
 const SSAAccess &SSAOpResult::getAccess() const {
   return *llvm::cast<const SSAAccess *>(impl->owner);
 }
