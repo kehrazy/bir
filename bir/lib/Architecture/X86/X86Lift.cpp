@@ -79,7 +79,7 @@ private:
   Instruction *liftPermuteHalves();
   Instruction *liftBroadcast(unsigned sourceWidth = 0);
   Instruction *liftMultiplyAdd52(bool high);
-  Instruction *liftHighMultiply(bool isSigned, bool round);
+  Instruction *liftHighMultiply(bool isSigned, unsigned roundBits = 0);
   Instruction *liftEvenMultiply(bool isSigned);
   Instruction *liftSaturating(bool isSigned, bool subtract) {
     return writeSaturated(readOperand(0), readOperand(1), isSigned, subtract);
@@ -1116,7 +1116,7 @@ Instruction *X86::Lifter::liftMultiplyAdd52(bool high) {
   return writeOperand(0, b.add(acc, addend), acc);
 }
 
-Instruction *X86::Lifter::liftHighMultiply(bool isSigned, bool round) {
+Instruction *X86::Lifter::liftHighMultiply(bool isSigned, unsigned roundBits) {
   VectorType type = operands.vectorType;
   auto wide = b.getVectorType(type.getShape(), b.getI32Type());
   auto extend = [&](Value value) -> Value {
@@ -1125,10 +1125,11 @@ Instruction *X86::Lifter::liftHighMultiply(bool isSigned, bool round) {
     return b.zext(wide, value);
   };
   Value product = b.mul(extend(readOperand(0)), extend(readOperand(1)));
-  // PMULHRSW rounds a signed Q15 product before taking bits 30:15.
-  if (round)
-    product = b.add(product, 1 << 14);
-  Value high = b.lshr(product, b.constant(wide, round ? 15 : 16));
+  // PMULHRSW takes bits 30:15 of the rounded product. PMULHRW takes
+  // bits 31:16, so its rounding bias is twice as large.
+  if (roundBits)
+    product = b.add(product, 1 << (roundBits - 1));
+  Value high = b.lshr(product, b.constant(wide, roundBits ? roundBits : 16));
   return writeOperand(0, b.trunc(type, high));
 }
 
@@ -3402,6 +3403,7 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VDBPSADBW:
     return liftSumAbsoluteDifferences(SADKind::DoubleBlock);
   case XED_ICLASS_PAVGB:
+  case XED_ICLASS_PAVGUSB:
   case XED_ICLASS_PAVGW:
   case XED_ICLASS_VPAVGB:
   case XED_ICLASS_VPAVGW: {
@@ -3412,13 +3414,15 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   }
   case XED_ICLASS_PMULHW:
   case XED_ICLASS_VPMULHW:
-    return liftHighMultiply(/*isSigned=*/true, /*round=*/false);
+    return liftHighMultiply(/*isSigned=*/true);
   case XED_ICLASS_PMULHUW:
   case XED_ICLASS_VPMULHUW:
-    return liftHighMultiply(/*isSigned=*/false, /*round=*/false);
+    return liftHighMultiply(/*isSigned=*/false);
+  case XED_ICLASS_PMULHRW:
+    return liftHighMultiply(/*isSigned=*/true, /*roundBits=*/16);
   case XED_ICLASS_PMULHRSW:
   case XED_ICLASS_VPMULHRSW:
-    return liftHighMultiply(/*isSigned=*/true, /*round=*/true);
+    return liftHighMultiply(/*isSigned=*/true, /*roundBits=*/15);
   case XED_ICLASS_PMULDQ:
   case XED_ICLASS_VPMULDQ:
     return liftEvenMultiply(/*isSigned=*/true);
@@ -3474,6 +3478,12 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VALIGND:
   case XED_ICLASS_VALIGNQ:
     return liftAlign(/*bytes=*/false);
+  case XED_ICLASS_PSWAPD: {
+    Value source = readOperand(1);
+    return writeOperand(
+        0, b.create<vector::Shuffle>(source, b.constant(source.getType(), 0),
+                                     ArrayRef<int64_t>{1, 0}));
+  }
   case XED_ICLASS_PSHUFW:
   case XED_ICLASS_PSHUFD:
   case XED_ICLASS_VPSHUFD:
