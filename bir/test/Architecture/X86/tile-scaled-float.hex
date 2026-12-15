@@ -1,0 +1,40 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# Each FP8 pair chooses its own element type. Include the four products
+# of one dword in the exact sum before applying both E8M0 scales.
+# CHECK: tmm1 =
+# CHECK-SAME: vector<16x1x4xf8E5M2>
+# CHECK-SAME: vector<16x4xf8E5M2>
+# CHECK-SAME: [2] : vector<16x16xi128>
+# CHECK-SAME: - 254)
+62 f3 64 48 8d ca 0a
+
+# CHECK-NEXT: tmm1 =
+# CHECK-SAME: vector<16x1x4xf8E5M2>
+# CHECK-SAME: vector<16x4xf8E4M3FN>
+62 f3 67 48 8d ca 0a
+
+# CHECK-NEXT: tmm1 =
+# CHECK-SAME: vector<16x1x4xf8E4M3FN>
+# CHECK-SAME: vector<16x4xf8E5M2>
+62 f3 66 48 8d ca 0a
+
+# CHECK-NEXT: tmm1 =
+# CHECK-SAME: vector<16x1x4xf8E4M3FN>
+# CHECK-SAME: vector<16x4xf8E4M3FN>
+62 f3 65 48 8d ca 0a
+
+# Bit 6 selects the interpretation of both FP4 block scales.
+# CHECK-NEXT: tmm1 =
+# CHECK-SAME: ldexp((vector.multi_reduction<add>(
+# CHECK-SAME: vector<16x1x8xf4E2M1FN>
+# CHECK-SAME: vector<16x8xf4E2M1FN>
+# CHECK-SAME: [2] : vector<16x16xf32>
+# CHECK-SAME: - 254)
+62 f3 66 48 8c ca 0a
+
+# CHECK-NEXT: tmm1 =
+# CHECK-SAME: vector<16x1x8xf4E2M1FN>
+# CHECK-SAME: vector<16x16xf8E5M3FNU>
+# CHECK-SAME: vector<16x16xf8E5M3FNU>
+62 f3 66 48 8c ca 4a

@@ -38,6 +38,7 @@ private:
   Instruction *liftTileHalfProduct(FloatType element);
   Instruction *liftTileOuterProduct(FloatType element);
   Instruction *liftTileFP8Product(FloatType lhs, FloatType rhs);
+  Instruction *liftTileFP4Product();
   Instruction *liftTileZero();
   Value getTileField(Value config, unsigned byte, unsigned width);
   std::pair<Value, Value> getTileShape(Value config, Value tile);

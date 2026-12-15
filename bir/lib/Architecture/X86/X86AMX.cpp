@@ -510,6 +510,18 @@ static Value sumFP8Products(ImplicitLocOpBuilder &b, Value products,
 }
 
 Instruction *X86::Lifter::liftTileFP8Product(FloatType lhs, FloatType rhs) {
+  if (!isa<VectorType>(getInputStorage(1).getType())) {
+    Value a = extendTileFloats(b, readOperand(1), {16, 1, 4}, lhs);
+    Value c = extendTileFloats(b, readOperand(2), {16, 4}, rhs);
+    auto type = b.getVectorType({16, 16, 4}, b.getF32Type());
+    Value products = b.mul(b.create<vector::Broadcast>(type, a),
+                           b.create<vector::Broadcast>(type, c));
+    products.getOwner()->setAttr("x86.sae", b.getUnitAttr());
+    // Both scales are powers of two. Moving the binary point here
+    // leaves the significand of the rounded dot product unchanged.
+    return writeScaledTile(sumFP8Products(b, products, {2}), /*bias=*/0,
+                           /*allowE5M3=*/false);
+  }
   return liftTileMultiply([&](Value x, Value y, Value acc) -> Value {
     Value a = extendTileFloats(b, x, {16, 16, 1, 4}, lhs);
     Value c = extendTileFloats(b, y, {16, 16, 4}, rhs);
@@ -581,4 +593,21 @@ Instruction *X86::Lifter::writeScaledTile(Value dot, int bias, bool allowE5M3) {
                         b.bitcast(words, result));
   Value tile = getStorage(operands.outputs.front());
   return b.store(tile, b.bitcast(tile.getType(), bits));
+}
+
+/// Finite E2M1 values are multiples of 1/2 with magnitude at most six.
+/// The eight products and every partial sum are therefore exact in FP32.
+Instruction *X86::Lifter::liftTileFP4Product() {
+  auto element = b.getF4E2M1FNType();
+  Value lhs = extendTileFloats(b, readOperand(1), {16, 1, 8}, element);
+  Value rhs = extendTileFloats(b, readOperand(2), {16, 8}, element);
+  auto type = b.getVectorType({16, 16, 8}, b.getF32Type());
+  Value products = b.mul(b.create<vector::Broadcast>(type, lhs),
+                         b.create<vector::Broadcast>(type, rhs));
+  products.getOwner()->setAttr("x86.sae", b.getUnitAttr());
+  Value zero = b.constant(b.getVectorType({16, 16}, b.getF32Type()), 0.0);
+  Value dot = b.create<vector::MultiDimReduction>(
+      vector::CombiningKind::ADD, products, zero, ArrayRef<int64_t>{2});
+  dot.getOwner()->setAttr("x86.sae", b.getUnitAttr());
+  return writeScaledTile(dot, /*bias=*/0, /*allowE5M3=*/true);
 }
