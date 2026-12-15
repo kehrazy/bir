@@ -394,3 +394,42 @@ Instruction *X86::Lifter::liftSHA1Rounds() {
   }
   return writeOperand(0, packWords(b, stateD, stateC, stateB, stateA));
 }
+
+/// SHA-2 compression uses three rotates in each of the capital sigmas.
+static Value roundSigma(OpBuilder &b, Value x, unsigned r1, unsigned r2,
+                        unsigned r3) {
+  return xorThree(b, rotateRight(b, x, r1), rotateRight(b, x, r2),
+                  rotateRight(b, x, r3));
+}
+
+Instruction *X86::Lifter::liftSHA2Rounds() {
+  auto type = operands.vectorType;
+  bool wide = type.getElementType() == b.getI64Type();
+  Value cdgh = readOperand(0);
+  Value abef = readOperand(1);
+  Value wk = readOperand(2, b.getVectorType({2}, type.getElementType()));
+  Value stateA = getWord(b, abef, 3), stateB = getWord(b, abef, 2);
+  Value stateC = getWord(b, cdgh, 3), stateD = getWord(b, cdgh, 2);
+  Value stateE = getWord(b, abef, 1), stateF = getWord(b, abef, 0);
+  Value stateG = getWord(b, cdgh, 1), stateH = getWord(b, cdgh, 0);
+  for (unsigned i = 0; i != 2; ++i) {
+    Value s0 = wide ? roundSigma(b, stateA, 28, 34, 39)
+                    : roundSigma(b, stateA, 2, 13, 22);
+    Value s1 = wide ? roundSigma(b, stateE, 14, 18, 41)
+                    : roundSigma(b, stateE, 6, 11, 25);
+    Value ch = choose(b, stateE, stateF, stateG);
+    Value maj = majority(b, stateA, stateB, stateC);
+    Value t1 = b.add(b.add(stateH, getWord(b, wk, i)), b.add(s1, ch));
+    Value t2 = b.add(s0, maj);
+    stateH = stateG;
+    stateG = stateF;
+    stateF = stateE;
+    stateE = b.add(stateD, t1);
+    stateD = stateC;
+    stateC = stateB;
+    stateB = stateA;
+    stateA = b.add(t1, t2);
+  }
+  // The old ABEF register already holds the new CDGH.
+  return writeOperand(0, packWords(b, stateF, stateE, stateB, stateA));
+}

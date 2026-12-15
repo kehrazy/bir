@@ -158,6 +158,7 @@ private:
   Instruction *liftSHA1Schedule();
   Instruction *liftSHA2Schedule(bool first);
   Instruction *liftSHA1Rounds();
+  Instruction *liftSHA2Rounds();
   Instruction *liftCRC32();
   std::pair<Value, Value> broadcastRowsAndColumns(Value lhs, Value rhs);
   Instruction *liftConflict();

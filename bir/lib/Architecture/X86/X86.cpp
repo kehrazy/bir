@@ -618,6 +618,9 @@ static bool isImplicitDataOperand(const xed_decoded_inst_t *inst,
     return kind == XED_OPERAND_MEM0 || kind == XED_OPERAND_MEM1 || isGPR();
   }
   switch (xed_decoded_inst_get_iclass(inst)) {
+  case XED_ICLASS_SHA256RNDS2:
+    // The two W + K words come from the low half of XMM0.
+    return xed_operand_is_register(kind);
   case XED_ICLASS_LDS:
   case XED_ICLASS_LES:
   case XED_ICLASS_LFS:

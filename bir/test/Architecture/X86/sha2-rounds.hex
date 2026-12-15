@@ -1,0 +1,24 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# SHA256RNDS2 consumes W+K in the low two words of the implicit XMM0.
+# Check the rotate counts for both capital sigmas.
+# CHECK: xmm1 =
+# CHECK-SAME: trunc(load(xmm0)) : i64
+# CHECK-SAME: 6 : vector<1xi32>
+# CHECK-SAME: 11 : vector<1xi32>
+# CHECK-SAME: 25 : vector<1xi32>
+# CHECK-SAME: 2 : vector<1xi32>
+# CHECK-SAME: 13 : vector<1xi32>
+# CHECK-SAME: 22 : vector<1xi32>
+0f 38 cb ca
+
+# VSHA512RNDS2 reads both words of an explicit XMM operand.
+# CHECK-NEXT: ymm1 =
+# CHECK-SAME: bitcast(load(xmm3)) : vector<2xi64>
+# CHECK-SAME: 14 : vector<1xi64>
+# CHECK-SAME: 18 : vector<1xi64>
+# CHECK-SAME: 41 : vector<1xi64>
+# CHECK-SAME: 28 : vector<1xi64>
+# CHECK-SAME: 34 : vector<1xi64>
+# CHECK-SAME: 39 : vector<1xi64>
+c4 e2 6f cb cb
