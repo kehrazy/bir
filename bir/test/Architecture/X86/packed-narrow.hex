@@ -17,27 +17,49 @@
 62 f2 7e 09 30 c0  # VPMOVWB
 
 # Signed and unsigned narrowing clamp at different bounds.
-# CHECK: trunc(select(127 : vector<{{.*}}xi32> s< {{.*}}xi8>
+# CHECK: trunc(minsi(127 : vector<{{.*}}xi32>, {{.*}}xi8>
 62 f2 7e 49 21 c0  # VPMOVSDB
-# CHECK-NEXT: trunc(select(32767 : vector<{{.*}}xi32> s< {{.*}}xi16>
+# CHECK-NEXT: trunc(minsi(32767 : vector<{{.*}}xi32>, {{.*}}xi16>
 62 f2 7e 49 23 c0  # VPMOVSDW
-# CHECK-NEXT: trunc(select(127 : vector<{{.*}}xi64> s< {{.*}}xi8>
+# CHECK-NEXT: trunc(minsi(127 : vector<{{.*}}xi64>, {{.*}}xi8>
 62 f2 7e 49 22 c0  # VPMOVSQB
-# CHECK-NEXT: trunc(select(2147483647 : vector<{{.*}}xi64> s< {{.*}}xi32>
+# CHECK-NEXT: trunc(minsi(2147483647 : vector<{{.*}}xi64>, {{.*}}xi32>
 62 f2 7e 49 25 c0  # VPMOVSQD
-# CHECK-NEXT: trunc(select(32767 : vector<{{.*}}xi64> s< {{.*}}xi16>
+# CHECK-NEXT: trunc(minsi(32767 : vector<{{.*}}xi64>, {{.*}}xi16>
 62 f2 7e 49 24 c0  # VPMOVSQW
-# CHECK-NEXT: trunc(select(127 : vector<{{.*}}xi16> s< {{.*}}xi8>
+# CHECK-NEXT: trunc(minsi(127 : vector<{{.*}}xi16>, {{.*}}xi8>
 62 f2 7e 09 20 c0  # VPMOVSWB
-# CHECK-NEXT: trunc(select(255 : vector<{{.*}}xi32> u< {{.*}}xi8>
+# CHECK-NEXT: trunc(minui(255 : vector<{{.*}}xi32>, {{.*}}xi8>
 62 f2 7e 49 11 c0  # VPMOVUSDB
-# CHECK-NEXT: trunc(select(65535 : vector<{{.*}}xi32> u< {{.*}}xi16>
+# CHECK-NEXT: trunc(minui(65535 : vector<{{.*}}xi32>, {{.*}}xi16>
 62 f2 7e 49 13 c0  # VPMOVUSDW
-# CHECK-NEXT: trunc(select(255 : vector<{{.*}}xi64> u< {{.*}}xi8>
+# CHECK-NEXT: trunc(minui(255 : vector<{{.*}}xi64>, {{.*}}xi8>
 62 f2 7e 49 12 c0  # VPMOVUSQB
-# CHECK-NEXT: trunc(select(4294967295 : vector<{{.*}}xi64> u< {{.*}}xi32>
+# CHECK-NEXT: trunc(minui(4294967295 : vector<{{.*}}xi64>, {{.*}}xi32>
 62 f2 7e 49 15 c0  # VPMOVUSQD
-# CHECK-NEXT: trunc(select(65535 : vector<{{.*}}xi64> u< {{.*}}xi16>
+# CHECK-NEXT: trunc(minui(65535 : vector<{{.*}}xi64>, {{.*}}xi16>
 62 f2 7e 49 14 c0  # VPMOVUSQW
-# CHECK-NEXT: trunc(select(255 : vector<{{.*}}xi16> u< {{.*}}xi8>
+# CHECK-NEXT: trunc(minui(255 : vector<{{.*}}xi16>, {{.*}}xi8>
 62 f2 7e 09 10 c0  # VPMOVUSWB
+
+# Only the two narrowed bytes participate in the merge. Zero the rest.
+# CHECK: xmm24 = zext(bitcast(select(bitcast(trunc(load(k4)) : i2) : vector<2xi1>
+# CHECK-SAME: trunc(bitcast(load(xmm29)) : vector<2xi64>) : vector<2xi8>
+# CHECK-SAME: : i16) : i128
+62 02 7e 0c 32 e8
+
+# The memory forms mask four bytes after clamping in dword lanes.
+# CHECK: vector.maskedstore([load(rdi)] : vector<4xi8>, bitcast(trunc(load(k1)) : i4) : vector<4xi1>
+# CHECK-SAME: trunc(minui(255 : vector<4xi32>,
+62 f2 7e 09 11 0f
+
+# CHECK-NEXT: vector.maskedstore(
+# CHECK-SAME: trunc(minsi(127 : vector<4xi32>, maxsi(
+# CHECK-SAME: -128 : vector<4xi32>))) : vector<4xi8>
+62 f2 7e 09 21 0f
+
+# Symmetric saturation excludes -128.
+# CHECK-NEXT: vector.maskedstore(
+# CHECK-SAME: trunc(minsi(127 : vector<4xi32>, maxsi(
+# CHECK-SAME: -127 : vector<4xi32>))) : vector<4xi8>
+62 f2 7e 09 41 0f  # VPMOVSSDB

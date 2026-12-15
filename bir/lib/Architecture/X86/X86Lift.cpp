@@ -1480,13 +1480,14 @@ Instruction *X86::Lifter::liftMultiplyAdd(bool bytes) {
   return writeOperand(0, b.add(even, odd));
 }
 
-Value X86::Lifter::clampSigned(Value value, unsigned width) {
+Value X86::Lifter::clampSigned(Value value, unsigned width, bool symmetric) {
   auto element = cast<IntegerType>(getLiteralType(value.getType()));
   auto limit = [&](APInt bits) -> Value {
     auto wide = b.getIntegerAttr(element, bits.sext(element.getWidth()));
     return b.create<Constant>(value.getType(), wide);
   };
-  Value min = limit(APInt::getSignedMinValue(width));
+  // Symmetric narrowing reserves the most negative code point.
+  Value min = limit(APInt::getSignedMinValue(width) + symmetric);
   Value max = limit(APInt::getSignedMaxValue(width));
   return b.minsi(max, b.maxsi(value, min));
 }
@@ -1930,14 +1931,9 @@ Instruction *X86::Lifter::liftNarrow(unsigned from, unsigned to,
   Value value = readVector(source, wide);
   if (kind == NarrowKind::Unsigned) {
     Value max = b.constant(wide, (int64_t{1} << to) - 1);
-    value = b.select(b.ult(max, value), max, value);
+    value = b.minui(max, value);
   } else if (kind != NarrowKind::Truncate) {
-    int64_t limit = int64_t{1} << (to - 1);
-    Value min =
-        b.constant(wide, kind == NarrowKind::Symmetric ? 1 - limit : -limit);
-    Value max = b.constant(wide, limit - 1);
-    value = b.select(b.slt(value, min), min, value);
-    value = b.select(b.slt(max, value), max, value);
+    value = clampSigned(value, to, kind == NarrowKind::Symmetric);
   }
 
   operands.vectorType = narrow;

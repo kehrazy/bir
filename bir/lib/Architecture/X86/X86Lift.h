@@ -212,7 +212,7 @@ private:
   enum class MACLanes { All, Even, Odd, Pairs };
   Instruction *liftMultiplyAccumulate(unsigned width, MACLanes lanes,
                                       bool saturate);
-  Value clampSigned(Value value, unsigned width);
+  Value clampSigned(Value value, unsigned width, bool symmetric = false);
   Instruction *liftFloatDotProduct(FloatType element);
   enum class SADKind { Packed, Multiple, DoubleBlock };
   Instruction *liftSumAbsoluteDifferences(SADKind kind);
