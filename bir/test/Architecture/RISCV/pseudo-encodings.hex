@@ -1,0 +1,13 @@
+# RUN: %python -B %S/Inputs/encodings.py --pseudo rv32_i rv32_c > %t.hex
+# RUN: bir-lift --arch=riscv --riscv-isa=rv32ic --show-inst --hex %t.hex > %t.bir
+# RUN: %python -B %S/Inputs/encodings.py --check --pseudo rv32_i rv32_c < %t.bir | FileCheck %s --check-prefix=COUNT6
+# RUN: bir-opt --arch=riscv --riscv-isa=rv32ic --verify-roundtrip %t.bir -o /dev/null
+
+# COUNT6: verified 6 instructions
+
+# RUN: %python -B %S/Inputs/encodings.py --pseudo rv64_i rv64_zba rv_i rv_d rv_f rv_q rv_zcmop rv_zfh rv_zicsr rv_zimop unratified/rv_zilx > %t.hex
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64iqc_zba_zcmop_zfh_zimop_zilx0p1 --riscv-experimental-extensions --show-inst --hex %t.hex > %t.bir
+# RUN: %python -B %S/Inputs/encodings.py --check --pseudo rv64_i rv64_zba rv_i rv_d rv_f rv_q rv_zcmop rv_zfh rv_zicsr rv_zimop unratified/rv_zilx < %t.bir | FileCheck %s --check-prefix=COUNT100
+# RUN: bir-opt --arch=riscv --riscv-isa=rv64iqc_zba_zcmop_zfh_zimop_zilx0p1 --riscv-experimental-extensions --verify-roundtrip %t.bir -o /dev/null
+
+# COUNT100: verified 100 instructions
