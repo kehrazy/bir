@@ -229,18 +229,49 @@ Instruction *X86::Lifter::liftTileExtract() {
   Value config = b.load(inst.arch->tilecfg);
   auto [rows, bytes] = getTileShape(config, tile);
   Value index = getTileIndex();
-  auto type = b.getVectorType({64}, b.getI8Type());
+  auto kind = inst.getIClass();
+  bool convert = kind != XED_ICLASS_TILEMOVROW;
+  auto lanes = b.getVectorType({convert ? 16 : 64}, b.getI8Type());
+  auto type = convert ? b.getVectorType({16}, b.getI32Type()) : lanes;
   Value selected =
       b.create<vector::Broadcast>(b.getVectorType({1}, b.getI8Type()), index);
   Value row = b.create<vector::Shuffle>(
       b.load(tile), b.constant(tile.getType(), 0), selected);
+  // Conversions consume only complete dwords from the selected row.
+  if (convert)
+    bytes = b.lshr(bytes, b.constant(b.getI16Type(), 2));
   Value inRow =
-      b.ult(b.create<vector::Step>(type),
-            b.create<vector::Broadcast>(type, b.trunc(b.getI8Type(), bytes)));
+      b.ult(b.create<vector::Step>(lanes),
+            b.create<vector::Broadcast>(lanes, b.trunc(b.getI8Type(), bytes)));
   Value enabled =
       b.create<vector::Broadcast>(getMaskType(type), b.ult(index, rows));
   Value data = b.select(b.bitAnd(enabled, inRow), b.bitcast(type, row),
                         b.constant(type, 0));
+  if (convert) {
+    // Row conversions always round to nearest, ties to even. FP16
+    // retains subnormal outputs, whereas BF16 flushes them to zero.
+    auto fp = b.getVectorType({16}, b.getF32Type());
+    Value nearest = b.constant(b.getI2Type(), 0);
+    if (kind == XED_ICLASS_TCVTROWD2PS) {
+      data = b.sitofp(fp, data, nearest);
+      data.getOwner()->setAttr("x86.sae", b.getUnitAttr());
+    } else {
+      bool bf16 = kind == XED_ICLASS_TCVTROWPS2BF16H ||
+                  kind == XED_ICLASS_TCVTROWPS2BF16L;
+      auto half =
+          b.getVectorType({16}, bf16 ? b.getBF16Type() : b.getF16Type());
+      Value result = b.truncf(half, b.bitcast(fp, data), nearest);
+      result.getOwner()->setAttr("x86.sae", b.getUnitAttr());
+      if (bf16)
+        result.getOwner()->setAttr("x86.denormals",
+                                   b.getAttr<x86::PreserveSignAttr>());
+      data = b.zext(type,
+                    b.bitcast(b.getVectorType({16}, b.getI16Type()), result));
+      if (kind == XED_ICLASS_TCVTROWPS2BF16H ||
+          kind == XED_ICLASS_TCVTROWPS2PHH)
+        data = b.shl(data, b.constant(type, 16));
+    }
+  }
   Value dest = getStorage(operands.outputs.front());
   return b.parallelStore(
       {dest, inst.arch->tilecfg},

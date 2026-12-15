@@ -3456,6 +3456,12 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_TILEMOVROW:
     if (isa<VectorType>(getStorage(operands.outputs.front()).getType()))
       return liftTileInsert(/*column=*/false);
+    [[fallthrough]];
+  case XED_ICLASS_TCVTROWD2PS:
+  case XED_ICLASS_TCVTROWPS2BF16H:
+  case XED_ICLASS_TCVTROWPS2BF16L:
+  case XED_ICLASS_TCVTROWPS2PHH:
+  case XED_ICLASS_TCVTROWPS2PHL:
     return liftTileExtract();
   case XED_ICLASS_TILEZERO:
     return liftTileZero();
