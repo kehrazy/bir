@@ -15,6 +15,11 @@
 #include "bir/Tools/ArchitectureRegistry.h"
 #include "bir/Tools/bir-opt/BirOptMain.h"
 
+namespace bir {
+#define GEN_ARCH_PYTHON
+#include "bir/Architecture/Architectures.h.inc"
+} // namespace bir
+
 using namespace bir;
 
 namespace test {
@@ -26,13 +31,9 @@ LogicalResult checkUseLists(Block &);
 int main(int argc, char **argv) {
   registerX86Architecture();
   registerRISCVArchitecture();
-  ArchitectureRegistration<>("python", "Python bytecode",
-                             [](DialectRegistry &registry, Location,
-                                const mlir::EmptyPipelineOptions &) {
-                               registry.addArchitecture<Python>();
-                               return success();
-                             });
-  ArchitectureCLParser architecture("", "Available architectures");
+  registerPythonArchitecture();
+  ArchitectureCLParser architecture("arch",
+                                    "Architecture providing named inputs");
   auto configure = [&](DialectRegistry &registry,
                        Location loc) -> LogicalResult {
 #ifdef BIR_INCLUDE_TESTS
@@ -42,9 +43,6 @@ int main(int argc, char **argv) {
     registerVectorDialect(registry);
     registerX86Dialect(registry);
     registerPythonDialect(registry);
-    if (!architecture.contains("x86") &&
-        x86::getModeOption().getNumOccurrences())
-      return emitError(loc, "--mode requires --arch=x86");
     return architecture.addToRegistry(registry, loc);
   };
 #ifdef BIR_INCLUDE_TESTS

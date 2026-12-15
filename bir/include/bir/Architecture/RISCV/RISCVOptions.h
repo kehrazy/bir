@@ -14,24 +14,16 @@
 #include "bir/Tools/ArchitectureRegistry.h"
 
 namespace bir {
-namespace riscv {
-struct Options : mlir::PassPipelineOptions<Options> {
-  Option<std::string> isa{*this, "isa", llvm::cl::desc("RISC-V ISA string"),
-                          llvm::cl::init("rv64i")};
-};
-} // namespace riscv
+#define GEN_ARCH_RISCV
+#include "bir/Architecture/Architectures.h.inc"
 
-inline void registerRISCVArchitecture() {
-  ArchitectureRegistration<riscv::Options>(
-      "riscv", "RISC-V",
-      [](DialectRegistry &registry, Location loc,
-         const riscv::Options &options) -> LogicalResult {
-        auto isa = riscv::ISA::parse(loc, options.isa);
-        if (failed(isa))
-          return failure();
-        registry.addArchitecture<RISCV>(std::move(*isa));
-        return success();
-      });
+inline LogicalResult RISCVOptions::addToRegistry(DialectRegistry &registry,
+                                                 Location loc) const {
+  auto parsed = riscv::ISA::parse(loc, isa);
+  if (failed(parsed))
+    return failure();
+  registry.addArchitecture<RISCV>(std::move(*parsed));
+  return success();
 }
 } // namespace bir
 

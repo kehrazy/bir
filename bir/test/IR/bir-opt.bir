@@ -5,8 +5,8 @@
 // RUN: not bir-opt %s -o %t/missing.bir 2>&1 | FileCheck %s --check-prefix=OUTPUT
 // RUN: not bir-opt --verify-diagnostics %s 2>&1 | FileCheck %s --check-prefix=DIAG
 
-// ARCH: --mode requires --arch=x86
-// MODE: --arch=x86 requires --mode
+// ARCH: --x86-mode requires --arch=x86
+// MODE: --arch=x86 requires --x86-mode
 // SPLIT: split marker must have at least three characters
 // INPUT: cannot open input file '{{.*}}missing.bir'
 // OUTPUT: cannot open output file '{{.*}}missing.bir'

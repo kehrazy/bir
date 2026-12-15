@@ -1,5 +1,5 @@
-# RUN: bir-lift '--x86=mode=long64 microcode-update=true' --hex %s | bir-opt --x86=mode=long64 --verify-roundtrip | FileCheck %s --check-prefix=UPDATE
-# RUN: bir-lift '--x86=mode=long64 microcode-update=false' --hex %s | bir-opt --x86=mode=long64 --verify-roundtrip | FileCheck %s --check-prefix=QUERY
+# RUN: bir-lift --arch=x86 --x86-mode=long64 --x86-microcode-update --hex %s | bir-opt --arch=x86 --x86-mode=long64 --verify-roundtrip | FileCheck %s --check-prefix=UPDATE
+# RUN: bir-lift --arch=x86 --x86-mode=long64 --x86-microcode-update=false --hex %s | bir-opt --arch=x86 --x86-mode=long64 --verify-roundtrip | FileCheck %s --check-prefix=QUERY
 
 # UPDATE: x86.cpuid(load(eax), load(ecx)) signature x86.msr(139 : i32) : ref<i64>
 # QUERY: x86.cpuid(load(eax), load(ecx)){{$}}

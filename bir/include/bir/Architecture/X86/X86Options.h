@@ -25,44 +25,22 @@ inline llvm::cl::ValuesClass getModeValues() {
       clEnumValN(Mode::Real32, "real32", "32-bit real"),
       clEnumValN(Mode::Real16, "real16", "16-bit real"));
 }
-
-struct Options : mlir::PassPipelineOptions<Options> {
-  Option<Mode> mode{*this, "mode", llvm::cl::desc("X86 machine mode"),
-                    getModeValues()};
-  Option<bool> microcodeUpdate{
-      *this, "microcode-update",
-      llvm::cl::desc("CPUID may update IA32_BIOS_SIGN_ID"),
-      llvm::cl::init(true)};
-};
-
-/// Keep the original standalone mode option for existing command lines.
-inline llvm::cl::opt<Mode> &getModeOption() {
-  static llvm::cl::opt<Mode> mode("mode", llvm::cl::Hidden,
-                                  llvm::cl::desc("X86 machine mode"),
-                                  getModeValues());
-  return mode;
-}
 } // namespace bir::x86
 
 namespace bir {
-inline void registerX86Architecture() {
-  x86::getModeOption();
-  ArchitectureRegistration<x86::Options>(
-      "x86", "X86",
-      [](DialectRegistry &registry, Location loc,
-         const x86::Options &options) -> LogicalResult {
-        auto &mode = x86::getModeOption();
-        if (mode.getNumOccurrences() && options.mode.hasValue())
-          return emitError(loc, "X86 machine mode specified twice");
-        if (!mode.getNumOccurrences() && !options.mode.hasValue())
-          return emitError(loc, "--arch=x86 requires --mode");
-        x86::Features features;
-        features.microcodeUpdate = options.microcodeUpdate;
-        registry.addArchitecture<X86>(
-            options.mode.hasValue() ? options.mode.getValue() : mode.getValue(),
-            features);
-        return success();
-      });
+#define GEN_ARCH_X86
+#include "bir/Architecture/Architectures.h.inc"
+
+inline LogicalResult X86Options::addToRegistry(DialectRegistry &registry,
+                                               Location loc) const {
+  if (!mode.hasValue())
+    return emitError(loc, "--arch=x86 requires --x86-mode");
+  if (mode.getNumOccurrences() > 1)
+    return emitError(loc, "X86 machine mode specified twice");
+  x86::Features features;
+  features.microcodeUpdate = microcodeUpdate;
+  registry.addArchitecture<X86>(mode.getValue(), features);
+  return success();
 }
 } // namespace bir
 

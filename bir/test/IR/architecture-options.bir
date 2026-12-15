@@ -1,23 +1,20 @@
 // RUN: bir-opt --help | FileCheck %s
-// RUN: not bir-opt --riscv --mode=long64 %s 2>&1 | FileCheck %s --check-prefix=MODE
-// RUN: not bir-opt --x86=invalid=1 %s 2>&1 | FileCheck %s --check-prefix=INVALID
-// RUN: not bir-opt --march=python --riscv %s 2>&1 | FileCheck %s --check-prefix=MIXED
-// RUN: not bir-opt '--march=x86{mode=long64' %s 2>&1 | FileCheck %s --check-prefix=BRACE
-// RUN: bir-opt --python --verify-roundtrip %s | FileCheck %s --check-prefix=PYTHON
+// RUN: not bir-opt --arch=riscv --x86-mode=long64 %s 2>&1 | FileCheck %s --check-prefix=MODE
+// RUN: not bir-opt --riscv-isa=rv64imc --arch=python %s 2>&1 | FileCheck %s --check-prefix=ISA
+// RUN: not bir-opt --arch=x86 --x86-mode=bad %s 2>&1 | FileCheck %s --check-prefix=INVALID
+// RUN: bir-opt --arch=python --verify-roundtrip %s | FileCheck %s --check-prefix=PYTHON
 
-// CHECK: Available architectures
-// CHECK: --python
-// CHECK: --riscv
-// CHECK: --isa
-// CHECK: --x86
-// CHECK: --microcode-update
-// CHECK: --mode
+// CHECK: --arch=<value>
+// CHECK-NEXT: =python
+// CHECK-NEXT: =riscv
+// CHECK-NEXT: =x86
+// CHECK: --riscv-isa=<string>
+// CHECK: --x86-microcode-update
+// CHECK: --x86-mode=<value>
 
-// MODE: error: --mode requires --arch=x86
-// INVALID: error: invalid architecture options 'invalid=1'
-// INVALID-NEXT: note: {{.*}}no such option invalid
-// MIXED: error: --march cannot be combined with an architecture flag
-// BRACE: error: expected '}' after architecture options
+// MODE: error: --x86-mode requires --arch=x86
+// ISA: error: --riscv-isa requires --arch=riscv
+// INVALID: for the --x86-mode option: Cannot find option named 'bad'
 
 // PYTHON: a = b
 a = b

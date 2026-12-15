@@ -4,6 +4,7 @@ add_bir_tool(bir-lift
   bir-lift.cpp
 
   DEPENDS
+  BIRArchitectureIncGen
   BIRX86IncGen
   )
 

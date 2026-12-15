@@ -571,6 +571,7 @@ cc_library(
     hdrs = ["include/bir/Architecture/X86/X86Options.h"],
     includes = ["include"],
     deps = [
+        ":ArchitectureIncGen",
         ":ArchitectureRegistry",
         ":IR",
         ":X86Architecture",
@@ -584,6 +585,7 @@ cc_library(
     hdrs = ["include/bir/Architecture/RISCV/RISCVOptions.h"],
     includes = ["include"],
     deps = [
+        ":ArchitectureIncGen",
         ":ArchitectureRegistry",
         ":IR",
         ":RISCV",
@@ -610,6 +612,7 @@ cc_binary(
     srcs = ["tools/bir-opt/bir-opt.cpp"],
     local_defines = ["BIR_INCLUDE_TESTS"],
     deps = [
+        ":ArchitectureIncGen",
         ":ArchitectureRegistry",
         ":BirOptLib",
         ":IR",

@@ -11,65 +11,48 @@
 
 #include "bir/IR/Diagnostics.h"
 #include "mlir/Pass/PassOptions.h"
-#include "llvm/Support/raw_ostream.h"
 #include <functional>
 
 namespace bir {
 class DialectRegistry;
 
 using ArchitectureRegistryFunction =
-    std::function<LogicalResult(DialectRegistry &, Location, StringRef)>;
+    std::function<LogicalResult(DialectRegistry &, Location)>;
 
-/// Register a command-line spelling and a builder. The builder is invoked
-/// after parsing, before any input chunks are processed.
+/// The option group and its flags outlive command-line parsing. Each
+/// invocation of the builder captures a configuration for a new registry.
 void registerArchitecture(
     StringRef arg, StringRef description, ArchitectureRegistryFunction builder,
-    void (*optHandler)(
-        llvm::function_ref<void(const mlir::detail::PassOptions &)>));
+    const llvm::DenseMap<StringRef, llvm::cl::Option *> &flags);
 
-/// Register an architecture using the same options as a pass pipeline.
-/// Only the parsed configuration is captured by the dialect registry.
-template <typename Options = mlir::EmptyPipelineOptions>
+template <typename Options>
 struct ArchitectureRegistration {
-  ArchitectureRegistration(
-      StringRef arg, StringRef description,
-      std::function<LogicalResult(DialectRegistry &, Location, const Options &)>
-          builder) {
+  ArchitectureRegistration(StringRef arg, StringRef description) {
     registerArchitecture(
         arg, description,
-        [builder = std::move(builder)](DialectRegistry &registry, Location loc,
-                                       StringRef optionsStr) {
-          Options options;
-          std::string message;
-          llvm::raw_string_ostream os(message);
-          if (failed(options.parseFromString(optionsStr, os))) {
-            auto diag = emitError(loc, "invalid architecture options");
-            diag << " '" << optionsStr << "'";
-            if (!message.empty())
-              diag.attachNote() << StringRef(message).trim();
-            return failure();
-          }
-          return builder(registry, loc, options);
+        [this](DialectRegistry &registry, Location loc) {
+          return options.addToRegistry(registry, loc);
         },
-        [](llvm::function_ref<void(const mlir::detail::PassOptions &)>
-               handler) { handler(Options()); });
+        options.getOptions());
   }
+
+private:
+  Options options;
 };
 
 namespace detail {
 struct ArchitectureCLParserImpl;
 } // namespace detail
 
-/// Register a flag for each architecture, as PassPipelineCLParser does for
-/// passes. Construct this after registering the architectures for the tool.
+/// Populate the architecture selector from the registrations visible to
+/// this tool. Construct the parser after registering the architectures.
 class ArchitectureCLParser {
 public:
   ArchitectureCLParser(StringRef arg, StringRef description);
   ~ArchitectureCLParser();
 
-  bool hasAnyOccurrences() const;
-  bool contains(StringRef name) const;
-  LogicalResult addToRegistry(DialectRegistry &registry, Location loc) const;
+  LogicalResult addToRegistry(DialectRegistry &registry, Location loc,
+                              StringRef defaultArch = {}) const;
 
 private:
   std::unique_ptr<detail::ArchitectureCLParserImpl> impl;
