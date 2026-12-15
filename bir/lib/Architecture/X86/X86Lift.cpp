@@ -14,7 +14,6 @@
 #include "bir/IR/InstructionGraphTraits.h"
 #include "llvm/ADT/DepthFirstIterator.h"
 #include "llvm/ADT/Sequence.h"
-#include "llvm/Support/CRC.h"
 #include "llvm/Support/MathExtras.h"
 #include <limits>
 #include <tuple>
@@ -1057,74 +1056,6 @@ Instruction *X86::Lifter::liftIntersect() {
   Value odd = getStorage(operands.outputs[1]);
   return b.parallelStore({even, odd}, {b.zext(even.getType(), first),
                                        b.zext(odd.getType(), second)});
-}
-
-Instruction *X86::Lifter::liftCRC32() {
-  Value seed = readOperand(0);
-  Type dest = seed.getType();
-  if (dest != b.getI32Type())
-    seed = b.trunc(b.getI32Type(), seed);
-  Value data = readOperand(1);
-  auto type = cast<IntegerType>(data.getType());
-  unsigned width = type.getWidth();
-
-  // The reflected CRC update is linear over GF(2). Compute one column
-  // per input bit with LLVM's CRC helper. XOR the selected columns so the
-  // tree stays shallow even for a full quadword update.
-  constexpr uint32_t polynomial = 0x82f63b78; // Reflected Castagnoli.
-  APInt columns(width * 32, 0);
-  for (unsigned i = 0; i < width; ++i) {
-    uint32_t column = llvm::calculateReflectedCRC32(0, uint64_t(1) << i,
-                                                    width / 8, polynomial);
-    columns.insertBits(column, i * 32, 32);
-  }
-  auto lanes = b.getVectorType({width}, b.getI32Type());
-  auto packed = b.getIntegerType(columns.getBitWidth());
-  Value basis = b.bitcast(lanes, b.constant(b.getIntegerAttr(packed, columns)));
-
-  Value carry = seed;
-  if (width < 32)
-    carry = b.trunc(type, seed);
-  else if (width > 32)
-    carry = b.zext(type, seed);
-  Value mask = b.bitcast(getMaskType(lanes), b.bitXor(data, carry));
-  Value terms = b.select(mask, basis, b.constant(lanes, 0));
-  Value crc = b.create<vector::Reduction>(vector::CombiningKind::XOR, terms);
-  // For sub-dword inputs the high seed bits bypass the polynomial.
-  if (width < 32)
-    crc = b.bitXor(crc, b.lshr(seed, b.constant(b.getI32Type(), width)));
-  if (dest != b.getI32Type())
-    crc = b.zext(dest, crc);
-  return writeOperand(0, crc);
-}
-
-/// Form all 64 partial products of each polynomial pair in parallel. Each
-/// column is one independent 128-bit lane. XOR is bitwise, so a reduction
-/// over packed rows cannot carry into a neighboring column.
-Instruction *X86::Lifter::liftCarrylessMultiply() {
-  Value dest = getStorage(operands.outputs.front());
-  unsigned width = cast<IntegerType>(dest.getType()).getWidth();
-  unsigned lanes = width / 128;
-  auto words = b.getVectorType({lanes * 2}, b.getI64Type());
-  auto wide = b.getIntegerType(128);
-  auto row = b.getVectorType({lanes}, wide);
-  auto products = b.getVectorType({64, lanes}, wide);
-  unsigned control = *operands.getControlByte();
-  auto splat = [&](unsigned index, bool high) -> Value {
-    Value selected = selectFromPairs(readOperand(index, words), high);
-    return b.create<vector::Broadcast>(products, b.zext(row, selected));
-  };
-  Value lhs = splat(0, control & 1);
-  Value rhs = splat(1, control & 16);
-  Value steps = b.create<vector::Step>(b.getVectorType({64}, wide));
-  Value column = b.bitcast(b.getVectorType({64, 1}, wide), steps);
-  Value shift = b.create<vector::Broadcast>(products, column);
-  Value bit = b.trunc(getMaskType(products), b.lshr(rhs, shift));
-  Value partial = b.select(bit, b.shl(lhs, shift), b.constant(products, 0));
-  auto rows = b.getVectorType({64}, dest.getType());
-  Value result = b.create<vector::Reduction>(vector::CombiningKind::XOR,
-                                             b.bitcast(rows, partial));
-  return b.store(dest, result);
 }
 
 Value X86::Lifter::selectFromPairs(Value value, bool odd) {

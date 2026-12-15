@@ -450,6 +450,7 @@ cc_library(
     name = "X86",
     srcs = [
         "lib/Architecture/X86/X86.cpp",
+        "lib/Architecture/X86/X86Crypto.cpp",
         "lib/Architecture/X86/X86Lift.cpp",
         "lib/Architecture/X86/X86Lift.h",
         "lib/Architecture/X86/X86Operands.h",
