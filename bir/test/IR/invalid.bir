@@ -122,3 +122,18 @@ parallel_store(eax, al) = (load(ecx))
 
 // expected-error @+1 {{'parallel_store' op source #1 must have the destination element type}}
 parallel_store(eax, al) = (load(eax), load(ecx))
+
+// -----
+
+// expected-error @+1 {{'is_fpclass' op expected an i32 mask of floating-point classes}}
+is_fpclass(? : f64, 1024 : i32) : i1
+
+// -----
+
+// expected-error @+1 {{'is_fpclass' op expected an i32 mask of floating-point classes}}
+is_fpclass(? : f16, 1 : i16) : i1
+
+// -----
+
+// expected-error @+1 {{'is_fpclass' op expected one result bit per element}}
+is_fpclass(? : vector<4xf32>, 1 : i32) : i1

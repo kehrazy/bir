@@ -15,6 +15,7 @@
 #include "bir/IR/Instruction.h"
 #include "bir/IR/Location.h"
 #include "bir/Interfaces/FlagInterfaces.h"
+#include "llvm/ADT/FloatingPointMode.h"
 
 namespace bir {
 class AShr;
@@ -39,6 +40,7 @@ class FPToSI;
 class FPToUI;
 class FShl;
 class FShr;
+class IsFPClass;
 class Jump;
 class LShr;
 class Load;
@@ -288,6 +290,7 @@ public:
   DivUI divui(Value lhs, Value rhs);
   RemSI remsi(Value lhs, Value rhs);
   RemUI remui(Value lhs, Value rhs);
+  IsFPClass isFPClass(Value input, llvm::FPClassTest classes);
   Eq eq(Value lhs, Value rhs);
   Lt lt(Value lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
   SLt slt(Value lhs, Value rhs);

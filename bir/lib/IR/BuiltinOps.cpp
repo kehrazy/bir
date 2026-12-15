@@ -205,6 +205,18 @@ RemUI OpBuilder::remui(Value lhs, Value rhs) {
   return RemUI::create(*this, lhs, rhs);
 }
 
+LogicalResult IsFPClass::verify() {
+  auto bit = getBit();
+  if (cast<IntegerType>(bit.getType()).getWidth() != 32 ||
+      bit.getValue().ugt(llvm::fcAllFlags))
+    return emitOpError("expected an i32 mask of floating-point classes");
+  return success();
+}
+
+IsFPClass OpBuilder::isFPClass(Value input, llvm::FPClassTest classes) {
+  return IsFPClass::create(*this, input, classes);
+}
+
 Eq OpBuilder::eq(Value lhs, Value rhs) { return Eq::create(*this, lhs, rhs); }
 
 SLt OpBuilder::slt(Value lhs, Value rhs) {

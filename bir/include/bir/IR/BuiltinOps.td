@@ -412,6 +412,28 @@ def BIR_FMA : BIR_Op<"fma", [NoMemoryEffect,
   }];
 }
 
+def BIR_IsFPClass : BIR_Op<"is_fpclass", [NoMemoryEffect,
+    PredOpTrait<"expected one result bit per element",
+      CPred<"$result.getType() == ::bir::getMaskType($input.getType())">>]> {
+  let summary = "Test floating-point elements against a set of classes";
+  let description = [{
+    Return one bit per element, set when its representation belongs to any
+    of the classes selected by the mask. The mask uses llvm.is.fpclass bit
+    assignments. The test distinguishes the signs of zeros and the two
+    kinds of NaNs without raising floating-point exceptions.
+  }];
+  let arguments = (ins BIR_FloatLike:$input, BIR_IntegerAttr:$bit);
+  let results = (outs BitsLike:$result);
+  let builders = [
+    OpBuilder<(ins "::bir::Value":$input, "::llvm::FPClassTest":$classes), [{
+      build($_builder, $_state, ::bir::getMaskType(input.getType()), input,
+            $_builder.getI32IntegerAttr(classes));
+    }]>
+  ];
+  let assemblyFormat = "`(` $input `,` $bit `)` `:` type($result) attr-dict";
+  let hasVerifier = 1;
+}
+
 class BIR_Compare<string mnemonic, string symbol, list<Trait> traits = [],
                   Type dataType = BitsLike>
     : BIR_InfixOp<mnemonic, symbol, 3,
