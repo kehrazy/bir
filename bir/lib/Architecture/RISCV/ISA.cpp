@@ -147,6 +147,8 @@ FailureOr<ISA> ISA::parse(Location loc, StringRef name,
   if (isa.xlen != 32 && (has(Extension::Zcf) || has(Extension::Zilsd)))
     return error() << "'" << (has(Extension::Zcf) ? "zcf" : "zilsd")
                    << "' requires RV32";
+  if (has(Extension::Zcf) && has(Extension::Zclsd))
+    return error() << "'zcf' and 'zclsd' use overlapping encodings";
   if (has(Extension::Zcd))
     for (Extension ext : {Extension::Zcmp, Extension::Zcmt, Extension::Zclsd})
       if (has(ext))

@@ -513,6 +513,8 @@ string_list_flag(
 )
 
 RISCV_OP_GROUPS = [
+    "Float",
+    "FloatConvert",
     "ScalarCrypto",
     "Atomic",
     "VectorInteger",
@@ -576,6 +578,7 @@ cc_library(
         "lib/Architecture/RISCV/ISA.cpp",
         "lib/Architecture/RISCV/RISCV.cpp",
         "lib/Architecture/RISCV/RISCVDecoder.h",
+        "lib/Architecture/RISCV/RISCVExtension.cpp",
         "lib/Architecture/RISCV/RISCVExtension.h",
         "lib/Architecture/RISCV/RISCVLift.cpp",
         "lib/Architecture/RISCV/RISCVOperands.cpp",

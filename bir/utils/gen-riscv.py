@@ -19,6 +19,24 @@ from riscv_opcodes.shared_utils import create_inst_dict
 
 BASES = ("rv32i", "rv32e", "rv64i", "rv64e")
 BASE_SOURCES = ("i", "m", "c", "zicond", "zifencei", "zilx", "zicsr")
+FLOAT_SOURCES = (
+    "f",
+    "d",
+    "q",
+    "zfh",
+    "zfhmin",
+    "zfbfmin",
+    "f_zfa",
+    "d_zfa",
+    "q_zfa",
+    "zfh_zfa",
+    "d_zfhmin",
+    "q_zfhmin",
+    "c_f",
+    "c_d",
+    "zilsd",
+    "zclsd",
+)
 BIT_SOURCES = (
     "zba",
     "zbb",
@@ -48,6 +66,8 @@ VECTOR_SOURCES = (
     "zvksh",
 )
 GROUPS = [
+    "Float",
+    "FloatConvert",
     "ScalarCrypto",
     "Atomic",
     "VectorInteger",
@@ -61,6 +81,21 @@ EXTENSIONS = (
     *VECTOR_SOURCES,
     *ATOMIC_SOURCES,
     *BIT_SOURCES,
+    "f",
+    "d",
+    "q",
+    "zfa",
+    "zfh",
+    "zfhmin",
+    "zfbfmin",
+    "zcd",
+    "zcf",
+    "zilsd",
+    "zclsd",
+    "zfinx",
+    "zdinx",
+    "zhinx",
+    "zhinxmin",
     "b",
     "zk",
     "zkn",
@@ -158,6 +193,93 @@ class Operation:
 
 
 SIZES = {"b": 8, "h": 16, "w": 32, "d": 64, "q": 128}
+
+
+@dataclass
+class Expansion:
+    """An encoding that expands directly into shared IL."""
+
+    group: str
+    name: str
+    expression: str
+
+    def emit_ods(self, out):
+        pass
+
+    def build(self):
+        return self.expression
+
+
+FLOAT_SIZES = {"h": 16, "bf16": 16, "w": 32, "s": 32, "d": 64, "q": 128}
+FLOAT_CSR = {
+    "frflags": "csrrs",
+    "frrm": "csrrs",
+    "frcsr": "csrrs",
+    "fsflags": "csrrw",
+    "fsrm": "csrrw",
+    "fscsr": "csrrw",
+    "fsflagsi": "csrrwi",
+    "fsrmi": "csrrwi",
+}
+
+
+def float_op(name, record):
+    """Retain RISC-V rounding, accrued exceptions and the exact operand precision."""
+    fields = record["variable_fields"]
+    short = name.removeprefix("c_").removesuffix("sp")
+    if short in ("ld", "sd"):
+        return Expansion(
+            "Float", name + "_pair", f"transfer(64, {str(short == 'sd').lower()}, true)"
+        )
+    if short in ("flh", "flw", "fld", "flq", "fsh", "fsw", "fsd", "fsq"):
+        return Expansion(
+            "Float",
+            name,
+            f"transfer({SIZES[short[-1]]}, {str(short[1] == 's').lower()})",
+        )
+    parts = name.split("_")
+    group = (
+        "FloatConvert"
+        if name.startswith(("fcvt", "fmv", "fli", "fround", "fclass"))
+        else "Float"
+    )
+    op = Operation(
+        group,
+        name,
+        "Use the indicated precision on the unboxed bit patterns. Accrue exceptions in FFLAGS when supplied.",
+    )
+    if "fs1" in fields:
+        size = FLOAT_SIZES[parts[-1]]
+        options = (
+            ", true"
+            if name.startswith("fmv")
+            else ", false, true"
+            if parts[-1] == "bf16"
+            else ""
+        )
+        for field_name, index in (
+            ("fs1", "rs1"),
+            ("fs2", "rs2"),
+            ("fs3", "field(31,27)"),
+        ):
+            if field_name in fields:
+                op.arg(field_name, f"Bits<{size}>", f"readFP({index}, {size}{options})")
+    if name.startswith("fli_"):
+        op.arg("index", "BIR_IntegerAttr", "b.getI8IntegerAttr(rs1)")
+    elif "rs1" in fields:
+        op.arg("input", X, "x(rs1)")
+    if "rs2" in fields:
+        op.arg("upper", X, "x(rs2)")
+    if "rm" in fields:
+        op.arg("rounding", "Bits<3>", "rounding()")
+    if not name.startswith(("fmv", "fli", "fclass", "fsgnj")):
+        op.control("exceptions", 1, UPDATE)
+    if "fd" in fields:
+        size = FLOAT_SIZES[parts[1]]
+        op.returns(f"Bits<{size}>", f"b.getIntegerType({size})", "writeFP(rd, {})")
+    else:
+        op.returns(X, "word", "writeX({})")
+    return op
 
 
 def scalar_crypto_op(name, record):
@@ -374,10 +496,12 @@ def register_mask(fields):
     """RV32E and RV64E reserve the high bit of each full integer register."""
     mask = 0
     for operand in fields:
-        if not operand.startswith(("rd", "rs1", "rs2", "c_rs1", "c_rs2")):
+        if not operand.startswith(
+            ("rd", "rs1", "rs2", "rs3", "c_rs1", "c_rs2", "p_rd", "p_rs")
+        ):
             continue
-        high, low = arg_lut[operand]
-        if high - low == 4:
+        high, low = (31, 27) if operand == "rs3" else arg_lut[operand]
+        if high - low == 4 or (high - low == 3 and operand.endswith(("_e", "_p"))):
             mask |= 1 << high
     return mask
 
@@ -440,8 +564,8 @@ def generate(output, directory, bases, extensions):
     operations = defaultdict(dict)
     widths = {int(base[2:4]) for base in bases}
 
-    def add(width, features, name, record, op=None):
-        identifier = op.name if op else name
+    def add(width, features, name, record, op=None, alias=None):
+        identifier = op.name if op else (alias or name)
         opcodes.add(identifier.upper())
         if width not in widths:
             return
@@ -450,7 +574,7 @@ def generate(output, directory, bases, extensions):
         fields = record["variable_fields"]
         if name.startswith("fence"):
             fields = []
-        if name.startswith("vf"):
+        if name.startswith(("vf", "fli_")):
             fields = [f for f in fields if f not in ("rs1", "rd")]
         callback = ""
         if op:
@@ -479,6 +603,55 @@ def generate(output, directory, bases, extensions):
                 elif source == "m" and name.startswith("mul"):
                     feature = "zmmul"
                 add(width, () if feature == "i" else (feature,), name, record)
+
+    # Floating-point register and integer-register variants share the
+    # computational encodings. Moves and memory transfers require the F file.
+    inx = {"f": "zfinx", "d": "zdinx", "zfh": "zhinx", "zfhmin": "zhinxmin"}
+    for width in widths:
+        for source in FLOAT_SOURCES:
+            features = {"c_f": ("zcf",), "c_d": ("zcd",)}.get(
+                source, tuple(source.split("_"))
+            )
+            for name, record in create_inst_dict(
+                [f"rv_{source}", f"rv{width}_{source}"]
+            ).items():
+                if name in FLOAT_CSR:
+                    if source in extensions:
+                        add(width, features, name, record, alias=FLOAT_CSR[name])
+                    continue
+                op = float_op(name, record)
+                if set(features).issubset(extensions):
+                    add(width, features, name, record, op)
+                if isinstance(op, Expansion) or name.startswith("fmv"):
+                    continue
+                if not all(f in inx for f in features):
+                    continue
+                other = tuple(inx[f] for f in features)
+                if not set(other).issubset(extensions):
+                    continue
+                # Zdinx uses even/odd X-register pairs on RV32. Only
+                # double-precision operands require an even index.
+                fields = [
+                    f.replace("fs", "rs").replace("fd", "rd")
+                    for f in record["variable_fields"]
+                ]
+                mask = int(record["mask"], 0)
+                if width == 32:
+                    for original in record["variable_fields"]:
+                        if (
+                            original == "fd"
+                            and name.split("_")[1] == "d"
+                            or original.startswith("fs")
+                            and name.endswith("_d")
+                        ):
+                            mask |= 1 << arg_lut[original][1]
+                add(
+                    width,
+                    other,
+                    name,
+                    dict(record, mask=hex(mask), variable_fields=fields),
+                    op,
+                )
 
     for width in (32, 64):
         for source in BIT_SOURCES:
@@ -615,6 +788,15 @@ def main():
         else parse_set(parser, args.extensions, EXTENSIONS)
     )
     for umbrella, subsets in {
+        "q": ("d",),
+        "d": ("f",),
+        "zfh": ("zfhmin",),
+        "zfhmin": ("f",),
+        "zfa": ("f",),
+        "zdinx": ("zfinx",),
+        "zhinx": ("zhinxmin",),
+        "zhinxmin": ("zfinx",),
+        "zclsd": ("zilsd",),
         "b": ("zba", "zbb", "zbs"),
         "zk": ("zkn",),
         "zkn": ("zbkb", "zbkc", "zbkx", "zknd", "zkne", "zknh"),
