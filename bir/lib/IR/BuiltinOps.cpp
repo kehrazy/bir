@@ -345,6 +345,18 @@ Exp2 OpBuilder::exp2(Value input, Value roundingMode) {
   return Exp2::create(*this, input, roundingMode);
 }
 
+Exp2M1 OpBuilder::exp2m1(Value input, Value roundingMode) {
+  return Exp2M1::create(*this, input, roundingMode);
+}
+
+Log2 OpBuilder::log2(Value input, Value roundingMode) {
+  return Log2::create(*this, input, roundingMode);
+}
+
+Log2P1 OpBuilder::log2p1(Value input, Value roundingMode) {
+  return Log2P1::create(*this, input, roundingMode);
+}
+
 Rsqrt OpBuilder::rsqrt(Value input, Value roundingMode) {
   return Rsqrt::create(*this, input, roundingMode);
 }

@@ -501,6 +501,18 @@ def BIR_Exp2 : BIR_UnaryFloatOp<"exp2"> {
   let summary = "Raise two to the power of each floating-point element";
 }
 
+def BIR_Exp2M1 : BIR_UnaryFloatOp<"exp2m1"> {
+  let summary = "Compute two to the power x minus one without intermediate rounding";
+}
+
+def BIR_Log2 : BIR_UnaryFloatOp<"log2"> {
+  let summary = "Compute the base-two logarithm";
+}
+
+def BIR_Log2P1 : BIR_UnaryFloatOp<"log2p1"> {
+  let summary = "Compute log2(1 + x) without rounding the sum first";
+}
+
 def BIR_Rsqrt : BIR_UnaryFloatOp<"rsqrt"> {
   let summary = "Compute the reciprocal square root of each element";
   let description = [{
