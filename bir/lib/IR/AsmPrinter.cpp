@@ -508,7 +508,7 @@ void OpAsmPrinter::printOptionalAttrDictWithKeyword(
 
 /// An empty flag group or a flag from a different architecture needs the
 /// explicit, typed spelling to survive a round trip.
-static bool printFlagLists(raw_ostream &os, FlagWriteAttrInterface flags) {
+static bool canPrintFlagLists(FlagWriteAttrInterface flags) {
   auto read = flags.getReadFlags();
   auto written = flags.getWrittenFlags();
   auto undefined = flags.getUndefinedFlags();
@@ -518,6 +518,10 @@ static bool printFlagLists(raw_ostream &os, FlagWriteAttrInterface flags) {
     for (Attribute bit : list)
       if (flags.getFlagName(bit).empty())
         return false;
+  return true;
+}
+
+static void printFlagLists(raw_ostream &os, FlagWriteAttrInterface flags) {
   llvm::ListSeparator sep;
   auto print = [&](StringRef name, ArrayRef<Attribute> bits) {
     if (bits.empty())
@@ -527,12 +531,11 @@ static bool printFlagLists(raw_ostream &os, FlagWriteAttrInterface flags) {
                           [&](Attribute bit) { os << flags.getFlagName(bit); });
     os << ']';
   };
-  print("read", read);
-  print("written", written);
-  print("undefined", undefined);
+  print("read", flags.getReadFlags());
+  print("written", flags.getWrittenFlags());
+  print("undefined", flags.getUndefinedFlags());
   if (flags.isConditional())
     os << sep << "conditional";
-  return true;
 }
 
 void OpAsmPrinter::printOptionalAttrDict(ArrayRef<NamedAttribute> attrs,
@@ -544,21 +547,29 @@ void OpAsmPrinter::printOptionalAttrDict(ArrayRef<NamedAttribute> attrs,
   if (toPrint.empty())
     return;
   auto &os = getStream();
-  os << " {";
   auto reserved = [](StringRef name) {
     return name == "read" || name == "written" || name == "undefined" ||
            name == "conditional";
   };
-  bool canExpand =
-      printFlagNames && llvm::none_of(toPrint, [&](NamedAttribute attr) {
-        return reserved(attr.getName().getValue());
-      });
+  FlagWriteAttrInterface flags;
+  if (printFlagNames) {
+    for (NamedAttribute attr : toPrint) {
+      StringRef name = attr.getName().getValue();
+      if (reserved(name)) {
+        flags = {};
+        break;
+      }
+      if (name == "flags")
+        flags = dyn_cast<FlagWriteAttrInterface>(attr.getValue());
+    }
+    if (flags && !canPrintFlagLists(flags))
+      flags = {};
+  }
+  os << (flags ? " { " : " {");
   llvm::interleaveComma(toPrint, os, [&](NamedAttribute attr) {
     StringRef name = attr.getName().getValue();
-    if (canExpand && name == "flags")
-      if (auto effects = dyn_cast<FlagWriteAttrInterface>(attr.getValue()))
-        if (printFlagLists(os, effects))
-          return;
+    if (flags && name == "flags")
+      return printFlagLists(os, flags);
     if (printFlagNames && reserved(name))
       printString(name);
     else
@@ -568,7 +579,7 @@ void OpAsmPrinter::printOptionalAttrDict(ArrayRef<NamedAttribute> attrs,
       printAttribute(attr.getValue());
     }
   });
-  os << '}';
+  os << (flags ? " }" : "}");
 }
 
 void OpAsmPrinter::printFunctionalOp(Instruction *op) {

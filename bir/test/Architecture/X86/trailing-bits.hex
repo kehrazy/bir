@@ -2,14 +2,14 @@
 
 # BLSI takes carry from negation. BLSR takes it from decrement.
 # CHECK-LABEL: eax = (load(ebx) &
-# CHECK-SAME: 0 - load(ebx) {written = [cf]}
+# CHECK-SAME: 0 - load(ebx) { written = [cf] }
 # CHECK-NEXT: cl = zext(0 : i32 u< load(ebx))
 c4 e2 78 f3 db
 0f 92 c1
 
 # SETBE needs both CF from the decrement and ZF from the intersection.
 # CHECK-LABEL: rcx = (load(rdx) &
-# CHECK-SAME: load(rdx) - 1 {written = [cf]}
+# CHECK-SAME: load(rdx) - 1 { written = [cf] }
 # CHECK-NEXT: cl = zext(load(rdx) u< 1 |
 # CHECK-SAME: == 0
 c4 e2 f0 f3 ca

@@ -2,7 +2,7 @@
 
 # RCL takes CF as bit 8. The next branch reads bit 8 of the wide result.
 # CHECK: al = trunc((fshl(zext(trunc(load(rflags)) : i1) : i9 << 8
-# CHECK-SAME: {read = [cf], written = [cf, of]})) : i8
+# CHECK-SAME: { read = [cf], written = [cf, of] })) : i8
 # CHECK: scf.if ((fshl(
 # CHECK-SAME: ) s< 0)
 d0 d0
@@ -15,14 +15,14 @@ c0 d8 20
 72 00
 
 # OF records a sign change for a one-bit rotate.
-# CHECK: al = (fshr(load(al), load(al), 1 : i8) {written = [cf, of]})
+# CHECK: al = (fshr(load(al), load(al), 1 : i8) { written = [cf, of] })
 # CHECK: scf.if ((load(al) ^ (fshr(
 # CHECK-SAME: ) s< 0)
 d0 c8
 70 00
 
 # A full turn still updates CF from the low bit of the result.
-# CHECK: al = (fshl(load(al), load(al), 8 : i8) {written = [cf, of], undefined = [of]})
+# CHECK: al = (fshl(load(al), load(al), 8 : i8) { written = [cf, of], undefined = [of] })
 # CHECK: scf.if (trunc((fshl(
 c0 c0 08
 72 00
@@ -31,7 +31,7 @@ c0 c0 08
 # CHECK: ebx = (fshl(
 # CHECK: rdx = trunc((fshr(zext(trunc((fshl(load(ebx)
 # CHECK-SAME: : i65 << 64
-# CHECK-SAME: {read = [cf], written = [cf, of], undefined = [of], conditional}
+# CHECK-SAME: { read = [cf], written = [cf, of], undefined = [of], conditional }
 # CHECK: scf.if (select(zext(zext(load(cl)) : i64 & 63) : i65 == 0, trunc((fshl(
 # CHECK-SAME: , (fshr(
 # CHECK-SAME: ) s< 0)

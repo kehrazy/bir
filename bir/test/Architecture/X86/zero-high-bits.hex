@@ -2,7 +2,7 @@
 
 # BZHI uses the whole low byte. Shifting by the word width gives zero,
 # so the mask calculation borrows for every out-of-range index.
-# CHECK-LABEL: eax = (load(edx) & ((1 << (load(ecx) & 255)) - 1 {written = [cf]}
+# CHECK-LABEL: eax = (load(edx) & ((1 << (load(ecx) & 255)) - 1 { written = [cf] }
 # CHECK-NEXT: al = zext(1 : i32 << (load(ecx) & 255) u< 1)
 c4 e2 70 f5 c2
 0f 92 c0

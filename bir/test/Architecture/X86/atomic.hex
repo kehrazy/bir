@@ -22,8 +22,8 @@ f0 09 08
 f0 31 08
 
 # INC and DEC preserve CF.
-# CHECK: + 1 {written = [pf, af, zf, sf, of]}) {x86.ordering = #x86.locked}
-# CHECK: - 1 {written = [pf, af, zf, sf, of]}) {x86.ordering = #x86.locked}
+# CHECK: + 1 { written = [pf, af, zf, sf, of] }) {x86.ordering = #x86.locked}
+# CHECK: - 1 { written = [pf, af, zf, sf, of] }) {x86.ordering = #x86.locked}
 # CHECK: ^ -1 {x86.ordering = #x86.locked}
 # CHECK: 0 - load([load(rax)] : i32)
 # CHECK-SAME: #x86.locked
