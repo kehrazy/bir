@@ -8,10 +8,19 @@
 
 #include "bir/IR/BuiltinOps.h"
 
+using namespace bir;
+
+static ParseResult parseLocalityHint(OpAsmParser &parser, IntegerAttr &hint) {
+  return parser.parseAttribute(hint, parser.getBuilder().getI32Type());
+}
+
+static void printLocalityHint(OpAsmPrinter &printer, Instruction *,
+                              IntegerAttr hint) {
+  printer.printAttributeWithoutType(hint);
+}
+
 #define GET_OP_CLASSES
 #include "bir/IR/BuiltinOps.cpp.inc"
-
-using namespace bir;
 
 ParseResult Unknown::parse(OpAsmParser &parser, InstructionState &result) {
   if (parser.parseQuestion())
@@ -97,6 +106,19 @@ void Store::print(OpAsmPrinter &printer) {
   printer.printOperand(getSource(),
                        getElementTypeOrSelf(getDestination().getType()));
   printer.printOptionalAttrDict(getInstruction()->getAttrs());
+}
+
+LogicalResult Prefetch::verify() {
+  const APInt &hint = getLocalityHint().getValue();
+  if (hint.getBitWidth() != 32 || hint.ugt(3))
+    return emitOpError("expected an i32 locality hint between 0 and 3");
+  if (static_cast<bool>(getIndices()) != static_cast<bool>(getMask()))
+    return emitOpError("expected indices and mask together");
+  if (getIndices() &&
+      (!isBitsLike(getIndices().getType()) ||
+       getMaskType(getIndices().getType()) != getMask().getType()))
+    return emitOpError("expected one integer byte offset per mask bit");
+  return success();
 }
 
 LogicalResult ParallelStore::verify() {

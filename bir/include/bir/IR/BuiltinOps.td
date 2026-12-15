@@ -91,6 +91,28 @@ def BIR_Store : BIR_Expression<"store", [
                        AnyValue:$source);
 }
 
+def BIR_Prefetch : BIR_Op<"prefetch", [AttrSizedOperandSegments]> {
+  let summary = "Hint that the selected addresses will be used soon";
+  let description = [{
+    As in memref.prefetch, locality ranges from 0 (no temporal reuse)
+    to 3 (high temporal reuse). The access kind describes the future use.
+    A write hint does not modify the contents of the referenced storage.
+    With indices and a mask, issue one hint per active lane using signed
+    byte offsets from the base, as in vector.gather and vector.scatter.
+  }];
+  let arguments = (ins Arg<BIR_Ref, "prefetch address", [MemRead]>:$base,
+                       Optional<BIR_Vector>:$indices, Optional<BIR_Vector>:$mask,
+                       BIR_UnitAttr:$isWrite, BIR_IntegerAttr:$localityHint,
+                       BIR_UnitAttr:$isDataCache);
+  let assemblyFormat = [{
+    `(` $base (`,` $indices^ `,` $mask)? `)` `,`
+    (`write` $isWrite^) : (`read`)? `,` `locality` `<`
+    custom<LocalityHint>($localityHint) `>` `,`
+    (`data` $isDataCache^) : (`instr`)? attr-dict
+  }];
+  let hasVerifier = 1;
+}
+
 def BIR_ParallelStore : BIR_Op<"parallel_store", [AttrSizedOperandSegments]> {
   let summary = "Assign several locations using the same incoming state";
   let description = [{
