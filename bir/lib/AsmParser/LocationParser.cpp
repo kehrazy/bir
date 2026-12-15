@@ -37,11 +37,13 @@ ParseResult Parser::parseLocation(Attribute &attr) {
 ParseResult Parser::parseLocationInstance(LocationAttr &loc) {
   // Handle aliases.
   if (getToken().is(Token::hash_identifier)) {
+    SMLoc start = getToken().getLoc();
     Attribute locAttr = parseExtendedAttr(Type());
     if (!locAttr)
       return failure();
     if (!(loc = dyn_cast<LocationAttr>(locAttr)))
-      return emitError("expected location attribute, but got") << locAttr;
+      return emitError(start) << "expected location, but found '" << locAttr
+                              << "'";
     return success();
   }
 
