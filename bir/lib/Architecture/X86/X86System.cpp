@@ -1262,3 +1262,38 @@ void X86::Lifter::postUserInterrupt(Value target, Value descriptor) {
   });
   post->setAttr("x86.ordering", b.getAttr<x86::LockedAttr>());
 }
+
+Instruction *X86::Lifter::liftVMCSPointer() {
+  const X86 &arch = *inst.arch;
+  auto word = b.getI64Type();
+  Value current = b.load(arch.vmcs);
+  if (inst.getIClass() == XED_ICLASS_VMPTRST) {
+    // An invalid current pointer is a valid result of VMPTRST.
+    Value dest = getStorage(operands.outputs.front());
+    return b.parallelStore(
+        {dest, arch.rflags},
+        {current, mergeArithmeticFlags(b.constant(word, 0))});
+  }
+  auto status = b.getI2Type();
+  Value next;
+  switch (inst.getIClass()) {
+  case XED_ICLASS_VMCLEAR:
+    next = b.create<x86::ClearVMCS>(status, word, current, readOperand(0))
+               .getNext();
+    break;
+  case XED_ICLASS_VMPTRLD:
+    next = b.create<x86::LoadVMCS>(status, word, current, readOperand(0))
+               .getNext();
+    break;
+  case XED_ICLASS_VMXON:
+    next = b.create<x86::EnterVMX>(status, word, current, readOperand(0))
+               .getNext();
+    break;
+  case XED_ICLASS_VMXOFF:
+    next = b.create<x86::LeaveVMX>(status, word, current).getNext();
+    break;
+  default:
+    llvm_unreachable("unexpected VMCS pointer operation");
+  }
+  return b.store(arch.vmcs, next);
+}

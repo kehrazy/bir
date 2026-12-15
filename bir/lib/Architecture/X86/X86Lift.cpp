@@ -6560,6 +6560,12 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     Type type = getStorage(operands.outputs.front()).getType();
     return writeOperand(0, b.create<x86::FlushProfile>(type, base));
   }
+  case XED_ICLASS_VMCLEAR:
+  case XED_ICLASS_VMPTRLD:
+  case XED_ICLASS_VMPTRST:
+  case XED_ICLASS_VMXON:
+  case XED_ICLASS_VMXOFF:
+    return liftVMCSPointer();
   case XED_ICLASS_RDPMC: {
     Value counter = b.create<x86::PerformanceCounter>(
         RefType::get(b.getI64Type()), b.load(inst.arch->ecx));

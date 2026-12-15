@@ -345,6 +345,29 @@ static FailureOr<Value> materializeFlagBits(FlagWriteAttrInterface flags,
   });
 }
 
+bool x86::VMXStatusAttr::supportsProducer(Instruction *producer) const {
+  auto effects = dyn_cast_if_present<FlagsInterface>(producer);
+  return effects && effects.getFlagsAttr() == *this &&
+         producer->getNumResults() &&
+         producer->getResult(0).getType() == IntegerType::get(getContext(), 2);
+}
+
+FailureOr<Value> x86::VMXStatusAttr::materializeCondition(
+    OpBuilder &builder, Instruction *producer, Attribute condition) const {
+  if (!canMaterialize(*this, builder, producer, condition))
+    return failure();
+  ImplicitLocOpBuilder b(producer->getLoc(), builder);
+  Value status = producer->getResult(0);
+  return buildCondition(b, condition, [&](Attribute flag) -> Value {
+    if (isa<CFAttr>(flag))
+      return b.trunc(b.getI1Type(), status);
+    if (isa<ZFAttr>(flag))
+      return b.trunc(b.getI1Type(),
+                     b.lshr(status, b.constant(b.getI2Type(), 1)));
+    return b.constant(b.getI1Type(), 0);
+  });
+}
+
 bool x86::RandomFlagsAttr::supportsProducer(Instruction *producer) const {
   return producer && isa<RDRAND, RDSEED>(producer);
 }

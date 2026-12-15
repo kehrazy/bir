@@ -979,6 +979,73 @@ def X86_SampleProfileValue : X86_ProfileEvent<"sample_profile_value"> {
   }];
 }
 
+def X86_VMXStatus : FlagWriteAttr<X86, "VMXStatus", "vmx_status",
+    [X86_CF, X86_PF, X86_AF, X86_ZF, X86_SF, X86_OF]> {
+  let summary = "Produce arithmetic flags from the VMX completion status";
+  let description = [{
+    The first result encodes VMsucceed (0), VMfailInvalid (1) or
+    VMfailValid (2). The invalid form sets CF. The valid form sets ZF
+    and records the error in the current VMCS. Other arithmetic flags
+    are clear. A fault or a VM exit does not return a status.
+  }];
+}
+
+class X86_VMXOp<string name, list<Trait> traits = []> : X86_Op<name,
+    !listconcat([MemoryEffects<[MemRead, MemWrite]>, FlagsInterface], traits)> {
+  let results = (outs Bits<2>:$status);
+  let extraClassDeclaration = [{
+    ::bir::FlagWriteAttrInterface getFlagsAttr() {
+      return VMXStatusAttr::get(getContext());
+    }
+  }];
+}
+
+// The current pointer survives failure. An invalid pointer is represented
+// by all ones, including outside 64-bit mode.
+class X86_VMCSOp<string name> : X86_VMXOp<name> {
+  let arguments = (ins Bits<64>:$current, Bits<64>:$physical);
+  let results = (outs Bits<2>:$status, Bits<64>:$next);
+  let assemblyFormat = "`(` $current `,` $physical `)` attr-dict";
+}
+
+def X86_EnterVMX : X86_VMCSOp<"enter_vmx"> {
+  let summary = "Enter VMX root operation using the VMXON region";
+  let description = [{
+    Verify the region's physical address, alignment and revision ID.
+    On entry install the VMXON pointer, invalidate the current VMCS
+    pointer and block INIT. Re-entry in root operation fails.
+  }];
+}
+
+def X86_LeaveVMX : X86_VMXOp<"leave_vmx"> {
+  let summary = "Leave VMX operation and release VMX resources";
+  let description = [{
+    On success invalidate the current pointer and unblock INIT outside
+    SMM. VMXOFF under dual-monitor treatment of SMIs and SMM fails.
+  }];
+  let arguments = (ins Bits<64>:$current);
+  let results = (outs Bits<2>:$status, Bits<64>:$next);
+  let assemblyFormat = "`(` $current `)` attr-dict";
+}
+
+def X86_LoadVMCS : X86_VMCSOp<"load_vmcs"> {
+  let summary = "Make a VMCS current on this logical processor";
+  let description = [{
+    Validate the physical page and revision ID, rejecting the VMXON
+    region. On success make this VMCS active and return its address.
+    Other active structures retain their launch state.
+  }];
+}
+
+def X86_ClearVMCS : X86_VMCSOp<"clear_vmcs"> {
+  let summary = "Flush a VMCS and reset its launch state";
+  let description = [{
+    Reject an invalid physical address and the VMXON region. Commit
+    cached state to the selected page, mark it inactive and clear its
+    launch state. Invalidate the current pointer only on a match.
+  }];
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",

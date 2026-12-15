@@ -132,6 +132,8 @@ public:
   Value xinuse;
   /// User protection key rights, two bits for each of the 16 keys.
   Value pkru;
+  /// Current VMCS physical address, or all ones when none is current.
+  Value vmcs;
   /// Set while executing in an RTM or HLE transaction.
   Value transactional;
   /// Cached local descriptor table entry. A null selector invalidates it.

@@ -1,0 +1,32 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s --check-prefix=LONG
+# RUN: bir-lift --mode=legacy32 --hex %s | bir-opt --arch=x86 --mode=legacy32 --verify-roundtrip | FileCheck %s --check-prefix=LEGACY
+
+# The two results are the status and the new current pointer.
+# JC uses VMfailInvalid and JZ uses VMfailValid.
+# LONG: vmcs = x86.enter_vmx(load(vmcs), load([load(rax)] : i64))#1
+# LONG-NEXT: scf.if (trunc(x86.enter_vmx({{.*}})#0) : i1)
+# LEGACY: vmcs = x86.enter_vmx(load(vmcs), load([load(dsbase) + load(eax)] : i64))#1
+f3 0f c7 30
+72 02
+
+# LONG: vmcs = x86.load_vmcs(load(vmcs), load([load(rbx)] : i64))#1
+# LONG-NEXT: scf.if (trunc(x86.load_vmcs({{.*}})#0 u>> 1) : i1)
+# LEGACY: x86.load_vmcs(load(vmcs), load([load(dsbase) + load(ebx)] : i64))
+0f c7 33
+74 03
+
+# Both forms of VMfail clear OF.
+# LONG: vmcs = x86.clear_vmcs(load(vmcs), load([load(rsi)] : i64))#1
+# LONG-NEXT: scf.if (0 : i1)
+# LEGACY: x86.clear_vmcs(load(vmcs), load([load(dsbase) + load(esi)] : i64))
+66 0f c7 36
+70 00
+
+# VMPTRST also succeeds for the invalid pointer.
+# LONG: parallel_store([load(rdi)] : i64, rflags) = (load(vmcs), (load(rflags) & -2262 | 0
+# LEGACY: parallel_store([load(dsbase) + load(edi)] : i64, rflags) = (load(vmcs),
+0f c7 3f
+
+# LONG-NEXT: vmcs = x86.leave_vmx(load(vmcs))#1
+# LEGACY-NEXT: vmcs = x86.leave_vmx(load(vmcs))#1
+0f 01 c4
