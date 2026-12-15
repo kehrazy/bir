@@ -1,5 +1,8 @@
 // RUN: bir-tblgen -gen-typedef-decls %s | FileCheck %s --check-prefix=DECL
 // RUN: bir-tblgen -gen-typedef-defs %s | FileCheck %s --check-prefix=DEF
+// RUN: bir-tblgen -gen-type-interface-decls %s | FileCheck %s --check-prefix=IFACE
+// RUN: bir-tblgen -gen-type-interface-defs %s | FileCheck %s --check-prefix=MODEL
+// RUN: bir-tblgen -gen-type-interface-docs %s | FileCheck %s --check-prefix=DOC
 
 include "bir/IR/OpBase.td"
 
@@ -12,6 +15,16 @@ def TestTypeTrait : NativeTypeTrait<"TestTypeTrait"> {
   let cppIncludes = ["TestTraits.h"];
 }
 
+// IFACE-LABEL: class ShapeInterface : public ::bir::TypeInterface
+// IFACE: unsigned getRank() const;
+// IFACE: return (::llvm::cast<ConcreteType>(tablegen_opaque_val)).getShape().front();
+// MODEL-LABEL: test::ShapeInterface::getRank() const
+// MODEL: return getImpl()->getRank(getImpl(), *this);
+// DOC-LABEL: ## ShapeInterface
+// DOC: unsigned getRank();
+// DOC: The model must implement this method.
+// DOC: unsigned getSize();
+// DOC-NOT: The model must implement this method.
 def TestShape : TypeInterface<"ShapeInterface"> {
   let cppNamespace = "::test";
   let methods = [
