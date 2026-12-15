@@ -1,0 +1,10 @@
+# RUN: bir-lift --mode=legacy32 --hex %s | bir-opt --arch=x86 --mode=legacy32 --verify-roundtrip | FileCheck %s --check-prefix=PROTECTED
+# RUN: bir-lift --mode=real32 --hex %s | bir-opt --arch=x86 --mode=real32 --verify-roundtrip | FileCheck %s --check-prefix=REAL
+
+# Direct offsets are absolute, even when the high bit is set.
+# PROTECTED: x86.far_jump(8 : i16, 305419896 : i32){{$}}
+# PROTECTED-NEXT: x86.far_call(15 : i16, -32204 : i16){{$}}
+# REAL: x86.far_jump(8 : i16, 305419896 : i32) real
+# REAL-NEXT: x86.far_call(15 : i16, -32204 : i16) real
+ea 78 56 34 12 08 00
+66 9a 34 82 0f 00

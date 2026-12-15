@@ -1,0 +1,12 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# The high word is the selector. The offset occupies the remaining bits.
+# CHECK: x86.far_call(trunc(load([load(rax)] : i48) u>> 32) : i16,
+# CHECK-SAME: trunc(load([load(rax)] : i48)) : i32)
+# CHECK-NEXT: x86.far_jump(trunc(load([load(rax)] : i80) u>> 64) : i16,
+# CHECK-SAME: trunc(load([load(rax)] : i80)) : i64)
+# CHECK-NEXT: x86.far_jump(trunc(load([load(rax)] : i32) u>> 16) : i16,
+# CHECK-SAME: trunc(load([load(rax)] : i32)) : i16)
+ff 18
+48 ff 28
+66 ff 28

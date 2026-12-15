@@ -31,7 +31,8 @@ struct X86::DecodedInstruction {
   StringRef getIFormName() const;
   std::string getText() const;
 
-  /// Return the target of a direct branch, if present.
+  /// Return the direct destination if it can be resolved without a descriptor
+  /// lookup. Real-mode far pointers are reported as linear addresses.
   IntegerAttr getBranchTarget() const;
 
   /// Return the address saved by a near call, at its operand width.

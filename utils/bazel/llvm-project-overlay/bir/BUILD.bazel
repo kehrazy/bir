@@ -391,6 +391,7 @@ td_library(
     includes = ["include"],
     deps = [
         ":BuiltinTypesTdFiles",
+        ":ControlFlowInterfacesTdFiles",
         ":FlagInterfacesTdFiles",
         ":OpBaseTdFiles",
         ":SideEffectInterfacesTdFiles",
@@ -409,6 +410,7 @@ gentbl_cc_library(
     td_file = "include/bir/Architecture/X86/IL/X86.td",
     deps = [
         ":BuiltinTypesTdFiles",
+        ":ControlFlowInterfacesTdFiles",
         ":FlagInterfacesTdFiles",
         ":OpBaseTdFiles",
         ":SideEffectInterfacesTdFiles",

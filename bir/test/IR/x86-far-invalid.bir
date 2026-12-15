@@ -1,0 +1,9 @@
+// RUN: bir-opt --arch=x86 --mode=long64 --split-input-file --verify-diagnostics %s
+
+// expected-error @+1 {{expected a 16- or 32-bit real-mode offset}}
+x86.far_jump(8 : i16, 0 : i64) real
+
+// -----
+
+// expected-error @+1 {{operand #1 must be 16-, 32- or 64-bit integer}}
+x86.far_call(8 : i16, 0 : i8)

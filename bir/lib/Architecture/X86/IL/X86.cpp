@@ -21,21 +21,43 @@
 
 using namespace bir;
 
-static std::optional<uint64_t> getMaskBits(Value mask) {
-  if (auto cst = mask.getOwner<Constant>())
+static std::optional<uint64_t> getConstantBits(Value value) {
+  if (auto cst = value.getOwner<Constant>())
     return cast<IntegerAttr>(cst.getValue()).getValue().getZExtValue();
   return std::nullopt;
 }
 
+static std::optional<uint64_t> getFarTarget(Value selector, Value offset,
+                                            bool realMode) {
+  if (!realMode)
+    return std::nullopt;
+  auto segment = getConstantBits(selector);
+  auto ip = getConstantBits(offset);
+  if (!segment || !ip)
+    return std::nullopt;
+  return static_cast<uint32_t>((*segment << 4) + *ip);
+}
+
+ControlFlow x86::FarCall::getControlFlow() {
+  return ControlFlow::getCall(
+      getFarTarget(getSelector(), getOffset(), getRealMode()));
+}
+
+ControlFlow x86::FarJump::getControlFlow() {
+  return ControlFlow::getJump(
+      getFarTarget(getSelector(), getOffset(), getRealMode()));
+}
+
 static LogicalResult verifyComponentLayout(Instruction *op, Value layout,
                                            Value selected) {
-  auto bits = getMaskBits(layout);
+  auto bits = getConstantBits(layout);
   if (!bits || !*bits)
     return success();
   constexpr uint64_t compact = uint64_t{1} << 63;
   if (!(*bits & compact))
     return op->emitOpError("expected a zero layout or bit 63 set");
-  if (auto mask = getMaskBits(selected); mask && (*mask & ~(*bits & ~compact)))
+  if (auto mask = getConstantBits(selected);
+      mask && (*mask & ~(*bits & ~compact)))
     return op->emitOpError("selected component missing from compact layout");
   return success();
 }
@@ -45,8 +67,8 @@ LogicalResult x86::SaveComponents::verify() {
 }
 
 LogicalResult x86::RestoreComponents::verify() {
-  auto loaded = getMaskBits(getLoaded());
-  auto initialized = getMaskBits(getInitialized());
+  auto loaded = getConstantBits(getLoaded());
+  auto initialized = getConstantBits(getInitialized());
   if (loaded && initialized && (*loaded & *initialized))
     return emitOpError("cannot load and initialize the same component");
   return verifyComponentLayout(*this, getLayout(), getLoaded());

@@ -331,6 +331,26 @@ Instruction *X86::Lifter::liftRestoreState(bool supervisor, bool widePointers) {
   });
 }
 
+/// An immediate pointer has two operands. A memory pointer is a single
+/// packed load with the selector above the variable-width offset.
+std::pair<Value, Value> X86::Lifter::readFarPointer() {
+  Value ptr = readOperand(0);
+  if (operands.inputs.size() == 2)
+    return {readOperand(1), ptr};
+  unsigned width = cast<IntegerType>(ptr.getType()).getWidth() - 16;
+  Value shift = b.constant(ptr.getType(), width);
+  Value selector = b.trunc(b.getI16Type(), b.lshr(ptr, shift));
+  return {selector, b.trunc(b.getIntegerType(width), ptr)};
+}
+
+Instruction *X86::Lifter::liftFarTransfer() {
+  auto [selector, offset] = readFarPointer();
+  UnitAttr real = inst.arch->isRealMode() ? b.getUnitAttr() : UnitAttr();
+  if (inst.getIClass() == XED_ICLASS_CALL_FAR)
+    return b.create<x86::FarCall>(selector, offset, real);
+  return b.create<x86::FarJump>(selector, offset, real);
+}
+
 /// A far load, segment POP or LKGS can change several locations. Resolve
 /// the descriptor before any write, even when the effective address uses
 /// the same segment or general register being loaded.
@@ -384,12 +404,9 @@ Instruction *X86::Lifter::liftSegmentTransfer() {
   case XED_ICLASS_LFS:
   case XED_ICLASS_LGS:
   case XED_ICLASS_LSS: {
-    Value ptr = readOperand(0);
-    Value reg = getStorage(operands.outputs.front());
-    auto type = cast<IntegerType>(reg.getType());
-    assign(reg, b.trunc(type, ptr));
-    Value shift = b.constant(ptr.getType(), type.getWidth());
-    selector = b.trunc(b.getI16Type(), b.lshr(ptr, shift));
+    Value offset;
+    std::tie(selector, offset) = readFarPointer();
+    assign(getStorage(operands.outputs.front()), offset);
     break;
   }
   default:

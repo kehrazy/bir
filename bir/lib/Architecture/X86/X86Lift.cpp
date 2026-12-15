@@ -6165,6 +6165,9 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     Value upper = b.trunc(type, b.lshr(bounds, shift));
     return trapIf(b.bitOr(b.slt(index, lower), b.slt(upper, index)), 5);
   }
+  case XED_ICLASS_CALL_FAR:
+  case XED_ICLASS_JMP_FAR:
+    return liftFarTransfer();
   case XED_ICLASS_CALL_NEAR:
     return b.call(readOperand(0)).getInstruction();
   case XED_ICLASS_JMPABS:

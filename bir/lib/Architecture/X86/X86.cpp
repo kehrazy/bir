@@ -11,6 +11,7 @@
 #include "X86Operands.h"
 #include "bir/IR/BuiltinOps.h"
 #include "bir/IR/Verifier.h"
+#include "llvm/Support/MathExtras.h"
 #include "llvm/Support/Threading.h"
 
 using namespace bir;
@@ -120,6 +121,19 @@ std::string X86::DecodedInstruction::getText() const {
 IntegerAttr X86::DecodedInstruction::getBranchTarget() const {
   if (!xed_decoded_inst_get_branch_displacement_width(&xed))
     return {};
+
+  // The immediate far forms carry an absolute offset and a selector.
+  // In protected mode a gate may even replace the encoded offset.
+  if (xed_decoded_inst_get_attribute(&xed, XED_ATTRIBUTE_FAR_XFER)) {
+    if (!arch->isRealMode())
+      return {};
+    uint64_t base = xed_decoded_inst_get_unsigned_immediate(&xed) << 4;
+    unsigned width = 8 * xed_decoded_inst_get_branch_displacement_width(&xed);
+    uint64_t offset = xed_decoded_inst_get_branch_displacement(&xed);
+    return IntegerAttr::get(
+        arch->getLinearAddressType(),
+        base + (offset & llvm::maskTrailingOnes<uint64_t>(width)));
+  }
 
   IntegerType type = arch->getLinearAddressType();
   if (!arch->is64Bit())
@@ -736,7 +750,8 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
                inst.getIClass() == XED_ICLASS_URDMSR ||
                inst.getIClass() == XED_ICLASS_UWRMSR)
         type = b.getI32Type();
-      else if (xed_decoded_inst_get_category(xed) == XED_CATEGORY_IO)
+      else if (category == XED_CATEGORY_IO ||
+               xed_decoded_inst_get_attribute(xed, XED_ATTRIBUTE_FAR_XFER))
         type = b.getI16Type();
       uint64_t bits = xed_decoded_inst_get_immediate_is_signed(xed)
                           ? xed_decoded_inst_get_signed_immediate(xed)
@@ -744,6 +759,13 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
       if (xed_decoded_inst_get_attribute(xed, XED_ATTRIBUTE_IMPLICIT_ONE))
         bits = 1;
       inputs.emplace_back(b.getIntegerAttr(type, bits));
+      continue;
+    }
+    if (kind == XED_OPERAND_PTR) {
+      unsigned width = 8 * xed_decoded_inst_get_branch_displacement_width(xed);
+      inputs.emplace_back(
+          b.getIntegerAttr(b.getIntegerType(width),
+                           xed_decoded_inst_get_branch_displacement(xed)));
       continue;
     }
     if (kind == XED_OPERAND_RELBR || kind == XED_OPERAND_ABSBR) {

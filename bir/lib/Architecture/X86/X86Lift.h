@@ -35,6 +35,8 @@ private:
   Value getCacheLineAddress();
   Instruction *writeEDXEAX(Value value, Value auxiliary = {});
   Instruction *liftMSR(bool write, bool user);
+  std::pair<Value, Value> readFarPointer();
+  Instruction *liftFarTransfer();
   Instruction *liftSegmentTransfer();
   enum class SaveKind { Standard, Optimized, Compact, Supervisor };
   Value getEnabledComponents(bool supervisor);

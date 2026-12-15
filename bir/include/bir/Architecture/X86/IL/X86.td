@@ -11,6 +11,7 @@
 
 include "bir/IR/BuiltinTypes.td"
 include "bir/IR/OpBase.td"
+include "bir/Interfaces/ControlFlowInterfaces.td"
 include "bir/Interfaces/FlagInterfaces.td"
 include "bir/Interfaces/SideEffectInterfaces.td"
 
@@ -607,6 +608,37 @@ def X86_RandomFlags : FlagWriteAttr<X86, "RandomFlags", "random_flags",
 def X86_Word : Type<Or<[Bits<16>.predicate, Bits<32>.predicate,
                         Bits<64>.predicate]>,
                     "16-, 32- or 64-bit integer", "::bir::IntegerType">;
+
+class X86_FarTransfer<string name> : X86_Op<name, [
+    DeclareOpInterfaceMethods<ControlFlowInterface>,
+    MemoryEffects<[MemRead, MemWrite]>,
+    PredOpTrait<"expected a 16- or 32-bit real-mode offset",
+      CPred<"!$realMode || ::bir::cast<::bir::IntegerType>($offset.getType()).getWidth() != 64">>]> {
+  let arguments = (ins Bits<16>:$selector, X86_Word:$offset, BIR_UnitAttr:$realMode);
+  let assemblyFormat = [{
+    `(` $selector `,` $offset `)` (`real` $realMode^)? attr-dict
+  }];
+}
+
+def X86_FarCall : X86_FarTransfer<"far_call"> {
+  let summary = "Call across code segments";
+  let description = [{
+    Resolve the selector and offset and save the old CS and return IP
+    using the call linkage selected by the destination. A call gate
+    supplies its own entry offset and may switch stacks. In real mode
+    the selector directly supplies the new segment base in paragraphs.
+  }];
+}
+
+def X86_FarJump : X86_FarTransfer<"far_jump"> {
+  let summary = "Transfer to a new code segment and offset";
+  let description = [{
+    Install the destination CS and IP after resolving the selector and
+    checking the transfer. In protected mode the selector can name a gate
+    or a task in place of a code descriptor. Real mode takes the offset
+    directly and forms the segment base from the selector.
+  }];
+}
 
 class X86_RandomOp<string name> : X86_Op<name, [NoMemoryEffect, FlagsInterface]> {
   let description = [{
