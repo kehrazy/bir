@@ -615,8 +615,7 @@ Instruction *X86::Lifter::liftMLDSAButterfly() {
   auto words = b.getVectorType({n}, b.getI32Type());
   auto wide = b.getVectorType({n}, b.getI64Type());
   auto coeffs = b.getVectorType({n}, b.getIntegerType(25));
-  unsigned imm =
-      std::get<IntegerAttr>(operands.inputs[3]).getValue().getZExtValue();
+  unsigned imm = *operands.getControlByte();
   unsigned pairing = (imm >> 2) & 3;
   SmallVector<int64_t, 8> left, right, twiddle;
   SmallVector<int64_t, 16> interleave;

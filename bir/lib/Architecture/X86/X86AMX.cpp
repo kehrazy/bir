@@ -549,8 +549,7 @@ Instruction *X86::Lifter::liftTileFP8Product(FloatType lhs, FloatType rhs) {
 /// row scales and the lower half holds column scales. Apply the scales
 /// to the dot product before adding the old FP32 accumulator.
 Instruction *X86::Lifter::writeScaledTile(Value dot, int bias, bool allowE5M3) {
-  unsigned imm =
-      std::get<IntegerAttr>(operands.inputs[3]).getValue().getZExtValue();
+  unsigned imm = *operands.getControlByte();
   auto bytes = b.getVectorType({128}, b.getI8Type());
   auto matrix = b.getVectorType({16, 16}, b.getI8Type());
   Value scales = b.bitcast(bytes, b.load(inst.arch->bsr0));
