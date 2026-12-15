@@ -1294,50 +1294,6 @@ TEST_F(X86VectorTest, BitCounts) {
   EXPECT_FALSE(leading.getFlagsAttr());
 }
 
-TEST_F(X86VectorTest, Rotate) {
-  auto imm = lift({0x62, 0x91, 0x65, 0x40, 0x72, 0xcb, 0x7b});
-  ASSERT_TRUE(succeeded(imm));
-  auto bits = cast<Store>(*imm).getSource().getOwner<Bitcast>();
-  auto rotate = bits.getInput().getOwner<Or>();
-  auto left = rotate.getLhs().getOwner<Shl>();
-  auto right = rotate.getRhs().getOwner<LShr>();
-  EXPECT_EQ(left.getLhs(), right.getLhs());
-  EXPECT_EQ(left.getRhs().getOwner<Constant>().getValue(),
-            b.getI32IntegerAttr(27));
-  EXPECT_EQ(right.getRhs().getOwner<Sub>().getRhs(), left.getRhs());
-
-  auto reg = lift({0x62, 0x02, 0xd5, 0, 0x14, 0xd0});
-  ASSERT_TRUE(succeeded(reg));
-  bits = cast<Store>(*reg).getSource().getOwner<Bitcast>();
-  rotate = bits.getInput().getOwner<Or>();
-  auto count = rotate.getRhs().getOwner<LShr>().getRhs().getOwner<And>();
-  EXPECT_EQ(count.getRhs().getOwner<Constant>().getValue(),
-            b.getI64IntegerAttr(63));
-}
-
-TEST_F(X86VectorTest, FunnelShift) {
-  auto imm = lift({0x62, 0xa3, 0xc5, 0, 0x70, 0xef, 0x10});
-  ASSERT_TRUE(succeeded(imm));
-  auto bits = cast<Store>(*imm).getSource().getOwner<Bitcast>();
-  auto shift = bits.getInput().getOwner<Or>();
-  auto left = shift.getLhs().getOwner<Shl>();
-  auto right = shift.getRhs().getOwner<LShr>();
-  EXPECT_NE(left.getLhs(), right.getLhs());
-  EXPECT_EQ(left.getRhs().getOwner<Constant>().getValue(),
-            b.getI16IntegerAttr(0));
-  EXPECT_EQ(
-      right.getRhs().getOwner<Sub>().getLhs().getOwner<Constant>().getValue(),
-      b.getI16IntegerAttr(16));
-
-  auto reg = lift({0x62, 0xa2, 0xc5, 0, 0x72, 0xef});
-  ASSERT_TRUE(succeeded(reg));
-  bits = cast<Store>(*reg).getSource().getOwner<Bitcast>();
-  shift = bits.getInput().getOwner<Or>();
-  auto count = shift.getRhs().getOwner<LShr>().getRhs().getOwner<And>();
-  EXPECT_EQ(count.getRhs().getOwner<Constant>().getValue(),
-            b.getI16IntegerAttr(15));
-}
-
 TEST_F(X86VectorTest, ShiftCounts) {
   auto imm = lift({0x62, 0x91, 0x15, 0x40, 0x72, 0xf0, 0x7b});
   ASSERT_TRUE(succeeded(imm));

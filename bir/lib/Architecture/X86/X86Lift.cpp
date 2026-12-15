@@ -1516,11 +1516,9 @@ Instruction *X86::Lifter::liftFunnelShift(bool left, bool rotate) {
   unsigned width = operands.vectorType ? getElementWidth(operands.vectorType)
                                        : cast<IntegerType>(type).getWidth();
   Value count = getMaskedCount(rotate ? 1 : 2, type, width);
-  // A zero count shifts the second input by the full width, contributing zero.
-  Value remaining = b.sub(b.constant(type, width), count);
-  Value high = left ? b.shl(input, count) : b.shl(other, remaining);
-  Value low = left ? b.lshr(other, remaining) : b.lshr(input, count);
-  return writeOperand(0, b.bitOr(high, low));
+  if (left)
+    return writeOperand(0, b.fshl(input, other, count));
+  return writeOperand(0, b.fshr(other, input, count));
 }
 
 Value X86::Lifter::readShiftCount() {

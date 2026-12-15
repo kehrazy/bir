@@ -730,13 +730,6 @@ TEST(X86Test, BMI2Shift) {
     EXPECT_EQ(count.getRhs().getOwner<Constant>().getValue(),
               b.getI64IntegerAttr(63));
   }
-  auto rorx = target->decode({0x62, 0x53, 0xff, 8, 0xf0, 0xf9, 0x7b}, 0);
-  ASSERT_TRUE(succeeded(rorx));
-  auto root = rorx->lift(b);
-  ASSERT_TRUE(succeeded(root) && succeeded(verify(*root)));
-  auto rotate = cast<Store>(*root).getSource().getOwner<Or>();
-  auto count = rotate.getRhs().getOwner<LShr>().getRhs();
-  EXPECT_EQ(count.getOwner<Constant>().getValue(), b.getI64IntegerAttr(59));
 }
 
 TEST(X86Test, CounterJump) {

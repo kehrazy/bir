@@ -1,0 +1,23 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# Rotates concatenate two copies of the input. Mask counts per lane.
+# CHECK: zmm19 = bitcast(fshl(bitcast(load(zmm27))
+# CHECK-SAME: bitcast(load(zmm27)) : vector<16xi32>, 27 : vector<16xi32>
+62 91 65 40 72 cb 7b
+
+# CHECK: xmm26 = bitcast(fshr(bitcast(load(xmm21))
+# CHECK-SAME: bitcast(load(xmm21)) : vector<2xi64>, bitcast(load(xmm24)) : vector<2xi64> & 63
+62 02 d5 00 14 d0
+
+# CHECK: r15 = fshr(load(r9), load(r9), 59 : i64)
+62 53 ff 08 f0 f9 7b
+
+# A shift by the lane width returns the first input of fshl.
+# CHECK: xmm21 = bitcast(fshl(bitcast(load(xmm23))
+# CHECK-SAME: bitcast(load(xmm22)) : vector<8xi16>, 0 : vector<8xi16>
+62 a3 c5 00 70 ee 10
+
+# The old destination supplies the low half for a variable right shift.
+# CHECK: xmm21 = bitcast(fshr(bitcast(load(xmm23))
+# CHECK-SAME: bitcast(load(xmm21)) : vector<8xi16>, bitcast(load(xmm22)) : vector<8xi16> & 15
+62 a2 c5 00 72 ee
