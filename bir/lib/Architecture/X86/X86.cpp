@@ -178,6 +178,7 @@ std::optional<int32_t> X86::DecodedInstruction::getStackAdjustment() const {
 
 ControlFlow X86::DecodedInstruction::getControlFlow() const {
   switch (getIClass()) {
+  case XED_ICLASS_VMMCALL:
   case XED_ICLASS_VMCALL:
     return ControlFlow::getCall(std::nullopt);
   case XED_ICLASS_VMLAUNCH:
@@ -201,6 +202,7 @@ ControlFlow X86::DecodedInstruction::getControlFlow() const {
       return ControlFlow::getTrap();
     return ControlFlow::getFallThrough();
   case XED_ICLASS_BOUND:
+  case XED_ICLASS_VMRUN:
   case XED_ICLASS_VMLOAD:
   case XED_ICLASS_VMSAVE:
   case XED_ICLASS_VMFUNC:
@@ -1010,6 +1012,10 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
       outputs.push_back(storage);
   }
   switch (inst.getIClass()) {
+  case XED_ICLASS_VMMCALL:
+    guestExit = xed_operand_values_has_rep_prefix(xed) ||
+                xed_operand_values_has_repne_prefix(xed);
+    break;
   case XED_ICLASS_VMSAVE: {
     // Unlike VMLOAD, XED omits the implicit address-size register.
     unsigned width = xed_operand_values_get_effective_address_width(xed);

@@ -1,0 +1,21 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s --check-prefix=LONG
+# RUN: bir-lift --mode=legacy32 --hex %s | bir-opt --arch=x86 --mode=legacy32 --verify-roundtrip | FileCheck %s --check-prefix=LEGACY
+
+# The two physical pages are the VMCB and VM_HSAVE_PA. The host
+# continuation is the first byte after the instruction.
+# LONG: x86.run_guest ([load(rax)] : i8 {x86.access = #x86.physical}),
+# LONG-SAME: ([load(x86.msr(-1073676009 : i32) : ref<i64>)] : i8 {x86.access = #x86.physical})
+# LONG-SAME: return_to 3 : i64
+# LEGACY: x86.run_guest ([zext(load(eax)) : i64] : i8 {x86.access = #x86.physical})
+# LEGACY-SAME: return_to 3 : i32
+0f 01 d8
+
+# VMGEXIT carries the GHCB protocol value. The ordinary intercept
+# has no such operand.
+# LONG: x86.svm_call{{$}}
+# LONG-NEXT: x86.svm_call ghcb load(x86.msr(-1073675984 : i32) : ref<i64>)
+# LONG-NEXT: x86.svm_call ghcb load(x86.msr(-1073675984 : i32) : ref<i64>)
+# LEGACY: x86.svm_call{{$}}
+0f 01 d9
+f3 0f 01 d9
+f2 0f 01 d9

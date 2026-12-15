@@ -1346,6 +1346,15 @@ FailureOr<Instruction *> X86::Lifter::liftVMCB() {
     Value invalid = b.bitAnd(address, b.constant(word, ~mask | 4095));
     Value valid = b.eq(invalid, b.constant(word, 0));
     guardTransfer(b.bitAnd(privileged, valid), [&] {
+      if (inst.getIClass() == XED_ICLASS_VMRUN) {
+        Value guest = physicalSlot(b.getI8Type(), address);
+        Value host = physicalSlot(b.getI8Type(), loadMSR(0xc0010117));
+        Value next = b.constant(arch.getLinearAddressType(),
+                                inst.loc.getOffset() + inst.loc.getLength());
+        b.create<x86::RunGuest>(guest, host, next);
+        return;
+      }
+
       SmallVector<Value, 12> destinations, sources;
       auto transfer = [&](unsigned offset, Value state) {
         Type type = getElementTypeOrSelf(state.getType());

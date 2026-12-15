@@ -1161,6 +1161,43 @@ def X86_Physical : AttrDef<X86, "Physical"> {
   }];
 }
 
+def X86_PageBase : Type<And<[BIR_Ref.predicate, SubstLeaves<"$_self",
+    "::bir::getElementTypeOrSelf($_self)", Bits<8>.predicate>]>,
+    "byte reference to the start of a page", "::bir::RefType">;
+
+def X86_RunGuest : X86_Op<"run_guest", [
+    DeclareOpInterfaceMethods<ControlFlowInterface>]> {
+  let summary = "Run a guest using an SVM control block and host save area";
+  let description = [{
+    Save the host state and continuation, validate the guest state and
+    enter the guest with GIF set. On an intercepted event write the
+    exit information and guest state to the VMCB, restore the host,
+    clear GIF and continue after VMRUN. Invalid guest state produces an
+    immediate invalid-state exit. VMLOAD and VMSAVE handle the remaining
+    segment and system-call state separately.
+  }];
+  let arguments = (ins
+      Arg<X86_PageBase, "VMCB", [MemRead, MemWrite]>:$guest,
+      Arg<X86_PageBase, "host state", [MemRead, MemWrite]>:$host,
+      X86_Address:$continuation);
+  let assemblyFormat = "$guest `,` $host `return_to` $continuation attr-dict";
+}
+
+def X86_SVMCall : X86_Op<"svm_call", [
+    DeclareOpInterfaceMethods<ControlFlowInterface>,
+    MemoryEffects<[MemRead, MemWrite]>]> {
+  let summary = "Request an SVM hypervisor service";
+  let description = [{
+    An intercepted VMMCALL exits to the host. Without an intercept the
+    instruction raises #UD. The prefixed guest-exit form uses the guest
+    hypervisor communication block protocol under encrypted state
+    virtualization. The MSR operand carries either a block address or
+    an inline protocol request.
+  }];
+  let arguments = (ins Optional<Bits<64>>:$ghcb);
+  let assemblyFormat = "(`ghcb` $ghcb^)? attr-dict";
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",

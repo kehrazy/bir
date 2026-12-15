@@ -62,6 +62,14 @@ ControlFlow x86::EndTransaction::getControlFlow() {
   return ControlFlow::getConditionalJump(std::nullopt);
 }
 
+ControlFlow x86::RunGuest::getControlFlow() {
+  return ControlFlow::getCall(std::nullopt);
+}
+
+ControlFlow x86::SVMCall::getControlFlow() {
+  return ControlFlow::getCall(std::nullopt);
+}
+
 ControlFlow x86::SwitchEPT::getControlFlow() {
   return ControlFlow::getConditionalJump(std::nullopt);
 }

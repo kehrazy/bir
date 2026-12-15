@@ -6614,6 +6614,13 @@ FailureOr<Instruction *> X86::Lifter::lift() {
                                b.trunc(b.getIntegerType(9), index), eligible);
     });
   }
+  case XED_ICLASS_VMMCALL: {
+    Value ghcb;
+    if (operands.guestExit)
+      ghcb = loadMSR(0xc0010130);
+    return b.create<x86::SVMCall>(ghcb).getInstruction();
+  }
+  case XED_ICLASS_VMRUN:
   case XED_ICLASS_VMLOAD:
   case XED_ICLASS_VMSAVE:
     return liftVMCB();
