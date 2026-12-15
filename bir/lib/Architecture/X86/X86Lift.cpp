@@ -30,7 +30,8 @@ private:
   Value getStorage(Operands::Storage storage);
   Value getRoundingMode();
   void setFloatEnvironment(Value result);
-  Instruction *liftRound(bool scaled);
+  enum class RoundKind { Integral, Scaled, Reduce };
+  Instruction *liftRound(RoundKind kind);
   Instruction *writeFloatResult(Value result, Value previous = {});
   Value getStackSlot(Value offset);
   void push(Value value);
@@ -554,11 +555,12 @@ void X86::Lifter::setFloatEnvironment(Value result) {
     result.getOwner()->setAttr("x86.sae", b.getUnitAttr());
 }
 
-Instruction *X86::Lifter::liftRound(bool scaled) {
+Instruction *X86::Lifter::liftRound(RoundKind kind) {
   unsigned control = *operands.getControlByte();
-  unsigned scale = scaled ? control >> 4 : 0;
+  unsigned scale = kind == RoundKind::Integral ? 0 : control >> 4;
   Value input = readOperand(operands.inputs.size() - 2);
   auto type = operands.vectorType;
+  Value original = input;
   Value mode;
   if (!isBFloat(type))
     mode = (control & 4) ? getRoundingMode()
@@ -593,7 +595,20 @@ Instruction *X86::Lifter::liftRound(bool scaled) {
     setFloatEnvironment(rounded);
     rounded = b.div(rounded, factor);
   }
-  return writeFloatResult(rounded);
+  if (kind != RoundKind::Reduce)
+    return writeFloatResult(rounded);
+
+  // REDUCE subtracts the scaled integral part under the same rounding
+  // control. Substitute (+0) - (-0) for infinities to produce +0 in every
+  // rounding mode without raising invalid.
+  setFloatEnvironment(rounded);
+  Value infinite = b.isFPClass(original, llvm::fcInf);
+  Value difference =
+      b.sub(b.select(infinite, b.constant(type, 0.0), original),
+            b.select(infinite, b.constant(type, -0.0), rounded), mode);
+  if ((control & 8) && !isBFloat(type))
+    difference.getOwner()->setAttr("x86.suppress_precision", b.getUnitAttr());
+  return writeFloatResult(difference);
 }
 
 /// Apply the floating-point environment to the computation before merging
@@ -3090,7 +3105,7 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VROUNDPD:
   case XED_ICLASS_VROUNDSS:
   case XED_ICLASS_VROUNDSD:
-    return liftRound(/*scaled=*/false);
+    return liftRound(RoundKind::Integral);
   case XED_ICLASS_VRNDSCALEBF16:
   case XED_ICLASS_VRNDSCALEPH:
   case XED_ICLASS_VRNDSCALEPS:
@@ -3098,7 +3113,15 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VRNDSCALESH:
   case XED_ICLASS_VRNDSCALESS:
   case XED_ICLASS_VRNDSCALESD:
-    return liftRound(/*scaled=*/true);
+    return liftRound(RoundKind::Scaled);
+  case XED_ICLASS_VREDUCEBF16:
+  case XED_ICLASS_VREDUCEPH:
+  case XED_ICLASS_VREDUCEPS:
+  case XED_ICLASS_VREDUCEPD:
+  case XED_ICLASS_VREDUCESH:
+  case XED_ICLASS_VREDUCESS:
+  case XED_ICLASS_VREDUCESD:
+    return liftRound(RoundKind::Reduce);
   case XED_ICLASS_VFRCZPS:
   case XED_ICLASS_VFRCZPD:
   case XED_ICLASS_VFRCZSS:
