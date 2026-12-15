@@ -355,3 +355,33 @@ test.format_dimension_list [1]
 
 // expected-error @+1 {{Did you mean an empty list?}}
 test.format_dimension_list foo
+
+// -----
+
+// expected-error @+1 {{expected valid '@'-identifier for symbol name}}
+test.declaration x : i8 = 0
+
+// -----
+
+// expected-error @+1 {{invalid kind of type specified}}
+test.declaration @x : f32 = 0
+
+// -----
+
+// expected-error @+1 {{invalid kind of attribute specified}}
+test.declaration @x : i8 = "abc"
+
+// -----
+
+// expected-error @+1 {{expected attribute value}}
+test.declaration @x : i8 =
+
+// -----
+
+// expected-error @+1 {{expected type}}
+test.declaration @x : = 0
+
+// -----
+
+// expected-error @+1 {{expected attribute value}}
+test.declaration @x : i8 = 0 with

@@ -582,3 +582,11 @@ def DiagnosticOp : TEST_Op<"diagnostic"> {
   let assemblyFormat = "enum($severity) $message (`with` $detail^)? attr-dict";
   let hasVerifier = 1;
 }
+
+def DeclarationOp : TEST_Op<"declaration"> {
+  let summary = "Exercise named attributes added by a custom parser";
+  let arguments = (ins BIR_SymbolNameAttr:$sym_name,
+                       OptionalAttr<BIR_SymbolNameAttr>:$alias,
+                       BIR_IntegerAttr:$value);
+  let hasCustomAssemblyFormat = 1;
+}

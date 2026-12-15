@@ -64,3 +64,11 @@ test.format_optional_attributes(, "lbl",) (-3 : i32) ()
 
 // GENERIC: "test.format_optional_attributes"() {params = [@abc], value}
 test.format_optional_attributes(,, [@abc]) (unit) ()
+
+// CHECK: test.declaration @x : i16 = 42
+// GENERIC: "test.declaration"() {sym_name = "x", value = 42 : i16}
+test.declaration @x : i16 = 42
+
+// CHECK: test.declaration @"long name" @alias : i8 = -1 with [1 : i32] {extra}
+// GENERIC: alias = "alias", extra, metadata = [1 : i32], sym_name = "long name", value = -1 : i8
+test.declaration @"long name" @alias : i8 = -1 with [1 : i32] {extra}

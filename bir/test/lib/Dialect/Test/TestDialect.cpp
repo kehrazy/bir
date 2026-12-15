@@ -366,6 +366,42 @@ LogicalResult DiagnosticOp::verify() {
   return success();
 }
 
+ParseResult DeclarationOp::parse(OpAsmParser &parser,
+                                 InstructionState &result) {
+  auto &attrs = result.attributes;
+  StringAttr name, alias;
+  if (parser.parseSymbolName(name, "sym_name", attrs))
+    return failure();
+  (void)parser.parseOptionalSymbolName(alias, "alias", attrs);
+
+  IntegerType type;
+  IntegerAttr value;
+  if (parser.parseColon() || parser.parseType(type) || parser.parseEqual() ||
+      parser.parseAttribute(value, type, "value", attrs))
+    return failure();
+  if (succeeded(parser.parseOptionalKeyword("with"))) {
+    Attribute metadata;
+    if (parser.parseAttribute(metadata, "metadata", attrs))
+      return failure();
+  }
+  return parser.parseOptionalAttrDict(attrs);
+}
+
+void DeclarationOp::print(OpAsmPrinter &p) {
+  p << " ";
+  p.printSymbolName(getSymName());
+  if (auto alias = getAliasAttr()) {
+    p << " ";
+    p.printSymbolName(alias.getValue());
+  }
+  p << " : " << getValue().getType() << " = ";
+  p.printAttributeWithoutType(getValue());
+  if (Attribute metadata = getInstruction()->getAttr("metadata"))
+    p << " with " << metadata;
+  p.printOptionalAttrDict(getInstruction()->getAttrs(),
+                          {"sym_name", "alias", "value", "metadata"});
+}
+
 ParseResult ParseB64BytesOp::parse(OpAsmParser &parser,
                                    InstructionState &result) {
   std::vector<char> bytes;
