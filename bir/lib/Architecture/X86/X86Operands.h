@@ -61,6 +61,9 @@ struct X86::Operands {
   IntegerType stackType;
   IntegerType maskType;
   VectorType vectorType;
+  /// Encoded element formats of a floating-point conversion. The physical
+  /// register width can exceed the number of bits the conversion uses.
+  FloatType conversionSource, conversionResult;
   unsigned vectorLength = 0;
   Value counter;
   Value mask;

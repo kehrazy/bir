@@ -603,6 +603,34 @@ static bool isImplicitDataOperand(const xed_decoded_inst_t *inst,
   }
 }
 
+static FloatType getFloatElementType(Builder &b,
+                                     xed_operand_element_type_enum_t type) {
+  switch (type) {
+  case XED_OPERAND_ELEMENT_TYPE_SINGLE:
+    return b.getF32Type();
+  case XED_OPERAND_ELEMENT_TYPE_DOUBLE:
+    return b.getF64Type();
+  case XED_OPERAND_ELEMENT_TYPE_FLOAT16:
+    return b.getF16Type();
+  case XED_OPERAND_ELEMENT_TYPE_BFLOAT16:
+    return b.getBF16Type();
+  case XED_OPERAND_ELEMENT_TYPE_BFLOAT8:
+    return b.getF8E5M2Type();
+  case XED_OPERAND_ELEMENT_TYPE_HFLOAT8:
+    return b.getF8E4M3FNType();
+  case XED_OPERAND_ELEMENT_TYPE_UFLOAT8:
+    return b.getF8E5M3FNUType();
+  case XED_OPERAND_ELEMENT_TYPE_BFLOAT6:
+    return b.getF6E3M2FNType();
+  case XED_OPERAND_ELEMENT_TYPE_HFLOAT6:
+    return b.getF6E2M3FNType();
+  case XED_OPERAND_ELEMENT_TYPE_BFLOAT4:
+    return b.getF4E2M1FNType();
+  default:
+    return {};
+  }
+}
+
 /// Number reads and writes independently. A read-modify-write destination
 /// occupies both lists. An APX new data destination occupies only the latter.
 LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
@@ -687,27 +715,21 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
       continue;
     }
 
+    // The final source of a conversion carries the data. Earlier
+    // operands may supply a mask, bias or a second converted vector.
+    auto elementKind = xed_decoded_inst_operand_element_type(xed, i);
+    if (category == XED_CATEGORY_CONVERT && vectorLength) {
+      if (xed_operand_written(operand))
+        conversionResult = getFloatElementType(b, elementKind);
+      if (xed_operand_read(operand))
+        conversionSource = getFloatElementType(b, elementKind);
+    }
+
     // A classification can write a mask and read only memory. In that case
     // the encoded vector length, not a physical register or broadcast size,
     // determines the number of result bits.
     if (maskDestination && !vectorType && vectorLength) {
-      FloatType element;
-      switch (xed_decoded_inst_operand_element_type(xed, i)) {
-      case XED_OPERAND_ELEMENT_TYPE_SINGLE:
-        element = b.getF32Type();
-        break;
-      case XED_OPERAND_ELEMENT_TYPE_DOUBLE:
-        element = b.getF64Type();
-        break;
-      case XED_OPERAND_ELEMENT_TYPE_FLOAT16:
-        element = b.getF16Type();
-        break;
-      case XED_OPERAND_ELEMENT_TYPE_BFLOAT16:
-        element = b.getBF16Type();
-        break;
-      default:
-        break;
-      }
+      FloatType element = getFloatElementType(b, elementKind);
       if (element)
         vectorType = b.getVectorType(
             {scalar ? 1u : vectorLength / element.getWidth()}, element);
@@ -786,7 +808,6 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
         if (packedFloat)
           bits = 32;
         Type element = b.getIntegerType(bits);
-        auto elementKind = xed_decoded_inst_operand_element_type(xed, i);
         bool floatTransfer =
             indexed && (elementKind == XED_OPERAND_ELEMENT_TYPE_SINGLE ||
                         elementKind == XED_OPERAND_ELEMENT_TYPE_DOUBLE);

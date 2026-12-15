@@ -3454,21 +3454,15 @@ FailureOr<Instruction *> X86::Lifter::lift() {
         })
         .getInstruction();
   case XED_ICLASS_VCVTHF82PH:
-    return liftPackedConversion(b.getF8E4M3FNType(), b.getF16Type());
   case XED_ICLASS_VCVTBF82BF16:
-    return liftPackedConversion(b.getF8E5M2Type(), b.getBF16Type());
   case XED_ICLASS_VCVTHF82BF16:
-    return liftPackedConversion(b.getF8E4M3FNType(), b.getBF16Type());
   case XED_ICLASS_VCVTBF82PS:
-    return liftPackedConversion(b.getF8E5M2Type(), b.getF32Type());
   case XED_ICLASS_VCVTHF82PS:
-    return liftPackedConversion(b.getF8E4M3FNType(), b.getF32Type());
   case XED_ICLASS_VCVTBF42HF8:
-    return liftPackedConversion(b.getF4E2M1FNType(), b.getF8E4M3FNType());
   case XED_ICLASS_VCVTBF62HF8:
-    return liftPackedConversion(b.getF6E3M2FNType(), b.getF8E4M3FNType());
   case XED_ICLASS_VCVTHF62HF8:
-    return liftPackedConversion(b.getF6E2M3FNType(), b.getF8E4M3FNType());
+    return liftPackedConversion(operands.conversionSource,
+                                operands.conversionResult);
   case XED_ICLASS_VCVTBF162IBS:
     return liftPackedConversion(b.getBF16Type(), b.getI8Type(),
                                 Conversion::SatSigned);
