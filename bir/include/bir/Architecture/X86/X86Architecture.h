@@ -132,6 +132,10 @@ public:
   /// the incoming TOP, even when it also moves the stack pointer.
   Value st[8], ftag[8];
 
+  /// Physical AMX storage. TILECFG supplies the active rows and byte
+  /// columns at run time, independently of the element interpretation.
+  Value tmm[8];
+
   /// Writable MXCSR bits reported by the processor in an FXSAVE image.
   Value mxcsrMask;
 

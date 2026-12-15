@@ -3436,6 +3436,12 @@ FailureOr<Instruction *> X86::Lifter::lift() {
 
   auto flags = inst.getFlags();
   switch (inst.getIClass()) {
+  case XED_ICLASS_LDTILECFG:
+  case XED_ICLASS_STTILECFG:
+  case XED_ICLASS_TILERELEASE:
+    return liftTileConfig();
+  case XED_ICLASS_TILEZERO:
+    return liftTileZero();
   case XED_ICLASS_EMMS:
   case XED_ICLASS_FEMMS:
     return b.store(inst.arch->ftw, b.constant(b.getI16Type(), 0xffff))

@@ -39,6 +39,8 @@ static xed_state_t getDecoderState(x86::Mode mode) {
 static Value getInput(const X86 *arch, xed_reg_enum_t reg) {
   if (reg >= XED_REG_ST0 && reg <= XED_REG_ST7)
     return arch->st[reg - XED_REG_ST0];
+  if (reg >= XED_REG_TMM0 && reg <= XED_REG_TMM7)
+    return arch->tmm[reg - XED_REG_TMM0];
   switch (reg) {
 #define X86_VALUE(name, id, width)                                             \
   case id:                                                                     \

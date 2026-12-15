@@ -18,6 +18,7 @@ llvm_add_library(BIRX86Architecture
 
 llvm_add_library(BIRX86
   X86.cpp
+  X86AMX.cpp
   X86Crypto.cpp
   X86Lift.cpp
   X86System.cpp

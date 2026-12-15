@@ -22,6 +22,10 @@ public:
   FailureOr<Instruction *> lift();
 
 private:
+  Instruction *configureTiles(Value config);
+  Instruction *liftTileConfig();
+  Value clearTileStart(Value config);
+  Instruction *liftTileZero();
   FailureOr<Instruction *> liftX87();
   Value readX87Operand(unsigned index);
   Instruction *liftX87Compare(bool quiet, bool writeFlags);

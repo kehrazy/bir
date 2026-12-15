@@ -33,6 +33,9 @@ X86::X86(BIRContext *context, x86::Mode mode, x86::Features features)
   fc1 = addValue("fc1", IntegerType::get(context, 1));
   fc2 = addValue("fc2", IntegerType::get(context, 1));
   fc3 = addValue("fc3", IntegerType::get(context, 1));
+  auto tile = VectorType::get({16, 64}, IntegerType::get(context, 8));
+  for (unsigned i = 0; i < std::size(tmm); ++i)
+    tmm[i] = addValue(("tmm" + llvm::Twine(i)).str(), tile);
   for (unsigned i = 0; i < std::size(st); ++i) {
     st[i] =
         addValue(("st" + llvm::Twine(i)).str(), FloatType::get(context, 80));
@@ -74,6 +77,8 @@ Value X86::lookupInput(StringRef name) {
       return st[index];
     if (name.drop_back() == "ftag")
       return ftag[index];
+    if (name.drop_back() == "tmm")
+      return tmm[index];
   }
   return llvm::StringSwitch<Value>(name)
 #define X86_VALUE(name, reg, width) .Case(#name, name)
