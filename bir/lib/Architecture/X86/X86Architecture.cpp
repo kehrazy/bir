@@ -24,6 +24,8 @@ X86::X86(BIRContext *context, x86::Mode mode, x86::Features features)
 
   xinuse = addValue("xinuse", IntegerType::get(context, 64));
   pkru = addValue("pkru", IntegerType::get(context, 32));
+  ldtDescriptor = addValue("ldt_descriptor", IntegerType::get(context, 128));
+  taskDescriptor = addValue("task_descriptor", IntegerType::get(context, 128));
   gif = addValue("gif", IntegerType::get(context, 1));
   mxcsrMask = addValue("mxcsr_mask", IntegerType::get(context, 32));
   ftop = addValue("ftop", IntegerType::get(context, 3));
@@ -78,6 +80,8 @@ Value X86::lookupInput(StringRef name) {
 #include "bir/Architecture/X86/X86Values.def"
       .Case("xinuse", xinuse)
       .Case("pkru", pkru)
+      .Case("ldt_descriptor", ldtDescriptor)
+      .Case("task_descriptor", taskDescriptor)
       .Case("gif", gif)
       .Case("mxcsr_mask", mxcsrMask)
       .Case("ftop", ftop)

@@ -6302,6 +6302,9 @@ FailureOr<Instruction *> X86::Lifter::lift() {
                             inst.getIClass() == XED_ICLASS_XRSTORS64);
   case XED_ICLASS_ARPL:
     return liftAdjustPrivilege();
+  case XED_ICLASS_LLDT:
+  case XED_ICLASS_LTR:
+    return liftSystemDescriptor();
   case XED_ICLASS_LAR:
   case XED_ICLASS_LSL:
   case XED_ICLASS_VERR:

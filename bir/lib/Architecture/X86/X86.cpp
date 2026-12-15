@@ -627,6 +627,8 @@ static bool isImplicitDataOperand(const xed_decoded_inst_t *inst,
   case XED_ICLASS_LIDT:
   case XED_ICLASS_SGDT:
   case XED_ICLASS_SIDT:
+  case XED_ICLASS_LLDT:
+  case XED_ICLASS_LTR:
   case XED_ICLASS_SLDT:
   case XED_ICLASS_STR:
     return xed_operand_is_register(kind);

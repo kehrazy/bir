@@ -561,6 +561,39 @@ def X86_QueryDescriptor : X86_Op<"query_descriptor", [MemoryEffects<[MemRead]>]>
   }];
 }
 
+def X86_TableRegister : Type<Or<[Bits<48>.predicate, Bits<80>.predicate]>,
+    "descriptor table limit and 32- or 64-bit base", "::bir::IntegerType">;
+
+class X86_SystemDescriptor<string name, list<Trait> traits> : X86_Op<name, traits> {
+  let arguments = (ins X86_TableRegister:$table, Bits<16>:$selector);
+  let results = (outs Bits<128>:$descriptor);
+  let assemblyFormat = "`(` $table `,` $selector `)` attr-dict";
+}
+
+def X86_ResolveLDT : X86_SystemDescriptor<"resolve_ldt",
+                                         [MemoryEffects<[MemRead]>]> {
+  let summary = "Resolve an LDT selector in the global descriptor table";
+  let description = [{
+    A null selector returns an invalid (zero) descriptor without reading
+    memory. Otherwise check the global index, descriptor type, presence
+    and base. A 32-bit table base selects an eight-byte descriptor, zero
+    extended in the result. A 64-bit base selects a sixteen-byte entry.
+    Invalid entries fault before the local descriptor table changes.
+  }];
+}
+
+def X86_AcquireTask : X86_SystemDescriptor<"acquire_task",
+                                         [MemoryEffects<[MemRead, MemWrite]>]> {
+  let summary = "Mark an available task state segment busy and cache its descriptor";
+  let description = [{
+    Require a non-null global selector for an available, present TSS.
+    Check the full eight- or sixteen-byte entry selected by the table
+    format and set its busy bit with a locked read-modify-write. Return
+    the updated descriptor, zero extended for legacy tables. A failed
+    check faults before any update. Execution stays in the current task.
+  }];
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",

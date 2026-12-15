@@ -571,3 +571,21 @@ Instruction *X86::Lifter::liftDescriptorQuery() {
     result = b.zext(dest, result);
   return writeIfZeroFlag(success, result);
 }
+
+Instruction *X86::Lifter::liftSystemDescriptor() {
+  const X86 &arch = *inst.arch;
+  Value privileged = b.eq(getPrivilegeLevel(), b.constant(b.getI2Type(), 0));
+  return guardTransfer(privileged, [&] {
+    Value selector = readOperand(0);
+    Value table = b.load(arch.gdtr);
+    Value reg = getStorage(operands.outputs.front());
+    bool task = reg == arch.tr;
+    Value cache = task ? arch.taskDescriptor : arch.ldtDescriptor;
+    Value entry;
+    if (task)
+      entry = b.create<x86::AcquireTask>(cache.getType(), table, selector);
+    else
+      entry = b.create<x86::ResolveLDT>(cache.getType(), table, selector);
+    b.parallelStore({reg, cache}, {selector, entry});
+  });
+}
