@@ -25,12 +25,19 @@ using namespace bir;
 #ifdef BIR_INCLUDE_TESTS
 namespace test {
 LogicalResult checkDataFlow(const SSAInfo &);
+LogicalResult checkExecution(const MILInfo &, ArrayRef<Value> liveOuts,
+                             StringRef path, Location loc);
 } // namespace test
 #endif
 
 namespace cl = llvm::cl;
 
 namespace {
+#ifdef BIR_INCLUDE_TESTS
+cl::opt<std::string> testExecution(
+    "test-execute", cl::Hidden,
+    cl::desc("Compare the MIL view with recorded execution results"));
+#endif
 enum class View { IL, CFG, SSA, Stack, Types, MIL };
 cl::opt<View>
     view("view", cl::desc("Display an analysis view"),
@@ -181,6 +188,10 @@ static LogicalResult printAnalysis(Architecture *arch,
   if (failed(resolveInputs(argumentNames, "argument", arguments)))
     return failure();
   MILInfo mil(ssa, arguments, stack ? &*stack : nullptr);
+#ifdef BIR_INCLUDE_TESTS
+  if (testExecution.getNumOccurrences())
+    return test::checkExecution(mil, liveOuts, testExecution, loc);
+#endif
   mil.print(llvm::outs());
   return success();
 }
@@ -251,6 +262,12 @@ int main(int argc, char **argv) {
   cl::ParseCommandLineOptions(argc, argv, "BIR instruction lifter\n");
   BIRContext context;
   Location loc = UnknownLoc::get(&context);
+#ifdef BIR_INCLUDE_TESTS
+  if (testExecution.getNumOccurrences() && view != View::MIL) {
+    emitError(loc) << "--test-execute requires --view=mil";
+    return 1;
+  }
+#endif
   DialectRegistry registry;
   if (failed(architecture.addToRegistry(registry, loc, /*defaultArch=*/"x86")))
     return 1;

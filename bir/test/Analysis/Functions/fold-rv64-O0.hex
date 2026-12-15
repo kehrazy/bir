@@ -1,3 +1,4 @@
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64i --base-address=4096 --hex --view=mil --live-out=a0,sp,s0,ra --test-execute=%S/Inputs/fold.json %s
 # RUN: bir-lift --arch=riscv --riscv-isa=rv64i --base-address=4096 --hex --view=cfg %s | %python %S/Inputs/check-cfg.py %s
 # RUN: bir-lift --arch=riscv --riscv-isa=rv64i --base-address=4096 --hex --view=stack %s | FileCheck %s --check-prefix=STACK
 # RUN: bir-lift --arch=riscv --riscv-isa=rv64i --base-address=4096 --hex --view=mil %s | FileCheck %s --check-prefix=MIL

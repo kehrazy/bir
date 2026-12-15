@@ -1,3 +1,4 @@
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64i --base-address=4096 --hex --view=mil --live-out=a0 --test-execute=%S/Inputs/locate.json %s
 # RUN: bir-lift --arch=riscv --riscv-isa=rv64i --base-address=4096 --hex --live-out=a0 --test-data-flow --view=mil %s | FileCheck %s --check-prefix=EXIT
 # RUN: bir-lift --arch=riscv --riscv-isa=rv64i --base-address=4096 --hex --view=cfg %s | %python %S/Inputs/check-cfg.py %s
 # RUN: bir-lift --arch=riscv --riscv-isa=rv64i --base-address=4096 --hex --test-data-flow --view=mil %s | FileCheck %s --implicit-check-not=local

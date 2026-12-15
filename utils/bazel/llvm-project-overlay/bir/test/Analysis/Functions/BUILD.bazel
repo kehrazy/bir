@@ -15,6 +15,7 @@ licenses(["notice"])
         srcs = [src],
         data = [
             "Inputs/check-cfg.py",
+            "Inputs/%s.json" % src.split("-")[0],
             "//bir:bir-lift",
             "//bir/test:lit_data",
         ],

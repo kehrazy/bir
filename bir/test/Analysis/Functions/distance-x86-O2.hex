@@ -1,3 +1,4 @@
+# RUN: bir-lift --arch=x86 --x86-mode=long64 --x86-abi=sysv --base-address=4096 --hex --view=mil --live-out=rax,rsp,rbp --test-execute=%S/Inputs/distance.json %s
 # RUN: bir-lift --arch=x86 --x86-mode=long64 --x86-abi=sysv --base-address=4096 --hex --view=mil %s | FileCheck %s --implicit-check-not=arg3
 
 # Inputs/distance.c, Clang -O2. The second use of each original input

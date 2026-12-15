@@ -776,6 +776,7 @@ cc_binary(
     srcs = [
         "tools/bir-lift/bir-lift.cpp",
         "//bir/test:lib/Analysis/TestDataFlow.cpp",
+        "//bir/test:lib/Analysis/TestExecution.cpp",
     ],
     local_defines = ["BIR_INCLUDE_TESTS"],
     deps = [
@@ -784,6 +785,7 @@ cc_binary(
         ":IR",
         ":RISCV",
         ":RISCVOptions",
+        ":SCF",
         ":X86",
         ":X86Architecture",
         ":X86Options",
