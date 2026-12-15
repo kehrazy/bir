@@ -297,6 +297,18 @@ x86::FlagsAttr X86::DecodedInstruction::getFlags() const {
     return x86::FlagsAttr::get(ctx, reads, writes, undefined, false);
   }
   switch (getIClass()) {
+  case XED_ICLASS_PUSHF:
+  case XED_ICLASS_PUSHFD:
+  case XED_ICLASS_PUSHFQ: {
+    // PUSHF copies only the low word. VM and RF never reach the stack.
+    auto reads = collect(xed_simple_flag_get_read_flag_set(info));
+    llvm::erase_if(reads, [&](Attribute flag) {
+      return isa<x86::VMAttr, x86::RFAttr>(flag) ||
+             (getIClass() == XED_ICLASS_PUSHF &&
+              x86::FlagsAttr::getRFlagsBit(flag) >= 16);
+    });
+    return x86::FlagsAttr::get(ctx, reads, {}, {}, false);
+  }
   case XED_ICLASS_BEXTR:
     // Both encodings clear CF and OF. XED marks them undefined for BMI1.
     llvm::erase_if(undefined, [](Attribute flag) {
@@ -909,6 +921,9 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
     vectorType = {};
     break;
   case XED_ICLASS_PUSH:
+  case XED_ICLASS_PUSHF:
+  case XED_ICLASS_PUSHFD:
+  case XED_ICLASS_PUSHFQ:
   case XED_ICLASS_PUSHP:
   case XED_ICLASS_PUSH2:
   case XED_ICLASS_PUSH2P:

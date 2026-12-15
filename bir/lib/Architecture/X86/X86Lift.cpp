@@ -257,6 +257,22 @@ Instruction *X86::Lifter::liftPop(bool leave) {
 Instruction *X86::Lifter::liftStackTransfer() {
   return b.create<scf::ExecuteRegion>([&](OpBuilder &, Location) {
     switch (inst.getIClass()) {
+    case XED_ICLASS_PUSHF:
+    case XED_ICLASS_PUSHFD:
+    case XED_ICLASS_PUSHFQ: {
+      // Only the stack image clears RF and VM. The live flags stay intact.
+      Value image = b.load(inst.arch->rflags);
+      if (operands.stackType != image.getType())
+        image = b.trunc(operands.stackType, image);
+      auto flags = inst.getFlags();
+      int64_t mask = 2; // The fixed one bit.
+      for (Attribute flag : flags.getReadFlags()) {
+        int64_t bits = isa<x86::IOPLAttr>(flag) ? 3 : 1;
+        mask |= bits << x86::FlagsAttr::getRFlagsBit(flag);
+      }
+      push(b.bitAnd(image, b.constant(operands.stackType, mask), flags));
+      return;
+    }
     case XED_ICLASS_PUSH:
     case XED_ICLASS_PUSHP:
       push(readOperand(0));
@@ -5671,6 +5687,9 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_PMOVZXDQ:
   case XED_ICLASS_VPMOVZXDQ:
     return liftExtension(/*isSigned=*/false, 32);
+  case XED_ICLASS_PUSHF:
+  case XED_ICLASS_PUSHFD:
+  case XED_ICLASS_PUSHFQ:
   case XED_ICLASS_PUSH:
   case XED_ICLASS_PUSHP:
   case XED_ICLASS_PUSH2:
