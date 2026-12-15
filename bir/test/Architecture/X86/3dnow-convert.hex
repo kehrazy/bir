@@ -1,0 +1,15 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# PI2FW takes bits 15:0 and 47:32.
+# CHECK: mm0 = bitcast(sitofp(trunc(bitcast(load(mm1)) : vector<2xi32>) : vector<2xi16>)
+0f 0f c1 0c
+
+# PI2FD uses round toward zero.
+# CHECK: mm2 = bitcast(sitofp(load([load(rax)] : vector<2xi32>), -1 : i2)
+0f 0f 10 0d
+
+# PF2IW clamps before sign extension. PF2ID clamps to the full doubleword.
+# CHECK: mm4 = bitcast(sext(fptosi_sat({{.*}}vector<2xf32>) : vector<2xi16>) : vector<2xi32>
+0f 0f e5 1c
+# CHECK: mm6 = bitcast(fptosi_sat(load([load(rax)] : vector<2xf32>)) : vector<2xi32>
+0f 0f 30 1d

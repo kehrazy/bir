@@ -2215,6 +2215,28 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_CVTDQ2PD:
   case XED_ICLASS_VCVTDQ2PD:
     return liftPackedConversion(b.getI32Type(), b.getF64Type());
+  case XED_ICLASS_PI2FW:
+  case XED_ICLASS_PI2FD: {
+    // PI2FW uses only the low word of each doubleword. PI2FD always
+    // rounds toward zero, even on implementations with nearest arithmetic.
+    Value input = readOperand(1, b.getVectorType({2}, b.getI32Type()));
+    Value mode;
+    if (inst.getIClass() == XED_ICLASS_PI2FW)
+      input = b.trunc(b.getVectorType({2}, b.getI16Type()), input);
+    else
+      mode = b.constant(b.getI2Type(), 3);
+    return writeOperand(0, b.sitofp(operands.vectorType, input, mode));
+  }
+  case XED_ICLASS_PF2IW:
+  case XED_ICLASS_PF2ID: {
+    auto dwords = b.getVectorType({2}, b.getI32Type());
+    bool words = inst.getIClass() == XED_ICLASS_PF2IW;
+    auto resultType = words ? b.getVectorType({2}, b.getI16Type()) : dwords;
+    Value result = b.fptosiSat(resultType, readOperand(1));
+    if (words)
+      result = b.sext(dwords, result);
+    return writeOperand(0, result);
+  }
   case XED_ICLASS_CVTDQ2PS:
   case XED_ICLASS_VCVTDQ2PS:
     return liftPackedConversion(b.getI32Type(), b.getF32Type());
