@@ -825,7 +825,9 @@ TEST(X86Test, LiftCPUID) {
   auto cpuid = cast<x86::CPUID>(*lifted);
   EXPECT_EQ(cpuid.getLeaf().getOwner<Load>().getSource(), target->eax);
   EXPECT_EQ(cpuid.getSubleaf().getOwner<Load>().getSource(), target->ecx);
-  EXPECT_TRUE(cast<MemoryEffectOpInterface>(*lifted).hasNoEffect());
+  EXPECT_TRUE(
+      cast<MemoryEffectOpInterface>(*lifted)
+          .getEffectOnValue<MemoryEffects::Write>(cpuid.getSignature()));
   EXPECT_EQ(cpuid.getLoc(), decoded->loc);
 }
 

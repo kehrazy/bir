@@ -174,6 +174,16 @@ LogicalResult x86::RestoreComponents::verify() {
   return verifyComponentLayout(*this, getLayout(), getLoaded());
 }
 
+LogicalResult x86::CPUID::verify() {
+  if (!getSignature())
+    return success();
+  auto msr = getSignature().getOwner<MSR>();
+  if (!msr || getConstantBits(msr.getIndex()) != biosSignID)
+    return emitOpError(
+        "expected IA32_BIOS_SIGN_ID as the signature destination");
+  return success();
+}
+
 LogicalResult x86::Port::verify() {
   Type element = cast<RefType>(getResult().getType()).getElementType();
   if (auto integer = dyn_cast<IntegerType>(element))

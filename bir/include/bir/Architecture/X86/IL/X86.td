@@ -2132,18 +2132,29 @@ def X86_PadLockRandom : X86_Op<"padlock_random", [NoMemoryEffect]> {
   let assemblyFormat = "`(` $quality `)` attr-dict";
 }
 
-def X86_CPUID : X86_Op<"cpuid", [NoMemoryEffect]> {
+def X86_CPUID : X86_Op<"cpuid"> {
   let summary = "Query processor identification and feature information";
   let description = [{
     The values of EAX and ECX select the leaf and subleaf. The four results
     are the low 32 bits of EAX, EBX, ECX and EDX, in that order. Each result
-    refers to the same query. The query has no data memory accesses and
-    preserves the arithmetic flags.
+    refers to the same query. The query preserves the arithmetic flags.
+
+    On processors with the Intel microcode update facility, executing
+    CPUID also updates IA32_BIOS_SIGN_ID. The optional destination records
+    that possible write independently of the four results. Omit it for
+    feature lookups performed as part of other instructions.
   }];
-  let arguments = (ins Bits<32>:$leaf, Bits<32>:$subleaf);
+  let arguments = (ins Bits<32>:$leaf, Bits<32>:$subleaf,
+      Arg<Optional<BIR_Ref>, "microcode update signature", [MemWrite]>:$signature);
   let results = (outs Bits<32>:$eax, Bits<32>:$ebx,
                       Bits<32>:$ecx, Bits<32>:$edx);
-  let assemblyFormat = "`(` $leaf `,` $subleaf `)` attr-dict";
+  let assemblyFormat = [{
+    `(` $leaf `,` $subleaf `)` (`signature` $signature^)? attr-dict
+  }];
+  let hasVerifier = 1;
+  let extraClassDeclaration = [{
+    static constexpr unsigned biosSignID = 0x8b;
+  }];
 }
 
 #endif // BIR_ARCHITECTURE_X86_IL_X86_TD

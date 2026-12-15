@@ -35,6 +35,8 @@ struct Features {
   bool cldemote = true;
   bool wbnoinvd = true;
   bool pause = true;
+  /// CPUID may update IA32_BIOS_SIGN_ID on this processor.
+  bool microcodeUpdate = true;
   /// Bytes per cache line, as reported by CPUID. A power of two.
   unsigned cacheLineBytes = 64;
   /// Interpret MPX opcodes as bounds operations when MPX is enabled.
@@ -67,6 +69,7 @@ public:
     id.AddBoolean(features.cldemote);
     id.AddBoolean(features.wbnoinvd);
     id.AddBoolean(features.pause);
+    id.AddBoolean(features.microcodeUpdate);
     id.AddInteger(features.cacheLineBytes);
     id.AddBoolean(features.mpx);
     id.AddInteger(features.mawau);

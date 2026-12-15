@@ -6720,7 +6720,12 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_CPUID: {
     auto leaf = b.load(inst.arch->eax);
     auto subleaf = b.load(inst.arch->ecx);
-    return b.create<x86::CPUID>(leaf, subleaf).getInstruction();
+    Value signature;
+    if (inst.arch->features.microcodeUpdate)
+      signature = b.create<x86::MSR>(
+          RefType::get(b.getI64Type()),
+          b.constant(b.getI32Type(), x86::CPUID::biosSignID));
+    return b.create<x86::CPUID>(leaf, subleaf, signature).getInstruction();
   }
   default:
     return b.emitError() << "cannot lift " << inst.getIFormName();

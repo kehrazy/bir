@@ -19,5 +19,5 @@
 
 # CHECK-NEXT: // CPUID CPUID
 # CHECK-NEXT: x86.cpuid(
-# IR-NEXT: x86.cpuid(
+# IR-NEXT: x86.cpuid(load(eax), load(ecx)) signature x86.msr(139 : i32) : ref<i64>
 0f a2
