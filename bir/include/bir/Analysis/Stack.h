@@ -38,9 +38,13 @@ public:
   }
   ArrayRef<StackObject> getObjects() const { return objects; }
   const StackObject *getObject(Value reference) const;
+  /// Find the last complete stores to this load's stack object on all paths.
+  /// An empty result means at least one path has no proven source.
+  SmallVector<SSAOpResult, 2> getReachingStores(const SSAAccess &read) const;
   void print(raw_ostream &os) const;
 
 private:
+  const SSAInfo &ssa;
   Value stackPointer;
   llvm::DenseMap<SSAValue, std::optional<int64_t>> offsets;
   SmallVector<StackObject, 4> objects;

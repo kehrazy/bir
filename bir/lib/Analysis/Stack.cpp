@@ -8,6 +8,7 @@
 
 #include "bir/Analysis/Stack.h"
 #include "bir/Interfaces/DataFlowInterfaces.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/Support/Format.h"
 #include "llvm/Support/MathExtras.h"
 
@@ -52,7 +53,7 @@ static std::optional<int64_t> adjust(std::optional<int64_t> base, int64_t delta,
 
 StackAnalysis::StackAnalysis(const SSAInfo &ssa, HasStackInterface arch,
                              Value entry)
-    : stackPointer(entry ? entry : arch.getStackPointer()) {
+    : ssa(ssa), stackPointer(entry ? entry : arch.getStackPointer()) {
   if (!stackPointer || !ssa.getLiveIn(stackPointer))
     return;
   auto bits = dyn_cast<IntegerType>(stackPointer.getType());
@@ -154,6 +155,48 @@ const StackObject *StackAnalysis::getObject(Value reference) const {
   return it == byReference.end() ? nullptr : &objects[it->second];
 }
 
+SmallVector<SSAOpResult, 2>
+StackAnalysis::getReachingStores(const SSAAccess &read) const {
+  if (read.access.getKind() != StorageAccess::Read)
+    return {};
+  const StackObject *object = getObject(read.access.getReference());
+  if (!object || !object->hasUniqueType())
+    return {};
+
+  // Walk the existing memory chain. A disjoint write preserves the entire
+  // object. Encountering a possible alias on even one edge loses the proof.
+  llvm::SmallDenseSet<SSAValue, 8> visited;
+  SmallVector<SSAValue> pending = {read.input};
+  SmallVector<SSAOpResult, 2> stores;
+  while (!pending.empty()) {
+    SSAValue def = pending.pop_back_val();
+    if (!visited.insert(def).second)
+      continue;
+    if (isa<SSABlockArgument>(def)) {
+      llvm::append_range(pending, ssa.getReachingDefinitions(def));
+      continue;
+    }
+    auto store = def.getOwner<StoreOpInterface>();
+    if (!store || def.isClobber())
+      return {};
+    auto result = cast<SSAOpResult>(def);
+    const auto &write = result.getAccess();
+    const auto *destination = getObject(write.access.getReference());
+    if (!destination || write.access.getReference() != store.getDestination())
+      return {};
+    // The overlap sweep guarantees that every other tracked range is
+    // disjoint from an object with a unique type.
+    if (destination == object)
+      stores.push_back(result);
+    else
+      pending.push_back(write.input);
+  }
+  llvm::sort(stores, [](auto lhs, auto rhs) {
+    return lhs.getVersion() < rhs.getVersion();
+  });
+  return stores;
+}
+
 void StackAnalysis::print(raw_ostream &os) const {
   for (auto &object : objects) {
     os << "stack[" << object.offset << ", " << object.offset + object.size
@@ -170,7 +213,14 @@ void StackAnalysis::print(raw_ostream &os) const {
       os << "  ";
       if (auto loc = dyn_cast<ByteRangeLoc>(op->getLoc()))
         os << llvm::format_hex(loc.getOffset(), 0) << ' ';
-      os << (entry->output ? "write" : "read") << '\n';
+      os << (entry->output ? "write" : "read");
+      if (auto stores = getReachingStores(*entry); !stores.empty()) {
+        os << " from ";
+        llvm::interleaveComma(stores, os, [&](SSAOpResult store) {
+          os << "mem." << store.getVersion();
+        });
+      }
+      os << '\n';
     }
   }
 }
