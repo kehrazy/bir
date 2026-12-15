@@ -130,6 +130,18 @@ def FormatPropertiesOp : TEST_Op<"format_properties"> {
   let assemblyFormat = "$value prop-dict attr-dict-with-keyword";
 }
 
+def CustomPropertiesPrinterOp : TEST_Op<"custom_properties_printer"> {
+  let arguments = (ins BIR_AttrProp:$first, BIR_AttrProp:$second,
+                       BIR_AttrProp:$third);
+  let assemblyFormat = "$first prop-dict attr-dict";
+  let hasCustomPropertiesPrinter = 1;
+  let extraClassDeclaration = [{
+    static void printProperties(::bir::BIRContext *, ::bir::OpAsmPrinter &,
+                                const Properties &,
+                                ::llvm::ArrayRef<::llvm::StringRef>);
+  }];
+}
+
 def FormatRegionsOp : TEST_Op<"format_regions"> {
   let regions = (region VariadicRegion<AnyRegion>:$bodies);
   let assemblyFormat = "`(` regions `)` attr-dict";

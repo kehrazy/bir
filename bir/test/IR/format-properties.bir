@@ -7,3 +7,8 @@ test.format_properties 7 : i8 <enabled, name = "hi", other = "value"> attributes
 
 // CHECK: test.format_properties "a" <other = 1 : i16, name = "alias">
 test.format_properties "a" <{other = 1 : i16, name = "alias"}>
+
+// Custom ordering applies only to the pretty dictionary.
+// CHECK: test.custom_properties_printer "a" <third = "c", second = "b">
+// GENERIC: "test.custom_properties_printer"() <{first = "a", second = "b", third = "c"}>
+test.custom_properties_printer "a" <second = "b", third = "c">

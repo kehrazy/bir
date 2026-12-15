@@ -204,6 +204,16 @@ private:
   mutable DialectResourceBlobManager blobManager;
 };
 
+void CustomPropertiesPrinterOp::printProperties(
+    BIRContext *ctx, OpAsmPrinter &p, const Properties &properties,
+    ArrayRef<StringRef> elided) {
+  // Reverse the declaration order, leaving separately printed fields out.
+  p << " <third = " << properties.third << ", second = " << properties.second;
+  if (!llvm::is_contained(elided, "first"))
+    p << ", first = " << properties.first;
+  p << ">";
+}
+
 ParseResult ParseB64BytesOp::parse(OpAsmParser &parser,
                                    InstructionState &result) {
   std::vector<char> bytes;

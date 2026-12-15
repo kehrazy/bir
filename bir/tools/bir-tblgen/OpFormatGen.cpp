@@ -2658,8 +2658,12 @@ static void genPropDictPrinter(OperationFormat &fmt, Operator &op,
 
   // The `printProperties` method is responsible for printing out a leading
   // space so that empty `prop-dict`s don't produce stray whitespace.
-  body << "  _odsPrintPropertiesAsKeyValueList(getContext(), _odsPrinter, "
-          "elidedProps);\n";
+  if (op.hasCustomPropertiesPrinter())
+    body << "  printProperties(getContext(), _odsPrinter, getProperties(), "
+            "elidedProps);\n";
+  else
+    body << "  _odsPrintPropertiesAsKeyValueList(getContext(), _odsPrinter, "
+            "elidedProps);\n";
 }
 
 /// Generate the printer for the 'attr-dict' directive.
