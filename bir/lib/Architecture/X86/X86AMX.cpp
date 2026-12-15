@@ -448,3 +448,58 @@ Instruction *X86::Lifter::liftTileOuterProduct(FloatType element) {
   Value tile = getStorage(operands.outputs.front());
   return b.store(tile, b.bitcast(tile.getType(), result));
 }
+
+/// FP8 dot products bypass MXCSR. Even the smallest finite E5M2
+/// product (2^-32) is an exact, normal FP32 number. Move its binary
+/// point by 32 places so all finite terms can be summed as integers.
+static Value sumFP8Products(ImplicitLocOpBuilder &b, Value products,
+                            ArrayRef<int64_t> dims) {
+  auto quiet = [&](Value v) {
+    v.getOwner()->setAttr("x86.sae", b.getUnitAttr());
+    return v;
+  };
+  auto shape = cast<VectorType>(products.getType()).getShape();
+  auto floats = b.getVectorType({16, 16}, b.getF32Type());
+  auto sums = b.getVectorType({16, 16}, b.getIntegerType(128));
+  auto integers = b.getVectorType(shape, b.getIntegerType(128));
+  auto sum = [&](Value terms, Value zero) -> Value {
+    return b.create<vector::MultiDimReduction>(vector::CombiningKind::ADD,
+                                               terms, zero, dims);
+  };
+  Value shift = b.constant(getIntSameWidth(products.getType()), 32);
+  Value scaled = quiet(b.ldexp(products, shift));
+  Value terms = b.fptosiSat(integers, scaled);
+  Value total = sum(terms, b.constant(sums, 0));
+  Value rounded = quiet(b.sitofp(floats, total));
+  Value dot = quiet(b.ldexp(rounded, b.constant(getIntSameWidth(floats), -32)));
+
+  // An FP32 sum cannot overflow for finite FP8 inputs. It determines
+  // the sign of infinite sums and detects invalid products or cancellation
+  // of infinities. Its finite results are discarded.
+  Value special = quiet(sum(products, b.constant(floats, 0.0)));
+  return b.select(b.isFPClass(special, llvm::fcFinite), dot, special);
+}
+
+Instruction *X86::Lifter::liftTileFP8Product(FloatType lhs, FloatType rhs) {
+  return liftTileMultiply([&](Value x, Value y, Value acc) -> Value {
+    Value a = extendTileFloats(b, x, {16, 16, 1, 4}, lhs);
+    Value c = extendTileFloats(b, y, {16, 16, 4}, rhs);
+    auto type = b.getVectorType({16, 16, 16, 4}, b.getF32Type());
+    Value products = b.mul(b.create<vector::Broadcast>(type, a),
+                           b.create<vector::Broadcast>(type, c));
+    products.getOwner()->setAttr("x86.sae", b.getUnitAttr());
+    Value dot = sumFP8Products(b, products, {1, 3});
+    Value result = b.add(b.bitcast(dot.getType(), acc), dot);
+    result.getOwner()->setAttr("x86.sae", b.getUnitAttr());
+
+    // The accumulator retains subnormal inputs. Flush only the output,
+    // preserving its sign, and canonicalize NaNs to FP32 indefinite.
+    Type words = getIntSameWidth(result.getType());
+    Value bits = b.bitcast(words, result);
+    Value sign = b.bitAnd(bits, b.constant(words, 0x80000000));
+    Value flushed =
+        b.select(b.isFPClass(result, llvm::fcSubnormal), sign, bits);
+    return b.select(b.isFPClass(result, llvm::fcNan),
+                    b.constant(words, 0xffc00000), flushed);
+  });
+}

@@ -3485,6 +3485,14 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     return liftTileOuterProduct(b.getF64Type());
   case XED_ICLASS_TOP1PS:
     return liftTileOuterProduct(b.getF32Type());
+  case XED_ICLASS_TDPBF8PS:
+    return liftTileFP8Product(b.getF8E5M2Type(), b.getF8E5M2Type());
+  case XED_ICLASS_TDPBHF8PS:
+    return liftTileFP8Product(b.getF8E5M2Type(), b.getF8E4M3FNType());
+  case XED_ICLASS_TDPHBF8PS:
+    return liftTileFP8Product(b.getF8E4M3FNType(), b.getF8E5M2Type());
+  case XED_ICLASS_TDPHF8PS:
+    return liftTileFP8Product(b.getF8E4M3FNType(), b.getF8E4M3FNType());
   case XED_ICLASS_TILEZERO:
     return liftTileZero();
   case XED_ICLASS_TILELOADD:
