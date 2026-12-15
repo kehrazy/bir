@@ -6,7 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "bir/Analysis/SSA.h"
+#include "bir/Analysis/MIL.h"
 #include "bir/Interfaces/DataFlowInterfaces.h"
 #include "llvm/Support/Format.h"
 
@@ -15,7 +15,8 @@ using namespace bir;
 namespace {
 class ViewPrinter {
 public:
-  ViewPrinter(const SSAInfo &ssa, raw_ostream &os) : ssa(ssa), os(os) {}
+  ViewPrinter(const SSAInfo &ssa, raw_ostream &os, const MILInfo *mil = nullptr)
+      : ssa(ssa), os(os), mil(mil) {}
   void print();
 
 private:
@@ -25,10 +26,30 @@ private:
   void printEdge(CFGBlock *from, CFGBlock *to);
   const SSAInfo &ssa;
   raw_ostream &os;
+  const MILInfo *mil;
+  Instruction *statement = nullptr;
 };
 } // namespace
 
+void Variable::printAsOperand(raw_ostream &os) const {
+  switch (kind) {
+  case Argument:
+    os << "arg";
+    break;
+  case Temporary:
+    os << "t";
+    break;
+  case Local:
+    os << "local";
+    break;
+  }
+  os << number;
+}
+
 void ViewPrinter::printName(SSAValue def) {
+  if (mil)
+    if (auto *variable = mil->getVariable(def))
+      return variable->printAsOperand(os);
   os << (def.getStorage() ? def.getStorage().getName() : StringRef("mem"))
      << '.' << def.getVersion();
 }
@@ -41,6 +62,16 @@ void ViewPrinter::printExpression(Value value) {
     SSAView view = op->getSSA();
     if (!view)
       return false;
+    // A later reference to the identical expression can name the earlier
+    // result. Never substitute the binding into its own initializer.
+    if (mil && view.getStatement() != statement) {
+      auto *temp = mil->getTemporary(operand);
+      if (temp && temp->definition &&
+          temp->definition.getOwner() == view.getStatement()) {
+        temp->printAsOperand(os);
+        return true;
+      }
+    }
     auto load = dyn_cast<LoadOpInterface>(op);
     if (!load)
       return false;
@@ -51,6 +82,12 @@ void ViewPrinter::printExpression(Value value) {
     if (!def.isMemory()) {
       printName(def);
       return true;
+    }
+    if (mil) {
+      if (auto *local = mil->getLocal(source)) {
+        local->printAsOperand(os);
+        return true;
+      }
     }
     os << "load(";
     printName(def);
@@ -63,6 +100,7 @@ void ViewPrinter::printExpression(Value value) {
 
 void ViewPrinter::printStatement(SSAView view) {
   Instruction *op = view.getIL();
+  statement = op;
   if (auto loc = dyn_cast<ByteRangeLoc>(op->getLoc()))
     os << llvm::format_hex(loc.getOffset(), 0) << ' ';
   auto accesses = view.getAccesses();
@@ -70,6 +108,14 @@ void ViewPrinter::printStatement(SSAView view) {
       store && !accesses.empty() && accesses.back().access.operation == op &&
       accesses.back().access.kind == StorageAccess::Write &&
       accesses.back().access.reference == store.getDestination()) {
+    if (mil) {
+      if (auto *local = mil->getLocal(store.getDestination())) {
+        local->printAsOperand(os);
+        os << " = ";
+        printExpression(store.getSource());
+        return;
+      }
+    }
     const auto &write = accesses.back();
     printName(write.output);
     os << " = ";
@@ -157,3 +203,7 @@ void ViewPrinter::print() {
 }
 
 void SSAInfo::print(raw_ostream &os) const { ViewPrinter(*this, os).print(); }
+
+void MILInfo::print(raw_ostream &os) const {
+  ViewPrinter(ssa, os, this).print();
+}

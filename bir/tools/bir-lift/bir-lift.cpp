@@ -6,8 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "bir/Analysis/Stack.h"
-#include "bir/Analysis/TypeInference.h"
+#include "bir/Analysis/MIL.h"
 #include "bir/Architecture/RISCV/RISCVOptions.h"
 #include "bir/Architecture/X86/X86.h"
 #include "bir/Architecture/X86/X86Options.h"
@@ -25,16 +24,21 @@ using namespace bir;
 namespace cl = llvm::cl;
 
 namespace {
-enum class View { IL, CFG, SSA, Stack, Types };
+enum class View { IL, CFG, SSA, Stack, Types, MIL };
 cl::opt<View>
     view("view", cl::desc("Display an analysis view"),
-         cl::values(clEnumValN(View::IL, "il", "Addressed instructions"),
+         cl::values(clEnumValN(View::MIL, "mil",
+                               "Arguments, temporaries and stack objects"),
+                    clEnumValN(View::IL, "il", "Addressed instructions"),
                     clEnumValN(View::Types, "types",
                                "Observed types and inferred roles"),
                     clEnumValN(View::Stack, "stack", "Stack-relative accesses"),
                     clEnumValN(View::SSA, "ssa", "Storage and memory SSA"),
                     clEnumValN(View::CFG, "cfg",
                                "Control flow, dominance and loops")));
+cl::list<std::string>
+    argumentNames("arg", cl::CommaSeparated,
+                  cl::desc("Known argument inputs in declaration order"));
 cl::opt<std::string> stackPointer("stack-pointer",
                                   cl::desc("Override the entry stack pointer"));
 cl::opt<std::string> inputFilename(cl::Positional, cl::desc("<input file>"),
@@ -105,6 +109,56 @@ static void printCFG(ControlFlowGraph &graph, raw_ostream &os) {
   }
 }
 
+static LogicalResult printAnalysis(Architecture *arch,
+                                   ArrayRef<Instruction *> instructions) {
+  ControlFlowGraph graph(instructions);
+  if (view == View::CFG) {
+    printCFG(graph, llvm::outs());
+    return success();
+  }
+  DominatorTree tree(graph);
+  SSAInfo ssa(graph, tree);
+  if (view == View::SSA) {
+    ssa.print(llvm::outs());
+    return success();
+  }
+  if (view == View::Types) {
+    TypeInference(ssa).print(llvm::outs());
+    return success();
+  }
+
+  auto loc = UnknownLoc::get(arch->getContext());
+  std::optional<StackAnalysis> stack;
+  if (auto model = dyn_cast<HasStackInterface>(arch->getAsObject())) {
+    Value sp = stackPointer.empty() ? model.getStackPointer()
+                                    : arch->lookupInput(stackPointer);
+    if (!sp || sp.getOwner() || !isa<IntegerType>(sp.getType()))
+      return emitError(loc)
+             << "invalid stack pointer '" << stackPointer.getValue() << "'";
+    stack.emplace(ssa, model, sp);
+  } else if (view == View::Stack || !stackPointer.empty()) {
+    return emitError(loc) << "architecture '" << arch->getName()
+                          << "' does not implement HasStackInterface";
+  }
+  if (view == View::Stack) {
+    stack->print(llvm::outs());
+    return success();
+  }
+
+  SmallVector<Value> arguments;
+  for (StringRef name : argumentNames) {
+    Value input = arch->lookupInput(name);
+    if (!input || input.getOwner())
+      return emitError(loc) << "invalid argument input '" << name << "'";
+    if (llvm::is_contained(arguments, input))
+      return emitError(loc) << "duplicate argument input '" << name << "'";
+    arguments.push_back(input);
+  }
+  MILInfo mil(ssa, arguments, stack ? &*stack : nullptr);
+  mil.print(llvm::outs());
+  return success();
+}
+
 /// Keep one stream across instruction boundaries so that conditional effects
 /// see preceding flag writes. A decode failure has no reliable next address.
 template <typename Arch, typename Lift>
@@ -139,35 +193,8 @@ static LogicalResult liftStream(Arch *arch, ArrayRef<uint8_t> bytes,
     (*root)->getIL()->print(llvm::outs(), flags);
     llvm::outs() << '\n';
   }
-  if (!instructions.empty()) {
-    ControlFlowGraph graph(instructions);
-    if (view == View::CFG)
-      printCFG(graph, llvm::outs());
-    else {
-      DominatorTree tree(graph);
-      SSAInfo ssa(graph, tree);
-      if (view == View::SSA) {
-        ssa.print(llvm::outs());
-        return success();
-      }
-      if (view == View::Types) {
-        TypeInference(ssa).print(llvm::outs());
-        return success();
-      }
-      auto model = dyn_cast<HasStackInterface>(arch->getAsObject());
-      if (!model)
-        return emitError(UnknownLoc::get(arch->getContext()))
-               << "architecture '" << arch->getName()
-               << "' does not implement HasStackInterface";
-      Value sp = stackPointer.empty() ? model.getStackPointer()
-                                      : arch->lookupInput(stackPointer);
-      if (!sp || sp.getOwner() || !isa<IntegerType>(sp.getType()))
-        return emitError(UnknownLoc::get(arch->getContext()))
-               << "invalid stack pointer '" << stackPointer.getValue() << "'";
-      StackAnalysis stack(ssa, model, sp);
-      stack.print(llvm::outs());
-    }
-  }
+  if (view != View::IL)
+    return printAnalysis(arch, instructions);
   return success();
 }
 

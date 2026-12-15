@@ -53,6 +53,7 @@ public:
 private:
   friend class SSAView;
   friend class MILInfo;
+  friend class MILView;
   friend class Instruction;
   void rename(DominatorTree &tree);
   void attach(Instruction *statement);

@@ -6,7 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "bir/Analysis/SSA.h"
+#include "bir/Analysis/MIL.h"
 #include "bir/IR/Architecture.h"
 #include "bir/Interfaces/ArchitectureInterfaces.h"
 #include "llvm/Support/CommandLine.h"
@@ -44,6 +44,27 @@ LogicalResult checkAnalysis(Block &block, BIRContext &context) {
   {
     SSAInfo info(graph, tree);
     info.print(os);
+    MILInfo mil(info);
+    for (auto &cfgBlock : graph) {
+      for (auto *statement : cfgBlock.getInstructions()) {
+        for (auto *op : info.getStorage().getExpressions(statement)) {
+          auto view = op->getMIL();
+          if (!view || view.getIL() != op || view.getSSA().getIL() != op ||
+              &view.getSSA().getMIL().getInfo() != &mil ||
+              view.getAccesses().data() != info.getAccesses(statement).data())
+            return op->emitOpError("analysis lost the original instruction");
+          for (auto result : view.getSSA().getResults()) {
+            auto *var = view.getResult(result.getResultNumber());
+            if (var && (var->definition != result ||
+                        var->type.type != result.getType()))
+              return op->emitOpError("invalid result binding");
+          }
+          for (auto [i, input] : llvm::enumerate(view.getSSA().getOperands()))
+            if (view.getOperand(i) != mil.getVariable(input))
+              return op->emitOpError("invalid operand binding");
+        }
+      }
+    }
     for (SSAValue value : info.getDefinitions()) {
       if (value.use_empty())
         continue;
@@ -84,7 +105,7 @@ LogicalResult checkAnalysis(Block &block, BIRContext &context) {
     }
   }
   for (auto *statement : statements)
-    if (statement->getSSA())
+    if (statement->getSSA() || statement->getMIL())
       return statement->emitOpError("stale SSA view");
   return success();
 }

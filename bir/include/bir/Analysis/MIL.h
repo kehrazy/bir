@@ -1,0 +1,88 @@
+//===- MIL.h - Recovered variables and temporaries --------------*- C++ -*-===//
+//
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+
+#ifndef BIR_ANALYSIS_MIL_H
+#define BIR_ANALYSIS_MIL_H
+
+#include "bir/Analysis/Stack.h"
+#include "bir/Analysis/TypeInference.h"
+
+namespace bir {
+/// A binding with provenance in the original stream. A temporary identifies
+/// a computation, without requiring the exporter to declare a variable.
+struct Variable {
+  enum Kind { Argument, Temporary, Local };
+  Kind kind;
+  unsigned number;
+  InferredType type;
+  SSAValue definition;
+  Value expression;
+  const StackObject *object = nullptr;
+
+  void printAsOperand(raw_ostream &os) const;
+};
+
+/// Recover bindings for storage versions and shared expression results.
+/// Preserve distinct definitions until there is evidence for coalescing.
+/// The caller supplies any known argument order and optional stack analysis.
+/// Both the SSA and stack information must outlive this view.
+class MILInfo {
+public:
+  explicit MILInfo(SSAInfo &ssa, ArrayRef<Value> arguments = {},
+                   const StackAnalysis *stack = nullptr);
+  MILInfo(const MILInfo &) = delete;
+  MILInfo &operator=(const MILInfo &) = delete;
+  ~MILInfo();
+
+  const SSAInfo &getSSA() const { return ssa; }
+  const TypeInference &getTypes() const { return types; }
+  const StackAnalysis *getStack() const { return stack; }
+  ArrayRef<Variable> getVariables() const { return variables; }
+  const Variable *getVariable(SSAValue def) const;
+  const Variable *getTemporary(Value result) const;
+  const Variable *getLocal(Value reference) const;
+
+  void print(raw_ostream &os) const;
+
+private:
+  SSAInfo &ssa;
+  TypeInference types;
+  const StackAnalysis *stack;
+  SmallVector<Variable, 0> variables;
+  llvm::DenseMap<SSAValue, unsigned> bindings;
+  llvm::DenseMap<Value, unsigned> temporaries;
+  llvm::DenseMap<const StackObject *, unsigned> locals;
+};
+
+/// A borrowed view of the same operation as its SSA and IL counterparts.
+class MILView {
+public:
+  explicit operator bool() const;
+  Instruction *getIL() const { return op; }
+  SSAView getSSA() const { return op->getSSA(); }
+  const MILInfo &getInfo() const;
+  const Variable *getOperand(unsigned index) const {
+    return getInfo().getVariable(getSSA().getOperand(index));
+  }
+  const Variable *getResult(unsigned index) const {
+    return getInfo().getVariable(getSSA().getResult(index));
+  }
+  ArrayRef<SSAAccess> getAccesses() const { return getSSA().getAccesses(); }
+
+private:
+  friend class Instruction;
+  explicit MILView(Instruction *op) : op(op) {}
+  Instruction *op;
+};
+
+static_assert(sizeof(MILView) == sizeof(void *));
+inline MILView Instruction::getMIL() { return MILView(this); }
+inline MILView SSAView::getMIL() const { return getIL()->getMIL(); }
+} // namespace bir
+
+#endif // BIR_ANALYSIS_MIL_H

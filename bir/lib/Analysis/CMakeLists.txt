@@ -1,6 +1,7 @@
 llvm_add_library(BIRAnalysis
   ControlFlowGraph.cpp
   Dominance.cpp
+  MIL.cpp
   SSA.cpp
   Stack.cpp
   Storage.cpp
