@@ -272,7 +272,8 @@ x86::FlagsAttr X86::DecodedInstruction::getFlags() const {
       xed_simple_flag_get_may_write(info));
 }
 
-// XED describes several MMX operands as undivided quadwords.
+// XED describes some packed operands as undivided quadwords or as
+// doublewords even when the instruction compares adjacent pairs as i64.
 static unsigned getElementWidth(const xed_decoded_inst_t *inst, unsigned i) {
   switch (xed_decoded_inst_get_iclass(inst)) {
   case XED_ICLASS_PSHUFB:
@@ -388,6 +389,10 @@ static unsigned getElementWidth(const xed_decoded_inst_t *inst, unsigned i) {
   case XED_ICLASS_PMULUDQ:
   case XED_ICLASS_VPMULDQ:
   case XED_ICLASS_VPMULUDQ:
+  case XED_ICLASS_PCMPEQQ:
+  case XED_ICLASS_VPCMPEQQ:
+  case XED_ICLASS_PCMPGTQ:
+  case XED_ICLASS_VPCMPGTQ:
   case XED_ICLASS_PSLLQ:
   case XED_ICLASS_PSRLQ:
   case XED_ICLASS_PUNPCKHQDQ:

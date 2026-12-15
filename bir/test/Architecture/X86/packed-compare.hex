@@ -1,0 +1,91 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# Encodings from Binary Ninja's X86 instruction class manifest.
+
+# SSE and AVX comparisons expand true to all ones in the lane.
+# CHECK: select({{.*}}xi8> == {{.*}}, -1 : vector<{{.*}}xi8>, 0 : vector<
+0f 74 00  # PCMPEQB
+# CHECK-NEXT: select({{.*}}xi32> == {{.*}}, -1 : vector<{{.*}}xi32>, 0 : vector<
+0f 76 00  # PCMPEQD
+# CHECK-NEXT: select({{.*}}xi64> == {{.*}}, -1 : vector<{{.*}}xi64>, 0 : vector<
+66 0f 38 29 00  # PCMPEQQ
+# CHECK-NEXT: select({{.*}}xi16> == {{.*}}, -1 : vector<{{.*}}xi16>, 0 : vector<
+0f 75 00  # PCMPEQW
+# CHECK-NEXT: select({{.*}}xi8>) s< {{.*}}, -1 : vector<{{.*}}xi8>, 0 : vector<
+0f 64 00  # PCMPGTB
+# CHECK-NEXT: select({{.*}}xi32>) s< {{.*}}, -1 : vector<{{.*}}xi32>, 0 : vector<
+0f 66 00  # PCMPGTD
+# CHECK-NEXT: select({{.*}}xi64>) s< {{.*}}, -1 : vector<{{.*}}xi64>, 0 : vector<
+66 0f 38 37 00  # PCMPGTQ
+# CHECK-NEXT: select({{.*}}xi16>) s< {{.*}}, -1 : vector<{{.*}}xi16>, 0 : vector<
+0f 65 00  # PCMPGTW
+# CHECK-NEXT: select({{.*}}xi8> == {{.*}}, -1 : vector<{{.*}}xi8>, 0 : vector<
+c5 f9 74 00  # VPCMPEQB
+# CHECK-NEXT: select({{.*}}xi32> == {{.*}}, -1 : vector<{{.*}}xi32>, 0 : vector<
+c5 f9 76 00  # VPCMPEQD
+# CHECK-NEXT: select({{.*}}xi64> == {{.*}}, -1 : vector<{{.*}}xi64>, 0 : vector<
+c4 e2 79 29 00  # VPCMPEQQ
+# CHECK-NEXT: select({{.*}}xi16> == {{.*}}, -1 : vector<{{.*}}xi16>, 0 : vector<
+c5 f9 75 00  # VPCMPEQW
+# CHECK-NEXT: select({{.*}}xi8>) s< {{.*}}, -1 : vector<{{.*}}xi8>, 0 : vector<
+c5 f9 64 00  # VPCMPGTB
+# CHECK-NEXT: select({{.*}}xi32>) s< {{.*}}, -1 : vector<{{.*}}xi32>, 0 : vector<
+c5 f9 66 00  # VPCMPGTD
+# CHECK-NEXT: select({{.*}}xi64>) s< {{.*}}, -1 : vector<{{.*}}xi64>, 0 : vector<
+c4 e2 79 37 00  # VPCMPGTQ
+# CHECK-NEXT: select({{.*}}xi16>) s< {{.*}}, -1 : vector<{{.*}}xi16>, 0 : vector<
+c5 f9 65 00  # VPCMPGTW
+
+# XOP predicate 1 computes less than or equal.
+# CHECK: xi8>) s< {{.*}} ^ 1, -1 : vector<
+8f e8 78 cc 00 01  # VPCOMB
+# CHECK-NEXT: xi32>) s< {{.*}} ^ 1, -1 : vector<
+8f e8 78 ce 00 01  # VPCOMD
+# CHECK-NEXT: xi64>) s< {{.*}} ^ 1, -1 : vector<
+8f e8 78 cf 00 01  # VPCOMQ
+# CHECK-NEXT: xi8>) u< {{.*}} ^ 1, -1 : vector<
+8f e8 78 ec 00 01  # VPCOMUB
+# CHECK-NEXT: xi32>) u< {{.*}} ^ 1, -1 : vector<
+8f e8 78 ee 00 01  # VPCOMUD
+# CHECK-NEXT: xi64>) u< {{.*}} ^ 1, -1 : vector<
+8f e8 78 ef 00 01  # VPCOMUQ
+# CHECK-NEXT: xi16>) u< {{.*}} ^ 1, -1 : vector<
+8f e8 78 ed 00 01  # VPCOMUW
+# CHECK-NEXT: xi16>) s< {{.*}} ^ 1, -1 : vector<
+8f e8 78 cd 00 01  # VPCOMW
+
+# AVX-512 predicate 1 computes less than and masks the result.
+# CHECK: k1 = {{.*}}xi8> s< {{.*}} & bitcast(
+62 f3 7d 09 3f c8 01  # VPCMPB
+# CHECK-NEXT: k1 = {{.*}}xi32> s< {{.*}} & bitcast(
+62 f3 7d 49 1f c8 01  # VPCMPD
+# CHECK-NEXT: k1 = {{.*}}xi64> s< {{.*}} & bitcast(
+62 f3 fd 49 1f c8 01  # VPCMPQ
+# CHECK-NEXT: k1 = {{.*}}xi8> u< {{.*}} & bitcast(
+62 f3 7d 09 3e c8 01  # VPCMPUB
+# CHECK-NEXT: k1 = {{.*}}xi32> u< {{.*}} & bitcast(
+62 f3 7d 49 1e c8 01  # VPCMPUD
+# CHECK-NEXT: k1 = {{.*}}xi64> u< {{.*}} & bitcast(
+62 f3 fd 49 1e c8 01  # VPCMPUQ
+# CHECK-NEXT: k1 = {{.*}}xi16> u< {{.*}} & bitcast(
+62 f3 fd 09 3e c8 01  # VPCMPUW
+# CHECK-NEXT: k1 = {{.*}}xi16> s< {{.*}} & bitcast(
+62 f3 fd 09 3f c8 01  # VPCMPW
+
+# Test a lane for any common bit or for no common bits.
+# CHECK: xi8> u< ({{.*}}xi8> & 
+62 f2 7d 09 26 c8  # VPTESTMB
+# CHECK-NEXT: xi32> u< ({{.*}}xi32> & 
+62 f2 7d 49 27 c8  # VPTESTMD
+# CHECK-NEXT: xi64> u< ({{.*}}xi64> & 
+62 f2 fd 49 27 c8  # VPTESTMQ
+# CHECK-NEXT: xi16> u< ({{.*}}xi16> & 
+62 f2 fd 09 26 c8  # VPTESTMW
+# CHECK-NEXT: xi8> & {{.*}}) == 0 &
+62 f2 7e 09 26 c8  # VPTESTNMB
+# CHECK-NEXT: xi32> & {{.*}}) == 0 &
+62 f2 7e 49 27 c8  # VPTESTNMD
+# CHECK-NEXT: xi64> & {{.*}}) == 0 &
+62 f2 fe 49 27 c8  # VPTESTNMQ
+# CHECK-NEXT: xi16> & {{.*}}) == 0 &
+62 f2 fe 09 26 c8  # VPTESTNMW
