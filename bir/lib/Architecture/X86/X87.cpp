@@ -120,6 +120,19 @@ Instruction *X86::Lifter::liftX87Constant(StringRef spelling,
 FailureOr<Instruction *> X86::Lifter::liftX87() {
   const X86 &arch = *inst.arch;
   StackUpdate update(b, arch);
+  auto moveIf =
+      [&](FlagConditionAttrInterface predicate) -> FailureOr<Instruction *> {
+    auto condition = stream.getCondition(b, predicate);
+    if (failed(condition))
+      return b.emitError("cannot resolve condition for ")
+             << inst.getIFormName();
+    Value src = getStorage(std::get<Operands::Storage>(operands.inputs.back()));
+    Value dst = arch.st[0];
+    update.set(dst, b.select(*condition, b.load(src), b.load(dst)));
+    update.set(arch.ftag[0], b.select(*condition, b.load(update.tag(src)),
+                                      b.load(arch.ftag[0])));
+    return update.commit();
+  };
   auto arithmetic = [&](Value result) {
     result.getOwner()->setAttr("x86.precision",
                                b.getAttr<x86::FCWPrecisionAttr>());
@@ -212,6 +225,22 @@ FailureOr<Instruction *> X86::Lifter::liftX87() {
     }
     return update.commit(operands.x87Pops);
   }
+  case XED_ICLASS_FCMOVB:
+    return moveIf(b.getAttr<x86::BelowAttr>());
+  case XED_ICLASS_FCMOVE:
+    return moveIf(b.getAttr<x86::EqualAttr>());
+  case XED_ICLASS_FCMOVBE:
+    return moveIf(b.getAttr<x86::BelowEqualAttr>());
+  case XED_ICLASS_FCMOVU:
+    return moveIf(b.getAttr<x86::ParityAttr>());
+  case XED_ICLASS_FCMOVNB:
+    return moveIf(b.getAttr<x86::AboveEqualAttr>());
+  case XED_ICLASS_FCMOVNE:
+    return moveIf(b.getAttr<x86::NotEqualAttr>());
+  case XED_ICLASS_FCMOVNBE:
+    return moveIf(b.getAttr<x86::AboveAttr>());
+  case XED_ICLASS_FCMOVNU:
+    return moveIf(b.getAttr<x86::NoParityAttr>());
   case XED_ICLASS_FFREE:
   case XED_ICLASS_FFREEP:
     update.free(getStorage(std::get<Operands::Storage>(operands.inputs[0])));

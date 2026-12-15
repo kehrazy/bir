@@ -1,0 +1,29 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# Live-in CF, ZF and PF select both the extended value and its tag.
+# CHECK: select(trunc(load(rflags)) : i1, load(st1), load(st0))
+# CHECK-SAME: select(trunc(load(rflags)) : i1, load(ftag1), load(ftag0))
+# CHECK-NEXT: select(trunc(load(rflags) u>> 6) : i1, load(st2)
+# CHECK-NEXT: select(trunc(load(rflags)) : i1 | trunc(load(rflags) u>> 6) : i1, load(st3)
+# CHECK-NEXT: select(trunc(load(rflags) u>> 2) : i1, load(st4)
+da c1
+da ca
+da d3
+da dc
+
+# Check the complementary conditions.
+# CHECK-NEXT: select(trunc(load(rflags)) : i1 ^ 1, load(st5)
+# CHECK-NEXT: select(trunc(load(rflags) u>> 6) : i1 ^ 1, load(st6)
+# CHECK-NEXT: select((trunc(load(rflags)) : i1 | trunc(load(rflags) u>> 6) : i1) ^ 1, load(st7)
+# CHECK-NEXT: select(trunc(load(rflags) u>> 2) : i1 ^ 1, load(st1)
+db c5
+db ce
+db d7
+db d9
+
+# A preceding CMP provides the condition directly.
+# CHECK-LABEL: load(eax) - load(ebx)
+# CHECK-NEXT: select(load(eax) u< load(ebx), load(st1), load(st0))
+# CHECK-SAME: select(load(eax) u< load(ebx), load(ftag1), load(ftag0))
+39 d8
+da c1
