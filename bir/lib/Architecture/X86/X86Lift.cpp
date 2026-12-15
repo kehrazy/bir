@@ -157,6 +157,7 @@ private:
   Instruction *liftTrailingBits();
   Instruction *liftFunnelShift(bool left, bool rotate);
   Instruction *liftUnpack(bool high, unsigned groupBits = 128);
+  Instruction *liftUnpackBytes();
   Instruction *liftBlockShuffle();
   Instruction *liftBlend();
   Instruction *writeOperand(unsigned index, Value value, Value previous = {});
@@ -2198,6 +2199,27 @@ Value X86::Lifter::readShiftCount() {
     count = b.trunc(element, b.select(b.ult(count, limit), count, limit));
   }
   return b.create<vector::Broadcast>(type, count);
+}
+
+/// VUNPACKB selects one contiguous block of tightly packed fields. A
+/// bitcast to iN lanes handles fields crossing byte and lane boundaries.
+Instruction *X86::Lifter::liftUnpackBytes() {
+  unsigned control = *operands.getControlByte();
+  unsigned width = std::max(2u, (control >> 2) & 7);
+  // Only complete blocks fit. For 2-bit fields four blocks fit, for
+  // 3 and 4 bits two fit, and wider fields always start at bit zero.
+  unsigned start = std::min(control & 3, 8 / width - 1);
+  VectorType type = operands.vectorType;
+  unsigned bits = type.getShape().front() * width;
+  auto full = b.getIntegerType(operands.vectorLength);
+  Value packed = b.bitcast(full, readOperand(0));
+  if (start)
+    packed = b.lshr(packed, b.constant(full, start * bits));
+  auto fields = b.getVectorType(type.getShape(), b.getIntegerType(width));
+  Value values = b.bitcast(fields, b.trunc(b.getIntegerType(bits), packed));
+  if (control & 32)
+    return writeOperand(0, b.sext(type, values));
+  return writeOperand(0, b.zext(type, values));
 }
 
 /// PUNPCK selects a half within each 128-bit lane. VPINTERLEAVE selects
@@ -4353,6 +4375,8 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_VUNPCKHPS:
   case XED_ICLASS_VUNPCKHPD:
     return liftUnpack(/*high=*/true);
+  case XED_ICLASS_VUNPACKB:
+    return liftUnpackBytes();
   case XED_ICLASS_VPINTERLEAVEHB:
   case XED_ICLASS_VPINTERLEAVEHW:
     return liftUnpack(/*high=*/true, operands.vectorLength);
