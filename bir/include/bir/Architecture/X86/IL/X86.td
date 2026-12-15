@@ -594,6 +594,51 @@ def X86_AcquireTask : X86_SystemDescriptor<"acquire_task",
   }];
 }
 
+def X86_Syscall : AttrDef<X86, "Syscall"> {
+  let mnemonic = "syscall";
+  let summary = "Enter the system service selected by STAR, LSTAR or CSTAR";
+  let description = [{
+    Save the continuation in (E)CX. In IA-32e mode also save the flags
+    in R11 and mask the live flags with FMASK. Load the code and stack
+    selectors from STAR without changing the stack pointer.
+  }];
+}
+
+def X86_Sysenter : AttrDef<X86, "Sysenter"> {
+  let mnemonic = "sysenter";
+  let summary = "Enter a system service with a new stack";
+  let description = [{
+    Select the kernel segments using IA32_SYSENTER_CS and switch stacks
+    using IA32_SYSENTER_ESP. The caller supplies its own continuation.
+  }];
+}
+
+class X86_FastReturn<string name> : AttrDef<X86, name, [
+    PredAttrTrait<"return width is 32 or 64 bits",
+      CPred<"$width == 32 || $width == 64">>]> {
+  let parameters = (ins "unsigned":$width);
+  let assemblyFormat = "`<` $width `>`";
+}
+
+def X86_Sysret : X86_FastReturn<"Sysret"> {
+  let mnemonic = "sysret";
+  let summary = "Resume the system call continuation in (E)CX";
+  let description = [{
+    Select the user segments using STAR. In IA-32e mode restore flags
+    from R11. A 32-bit return uses ECX and enters compatibility mode
+    when returning from 64-bit code.
+  }];
+}
+
+def X86_Sysexit : X86_FastReturn<"Sysexit"> {
+  let mnemonic = "sysexit";
+  let summary = "Resume execution at (E)DX with the user stack in (E)CX";
+  let description = [{
+    Select the user segments relative to IA32_SYSENTER_CS. The return
+    width selects the register pair and the destination execution mode.
+  }];
+}
+
 class X86_IndexedStorage<string name, int width = 32> : X86_Op<name, [NoMemoryEffect,
     PredOpTrait<"expected a reference to i64",
       SubstLeaves<"$_self", "::bir::getElementTypeOrSelf($result.getType())",

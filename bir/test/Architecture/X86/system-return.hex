@@ -1,0 +1,7 @@
+# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
+
+# REX.W selects 64-bit user code for both kinds of fast return.
+# CHECK: return {x86.linkage = #x86.sysret<64>}
+# CHECK-NEXT: return {x86.linkage = #x86.sysexit<64>}
+48 0f 07
+48 0f 35

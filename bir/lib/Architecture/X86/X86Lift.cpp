@@ -6280,6 +6280,14 @@ FailureOr<Instruction *> X86::Lifter::lift() {
     Value upper = b.trunc(type, b.lshr(bounds, shift));
     return trapIf(b.bitOr(b.slt(index, lower), b.slt(upper, index)), 5);
   }
+  case XED_ICLASS_SYSCALL:
+  case XED_ICLASS_SYSCALL_AMD:
+  case XED_ICLASS_SYSENTER:
+    return liftSystemCall();
+  case XED_ICLASS_SYSRET:
+  case XED_ICLASS_SYSRET64:
+  case XED_ICLASS_SYSRET_AMD:
+  case XED_ICLASS_SYSEXIT:
   case XED_ICLASS_RET_FAR:
   case XED_ICLASS_IRET:
   case XED_ICLASS_IRETD:

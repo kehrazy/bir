@@ -200,8 +200,10 @@ ControlFlow X86::DecodedInstruction::getControlFlow() const {
   case XED_CATEGORY_UNCOND_BR:
     return ControlFlow::getJump(destination);
   case XED_CATEGORY_CALL:
+  case XED_CATEGORY_SYSCALL:
     return ControlFlow::getCall(destination);
   case XED_CATEGORY_RET:
+  case XED_CATEGORY_SYSRET:
     return ControlFlow::getReturn();
   case XED_CATEGORY_INTERRUPT:
     return ControlFlow::getTrap();
@@ -995,6 +997,7 @@ LogicalResult X86::Operands::decode(const DecodedInstruction &inst) {
     vectorType = {};
     break;
   case XED_ICLASS_PUSH:
+  case XED_ICLASS_SYSEXIT:
   case XED_ICLASS_RET_FAR:
   case XED_ICLASS_IRET:
   case XED_ICLASS_IRETD:

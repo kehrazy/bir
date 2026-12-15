@@ -444,6 +444,16 @@ Instruction *X86::Lifter::liftSegmentTransfer() {
 Instruction *X86::Lifter::liftReturn() {
   Attribute linkage;
   switch (inst.getIClass()) {
+  case XED_ICLASS_SYSRET:
+  case XED_ICLASS_SYSRET_AMD:
+  case XED_ICLASS_SYSRET64:
+    linkage = b.getAttr<x86::SysretAttr>(
+        inst.getIClass() == XED_ICLASS_SYSRET64 ? 64 : 32);
+    break;
+  case XED_ICLASS_SYSEXIT:
+    linkage = b.getAttr<x86::SysexitAttr>(
+        operands.stackType.getWidth() == 64 ? 64 : 32);
+    break;
   case XED_ICLASS_RET_FAR: {
     uint16_t bytes = 0;
     if (!operands.inputs.empty())
@@ -588,4 +598,27 @@ Instruction *X86::Lifter::liftSystemDescriptor() {
       entry = b.create<x86::ResolveLDT>(cache.getType(), table, selector);
     b.parallelStore({reg, cache}, {selector, entry});
   });
+}
+
+/// Expose the service entry as an ordinary indirect call. X86 linkage
+/// records how to enter the kernel and where the continuation lives.
+Instruction *X86::Lifter::liftSystemCall() {
+  const X86 &arch = *inst.arch;
+  constexpr uint32_t sysenterEIP = 0x176;
+  constexpr uint32_t star = 0xc0000081, lstar = 0xc0000082, cstar = 0xc0000083;
+  bool sysenter = inst.getIClass() == XED_ICLASS_SYSENTER;
+  uint32_t index = sysenterEIP;
+  if (!sysenter)
+    index = !arch.isIA32e() ? star : arch.is64Bit() ? lstar : cstar;
+  auto ref = b.create<x86::MSR>(RefType::get(b.getI64Type()),
+                                b.constant(b.getI32Type(), index));
+  Value address = b.load(ref);
+  if (!arch.isIA32e())
+    address = b.trunc(b.getI32Type(), address);
+  auto call = b.call(address);
+  if (sysenter)
+    call->setAttr("x86.linkage", b.getAttr<x86::SysenterAttr>());
+  else
+    call->setAttr("x86.linkage", b.getAttr<x86::SyscallAttr>());
+  return call;
 }
