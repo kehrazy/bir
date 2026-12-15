@@ -80,3 +80,24 @@ test.default_dialect {
   format_types a : i8 to i32
 }
 test.format_types a : i8 to i16
+
+// CHECK-LABEL: test.format_custom_directive_regions {
+// CHECK: }, {
+// CHECK:   nop
+// CHECK: }, {
+test.format_custom_directive_regions {}, { nop }, {}
+
+// CHECK-LABEL: test.format_optional_region attributes {absent}
+test.format_optional_region attributes {absent}
+
+// CHECK-LABEL: test.format_optional_region {
+// CHECK:   nop
+test.format_optional_region { nop }
+
+// CHECK-LABEL: test.format_variadic_region attributes {absent}
+test.format_variadic_region attributes {absent}
+
+// CHECK-LABEL: test.format_variadic_region {
+// CHECK: }, {
+// CHECK: } found_regions
+test.format_variadic_region { nop }, {} found_regions

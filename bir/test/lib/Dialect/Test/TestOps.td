@@ -405,3 +405,23 @@ def FormatTypesMatchOptionalOp : TEST_Op<"format_types_match_optional", [
     (`(` $optional^ `:` type($result) `)`)? attr-dict
   }];
 }
+
+def FormatCustomDirectiveRegions : TEST_Op<"format_custom_directive_regions"> {
+  let regions = (region AnyRegion:$region, VariadicRegion<AnyRegion>:$other_regions);
+  let assemblyFormat = [{
+    custom<CustomDirectiveRegions>(
+      $region, $other_regions
+    )
+    attr-dict
+  }];
+}
+
+def FormatOptionalRegion : TEST_Op<"format_optional_region"> {
+  let regions = (region AnyRegion:$body);
+  let assemblyFormat = "($body^)? attr-dict-with-keyword";
+}
+
+def FormatVariadicRegion : TEST_Op<"format_variadic_region"> {
+  let regions = (region VariadicRegion<AnyRegion>:$bodies);
+  let assemblyFormat = "($bodies^ `found_regions`)? attr-dict-with-keyword";
+}

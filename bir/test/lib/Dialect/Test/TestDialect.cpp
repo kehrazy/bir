@@ -43,6 +43,30 @@ static void printOptionalLoc(OpAsmPrinter &p, Instruction *op, Attribute loc) {
   p.printOptionalLocationSpecifier(cast<LocationAttr>(loc));
 }
 
+static ParseResult parseCustomDirectiveRegions(
+    OpAsmParser &parser, Region &region,
+    llvm::SmallVectorImpl<std::unique_ptr<Region>> &varRegions) {
+  if (parser.parseRegion(region))
+    return failure();
+  while (succeeded(parser.parseOptionalComma())) {
+    auto other = std::make_unique<Region>();
+    if (parser.parseRegion(*other))
+      return failure();
+    varRegions.push_back(std::move(other));
+  }
+  return success();
+}
+
+static void printCustomDirectiveRegions(OpAsmPrinter &printer, Instruction *,
+                                        Region &region,
+                                        MutableArrayRef<Region> varRegions) {
+  printer.printRegion(region);
+  for (Region &other : varRegions) {
+    printer << ", ";
+    printer.printRegion(other);
+  }
+}
+
 static ParseResult parseCustomDirectiveAttributes(OpAsmParser &parser,
                                                   IntegerAttr &attr,
                                                   IntegerAttr &optAttr) {
@@ -225,9 +249,10 @@ void TestDecimalShapeAttr::print(AsmPrinter &printer) const {
   printer << ">";
 }
 
-void CustomPropertiesPrinterOp::printProperties(
-    BIRContext *ctx, OpAsmPrinter &p, const Properties &properties,
-    ArrayRef<StringRef> elided) {
+void CustomPropertiesPrinterOp::printProperties(BIRContext *ctx,
+                                                OpAsmPrinter &p,
+                                                const Properties &properties,
+                                                ArrayRef<StringRef> elided) {
   // Reverse the declaration order, leaving separately printed fields out.
   p << " <third = " << properties.third << ", second = " << properties.second;
   if (!llvm::is_contained(elided, "first"))
