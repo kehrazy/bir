@@ -1,6 +1,17 @@
 # RUN: bir-lift --arch=riscv --riscv-isa=rv64gcv --riscv-abi-names --hex %s | FileCheck %s
 # RUN: bir-lift --arch=riscv --riscv-isa=rv64gcv --riscv-abi-names --hex --view=ssa --test-data-flow %s | FileCheck %s --check-prefix=SSA
 # RUN: bir-lift --arch=riscv --riscv-isa=rv64gcv --hex --bir-print-op-generic %s | bir-opt --arch=riscv --riscv-isa=rv64gcv --verify-roundtrip --bir-print-op-generic | FileCheck %s --check-prefix=IR
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64gcv --hex --bir-print-op-generic %s | bir-opt --arch=riscv --riscv-isa=rv64gcv --test-ssa -o /dev/null 2>&1 | FileCheck %s --check-prefix=RELOAD
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64gcv --hex --view=types %s | FileCheck %s --check-prefix=TYPES
+
+# The data result carries the lane type. The implicit status result has
+# its own type and uses even though both belong to the same store.
+# TYPES: v1.1 : vector<?xi16> signed
+# TYPES: v3.1 : vector<?xi16> signed
+# TYPES: vxsat.1 : ref<i64>{{$}}
+# TYPES: v3.2 : vector<?xi16> unsigned
+# RELOAD: 0x18 x15.1 = vxsat.2
+# RELOAD: vxsat.2 result #1 multiple uses
 
 # Mix two signed signals, then apply a masked bias before storing the result.
 # CHECK: v3 = (v1 + v2 {ssat})

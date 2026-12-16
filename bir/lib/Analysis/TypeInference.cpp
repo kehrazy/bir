@@ -79,10 +79,8 @@ TypeInference::TypeInference(const SSAInfo &ssa, const StackAnalysis *stack)
     definitions[input] |= role;
     for (auto def : ssa.getReachingDefinitions(input)) {
       definitions[def] |= role;
-      if (def.isClobber())
-        continue;
-      if (auto store = dyn_cast_if_present<StoreOpInterface>(def.getOwner()))
-        observe(store.getSource(), role);
+      if (Value source = def.getStoredValue())
+        observe(source, role);
     }
   }
 }

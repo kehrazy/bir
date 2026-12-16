@@ -7,7 +7,6 @@
 //===----------------------------------------------------------------------===//
 
 #include "bir/Analysis/MIL.h"
-#include "bir/Interfaces/DataFlowInterfaces.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/MapVector.h"
 
@@ -89,9 +88,7 @@ MILInfo::MILInfo(SSAInfo &ssa, ArrayRef<Value> arguments,
         webs.unionSets(def, arg);
     if (def.isLiveIn())
       continue;
-    Value expression;
-    if (auto store = def.getOwner<StoreOpInterface>())
-      expression = store.getSource();
+    Value expression = def.getStoredValue();
     bindings[def] = variables.size();
     if (expression && expression.getOwner())
       temporaries.try_emplace(expression, variables.size());

@@ -90,8 +90,8 @@ StackAnalysis::StackAnalysis(const SSAInfo &ssa, HasStackInterface arch,
       merge(def, 0);
       continue;
     }
-    if (auto store = dyn_cast_if_present<StoreOpInterface>(def.getOwner())) {
-      auto [base, delta] = decompose(store.getSource());
+    if (Value source = def.getStoredValue()) {
+      auto [base, delta] = decompose(source);
       if (base) {
         users[base].emplace_back(def, delta);
         continue;

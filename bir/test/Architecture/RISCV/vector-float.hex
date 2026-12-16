@@ -1,6 +1,13 @@
 # RUN: bir-lift --arch=riscv --riscv-isa=rv64gcv --hex %s | FileCheck %s
 # RUN: bir-lift --arch=riscv --riscv-isa=rv64gcv --hex --view=ssa --test-data-flow %s | FileCheck %s --check-prefix=SSA
 # RUN: bir-lift --arch=riscv --riscv-isa=rv64gcv --hex --bir-print-op-generic %s | bir-opt --arch=riscv --riscv-isa=rv64gcv --verify-roundtrip --bir-print-op-generic | FileCheck %s --check-prefix=IR
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64gcv --hex --bir-print-op-generic %s | bir-opt --arch=riscv --riscv-isa=rv64gcv --test-ssa -o /dev/null 2>&1 | FileCheck %s --check-prefix=SSA
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64gcv --hex --view=types %s | FileCheck %s --check-prefix=TYPES
+
+# Different versions of one storage location can have different types.
+# TYPES: v1.1 : vector<?xi32>
+# TYPES: v1.2 : vector<?xf64>
+# TYPES: v1.3 : vector<?xf?>
 
 # Integer loads and FP uses share a definition. The scalar in f0 is a
 # uniform floating-point input even though the integer x0 is always zero.

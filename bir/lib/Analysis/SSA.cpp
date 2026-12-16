@@ -9,6 +9,7 @@
 #include "bir/Analysis/SSA.h"
 #include "bir/Interfaces/ArchitectureInterfaces.h"
 #include "bir/Interfaces/ControlFlowInterfaces.h"
+#include "bir/Interfaces/DataFlowInterfaces.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/MapVector.h"
 #include "llvm/Support/GenericIteratedDominanceFrontier.h"
@@ -394,6 +395,24 @@ SSAValue SSAView::getRead(Value key) const {
     return input.getStorage() == key ? input : SSAValue();
   }
   return getInfo().reads.lookup({op, key});
+}
+
+Type SSAValue::getType() const {
+  if (isMemory())
+    return {};
+  if (Value source = getStoredValue())
+    return source.getType();
+  return getStorage().getType();
+}
+
+Value SSAValue::getStoredValue() const {
+  if (getKind() != Impl::Result)
+    return {};
+  const auto &access = cast<SSAOpResult>(*this).getAccess().access;
+  auto store = dyn_cast<StoreOpInterface>(access.getOwner());
+  if (!store || access.getReference() != store.getDestination())
+    return {};
+  return store.getSource();
 }
 
 Instruction *SSAValue::getOwner() const {

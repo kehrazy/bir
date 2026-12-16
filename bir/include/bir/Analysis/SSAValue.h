@@ -49,7 +49,13 @@ public:
   Value getStorage() const { return impl->storageAndKind.getPointer(); }
   unsigned getVersion() const { return impl->version; }
   bool isMemory() const { return !getStorage(); }
-  Type getType() const { return isMemory() ? Type() : getStorage().getType(); }
+  /// A direct assignment has the type of the written view. Incoming values
+  /// and implicit updates retain the storage type. Memory has no value type.
+  Type getType() const;
+
+  /// Return the source expression of a direct store to this result. Other
+  /// effects of the same instruction do not carry the stored value.
+  Value getStoredValue() const;
   bool isLiveIn() const { return getKind() == Impl::LiveIn; }
   bool isClobber() const { return getKind() == Impl::Clobber; }
 
