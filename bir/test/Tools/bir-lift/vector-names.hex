@@ -1,0 +1,20 @@
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64iv --view=il --base-address=4096 --hex %s | FileCheck %s --check-prefix=NUMERIC
+# RUN: bir-lift --arch=riscv --riscv-isa=rv64iv --riscv-abi-names --view=il --base-address=4096 --hex %s | FileCheck %s --check-prefix=ABI
+# RUN: not bir-lift --arch=riscv --riscv-isa=rv32iv --view=il --base-address=4096 --hex %s 2>&1 | FileCheck %s --check-prefix=RV32
+
+# --riscv-abi-names also changes the inputs nested inside indexed addresses.
+# NUMERIC: 0x1000 x10 = vl
+# NUMERIC-NEXT: 0x1004 v4 = *(x11 + zext(v8) : vector<?xi64>)
+# NUMERIC-NEXT: 0x1008 v4 = *(x10 + v8)
+# NUMERIC-NEXT: 0x100c *x11 = v4
+
+# ABI: 0x1000 a0 = vl
+# ABI-NEXT: 0x1004 v4 = *(a1 + zext(v8) : vector<?xi64>)
+# ABI-NEXT: 0x1008 v4 = *(a0 + v8)
+# ABI-NEXT: 0x100c *a1 = v4
+
+# RV32: loc(bytes<0x1008, 4>): error: invalid instruction
+57 75 80 0d  # vsetvli a0, zero, e64, m1, ta, ma
+07 e2 85 06  # vluxei32.v v4, (a1), v8
+07 72 85 06  # vluxei64.v v4, (a0), v8
+27 f2 05 02  # vse64.v v4, (a1)
