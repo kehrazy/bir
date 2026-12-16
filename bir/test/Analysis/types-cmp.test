@@ -1,0 +1,13 @@
+//# file: types-cmp.hex
+# Both interpretations of the same bit string are observable.
+
+33 26 b5 00 b3 36 b5 00
+
+---
+fn = lift("types-cmp.hex", arch="riscv", isa="rv64i")
+fn.check_data_flow()
+
+values = {v.storage.name: v for v in fn.definitions if v.storage and v.is_live_in}
+for name in ["x10", "x11"]:
+    assert str(values[name].type) == "i64"
+    assert fn.mil.roles(values[name]) == {"signed", "unsigned"}

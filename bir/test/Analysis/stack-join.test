@@ -1,0 +1,13 @@
+//# file: stack-join.hex
+# Both incoming frame pointers denote the entry stack pointer.
+
+48 89 e5 85 c0 74 03 48 89 e5 8b 45 00
+
+---
+fn = lift("stack-join.hex", arch="x86", address=0x1000)
+fn.check_data_flow()
+
+(slot,) = fn.mil.stack.objects
+assert (slot.offset, slot.size, str(slot.type)) == (0, 4, "i32")
+assert [a.owner.ssa.statement.address for a in slot.accesses] == [0x100A]
+assert slot.accesses[0].output is None

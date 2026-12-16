@@ -1,0 +1,14 @@
+//# file: storage-aliases-narrow.hex
+
+48 89 f8 89 c1
+
+---
+fn = lift("storage-aliases-narrow.hex", arch="x86")
+fn.check_data_flow()
+
+write, *middle, use = fn.instructions
+direct = write.ssa.write("rax")
+alias = write.ssa.write("eax")
+assert alias.is_clobber and not direct.is_clobber
+assert alias.owner is direct.owner is write
+assert use.ssa.read("eax") is alias

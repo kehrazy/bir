@@ -71,11 +71,12 @@ def build(test, temp):
         raw = code[start:end].hex(" ")
         lines.append(f"{raw:23s} # {start + 0x1000:04x}: {offsets[start]}\n")
     # Keep the independent, hand-written model above the disassembly intact.
-    header, _ = test.read_text().rsplit("\n\n", 1)
-    test.write_text(header + "\n\n" + "".join(lines))
+    source, recipe = test.read_text().split("\n---\n", 1)
+    header, _ = source.rstrip().rsplit("\n\n", 1)
+    test.write_text(header + "\n\n" + "".join(lines) + "\n---\n" + recipe)
 
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as temp:
-        for path in sorted(Path(__file__).resolve().parents[1].glob("*.hex")):
+        for path in sorted(Path(__file__).resolve().parents[1].glob("*.test")):
             build(path, Path(temp))

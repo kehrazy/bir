@@ -10,15 +10,10 @@
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/DepthFirstIterator.h"
 #include "llvm/ADT/SmallPtrSet.h"
-#include "llvm/Support/CommandLine.h"
 
 using namespace bir;
 
 namespace {
-llvm::cl::opt<bool> testDataFlow(
-    "test-data-flow", llvm::cl::Hidden,
-    llvm::cl::desc("Cross-check SSA against a backwards CFG search"));
-
 using AccessList = SmallVector<const SSAAccess *, 8>;
 using BlockAccesses = llvm::DenseMap<CFGBlock *, AccessList>;
 
@@ -64,7 +59,7 @@ bool checkRead(const SSAInfo &ssa, const BlockAccesses &blocks, CFGBlock *block,
 
 namespace test {
 LogicalResult checkDataFlow(const SSAInfo &ssa) {
-  if (!testDataFlow || ssa.getGraph().empty())
+  if (ssa.getGraph().empty())
     return success();
 
   // Include reachable empty blocks. A predecessor outside this set

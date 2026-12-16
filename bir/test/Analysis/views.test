@@ -1,0 +1,34 @@
+//# file: views.bir
+// The pre-branch value and the two branch assignments have separate
+// lifetimes. Only the latter two reach the join.
+
+// The original expressions must still print unchanged after detaching SSA.
+eax = load(edi)
+scf.if (load(eax) == 0) {
+  eax = load(ecx)
+} else {
+  eax = load(eax) + 1
+}
+ebx = load(eax) + load(eax)
+
+---
+fn = parse("views.bir", arch="x86")
+fn.check_data_flow()
+
+entry, left, right, join = fn.blocks
+seed, branch, use = fn.instructions
+initial = seed.ssa.write("eax")
+assert initial is branch.ssa.read("eax")
+assert len(initial.users) == 2
+(arg,) = join.arguments
+a, b = use.operands[1].owner.operands
+assert a.owner is not b.owner
+assert a.owner.ssa.read("eax") is arg
+assert b.owner.ssa.read("eax") is arg
+assert set(arg.users) == {a.owner, b.owner}
+incoming = {fn.edge_operands(pred, join)[0] for pred in (left, right)}
+assert set(fn.mil.web(arg)) == incoming | {arg}
+assert initial not in incoming
+assert set(a.owner.ssa.reaching_definitions(0)) == incoming
+assert use.ssa.il is use
+fn.roundtrip()

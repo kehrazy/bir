@@ -20,6 +20,9 @@ from _bir import (
     lift,
     parse,
     riscv,
+    X86ABI,
+    X86Mode,
+    x86,
     x86_64,
 )
 
@@ -40,5 +43,8 @@ __all__ = [
     "lift",
     "parse",
     "riscv",
+    "X86ABI",
+    "X86Mode",
+    "x86",
     "x86_64",
 ]

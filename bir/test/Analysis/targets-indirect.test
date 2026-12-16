@@ -1,0 +1,15 @@
+//# file: targets-indirect.hex
+# Calls resume at the next instruction. An unresolved jump may reach any
+# instruction boundary, including the entry.
+
+e8 04 00 00 00 90 ff e0
+
+---
+fn = lift("targets-indirect.hex", arch="x86")
+fn.check_data_flow()
+
+call, resume, branch, dispatch = fn.blocks
+assert call.successors == [resume]
+assert branch.unknown_successor and branch.successors == [dispatch]
+assert dispatch.successors == [call, resume, branch]
+assert not dispatch.instructions

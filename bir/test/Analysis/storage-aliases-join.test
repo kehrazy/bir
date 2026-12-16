@@ -1,0 +1,18 @@
+//# file: storage-aliases-join.hex
+
+85 ff 74 02 89 f0 48 89 c1
+
+---
+fn = lift("storage-aliases-join.hex", arch="x86")
+fn.check_data_flow()
+
+join = fn.blocks[-1]
+(arg,) = join.arguments
+incoming = [fn.edge_operands(pred, join)[0] for pred in join.predecessors]
+(initial,) = [v for v in incoming if v.is_live_in]
+(write,) = [v for v in incoming if not v.is_live_in]
+assert initial.storage is arg.storage is write.storage
+load = join.instructions[0].operands[1].owner
+assert set(load.ssa.reaching_definitions(0)) == {initial, write}
+assert load.ssa.read("rax") is arg
+assert write.is_clobber == True

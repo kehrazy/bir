@@ -1,0 +1,38 @@
+//# file: distance-x86-O2.hex
+# Inputs/distance.c, Clang -O2. The second use of each original input
+# must survive both destructive arithmetic instructions.
+
+55                      # 1000: pushq %rbp
+48 89 e5                # 1001: movq %rsp, %rbp
+48 89 f8                # 1004: movq %rdi, %rax
+48 29 f0                # 1007: subq %rsi, %rax
+48 31 d0                # 100a: xorq %rdx, %rax
+48 31 fe                # 100d: xorq %rdi, %rsi
+48 c1 ee 03             # 1010: shrq $0x3, %rsi
+48 01 f0                # 1014: addq %rsi, %rax
+5d                      # 1017: popq %rbp
+c3                      # 1018: retq
+
+---
+fn = lift(
+    "distance-x86-O2.hex",
+    arch="x86",
+    abi="sysv",
+    address=0x1000,
+    live_outs=["rax", "rsp", "rbp"],
+)
+fn.check_data_flow()
+fn.check_execution(str(inputs / "distance.json"))
+
+ops = {op.address: op.ssa for op in fn.instructions}
+args = {v.number: v.definition for v in fn.mil.variables if v.is_argument}
+
+assert ops[0x1004].read("rdi") is ops[0x100D].read("rdi") is args[0]
+assert ops[0x1007].read("rsi") is ops[0x100D].read("rsi") is args[1]
+assert ops[0x100A].read("rdx") is args[2]
+for name, chain in [
+    ("rax", [0x1004, 0x1007, 0x100A, 0x1014, 0x1018]),
+    ("rsi", [0x100D, 0x1010, 0x1014]),
+]:
+    for before, after in zip(chain, chain[1:]):
+        assert ops[before].write(name) is ops[after].read(name)

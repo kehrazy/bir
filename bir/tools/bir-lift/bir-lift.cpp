@@ -32,6 +32,9 @@ namespace cl = llvm::cl;
 
 namespace {
 #ifdef BIR_INCLUDE_TESTS
+cl::opt<bool>
+    testDataFlow("test-data-flow", cl::Hidden,
+                 cl::desc("Cross-check SSA against a backwards CFG search"));
 cl::opt<std::string> testExecution(
     "test-execute", cl::Hidden,
     cl::desc("Compare the MIL view with recorded execution results"));
@@ -154,7 +157,7 @@ static LogicalResult printAnalysis(Architecture *arch,
   DominatorTree tree(graph);
   SSAInfo ssa(graph, tree, arch->getAsObject(), liveOuts);
 #ifdef BIR_INCLUDE_TESTS
-  if (failed(test::checkDataFlow(ssa)))
+  if (testDataFlow && failed(test::checkDataFlow(ssa)))
     return failure();
 #endif
   if (view == View::SSA) {

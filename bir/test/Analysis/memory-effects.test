@@ -1,0 +1,16 @@
+//# file: memory-effects.bir
+// At stage zero the read precedes the write. The later read consumes the
+// new memory version, even though its effect was declared first.
+test.staged_effects
+
+---
+fn = parse("memory-effects.bir")
+fn.check_data_flow()
+
+(op,) = fn.instructions
+before, write, after = op.ssa.accesses
+assert before.input.is_memory and before.input.is_live_in
+assert write.input is before.input
+assert after.input is write.output
+assert before.input.users == [op, op]
+assert after.input.users == [op]

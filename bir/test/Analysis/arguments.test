@@ -1,0 +1,20 @@
+//# file: arguments.hex
+89 f8     # mov eax, edi
+89 f0     # mov eax, esi
+89 d0     # mov eax, edx
+89 c8     # mov eax, ecx
+44 89 c0  # mov eax, r8d
+44 89 c8  # mov eax, r9d
+
+---
+for abi, inputs in [
+    ("sysv", ["edi", "esi", "edx", "ecx", "r8d", "r9d"]),
+    ("win64", ["ecx", "edx", "r8d", "r9d"]),
+    ("unknown", []),
+]:
+    fn = lift("arguments.hex", arch="x86", abi=abi)
+    fn.check_data_flow()
+    actual = {
+        v.number: v.definition.storage.name for v in fn.mil.variables if v.is_argument
+    }
+    assert actual == dict(enumerate(inputs)), (abi, actual)

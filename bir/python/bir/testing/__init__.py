@@ -43,7 +43,7 @@ def _markers(lines):
         yield name, previous, line.index("^")
 
 
-def parse(filename, *, arch=None, isa=None):
+def parse(filename, *, arch=None, isa=None, abi="sysv"):
     """Resolve each caret against the operation token recorded by the parser."""
     text = Path(filename).read_text()
     lines = text.splitlines(keepends=True)
@@ -59,6 +59,8 @@ def parse(filename, *, arch=None, isa=None):
         labels[name] = offsets[line] + len(lines[line][:column].encode())
     if arch is None:
         return bir.parse(text, labels=labels)
+    if arch == "x86":
+        return bir.parse(text, bir.x86(abi=bir.X86ABI[abi]), labels)
     return bir.parse(text, _registry(arch, isa), labels)
 
 
@@ -133,5 +135,55 @@ def compile(*filenames, arch, isa=None, opt=0, address=0x1000):
     return Binary(Path("image.bin").read_bytes(), registry, address, labels)
 
 
-def lift(binary):
-    return bir.lift(binary.code, binary.registry, binary.address, binary.labels)
+def lift(
+    binary,
+    *,
+    arch=None,
+    mode="long64",
+    abi="unknown",
+    isa="rv64i",
+    abi_names=False,
+    vlen=0,
+    experimental=False,
+    address=0,
+    live_outs=(),
+    arguments=(),
+):
+    """Lift a compiled image or a machine-code fixture with optional labels."""
+    if isinstance(binary, Binary):
+        if arch is not None:
+            raise ValueError("the compiled image already has an architecture")
+        return bir.lift(
+            binary.code,
+            binary.registry,
+            binary.address,
+            binary.labels,
+            live_outs,
+            arguments,
+        )
+
+    labels = {}
+    if isinstance(binary, bytes):
+        code = binary
+    else:
+        lines = Path(binary).read_text().splitlines()
+        chunks = []
+        addresses = {}
+        offset = address
+        for line, text in enumerate(lines):
+            data = bytes.fromhex(re.split(r"#|//", text)[0].replace(",", " "))
+            if data:
+                addresses[line] = offset
+                offset += len(data)
+                chunks.append(data)
+        for name, line, _ in _markers(lines):
+            labels[name] = addresses[line]
+        code = b"".join(chunks)
+
+    if arch == "x86":
+        registry = bir.x86(bir.X86Mode[mode], bir.X86ABI[abi])
+    elif arch == "riscv":
+        registry = bir.riscv(isa, abi_names, vlen, experimental)
+    else:
+        raise ValueError(f"unknown architecture {arch!r}")
+    return bir.lift(code, registry, address, labels, live_outs, arguments)

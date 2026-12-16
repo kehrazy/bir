@@ -1,0 +1,19 @@
+//# file: mil-overlap.hex
+
+89 04 24 66 8b 44 24 02 89 44 24 04
+
+---
+fn = lift("mil-overlap.hex", arch="x86", address=0x1000)
+fn.check_data_flow()
+
+objects = fn.mil.stack.objects
+assert [(o.offset, o.size, o.overlaps) for o in objects] == [
+    (0, 4, True),
+    (2, 2, True),
+    (4, 4, False),
+]
+assert [v.object for v in fn.mil.variables if v.is_local] == [objects[2]]
+store, read, save = fn.instructions
+assert objects[0].accesses[0].output is objects[1].accesses[0].input
+assert read.ssa.write("eax").is_clobber
+assert save.ssa.read("eax") is read.ssa.write("eax")

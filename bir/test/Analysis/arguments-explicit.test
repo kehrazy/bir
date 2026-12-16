@@ -1,0 +1,13 @@
+//# file: arguments-explicit.hex
+# A supplied signature overrides the convention.
+
+89 f8 89 f0
+
+---
+fn = lift("arguments-explicit.hex", arch="x86", abi="sysv", arguments=["esi"])
+fn.check_data_flow()
+
+first, second = fn.instructions
+(argument,) = [v for v in fn.mil.variables if v.is_argument]
+assert argument.number == 0 and argument.definition is second.ssa.read("esi")
+assert first.ssa.read("edi").is_live_in

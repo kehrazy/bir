@@ -53,6 +53,7 @@ def run(test):
     with tempfile.TemporaryDirectory() as tmp:
         try:
             os.chdir(tmp)
+            sys.path.insert(0, str(test.parent / "Inputs"))
             exec(
                 unpack(test),
                 {
@@ -71,6 +72,7 @@ def run(test):
                 },
             )
         finally:
+            sys.path.pop(0)
             os.chdir(previous)
 
 

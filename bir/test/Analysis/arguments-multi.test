@@ -1,0 +1,13 @@
+//# file: arguments-multi.hex
+# Neither of the conflicting widths determines one typed parameter.
+
+89 f8 48 89 f9
+
+---
+fn = lift("arguments-multi.hex", arch="x86", abi="sysv")
+fn.check_data_flow()
+
+narrow, wide = fn.instructions
+assert str(narrow.ssa.read("edi").type) == "i32"
+assert str(wide.ssa.read("rdi").type) == "i64"
+assert not any(v.is_argument for v in fn.mil.variables)

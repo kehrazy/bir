@@ -1,0 +1,16 @@
+//# file: mil-update.hex
+# The load operand and the store result bind to the same stack object.
+
+83 04 24 01 8b 0c 24
+
+---
+fn = lift("mil-update.hex", arch="x86", address=0x1000)
+fn.check_data_flow()
+
+(local,) = [v for v in fn.mil.variables if v.is_local]
+read, write, reload = local.object.accesses
+assert read.reference is write.reference
+assert read.input is write.input
+assert write.output is reload.input
+assert write.owner is fn.instructions[0]
+assert reload.owner.ssa.statement is fn.instructions[1]

@@ -1,0 +1,14 @@
+//# file: targets.hex
+eb 01 90 c3 eb 7f
+
+---
+fn = lift("targets.hex", arch="x86", address=0x1000)
+fn.check_data_flow()
+
+entry, skipped, exit, far = fn.blocks
+assert entry.successors == skipped.successors == [exit]
+assert fn.immediate_dominator(exit) is entry
+assert not skipped.predecessors and not far.predecessors
+assert not far.successors and far.external_target == 0x1085
+assert [op.address for op in exit.instructions] == [0x1003]
+assert [op.name for op in fn.instructions] == ["jump", "nop", "return", "jump"]

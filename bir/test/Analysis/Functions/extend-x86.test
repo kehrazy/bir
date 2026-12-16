@@ -1,0 +1,26 @@
+//# file: extend-x86.hex
+# The word write keeps the upper 48 bits. A subsequent dword write must
+# clear the upper half even when the previous high bit was set.
+
+48 89 f8                # 1000: movq %rdi, %rax
+48 89 f1                # 1003: movq %rsi, %rcx
+66 89 c8                # 1006: movw %cx, %ax
+48 89 02                # 1009: movq %rax, (%rdx)
+89 c8                   # 100c: movl %ecx, %eax
+48 89 42 08             # 100e: movq %rax, 0x8(%rdx)
+c3                      # 1012: retq
+
+---
+fn = lift("extend-x86.hex", arch="x86", abi="sysv", address=0x1000, live_outs=["rax"])
+fn.check_data_flow()
+fn.check_execution(str(inputs / "extend.json"))
+
+ops = {op.address: op.ssa for op in fn.instructions}
+args = {v.number: v.definition for v in fn.mil.variables if v.is_argument}
+
+assert set(args) == {0, 1, 2}
+partial = ops[0x1006]
+assert partial.read("rax") is ops[0x1000].write("rax")
+assert ops[0x1009].read("rax") is partial.write("rax")
+assert ops[0x100E].read("rax") is ops[0x100C].write("rax")
+assert ops[0x1012].read("rax") is ops[0x100C].write("rax")

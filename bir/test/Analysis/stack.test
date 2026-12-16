@@ -1,0 +1,16 @@
+//# file: stack.hex
+48 83 ec 20  # sub rsp, 32
+89 44 24 10  # mov [rsp+16], eax
+48 83 c4 20  # add rsp, 32
+8b 44 24 f0  # mov eax, [rsp-16]
+
+---
+fn = lift("stack.hex", arch="x86", address=0x1000)
+fn.check_data_flow()
+
+(slot,) = fn.mil.stack.objects
+assert (slot.offset, slot.size, str(slot.type)) == (-16, 4, "i32")
+assert [a.owner.ssa.statement.address for a in slot.accesses] == [0x1004, 0x100C]
+store, load = slot.accesses
+assert store.output.is_memory and load.output is None
+assert fn.mil.stack.reaching_stores(load) == [store.output]

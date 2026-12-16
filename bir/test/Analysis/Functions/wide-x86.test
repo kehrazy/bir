@@ -1,0 +1,29 @@
+//# file: wide-x86.hex
+# The low half overwrites an input before the high half is consumed. Both
+# results must come from the original multiply, even across statements.
+
+48 89 d1                # 1000: movq %rdx, %rcx
+48 89 f8                # 1003: movq %rdi, %rax
+48 f7 ee                # 1006: imulq %rsi
+48 89 01                # 1009: movq %rax, (%rcx)
+48 89 51 08             # 100c: movq %rdx, 0x8(%rcx)
+48 89 d0                # 1010: movq %rdx, %rax
+c3                      # 1013: retq
+
+---
+fn = lift("wide-x86.hex", arch="x86", abi="sysv", address=0x1000, live_outs=["rax"])
+fn.check_data_flow()
+fn.check_execution(str(inputs / "wide.json"))
+
+ops = {op.address: op.ssa for op in fn.instructions}
+args = {v.number: v.definition for v in fn.mil.variables if v.is_argument}
+
+assert set(args) == {0, 1, 2}
+lo, hi, terminator = ops[0x1006].block.successors[0].instructions
+product = lo.operands[1].owner
+assert product.name == "mulsi_extended"
+assert [lo.operands[1], hi.operands[1]] == product.results
+assert product.operands[0].owner.ssa.read("rsi") is args[1]
+assert ops[0x1009].read("rax") is lo.ssa.write("rax")
+assert ops[0x100C].read("rdx") is ops[0x1010].read("rdx") is hi.ssa.write("rdx")
+assert ops[0x1013].read("rax") is ops[0x1010].write("rax")

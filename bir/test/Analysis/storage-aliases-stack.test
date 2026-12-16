@@ -1,0 +1,16 @@
+//# file: storage-aliases-stack.hex
+# A clobber provides no proof of an address-preserving copy.
+
+89 fc 48 8b 04 24
+
+---
+fn = lift("storage-aliases-stack.hex", arch="x86")
+fn.check_data_flow()
+
+write, *middle, use = fn.instructions
+direct = write.ssa.write("esp")
+alias = write.ssa.write("rsp")
+assert alias.is_clobber and not direct.is_clobber
+assert alias.owner is direct.owner is write
+assert use.ssa.read("rsp") is alias
+assert not fn.mil.stack.objects

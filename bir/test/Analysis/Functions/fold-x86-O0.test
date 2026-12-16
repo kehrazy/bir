@@ -1,0 +1,82 @@
+//# file: fold-x86-O0.hex
+# 1028 -> 1076 102a
+# 1046 -> 1057 1048
+# 1055 -> 1066
+# 1066 -> 1068
+# 1074 -> 1020
+# 107b ->
+
+# Inputs/fold.c, Clang -O0. Both loop arms and the initial spill reach
+# the accumulator reload. The index has a different set of reaching stores.
+
+55                      # 1000: pushq %rbp
+48 89 e5                # 1001: movq %rsp, %rbp
+48 89 7d f8             # 1004: movq %rdi, -0x8(%rbp)
+48 89 75 f0             # 1008: movq %rsi, -0x10(%rbp)
+48 89 55 e8             # 100c: movq %rdx, -0x18(%rbp)
+48 8b 45 e8             # 1010: movq -0x18(%rbp), %rax
+48 89 45 e0             # 1014: movq %rax, -0x20(%rbp)
+48 c7 45 d8 00 00 00 00 # 1018: movq $0x0, -0x28(%rbp)
+48 8b 45 d8             # 1020: movq -0x28(%rbp), %rax
+48 3b 45 f0             # 1024: cmpq -0x10(%rbp), %rax
+73 4c                   # 1028: jae 0x1076
+48 8b 45 f8             # 102a: movq -0x8(%rbp), %rax
+48 8b 4d d8             # 102e: movq -0x28(%rbp), %rcx
+48 8b 04 c8             # 1032: movq (%rax,%rcx,8), %rax
+48 89 45 d0             # 1036: movq %rax, -0x30(%rbp)
+48 8b 45 d0             # 103a: movq -0x30(%rbp), %rax
+48 83 e0 01             # 103e: andq $0x1, %rax
+48 83 f8 00             # 1042: cmpq $0x0, %rax
+74 0f                   # 1046: je 0x1057
+48 6b 45 e0 21          # 1048: imulq $0x21, -0x20(%rbp), %rax
+48 33 45 d0             # 104d: xorq -0x30(%rbp), %rax
+48 89 45 e0             # 1051: movq %rax, -0x20(%rbp)
+eb 0f                   # 1055: jmp 0x1066
+48 8b 45 d0             # 1057: movq -0x30(%rbp), %rax
+48 d1 e8                # 105b: shrq %rax
+48 03 45 e0             # 105e: addq -0x20(%rbp), %rax
+48 89 45 e0             # 1062: movq %rax, -0x20(%rbp)
+eb 00                   # 1066: jmp 0x1068
+48 8b 45 d8             # 1068: movq -0x28(%rbp), %rax
+48 83 c0 01             # 106c: addq $0x1, %rax
+48 89 45 d8             # 1070: movq %rax, -0x28(%rbp)
+eb aa                   # 1074: jmp 0x1020
+48 8b 45 e0             # 1076: movq -0x20(%rbp), %rax
+5d                      # 107a: popq %rbp
+c3                      # 107b: retq
+
+---
+from check_cfg import check_cfg
+
+fn = lift(
+    "fold-x86-O0.hex",
+    arch="x86",
+    abi="sysv",
+    address=0x1000,
+    live_outs=["rax", "rsp", "rbp"],
+)
+fn.check_data_flow()
+fn.check_execution(str(inputs / "fold.json"))
+check_cfg(fn, "fold-x86-O0.hex")
+
+ops = {op.address: op.ssa for op in fn.instructions}
+args = {v.number: v.definition for v in fn.mil.variables if v.is_argument}
+
+stack = fn.mil.stack
+(acc,) = [slot for slot in stack.objects if slot.offset == -40]
+(counter,) = [slot for slot in stack.objects if slot.offset == -48]
+assert acc.size == counter.size == 8
+# On every iteration, each load can see the initial store or either update.
+for slot, writes, reads in [
+    (acc, {0x1014, 0x1051, 0x1062}, {0x1048, 0x105E, 0x1076}),
+    (counter, {0x1018, 0x1070}, {0x1020, 0x102E, 0x1068}),
+]:
+    assert slot in [v.object for v in fn.mil.variables if v.is_local]
+    assert {a.owner.address for a in slot.accesses if a.output} == writes
+    loads = [a for a in slot.accesses if not a.output]
+    assert {a.owner.ssa.statement.address for a in loads} == reads
+    for read in loads:
+        assert {v.owner.address for v in stack.reaching_stores(read)} == writes
+assert [
+    ops[pc].read(reg) for pc, reg in [(0x1004, "rdi"), (0x1008, "rsi"), (0x100C, "rdx")]
+] == [args[i] for i in range(3)]

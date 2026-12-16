@@ -10,16 +10,10 @@ licenses(["notice"])
 
 [
     lit_test(
-        name = "%s.test" % src,
+        name = src.removesuffix(".test"),
         size = "small",
         srcs = [src],
-        data = [
-            "//bir:bir-opt" if src.endswith(".bir") else "//bir:bir-lift",
-            "//bir/test:lit_data",
-        ],
+        data = ["//bir/test:python_data"],
     )
-    for src in glob([
-        "*.hex",
-        "*.bir",
-    ])
+    for src in glob(["*.test"])
 ]

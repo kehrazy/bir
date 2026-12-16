@@ -1,0 +1,13 @@
+//# file: types-ext.hex
+# Both interpretations of the same bit string are observable.
+
+0f be c1 0f b6 d1
+
+---
+fn = lift("types-ext.hex", arch="x86", address=0x1000)
+fn.check_data_flow()
+
+values = {v.storage.name: v for v in fn.definitions if v.storage and v.is_live_in}
+for name in ["cl"]:
+    assert str(values[name].type) == "i8"
+    assert fn.mil.roles(values[name]) == {"signed", "unsigned"}

@@ -1,0 +1,22 @@
+//# file: edge-operands.bir
+// The first store's result is passed by an implicit fallthrough. The edge
+// uses the result, but the store itself does not read it.
+"store"(eax, "load"(edi) : (i32) -> i32) : (i32, i32) -> () loc(bytes<0x40, 4>)
+"store"(eax, "load"(eax) : (i32) -> i32) : (i32, i32) -> () loc(bytes<0x44, 4>)
+jump 68 : i64 loc(bytes<0x48, 4>)
+
+---
+fn = parse("edge-operands.bir", arch="x86")
+fn.check_data_flow()
+
+entry, loop = fn.blocks
+seed, update, jump = fn.instructions
+(arg,) = loop.arguments
+initial = seed.ssa.write("eax")
+next_value = update.ssa.write("eax")
+assert fn.edge_operands(entry, loop) == [initial]
+assert fn.edge_operands(loop, loop) == [next_value]
+assert not initial.users
+assert next_value.users == [jump]
+assert arg.users == [update.operands[1].owner]
+assert set(fn.mil.web(arg)) == {initial, arg, next_value}

@@ -1,0 +1,15 @@
+//# file: types-join.hex
+
+85 ff 74 03 48 89 f0 8b 08
+
+---
+fn = lift("types-join.hex", arch="x86", address=0x1000)
+fn.check_data_flow()
+
+roles = {
+    (v.storage.name, v.version): fn.mil.roles(v) for v in fn.definitions if v.storage
+}
+assert roles["rsi", 0] == {"address"}
+assert roles["rax", 0] == {"address"}
+assert roles["rax", 1] == {"address"}
+assert roles["rax", 2] == {"address"}

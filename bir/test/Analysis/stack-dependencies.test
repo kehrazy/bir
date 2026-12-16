@@ -1,0 +1,27 @@
+//# file: stack-dependencies.hex
+# A write next to the spill does not change the stored value.
+48 89 3c 24     # mov [rsp], rdi
+48 89 74 24 08  # mov [rsp+8], rsi
+48 8b 04 24     # mov rax, [rsp]
+8b 08           # mov ecx, [rax]
+
+# Only the definitions that reach the dereference inherit the address role.
+
+---
+fn = lift("stack-dependencies.hex", arch="x86", address=0x1000)
+fn.check_data_flow()
+
+stack = fn.mil.stack
+(slot,) = [o for o in stack.objects if o.offset == 0 and o.size == 8]
+(reload,) = [a for a in slot.accesses if a.output is None]
+assert reload.owner.ssa.statement.address == 0x1009
+stores = stack.reaching_stores(reload)
+assert stores == [slot.accesses[0].output]
+(rdi,) = [
+    v for v in fn.definitions if v.is_live_in and v.storage and v.storage.name == "rdi"
+]
+assert fn.mil.roles(rdi) == {"address"}
+(rsi,) = [
+    v for v in fn.definitions if v.is_live_in and v.storage and v.storage.name == "rsi"
+]
+assert fn.mil.roles(rsi) == set()

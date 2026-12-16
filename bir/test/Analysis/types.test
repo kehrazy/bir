@@ -1,0 +1,16 @@
+//# file: types.hex
+# Only the version copied from rdi supplies the address.
+48 89 f8  # mov rax, rdi
+8b 48 04  # mov ecx, [rax+4]
+
+---
+fn = lift("types.hex", arch="x86", address=0x1000)
+fn.check_data_flow()
+
+roles = {
+    (v.storage.name, v.version): fn.mil.roles(v) for v in fn.definitions if v.storage
+}
+assert roles["rdi", 0] == {"address"}
+assert roles["rax", 0] == set()
+assert roles["rax", 1] == {"address"}
+assert roles["ecx", 1] == set()

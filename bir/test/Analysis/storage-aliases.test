@@ -1,0 +1,15 @@
+//# file: storage-aliases.hex
+# The wide input is first observed after the write.
+89 f8     # mov eax, edi
+48 89 c1  # mov rcx, rax
+
+---
+fn = lift("storage-aliases.hex", arch="x86")
+fn.check_data_flow()
+
+write, *middle, use = fn.instructions
+direct = write.ssa.write("eax")
+alias = write.ssa.write("rax")
+assert alias.is_clobber and not direct.is_clobber
+assert alias.owner is direct.owner is write
+assert use.ssa.read("rax") is alias

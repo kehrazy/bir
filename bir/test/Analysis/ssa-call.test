@@ -1,0 +1,16 @@
+//# file: ssa-call.hex
+# Even a storage location first mentioned after an opaque call may change.
+
+e8 01 00 00 00 89 c1
+
+---
+fn = lift("ssa-call.hex", arch="x86", address=0x1000)
+fn.check_data_flow()
+
+call, copy = fn.instructions
+assert call.name == "call"
+clobber = call.ssa.write("eax")
+assert clobber.is_clobber and clobber.owner is call
+assert copy.ssa.read("eax") is clobber
+(memory,) = [a.output for a in call.ssa.accesses if a.output and a.output.is_memory]
+assert memory.is_clobber

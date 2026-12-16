@@ -1,0 +1,62 @@
+//# file: fold-x86-O2.hex
+# Only the caller observes the accumulator after the two loop exits.
+
+# Inputs/fold.c, Clang -O2. The loop counter is cleared in ECX.
+# Only the array, count and seed are incoming arguments.
+# ECX defines RCX completely and the next RDX write defines DL, so
+# only the accumulator and the full-width index reach the loop header.
+
+55                      # 1000: pushq %rbp
+48 89 e5                # 1001: movq %rsp, %rbp
+48 89 d0                # 1004: movq %rdx, %rax
+48 85 f6                # 1007: testq %rsi, %rsi
+74 2d                   # 100a: je 0x1039
+31 c9                   # 100c: xorl %ecx, %ecx
+eb 0e                   # 100e: jmp 0x101e
+48 d1 ea                # 1010: shrq %rdx
+48 01 d0                # 1013: addq %rdx, %rax
+48 ff c1                # 1016: incq %rcx
+48 39 ce                # 1019: cmpq %rcx, %rsi
+74 1b                   # 101c: je 0x1039
+48 8b 14 cf             # 101e: movq (%rdi,%rcx,8), %rdx
+f6 c2 01                # 1022: testb $0x1, %dl
+74 e9                   # 1025: je 0x1010
+49 89 c0                # 1027: movq %rax, %r8
+49 c1 e0 05             # 102a: shlq $0x5, %r8
+49 01 c0                # 102e: addq %rax, %r8
+4c 31 c2                # 1031: xorq %r8, %rdx
+48 89 d0                # 1034: movq %rdx, %rax
+eb dd                   # 1037: jmp 0x1016
+5d                      # 1039: popq %rbp
+c3                      # 103a: retq
+
+---
+fn = lift(
+    "fold-x86-O2.hex",
+    arch="x86",
+    abi="sysv",
+    address=0x1000,
+    live_outs=["rax", "rsp", "rbp"],
+)
+fn.check_data_flow()
+fn.check_execution(str(inputs / "fold.json"))
+
+ops = {op.address: op.ssa for op in fn.instructions}
+args = {v.number: v.definition for v in fn.mil.variables if v.is_argument}
+
+assert set(args) == {0, 1, 2}
+seed = ops[0x1004].write("rax")
+assert ops[0x1004].read("rdx") is args[2]
+assert ops[0x101E].read("rdi") is args[0]
+assert ops[0x101E].read("rcx").is_block_argument
+assert ops[0x1031].read("rdx") is ops[0x101E].write("rdx")
+assert ops[0x1019].read("rcx") is ops[0x1016].write("rcx")
+ret = ops[0x103A]
+result = ret.read("rax")
+assert result.is_block_argument
+assert {fn.edge_operands(p, ret.block)[0] for p in ret.block.predecessors} == {
+    seed,
+    ops[0x1016].block.arguments[0],
+}
+for reg in ("rsp", "rbp"):
+    assert ret.read(reg) is ops[0x1039].write(reg)

@@ -1,0 +1,14 @@
+//# file: storage-aliases-vector.hex
+
+0f 28 c1 c5 fc 28 d0
+
+---
+fn = lift("storage-aliases-vector.hex", arch="x86")
+fn.check_data_flow()
+
+write, *middle, use = fn.instructions
+direct = write.ssa.write("xmm0")
+alias = write.ssa.write("ymm0")
+assert alias.is_clobber and not direct.is_clobber
+assert alias.owner is direct.owner is write
+assert use.ssa.read("ymm0") is alias

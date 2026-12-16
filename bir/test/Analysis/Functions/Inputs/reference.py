@@ -58,7 +58,7 @@ def cases():
 
 
 def execute(path, args, memory):
-    text = path.read_text().rsplit("\n\n", 1)[1]
+    text = path.read_text().split("\n---\n", 1)[0].rstrip().rsplit("\n\n", 1)[1]
     code = bytes.fromhex(" ".join(line.split("#")[0] for line in text.splitlines()))
     is_x86 = "-x86" in path.stem
     if is_x86:
@@ -99,7 +99,7 @@ def execute(path, args, memory):
 
 
 def generate(name, inputs, lib):
-    paths = sorted(HERE.parent.glob(f"{name}-*.hex"))
+    paths = sorted(HERE.parent.glob(f"{name}-*.test"))
     if not paths:
         raise ValueError(f"missing fixture for {name}")
     native = getattr(lib, name) if (HERE / f"{name}.c").is_file() else None

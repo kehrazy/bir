@@ -31,7 +31,7 @@ fi
 bins=( "$PWD"/bazel-bin/external/*llvm-project/bir )
 bin=${bins[0]}
 cd -P bazel-bazel
-args=("$bin/bir-opt" -object "$bin/bir-lift" -object "$bin/bir-tblgen"
+args=("$bin/bir-opt" -object "$bin/_bir.so" -object "$bin/bir-lift" -object "$bin/bir-tblgen"
       -instr-profile="$out/bir.profdata" -compilation-dir="$PWD")
 for binary in "$bin"/unittests/*_tests; do
   args+=(-object "$binary")

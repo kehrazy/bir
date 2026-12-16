@@ -1,0 +1,18 @@
+//# file: storage-aliases-partial.hex
+# AL and AH both overlap RAX, but writing AL leaves AH intact.
+
+88 d8 88 e1 48 89 c2
+
+---
+fn = lift("storage-aliases-partial.hex", arch="x86")
+fn.check_data_flow()
+
+write, *middle, use = fn.instructions
+direct = write.ssa.write("al")
+alias = write.ssa.write("rax")
+assert alias.is_clobber and not direct.is_clobber
+assert alias.owner is direct.owner is write
+assert use.ssa.read("rax") is alias
+(other,) = middle
+assert other.ssa.read("ah").is_live_in
+assert write.ssa.read("bl").is_live_in

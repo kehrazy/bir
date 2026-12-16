@@ -1,0 +1,15 @@
+//# file: types-loop.hex
+
+48 89 f8 48 83 c0 01 75 fa 8b 08
+
+---
+fn = lift("types-loop.hex", arch="x86", address=0x1000)
+fn.check_data_flow()
+
+roles = {
+    (v.storage.name, v.version): fn.mil.roles(v) for v in fn.definitions if v.storage
+}
+assert roles["rdi", 0] == {"address"}
+assert roles["rax", 1] == {"address"}
+assert roles["rax", 2] == {"address"}
+assert roles["rax", 3] == {"address"}

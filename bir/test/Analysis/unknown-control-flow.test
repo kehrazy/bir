@@ -1,0 +1,16 @@
+//# file: unknown-control-flow.bir
+// The first operation has no memory effects. Its control flow is unknown,
+// so retain the continuation and the dispatch to all possible entries.
+test.unknown_transfer
+nop
+
+---
+fn = parse("unknown-control-flow.bir")
+fn.check_data_flow()
+
+entry, continuation, dispatch = fn.blocks
+assert entry.unknown_successor
+assert entry.successors == [continuation, dispatch]
+assert not continuation.successors
+assert dispatch.successors == [entry, continuation]
+assert not dispatch.instructions

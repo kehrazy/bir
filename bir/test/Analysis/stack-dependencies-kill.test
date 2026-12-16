@@ -1,0 +1,25 @@
+//# file: stack-dependencies-kill.hex
+# Overwriting the same range kills the earlier definition.
+
+# Only the definitions that reach the dereference inherit the address role.
+
+48 89 3c 24 48 89 34 24 48 8b 04 24 8b 08
+
+---
+fn = lift("stack-dependencies-kill.hex", arch="x86", address=0x1000)
+fn.check_data_flow()
+
+stack = fn.mil.stack
+(slot,) = [o for o in stack.objects if o.offset == 0 and o.size == 8]
+(reload,) = [a for a in slot.accesses if a.output is None]
+assert reload.owner.ssa.statement.address == 0x1008
+stores = stack.reaching_stores(reload)
+assert stores == [slot.accesses[1].output]
+(rdi,) = [
+    v for v in fn.definitions if v.is_live_in and v.storage and v.storage.name == "rdi"
+]
+assert fn.mil.roles(rdi) == set()
+(rsi,) = [
+    v for v in fn.definitions if v.is_live_in and v.storage and v.storage.name == "rsi"
+]
+assert fn.mil.roles(rsi) == {"address"}

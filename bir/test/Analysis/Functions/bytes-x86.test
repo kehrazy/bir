@@ -1,0 +1,25 @@
+//# file: bytes-x86.hex
+# Read AH and CH independently of the adjacent byte. Preserve bits 8..63
+# of each original word when updating CL and AL.
+
+48 89 f8                # 1000: movq %rdi, %rax
+48 89 f1                # 1003: movq %rsi, %rcx
+88 e1                   # 1006: movb %ah, %cl
+88 e8                   # 1008: movb %ch, %al
+48 89 0a                # 100a: movq %rcx, (%rdx)
+48 89 42 08             # 100d: movq %rax, 0x8(%rdx)
+c3                      # 1011: retq
+
+---
+fn = lift("bytes-x86.hex", arch="x86", abi="sysv", address=0x1000, live_outs=["rax"])
+fn.check_data_flow()
+fn.check_execution(str(inputs / "bytes.json"))
+
+ops = {op.address: op.ssa for op in fn.instructions}
+args = {v.number: v.definition for v in fn.mil.variables if v.is_argument}
+
+assert set(args) == {0, 1, 2}
+assert ops[0x1006].read("ah") is ops[0x1000].write("ah")
+assert ops[0x1008].read("ch") is ops[0x1003].write("ch")
+assert ops[0x100A].read("rcx") is ops[0x1006].write("rcx")
+assert ops[0x100D].read("rax") is ops[0x1008].write("rax")

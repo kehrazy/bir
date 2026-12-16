@@ -1,0 +1,14 @@
+//# file: ssa-rmw.hex
+# The shared address and both memory accesses see the pre-store state.
+
+83 00 01 8b 38
+
+---
+fn = lift("ssa-rmw.hex", arch="x86", address=0x1000)
+fn.check_data_flow()
+
+update, reload = fn.instructions
+read, write = [a for a in update.ssa.accesses if a.input and a.input.is_memory]
+assert read.input.is_live_in and write.input is read.input
+assert read.reference is write.reference
+assert write.output.users == [reload.operands[1].owner]

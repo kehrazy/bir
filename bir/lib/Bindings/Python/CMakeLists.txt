@@ -8,3 +8,12 @@ add_dependencies(_bir BIRPythonIncGen BIRRISCVIncGen BIRX86IncGen
   BIRSCFIncGen BIRVectorIncGen)
 target_link_libraries(_bir PRIVATE BIRAnalysis BIRParser BIRPython
   BIRRISCV BIRSCF BIRVector BIRX86)
+
+if(LLVM_INCLUDE_TESTS)
+  target_link_libraries(_bir PRIVATE BIRTestDialect)
+  target_compile_definitions(_bir PRIVATE BIR_INCLUDE_TESTS)
+  target_sources(_bir PRIVATE
+    ${BIR_SOURCE_DIR}/test/lib/Analysis/TestDataFlow.cpp
+    ${BIR_SOURCE_DIR}/test/lib/Analysis/TestExecution.cpp
+    )
+endif()

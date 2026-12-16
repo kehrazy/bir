@@ -849,7 +849,12 @@ filegroup(
 
 cc_binary(
     name = "_bir.so",
-    srcs = ["lib/Bindings/Python/BIRModule.cpp"],
+    srcs = [
+        "lib/Bindings/Python/BIRModule.cpp",
+        "//bir/test:lib/Analysis/TestDataFlow.cpp",
+        "//bir/test:lib/Analysis/TestExecution.cpp",
+    ],
+    local_defines = ["BIR_INCLUDE_TESTS"],
     copts = [
         "-fexceptions",
         "-frtti",
@@ -860,10 +865,12 @@ cc_binary(
         ":Analysis",
         ":IR",
         ":InitAllDialects",
+        ":SCF",
         ":Parser",
         ":RISCV",
         ":X86",
         ":X86Architecture",
+        "//bir/test:TestDialect",
         "//llvm:Support",
         "@nanobind",
         "@rules_python//python/cc:current_py_cc_headers",

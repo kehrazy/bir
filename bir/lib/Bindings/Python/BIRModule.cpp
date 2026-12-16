@@ -10,6 +10,7 @@
 #include "bir/Architecture/RISCV/RISCV.h"
 #include "bir/Architecture/X86/X86Architecture.h"
 #include "bir/AsmParser/AsmParserState.h"
+#include "bir/IR/BuiltinOps.h"
 #include "bir/IR/Verifier.h"
 #include "bir/InitAllDialects.h"
 #include "bir/Parser/Parser.h"
@@ -22,31 +23,56 @@
 #include <nanobind/stl/optional.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/unique_ptr.h>
+#include <nanobind/stl/vector.h>
 
 using namespace bir;
 namespace nb = nanobind;
 using namespace nb::literals;
 
+#ifdef BIR_INCLUDE_TESTS
+namespace test {
+void registerTestDialect(DialectRegistry &);
+LogicalResult checkDataFlow(const SSAInfo &);
+LogicalResult checkExecution(const MILInfo &, ArrayRef<Value>, StringRef,
+                             Location);
+} // namespace test
+#endif
+
 namespace {
 /// The context owns all expressions. Destroy the attached views before
 /// releasing the block and its context, including on a failed import.
 struct Program {
+  DialectRegistry registry;
   BIRContext context;
   Block block;
   SmallVector<Instruction *> instructions;
   llvm::StringMap<Instruction *> labels;
+  std::vector<std::string> mnemonics;
+  SmallVector<Value> liveOuts;
   std::optional<ControlFlowGraph> graph;
   std::optional<DominatorTree> tree;
   std::optional<CFGLoopInfo> loops;
   std::optional<SSAInfo> ssa;
   std::optional<MILInfo> mil;
 
-  void analyze(Architecture *arch) {
+  void analyze(Architecture *arch, ArrayRef<std::string> outputs = {},
+               ArrayRef<std::string> arguments = {}) {
+    auto resolve = [&](ArrayRef<std::string> names) {
+      SmallVector<Value> inputs;
+      for (const auto &name : names) {
+        Value input = arch->lookupInput(name);
+        if (!input || input.getOwner() || llvm::is_contained(inputs, input))
+          throw nb::value_error(("invalid or duplicate input " + name).c_str());
+        inputs.push_back(input);
+      }
+      return inputs;
+    };
+    liveOuts = resolve(outputs);
     graph.emplace(instructions);
     tree.emplace(*graph);
     loops.emplace(*tree);
-    ssa.emplace(*graph, *tree, arch ? arch->getAsObject() : Object());
-    mil.emplace(*ssa);
+    ssa.emplace(*graph, *tree, arch ? arch->getAsObject() : Object(), liveOuts);
+    mil.emplace(*ssa, resolve(arguments));
   }
 };
 
@@ -63,8 +89,12 @@ nb::list borrow(Owner &owner, Range &&items) {
 
 template <typename Owner, typename Range>
 nb::list values(Owner &owner, Range &&range) {
-  return borrow(owner,
-                llvm::map_range(range, [](auto v) { return v.getImpl(); }));
+  return borrow(owner, llvm::map_range(range, [](auto v) {
+                  if constexpr (std::is_base_of_v<Value, decltype(v)>)
+                    return Value(v).getImpl();
+                  else
+                    return v.getImpl();
+                }));
 }
 
 using Labels = std::map<std::string, uint64_t>;
@@ -72,7 +102,11 @@ using Labels = std::map<std::string, uint64_t>;
 static std::unique_ptr<Program>
 parse(const std::string &text, DialectRegistry registry, const Labels &labels) {
   auto program = std::make_unique<Program>();
+  program->registry = registry;
   registerAllDialects(registry);
+#ifdef BIR_INCLUDE_TESTS
+  test::registerTestDialect(registry);
+#endif
   ParserConfig config(&program->context, registry);
   std::string message;
   ScopedDiagnosticHandler handler(&program->context, [&](Diagnostic &diag) {
@@ -105,10 +139,12 @@ parse(const std::string &text, DialectRegistry registry, const Labels &labels) {
   return program;
 }
 
-static std::unique_ptr<Program> lift(nb::bytes code,
-                                     const DialectRegistry &registry,
-                                     uint64_t address, const Labels &labels) {
+static std::unique_ptr<Program>
+lift(nb::bytes code, const DialectRegistry &registry, uint64_t address,
+     const Labels &labels, const std::vector<std::string> &liveOuts,
+     const std::vector<std::string> &arguments) {
   auto program = std::make_unique<Program>();
+  program->registry = registry;
   auto &context = program->context;
   X86::registerLifter(context);
   ParserConfig config(&context, registry);
@@ -122,10 +158,11 @@ static std::unique_ptr<Program> lift(nb::bytes code,
   ScopedDiagnosticHandler handler(
       &context, [&](Diagnostic &diag) { message += diag.str() + "\n"; });
   OpBuilder builder(&context);
-  auto emit = [&](Instruction *op, StringRef, StringRef) {
+  auto emit = [&](Instruction *op, StringRef mnemonic, StringRef) {
     if (failed(verify(op)))
       return failure();
     program->instructions.push_back(op);
+    program->mnemonics.push_back(mnemonic.str());
     return success();
   };
   auto bytes = ArrayRef(static_cast<const uint8_t *>(code.data()), code.size());
@@ -142,7 +179,7 @@ static std::unique_ptr<Program> lift(nb::bytes code,
     if (!program->labels.contains(name))
       throw nb::value_error(("no statement at " + name).c_str());
   }
-  program->analyze(arch);
+  program->analyze(arch, liveOuts, arguments);
   return program;
 }
 
@@ -167,6 +204,14 @@ static SSAValue::Impl *lookupAccess(SSAView view, StringRef name,
   return result.getImpl();
 }
 
+template <typename View>
+static std::string printView(const View &view) {
+  std::string text;
+  llvm::raw_string_ostream os(text);
+  view.print(os);
+  return text;
+}
+
 static std::string assembly(Program &program, bool generic) {
   OpPrintingFlags flags;
   flags.assumeVerified()
@@ -180,6 +225,35 @@ static std::string assembly(Program &program, bool generic) {
     os << '\n';
   }
   return text;
+}
+/// Use the same verifier as bir-opt while preserving the original graph.
+/// Decode-dependent input resolution must use the original architecture.
+static std::string roundtrip(Program &program, bool generic) {
+  BIRContext context;
+  auto registry = program.registry;
+  registerAllDialects(registry);
+#ifdef BIR_INCLUDE_TESTS
+  test::registerTestDialect(registry);
+#endif
+  FallbackAsmResourceMap resources;
+  ParserConfig config(&context, registry, &resources);
+  std::string message;
+  ScopedDiagnosticHandler handler(
+      &context, [&](Diagnostic &diag) { message += diag.str() + "\n"; });
+  Block block;
+  std::string text;
+  llvm::raw_string_ostream os(text);
+  if (failed(parseSourceString(assembly(program, generic), &block, config)) ||
+      failed(verifyAssemblyRoundtrip(block, os, false, config, resources)))
+    throw nb::value_error(message.c_str());
+  return text;
+}
+
+static nb::list accesses(nb::object parent, ArrayRef<SSAAccess> effects) {
+  nb::list result;
+  for (const SSAAccess &effect : effects)
+    result.append(nb::cast(&effect, nb::rv_policy::reference_internal, parent));
+  return result;
 }
 } // namespace
 
@@ -196,28 +270,58 @@ NB_MODULE(_bir, m) {
         return registry;
       },
       "Configure the System V AMD64 calling convention.");
+  nb::enum_<x86::Mode>(m, "X86Mode")
+      .value("real16", x86::Mode::Real16)
+      .value("real32", x86::Mode::Real32)
+      .value("legacy16", x86::Mode::Legacy16)
+      .value("legacy32", x86::Mode::Legacy32)
+      .value("compat16", x86::Mode::Compat16)
+      .value("compat32", x86::Mode::Compat32)
+      .value("long64", x86::Mode::Long64);
+  nb::enum_<x86::ABI>(m, "X86ABI")
+      .value("unknown", x86::ABI::Unknown)
+      .value("sysv", x86::ABI::SysV)
+      .value("win64", x86::ABI::Win64);
+  m.def(
+      "x86",
+      [](x86::Mode mode, x86::ABI abi) {
+        if (abi != x86::ABI::Unknown && mode != x86::Mode::Long64)
+          throw nb::value_error("X86 ABI requires 64-bit mode");
+        DialectRegistry registry;
+        registry.addArchitecture<X86>(mode, x86::Features{}, abi);
+        return registry;
+      },
+      "mode"_a = x86::Mode::Long64, "abi"_a = x86::ABI::Unknown);
   m.def(
       "riscv",
-      [](const std::string &isa, bool abiNames) {
+      [](const std::string &isa, bool abiNames, unsigned vlen,
+         bool experimental) {
         BIRContext context;
         std::string message;
         ScopedDiagnosticHandler handler(
             &context, [&](Diagnostic &diag) { message += diag.str(); });
-        auto parsed = riscv::ISA::parse(UnknownLoc::get(&context), isa);
+        auto parsed =
+            riscv::ISA::parse(UnknownLoc::get(&context), isa, experimental);
         if (failed(parsed))
           throw nb::value_error(message.c_str());
         DialectRegistry registry;
         riscv::Features features;
         features.abiNames = abiNames;
+        if (vlen && (!parsed->getMinVLen() || !llvm::isPowerOf2_32(vlen) ||
+                     vlen < parsed->getMinVLen() || vlen > 65536))
+          throw nb::value_error("invalid VLEN for this ISA");
+        features.vlen = vlen;
         registry.addArchitecture<RISCV>(std::move(*parsed), features);
         return registry;
       },
-      "isa"_a = "rv64i", "abi_names"_a = true);
+      "isa"_a = "rv64i", "abi_names"_a = true, "vlen"_a = 0,
+      "experimental"_a = false);
 
   m.def("parse", parse, "text"_a, "registry"_a = DialectRegistry(),
         "labels"_a = Labels{});
   m.def("lift", lift, "code"_a, "registry"_a, "address"_a = 0,
-        "labels"_a = Labels{});
+        "labels"_a = Labels{}, "live_outs"_a = std::vector<std::string>{},
+        "arguments"_a = std::vector<std::string>{});
   nb::class_<Program>(m, "Program")
       .def(
           "__getitem__",
@@ -227,6 +331,54 @@ NB_MODULE(_bir, m) {
             throw nb::key_error(name.c_str());
           },
           nb::rv_policy::reference_internal)
+      .def(
+          "immediate_dominator",
+          [](Program &p, CFGBlock &block) -> CFGBlock * {
+            auto *node = p.tree->getNode(&block);
+            return node && node->getIDom() ? node->getIDom()->getBlock()
+                                           : nullptr;
+          },
+          nb::rv_policy::reference_internal)
+      .def(
+          "loop_for",
+          [](Program &p, CFGBlock &block) {
+            return p.loops->getLoopFor(&block);
+          },
+          nb::rv_policy::reference_internal)
+      .def("roundtrip", roundtrip, "generic"_a = false)
+      .def_prop_ro(
+          "definitions",
+          [](Program &p) { return values(p, p.ssa->getDefinitions()); })
+      .def(
+          "edge_operands",
+          [](Program &p, CFGBlock *from, CFGBlock *to) {
+            return values(p, p.ssa->getSuccessorOperands(from, to));
+          },
+          "pred"_a.none(), "succ"_a)
+      .def_ro("mnemonics", &Program::mnemonics)
+      .def("ssa_text", [](Program &p) { return printView(*p.ssa); })
+      .def("mil_text", [](Program &p) { return printView(*p.mil); })
+      .def("types_text",
+           [](Program &p) { return printView(p.mil->getTypes()); })
+      .def("stack_text",
+           [](Program &p) {
+             if (auto *stack = p.mil->getStack())
+               return printView(*stack);
+             throw nb::value_error("architecture has no stack model");
+           })
+#ifdef BIR_INCLUDE_TESTS
+      .def("check_data_flow",
+           [](Program &p) {
+             if (failed(test::checkDataFlow(*p.ssa)))
+               throw nb::value_error("SSA disagrees with backwards CFG search");
+           })
+      .def("check_execution",
+           [](Program &p, const std::string &path) {
+             if (failed(test::checkExecution(*p.mil, p.liveOuts, path,
+                                             UnknownLoc::get(&p.context))))
+               throw nb::value_error("MIL disagrees with reference execution");
+           })
+#endif
       .def_prop_ro("mil", [](Program &p) { return &*p.mil; })
       .def_prop_ro("loops", [](Program &p) { return borrow(p, *p.loops); })
       .def("assembly", assembly, "generic"_a = false)
@@ -246,6 +398,20 @@ NB_MODULE(_bir, m) {
 
   nb::class_<MILInfo>(m, "MIL")
       .def_prop_ro("stack", &MILInfo::getStack)
+      .def("web", [](MILInfo &mil,
+                     SSAValue::Impl &v) { return values(mil, mil.getWeb(&v)); })
+      .def("roles",
+           [](MILInfo &mil, SSAValue::Impl &v) {
+             InferredType type = mil.getTypes().getType(SSAValue(&v));
+             nb::set roles;
+             if (type.hasRole(InferredType::Address))
+               roles.add("address");
+             if (type.hasRole(InferredType::Signed))
+               roles.add("signed");
+             if (type.hasRole(InferredType::Unsigned))
+               roles.add("unsigned");
+             return roles;
+           })
       .def_prop_ro("variables", [](MILInfo &mil) {
         return borrow(mil,
                       llvm::map_range(mil.getVariables(),
@@ -255,23 +421,47 @@ NB_MODULE(_bir, m) {
       .def_prop_ro(
           "is_argument",
           [](const Variable &v) { return v.kind == Variable::Argument; })
+      .def_prop_ro("is_local",
+                   [](const Variable &v) { return v.kind == Variable::Local; })
+      .def_prop_ro(
+          "is_temporary",
+          [](const Variable &v) { return v.kind == Variable::Temporary; })
+      .def_ro("object", &Variable::object)
       .def_ro("number", &Variable::number)
       .def_prop_ro("definition",
                    [](const Variable &v) { return v.definition.getImpl(); })
       .def_prop_ro("expression",
                    [](const Variable &v) { return v.expression.getImpl(); });
   nb::class_<StackAnalysis>(m, "Stack")
+      .def("reaching_stores",
+           [](StackAnalysis &stack, const SSAAccess &read) {
+             return values(stack, stack.getReachingStores(read));
+           })
       .def_prop_ro("objects", [](StackAnalysis &stack) {
         return borrow(stack,
                       llvm::map_range(stack.getObjects(),
                                       [](const StackObject &v) { return &v; }));
       });
   nb::class_<StackObject>(m, "StackObject")
+      .def_prop_ro(
+          "accesses",
+          [](StackObject &object) { return borrow(object, object.accesses); })
       .def_ro("offset", &StackObject::offset)
       .def_ro("size", &StackObject::size)
       .def_ro("overlaps", &StackObject::overlaps)
       .def_prop_ro("type",
                    [](const StackObject &v) { return v.type.getImpl(); });
+
+  nb::class_<SSAAccess>(m, "Access")
+      .def_prop_ro("owner",
+                   [](const SSAAccess &a) { return a.access.getOwner(); })
+      .def_prop_ro("input",
+                   [](const SSAAccess &a) { return a.input.getImpl(); })
+      .def_prop_ro("output",
+                   [](const SSAAccess &a) { return a.output.getImpl(); })
+      .def_prop_ro("reference", [](const SSAAccess &a) {
+        return a.access.getReference().getImpl();
+      });
 
   nb::class_<CFGBlock>(m, "Block")
       .def_prop_ro("instructions",
@@ -280,6 +470,8 @@ NB_MODULE(_bir, m) {
                    [](CFGBlock &b) { return borrow(b, b.getSuccessors()); })
       .def_prop_ro("predecessors",
                    [](CFGBlock &b) { return borrow(b, b.getPredecessors()); })
+      .def_prop_ro("unknown_successor", &CFGBlock::hasUnknownSuccessor)
+      .def_prop_ro("external_target", &CFGBlock::getExternalTarget)
       .def_prop_ro("arguments",
                    [](CFGBlock &b) { return values(b, b.getArguments()); });
 
@@ -292,6 +484,14 @@ NB_MODULE(_bir, m) {
                      if (auto loc = dyn_cast<ByteRangeLoc>(op.getLoc()))
                        return loc.getOffset();
                      return std::nullopt;
+                   })
+      .def_prop_ro("attributes",
+                   [](Instruction &op) {
+                     std::map<std::string, std::string> attributes;
+                     for (auto attr : op.getAttrs())
+                       attributes.emplace(attr.getName().getValue().str(),
+                                          printView(attr.getValue()));
+                     return attributes;
                    })
       .def_prop_ro("operands",
                    [](Instruction &op) { return values(op, op.getOperands()); })
@@ -336,6 +536,14 @@ NB_MODULE(_bir, m) {
             return lookupAccess(view, name, &SSAAccess::output);
           },
           nb::rv_policy::reference_internal)
+      .def_prop_ro("accesses",
+                   [](SSAView &view) {
+                     return accesses(
+                         nb::find(&view),
+                         view.getIL() == view.getStatement()
+                             ? view.getInfo().getAccesses(view.getStatement())
+                             : view.getAccesses());
+                   })
       .def_prop_ro("il", &SSAView::getIL)
       .def_prop_ro("statement", &SSAView::getStatement)
       .def_prop_ro("block", &SSAView::getBlock)
@@ -357,6 +565,13 @@ NB_MODULE(_bir, m) {
 
   using Definition = SSAValue::Impl;
   nb::class_<Definition>(m, "SSAValue")
+      .def_prop_ro("is_memory",
+                   [](Definition &v) { return SSAValue(&v).isMemory(); })
+      .def_prop_ro("version",
+                   [](Definition &v) { return SSAValue(&v).getVersion(); })
+      .def_prop_ro(
+          "stored_value",
+          [](Definition &v) { return SSAValue(&v).getStoredValue().getImpl(); })
       .def_prop_ro(
           "storage",
           [](Definition &v) { return SSAValue(&v).getStorage().getImpl(); })

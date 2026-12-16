@@ -1,0 +1,16 @@
+//# file: block-arguments-dead.hex
+# Overwriting eax at the join makes the incoming values dead.
+
+85 ff 74 02 89 f8 89 d0 c3
+
+---
+fn = lift("block-arguments-dead.hex", arch="x86", address=0x1000)
+fn.check_data_flow()
+
+join = fn.blocks[-1]
+assert len(join.predecessors) == 2
+assert not join.arguments
+assign, ret = join.instructions
+assert ret.name == "return"
+assert assign.address == 0x1006
+assert assign.ssa.read("edx").is_live_in and assign.ssa.write("eax").owner is assign

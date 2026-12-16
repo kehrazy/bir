@@ -1,0 +1,61 @@
+//# file: fold-rv64-O2.hex
+# 1000 -> 1040 1004
+# 100c -> 1024
+# 1020 -> 1040 1024
+# 102c -> 1010 1030
+# 103c -> 1024 1040
+# 1044 ->
+
+# Inputs/fold.c, Clang -O2. Two latches feed the same loop. Its exit
+# selects between the seed, the odd update and the even update.
+
+63 80 05 04             # 1000: beqz a1, 0x1040
+93 95 35 00             # 1004: slli a1, a1, 0x3
+b3 05 b5 00             # 1008: add a1, a0, a1
+6f 00 80 01             # 100c: j 0x1024
+13 17 56 00             # 1010: slli a4, a2, 0x5
+33 06 c7 00             # 1014: add a2, a4, a2
+33 c6 c6 00             # 1018: xor a2, a3, a2
+13 05 85 00             # 101c: addi a0, a0, 0x8
+63 00 b5 02             # 1020: beq a0, a1, 0x1040
+83 36 05 00             # 1024: ld a3, 0x0(a0)
+13 f7 16 00             # 1028: andi a4, a3, 0x1
+e3 12 07 fe             # 102c: bnez a4, 0x1010
+93 d6 16 00             # 1030: srli a3, a3, 0x1
+33 86 c6 00             # 1034: add a2, a3, a2
+13 05 85 00             # 1038: addi a0, a0, 0x8
+e3 14 b5 fe             # 103c: bne a0, a1, 0x1024
+13 05 06 00             # 1040: mv a0, a2
+67 80 00 00             # 1044: ret
+
+---
+from check_cfg import check_cfg
+
+fn = lift(
+    "fold-rv64-O2.hex", arch="riscv", isa="rv64i", address=0x1000, live_outs=["a0"]
+)
+fn.check_data_flow()
+fn.check_execution(str(inputs / "fold.json"))
+check_cfg(fn, "fold-rv64-O2.hex")
+
+ops = {op.address: op.ssa for op in fn.instructions}
+args = {v.number: v.definition for v in fn.mil.variables if v.is_argument}
+
+assert set(args) == {0, 1, 2}
+assert ops[0x1000].read("x11") is args[1]
+assert ops[0x1008].read("x11") is ops[0x1004].write("x11")
+assert ops[0x1008].read("x10") is args[0]
+header = ops[0x1024].block
+ptr, acc = header.arguments
+assert ops[0x1024].read("x10") is ptr
+assert ops[0x1014].read("x12") is ops[0x1034].read("x12") is acc
+# Odd and even updates are paired with the corresponding pointer advances.
+assert {tuple(fn.edge_operands(pred, header)) for pred in header.predecessors} == {
+    (args[0], args[2]),
+    (ops[0x101C].write("x10"), ops[0x1018].write("x12")),
+    (ops[0x1038].write("x10"), ops[0x1034].write("x12")),
+}
+item = ops[0x1024].write("x13")
+assert ops[0x1018].read("x13") is ops[0x1030].read("x13") is item
+assert ops[0x1040].read("x12").is_block_argument
+assert ops[0x1044].read("x10") is ops[0x1040].write("x10")

@@ -1,0 +1,13 @@
+//# file: arguments-clobber.hex
+# A clobber alone provides no evidence of an incoming argument.
+
+e8 00 00 00 00 89 f8
+
+---
+fn = lift("arguments-clobber.hex", arch="x86", abi="sysv")
+fn.check_data_flow()
+
+call, move = fn.instructions
+assert not any(v.is_argument for v in fn.mil.variables)
+assert move.ssa.read("edi") is call.ssa.write("edi")
+assert move.ssa.read("edi").is_clobber

@@ -1,0 +1,13 @@
+//# file: types-call.hex
+
+e8 00 00 00 00 8b 08
+
+---
+fn = lift("types-call.hex", arch="x86", address=0x1000)
+fn.check_data_flow()
+
+roles = {
+    (v.storage.name, v.version): fn.mil.roles(v) for v in fn.definitions if v.storage
+}
+assert roles["rax", 0] == set()
+assert roles["rax", 1] == {"address"}

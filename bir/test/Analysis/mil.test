@@ -1,0 +1,29 @@
+//# file: mil.bir
+// The parser and the views must use inputs from the same configuration.
+
+// Detaching the views preserves the original, round-trippable expression DAG.
+eax = load(edi)
+eax = load(eax) + 1
+[load(rsp) + 8] : i32 = load(eax)
+ecx = load([load(rsp) + 8] : i32)
+
+---
+fn = parse("mil.bir", arch="x86")
+fn.check_data_flow()
+
+move, add, write, read = fn.instructions
+(arg,) = [v for v in fn.mil.variables if v.is_argument]
+assert arg.number == 0 and arg.definition is move.ssa.read("edi")
+assert [v.definition for v in fn.mil.variables if v.is_temporary] == [
+    move.ssa.write("eax"),
+    add.ssa.write("eax"),
+    read.ssa.write("ecx"),
+]
+(local,) = [v for v in fn.mil.variables if v.is_local]
+assert local.object is fn.mil.stack.objects[0]
+store, load = local.object.accesses
+assert store.owner is write and load.owner is read.operands[1].owner
+assert store.output is load.input
+win = parse("mil.bir", arch="x86", abi="win64")
+assert not any(v.is_argument for v in win.mil.variables)
+assert win.roundtrip() == fn.roundtrip()

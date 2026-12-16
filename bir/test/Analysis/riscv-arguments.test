@@ -1,0 +1,17 @@
+//# file: riscv-arguments.hex
+# Slot numbers survive gaps in the argument list and changes in input spelling.
+93 02 05 00  # mv t0, a0
+93 82 02 01  # addi t0, t0, 16
+13 83 08 00  # mv t1, a7
+
+---
+for abi_names in (False, True):
+    fn = lift("riscv-arguments.hex", arch="riscv", isa="rv64i", abi_names=abi_names)
+    fn.check_data_flow()
+    args = {v.number: v.definition for v in fn.mil.variables if v.is_argument}
+    assert set(args) == {0, 7}
+    copy, add, last = fn.instructions
+    assert args[0] is copy.ssa.read("a0" if abi_names else "x10")
+    assert args[7] is last.ssa.read("a7" if abi_names else "x17")
+    temp = "t0" if abi_names else "x5"
+    assert add.ssa.read(temp) is copy.ssa.write(temp)

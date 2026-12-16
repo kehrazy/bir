@@ -1,0 +1,67 @@
+//# file: locate-rv64-O2.hex
+
+# The not-found exit returns the row count directly. The second return
+# merges an early match with the empty-table case.
+
+# 1000 -> 1044 1004
+# 1010 -> 102c 1014
+# 1014 -> 1048 1018
+# 1024 -> 1014 1028
+# 1028 -> 1030
+# 1038 -> 100c 103c
+# 1040 ->
+# 1048 ->
+
+# Inputs/locate.c, Clang -O2. An empty row bypasses the inner loop.
+# A match exits both loops while a sentinel advances to the next row.
+
+63 82 05 04             # 1000: beqz a1, 0x1044
+93 06 05 00             # 1004: mv a3, a0
+13 05 00 00             # 1008: li a0, 0x0
+03 b7 06 00             # 100c: ld a4, 0x0(a3)
+63 0e 07 00             # 1010: beqz a4, 0x102c
+63 0a c7 02             # 1014: beq a4, a2, 0x1048
+03 b7 86 00             # 1018: ld a4, 0x8(a3)
+93 87 86 00             # 101c: addi a5, a3, 0x8
+93 86 07 00             # 1020: mv a3, a5
+e3 18 07 fe             # 1024: bnez a4, 0x1014
+6f 00 80 00             # 1028: j 0x1030
+93 87 06 00             # 102c: mv a5, a3
+13 05 15 00             # 1030: addi a0, a0, 0x1
+93 86 87 00             # 1034: addi a3, a5, 0x8
+e3 1a b5 fc             # 1038: bne a0, a1, 0x100c
+13 85 05 00             # 103c: mv a0, a1
+67 80 00 00             # 1040: ret
+13 05 00 00             # 1044: li a0, 0x0
+67 80 00 00             # 1048: ret
+
+---
+from check_cfg import check_cfg
+
+fn = lift(
+    "locate-rv64-O2.hex", arch="riscv", isa="rv64i", address=0x1000, live_outs=["a0"]
+)
+fn.check_data_flow()
+fn.check_execution(str(inputs / "locate.json"))
+check_cfg(fn, "locate-rv64-O2.hex")
+
+ops = {op.address: op.ssa for op in fn.instructions}
+args = {v.number: v.definition for v in fn.mil.variables if v.is_argument}
+
+assert args[1] is ops[0x1000].read("x11")
+outer = fn.loop_for(ops[0x100C].block)
+inner = fn.loop_for(ops[0x1014].block)
+assert outer.depth == 1 and inner.depth == 2
+assert set(inner.blocks) < set(outer.blocks)
+item = ops[0x1014].read("x14")
+assert item.is_block_argument and ops[0x1014].read("x12") is args[2]
+assert {ops[0x100C].write("x14"), ops[0x1018].write("x14")} <= set(fn.mil.web(item))
+assert ops[0x1040].read("x10") is ops[0x103C].write("x10")
+assert ops[0x103C].read("x11") is args[1]
+join = ops[0x1048].block
+(result,) = join.arguments
+assert ops[0x1048].read("x10") is result
+assert {fn.edge_operands(p, join)[0] for p in join.predecessors} == {
+    ops[0x1044].write("x10"),
+    ops[0x1030].read("x10"),
+}

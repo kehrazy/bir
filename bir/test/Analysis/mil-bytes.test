@@ -1,0 +1,30 @@
+//# file: mil.hex
+89 f8        # mov eax, edi
+83 c0 01     # add eax, 1
+89 44 24 08  # mov [rsp+8], eax
+8b 4c 24 08  # mov ecx, [rsp+8]
+
+---
+fn = lift("mil.hex", arch="x86", address=0x1000, arguments=["edi"])
+fn.check_data_flow()
+
+move, add, write, read = fn.instructions
+(arg,) = [v for v in fn.mil.variables if v.is_argument]
+assert arg.number == 0 and arg.definition is move.ssa.read("edi")
+assert [v.definition for v in fn.mil.variables if v.is_temporary] == [
+    move.ssa.write("eax"),
+    add.ssa.write("eax"),
+    read.ssa.write("ecx"),
+]
+(local,) = [v for v in fn.mil.variables if v.is_local]
+assert local.object is fn.mil.stack.objects[0]
+store, load = local.object.accesses
+assert store.owner is write and load.owner is read.operands[1].owner
+assert store.output is load.input
+ordered = lift("mil.hex", arch="x86", address=0x1000, arguments=["esi", "edi"])
+(arg,) = [
+    v
+    for v in ordered.mil.variables
+    if v.is_argument and v.definition.storage.name == "edi"
+]
+assert arg.number == 1

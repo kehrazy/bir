@@ -1,0 +1,21 @@
+//# file: ssa.hex
+89 f8        # mov eax, edi
+83 c0 01     # add eax, 1
+89 44 24 08  # mov [rsp+8], eax
+8b 4c 24 08  # mov ecx, [rsp+8]
+
+---
+fn = lift("ssa.hex", arch="x86", address=0x1000)
+fn.check_data_flow()
+
+copy, add, spill, reload = fn.instructions
+assert copy.ssa.read("edi").is_live_in
+assert add.ssa.read("eax") is copy.ssa.write("eax")
+assert spill.ssa.read("eax") is add.ssa.write("eax")
+(slot,) = fn.mil.stack.objects
+store, load = slot.accesses
+assert store.owner is spill
+assert store.input.is_memory and store.input.is_live_in
+assert load.input is store.output
+assert load.owner is reload.operands[1].owner
+assert load.input.users == [load.owner]

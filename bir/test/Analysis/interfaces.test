@@ -1,0 +1,17 @@
+//# file: interfaces.bir
+// The same storage versions flow through an independently defined dialect.
+test.write_slot eax, test.read_slot(edi)
+test.write_slot ecx, test.read_slot(eax)
+ebx = load(ecx)
+
+---
+fn = parse("interfaces.bir", arch="x86")
+fn.check_data_flow()
+
+first, second, third = fn.instructions
+assert first.ssa.read("edi").users == [first.operands[1].owner]
+assert second.ssa.read("eax") is first.ssa.write("eax")
+assert second.ssa.read("eax").users == [second.operands[1].owner]
+assert third.ssa.read("ecx") is second.ssa.write("ecx")
+assert third.ssa.read("ecx").users == [third.operands[1].owner]
+assert third.ssa.write("ebx").owner is third

@@ -1,0 +1,10 @@
+//# file: riscv-arguments-embedded.hex
+
+93 82 07 00
+
+---
+fn = lift("riscv-arguments-embedded.hex", arch="riscv", isa="rv32e")
+fn.check_data_flow()
+
+(arg,) = [v for v in fn.mil.variables if v.is_argument]
+assert arg.number == 5 and arg.definition is fn.instructions[0].ssa.read("x15")

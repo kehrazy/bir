@@ -1,0 +1,41 @@
+//# file: stamp-x86.hex
+
+# The two returns have separate producers, even though they use the same
+# output location. The success path also writes through the output pointer.
+
+# Inputs/stamp.S. Self-subtraction feeds both the condition and a store.
+# The later XOR consumes two different inputs.
+
+48 89 f8                # 1000: movq %rdi, %rax
+48 29 f6                # 1003: subq %rsi, %rsi
+75 0b                   # 1006: jne 0x1013
+48 89 72 08             # 1008: movq %rsi, 0x8(%rdx)
+48 31 d0                # 100c: xorq %rdx, %rax
+48 89 02                # 100f: movq %rax, (%rdx)
+c3                      # 1012: retq
+48 c7 c0 ff ff ff ff    # 1013: movq $-0x1, %rax
+c3                      # 101a: retq
+
+---
+fn = lift("stamp-x86.hex", arch="x86", abi="sysv", address=0x1000, live_outs=["rax"])
+fn.check_data_flow()
+fn.check_execution(str(inputs / "stamp.json"))
+
+ops = {op.address: op.ssa for op in fn.instructions}
+args = {v.number: v.definition for v in fn.mil.variables if v.is_argument}
+
+assert set(args) == {0, 2}
+assert not any(a.input and a.input.storage for a in ops[0x1003].accesses)
+assert ops[0x1008].read("rsi") is ops[0x1003].write("rsi")
+assert ops[0x100C].read("rax") is ops[0x1000].write("rax")
+assert ops[0x100C].read("rdx") is args[2]
+success = ops[0x100C].write("rax")
+assert ops[0x100F].read("rax") is ops[0x1012].read("rax") is success
+assert ops[0x101A].read("rax") is ops[0x1013].write("rax")
+first, second = [
+    a
+    for pc in (0x1008, 0x100F)
+    for a in ops[pc].accesses
+    if a.output and a.output.is_memory
+]
+assert first.input.is_live_in and second.input is first.output

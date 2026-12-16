@@ -1,0 +1,36 @@
+//# file: control-flow.hex
+# The conditional transfer reaches the loop header through a nested jump.
+13 05 00 00  # li a0, 0
+13 05 15 00  # addi a0, a0, 1
+e3 1e b5 fe  # bne a0, a1, -4
+67 80 00 00  # ret
+13 06 10 00  # li a2, 1
+
+---
+fn = lift("control-flow.hex", arch="riscv", isa="rv64i", address=0x1000)
+fn.check_data_flow()
+
+entry, header, body, exit, dead = fn.blocks
+assert entry.successors == body.successors == [header]
+assert header.successors == [body, exit]
+assert fn.immediate_dominator(header) is entry
+assert fn.immediate_dominator(exit) is fn.immediate_dominator(body) is header
+assert not dead.predecessors and not dead.successors
+(loop,) = fn.loops
+assert loop.header is header and loop.depth == 1
+assert set(loop.blocks) == {header, body}
+assert fn.loop_for(exit) is None
+init, add, test, ret, unused = fn.instructions
+assert [op.address for op in fn.instructions] == [
+    0x1000,
+    0x1004,
+    0x1008,
+    0x100C,
+    0x1010,
+]
+(arg,) = header.arguments
+assert str(arg.type) == "i64" and add.ssa.read("x10") is arg
+assert fn.edge_operands(entry, header) == [init.ssa.write("x10")]
+assert fn.edge_operands(body, header) == [add.ssa.write("x10")]
+assert test.ssa.read("x10") is add.ssa.write("x10")
+assert ret.ssa.block is exit and unused in dead.instructions

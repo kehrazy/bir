@@ -1,0 +1,101 @@
+//# file: fold-rv64-O0.hex
+# 102c -> 1030
+# 1038 -> 10b0 103c
+# 103c -> 1040
+# 1060 -> 1084 1064
+# 1064 -> 1068
+# 1080 -> 109c
+# 1098 -> 109c
+# 109c -> 10a0
+# 10ac -> 1030
+# 10c0 ->
+
+# Inputs/fold.c, Clang -O0. The byte parity test aliases the word spill.
+# Neither access can be recovered as an independent typed local.
+
+13 01 01 fc             # 1000: addi sp, sp, -0x40
+23 3c 11 02             # 1004: sd ra, 0x38(sp)
+23 38 81 02             # 1008: sd s0, 0x30(sp)
+13 04 01 04             # 100c: addi s0, sp, 0x40
+23 34 a4 fe             # 1010: sd a0, -0x18(s0)
+23 30 b4 fe             # 1014: sd a1, -0x20(s0)
+23 3c c4 fc             # 1018: sd a2, -0x28(s0)
+03 35 84 fd             # 101c: ld a0, -0x28(s0)
+23 38 a4 fc             # 1020: sd a0, -0x30(s0)
+13 05 00 00             # 1024: li a0, 0x0
+23 34 a4 fc             # 1028: sd a0, -0x38(s0)
+6f 00 40 00             # 102c: j 0x1030
+03 35 84 fc             # 1030: ld a0, -0x38(s0)
+83 35 04 fe             # 1034: ld a1, -0x20(s0)
+63 7c b5 06             # 1038: bgeu a0, a1, 0x10b0
+6f 00 40 00             # 103c: j 0x1040
+03 35 84 fe             # 1040: ld a0, -0x18(s0)
+83 35 84 fc             # 1044: ld a1, -0x38(s0)
+93 95 35 00             # 1048: slli a1, a1, 0x3
+33 05 b5 00             # 104c: add a0, a0, a1
+03 35 05 00             # 1050: ld a0, 0x0(a0)
+23 30 a4 fc             # 1054: sd a0, -0x40(s0)
+03 45 04 fc             # 1058: lbu a0, -0x40(s0)
+13 75 15 00             # 105c: andi a0, a0, 0x1
+63 02 05 02             # 1060: beqz a0, 0x1084
+6f 00 40 00             # 1064: j 0x1068
+83 35 04 fd             # 1068: ld a1, -0x30(s0)
+13 95 55 00             # 106c: slli a0, a1, 0x5
+33 05 b5 00             # 1070: add a0, a0, a1
+83 35 04 fc             # 1074: ld a1, -0x40(s0)
+33 45 b5 00             # 1078: xor a0, a0, a1
+23 38 a4 fc             # 107c: sd a0, -0x30(s0)
+6f 00 c0 01             # 1080: j 0x109c
+03 35 04 fc             # 1084: ld a0, -0x40(s0)
+93 55 15 00             # 1088: srli a1, a0, 0x1
+03 35 04 fd             # 108c: ld a0, -0x30(s0)
+33 05 b5 00             # 1090: add a0, a0, a1
+23 38 a4 fc             # 1094: sd a0, -0x30(s0)
+6f 00 40 00             # 1098: j 0x109c
+6f 00 40 00             # 109c: j 0x10a0
+03 35 84 fc             # 10a0: ld a0, -0x38(s0)
+13 05 15 00             # 10a4: addi a0, a0, 0x1
+23 34 a4 fc             # 10a8: sd a0, -0x38(s0)
+6f f0 5f f8             # 10ac: j 0x1030
+03 35 04 fd             # 10b0: ld a0, -0x30(s0)
+83 30 81 03             # 10b4: ld ra, 0x38(sp)
+03 34 01 03             # 10b8: ld s0, 0x30(sp)
+13 01 01 04             # 10bc: addi sp, sp, 0x40
+67 80 00 00             # 10c0: ret
+
+---
+from check_cfg import check_cfg
+
+fn = lift(
+    "fold-rv64-O0.hex",
+    arch="riscv",
+    isa="rv64i",
+    address=0x1000,
+    live_outs=["a0", "sp", "s0", "ra"],
+)
+fn.check_data_flow()
+fn.check_execution(str(inputs / "fold.json"))
+check_cfg(fn, "fold-rv64-O0.hex")
+
+ops = {op.address: op.ssa for op in fn.instructions}
+args = {v.number: v.definition for v in fn.mil.variables if v.is_argument}
+
+stack = fn.mil.stack
+(acc,) = [o for o in stack.objects if o.offset == -48]
+for read in acc.accesses:
+    if not read.output:
+        assert {v.owner.address for v in stack.reaching_stores(read)} == {
+            0x1020,
+            0x107C,
+            0x1094,
+        }
+# An 8-bit view of the spilled item aliases the full word. Neither is
+# eligible for a distinct local, even when the two accesses are adjacent.
+overlap = [o for o in stack.objects if o.offset == -64]
+assert {o.size for o in overlap} == {1, 8}
+assert all(o.overlaps for o in overlap)
+assert not any(v.object in overlap for v in fn.mil.variables if v.is_local)
+assert ops[0x105C].read("x10") is ops[0x1058].write("x10")
+assert ops[0x1060].read("x10") is ops[0x105C].write("x10")
+for i in range(3):
+    assert ops[0x1010 + 4 * i].read(f"x{10 + i}") is args[i]

@@ -1,0 +1,24 @@
+//# file: mil-loop.hex
+# A shared flag producer is the same computation as the stored result.
+
+83 c0 01 75 fb
+
+---
+fn = lift("mil-loop.hex", arch="x86", address=0x1000)
+fn.check_data_flow()
+
+update, branch = fn.instructions
+(loop,) = fn.loops
+header = loop.header
+(arg,) = header.arguments
+(seed,) = fn.edge_operands(None, header)
+assert seed.is_live_in and seed.storage is arg.storage
+assert str(arg.type) == "i32"
+assert update.ssa.read(arg.storage.name) is arg
+next_value = update.ssa.write(arg.storage.name)
+assert fn.edge_operands(loop.blocks[-1], header) == [next_value]
+# The branch observes the very computation that updated the register.
+assert update.operands[1].owner in [
+    v.owner for v in branch.operands[0].owner.operands[0].owner.operands
+]
+assert {v.definition for v in fn.mil.variables if v.is_temporary} >= {arg, next_value}
