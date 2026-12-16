@@ -663,6 +663,10 @@ def vector_expression(name, fields):
         expr = "addImmediateVector(llvm::SignExtend32<5>(rs1))"
     elif op in binary:
         expr = f"b.{binary[op]}({lhs}, {rhs})"
+    elif op in ("vsadd", "vsaddu", "vssub", "vssubu"):
+        mode = "Unsigned" if op.endswith("u") else "Signed"
+        fn = op[2:5]
+        expr = f"b.{fn}({lhs}, {rhs}, Saturation::{mode})"
     elif op in ("vsll", "vsrl", "vsra"):
         fn = {"vsll": "shl", "vsrl": "lshr", "vsra": "ashr"}[op]
         expr = f"b.{fn}({lhs}, b.bitAnd({rhs}, elementWidthMask(vectorType())))"
@@ -799,7 +803,7 @@ def vector_op(name, record):
         ):
             op.control("rounding", 2)
         op.control("exceptions", 1, UPDATE)
-    if name.startswith(("vsadd", "vssub", "vsmul", "vnclip")):
+    if name.startswith(("vsmul", "vnclip")):
         op.control("saturation", 9, UPDATE)
     if name.startswith(("vaadd", "vasub", "vsmul", "vssrl", "vssra", "vnclip")):
         op.control("rounding", 10)

@@ -12,7 +12,12 @@ using namespace bir;
 using namespace bir::riscv;
 
 namespace {
-enum VectorCSR : unsigned { VStart = 0x008, VL = 0xc20, VType = 0xc21 };
+enum VectorCSR : unsigned {
+  VStart = 0x008,
+  VXSAT = 0x009,
+  VL = 0xc20,
+  VType = 0xc21
+};
 } // namespace
 
 Value RISCV::getInputView(Value input, Type type) const {
@@ -90,6 +95,12 @@ void RISCV::getStateEffects(
   if (!op->hasAttr("riscv.packed_mask"))
     read(getCSR(VType));
   read(getCSR(VStart));
+  // An active lane can set VXSAT. No lane can clear an earlier saturation.
+  if (Instruction *source = store.getSource().getOwner();
+      source && (source->hasAttr("ssat") || source->hasAttr("usat"))) {
+    read(getCSR(VXSAT));
+    write(getCSR(VXSAT));
+  }
   if (auto mask = op->getAttrOfType<StringAttr>("mask"))
     for (Value input : vectorRegisters)
       if (input.getName() == mask.getValue())

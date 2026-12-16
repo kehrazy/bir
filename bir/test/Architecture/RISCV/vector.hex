@@ -36,7 +36,7 @@ a7 e1 45 06  # vsuxei32.v v3,(a1),v4
 
 # NOFP: loc(bytes<0x28, 4>): error: invalid instruction
 # CHECK: v3 = riscv.vfmacc_vf(load(v3), load(v5), load(f1), vl, vtype, vstart, frm, fflags mask load(v0))
-# CHECK-NEXT: v1 = riscv.vsadd_vv(load(v1), load(v4), load(v3), vl, vtype, vstart, vxsat)
+# CHECK-NEXT: v1 = (v4 + v3 {ssat})
 # CHECK-NEXT: v3 = riscv.vnclip_wi(load(v3), load(v6), 2 : i64, vl, vtype, vstart, vxsat, vxrm)
 # CHECK-NEXT: x10 = load(vl)
 d7 d1 50 b0  # vfmacc.vf v3, f1, v5, v0.t
