@@ -5,7 +5,7 @@
 8b 4c 24 08  # mov ecx, [rsp+8]
 
 ---
-fn = lift("ssa.hex", arch="x86", address=0x1000)
+fn = lift("ssa.hex", arch="x86", address=0x1000, arguments=["edi"])
 fn.check_data_flow()
 
 copy, add, spill, reload = fn.instructions
@@ -19,3 +19,23 @@ assert store.input.is_memory and store.input.is_live_in
 assert load.input is store.output
 assert load.owner is reload.operands[1].owner
 assert load.input.users == [load.owner]
+
+# MIL identifies the same definitions and stack slot without lifting again.
+(arg,) = [v for v in fn.mil.variables if v.is_argument]
+assert arg.number == 0 and arg.definition is copy.ssa.read("edi")
+assert [v.definition for v in fn.mil.variables if v.is_temporary] == [
+    copy.ssa.write("eax"),
+    add.ssa.write("eax"),
+    reload.ssa.write("ecx"),
+]
+(local,) = [v for v in fn.mil.variables if v.is_local]
+assert local.object is slot
+
+# Explicit argument positions include unused inputs.
+ordered = lift("ssa.hex", arch="x86", address=0x1000, arguments=["esi", "edi"])
+(arg,) = [
+    v
+    for v in ordered.mil.variables
+    if v.is_argument and v.definition.storage.name == "edi"
+]
+assert arg.number == 1

@@ -3,7 +3,7 @@
 13 01 01 ff 23 24 a1 00 83 25 81 00
 
 ---
-fn = lift("stack-riscv.hex", arch="riscv", isa="rv64i", address=0x1000)
+fn = lift("stack-riscv.hex", arch="riscv", isa="rv64i", address=0x1000, arguments=["a0"])
 fn.check_data_flow()
 
 (slot,) = fn.mil.stack.objects
@@ -12,3 +12,13 @@ assert [a.owner.ssa.statement.address for a in slot.accesses] == [0x1004, 0x1008
 store, load = slot.accesses
 assert store.output.is_memory and load.output is None
 assert fn.mil.stack.reaching_stores(load) == [store.output]
+
+(arg,) = [v for v in fn.mil.variables if v.is_argument]
+(local,) = [v for v in fn.mil.variables if v.is_local]
+assert local.object is slot
+adjust, spill, reload = fn.instructions
+assert spill.operands[1].owner.name == "trunc"
+assert arg.definition is spill.ssa.read("x10")
+assert reload.operands[1].owner.name == "sext"
+assert store.owner is spill and load.owner.ssa.statement is reload
+assert store.output is load.input

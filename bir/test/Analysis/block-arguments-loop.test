@@ -18,7 +18,5 @@ assert update.ssa.read(arg.storage.name) is arg
 next_value = update.ssa.write(arg.storage.name)
 assert fn.edge_operands(loop.blocks[-1], header) == [next_value]
 # The branch observes the very computation that updated the register.
-assert update.operands[1].owner in [
-    v.owner for v in branch.operands[0].owner.operands[0].owner.operands
-]
+assert branch.walk("add") == [update.operands[1].owner]
 assert {v.definition for v in fn.mil.variables if v.is_temporary} >= {arg, next_value}
