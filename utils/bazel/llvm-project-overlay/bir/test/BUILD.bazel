@@ -35,11 +35,21 @@ filegroup(
     name = "lit_data",
     testonly = True,
     data = [
+        "bir_format.py",
         "lit.cfg.py",
         "lit.site.cfg.py",
         "//llvm:FileCheck",
         "//llvm:count",
         "//llvm:not",
+    ],
+)
+
+filegroup(
+    name = "python_data",
+    testonly = True,
+    data = [
+        ":lit_data",
+        "//bir:python",
     ],
 )
 

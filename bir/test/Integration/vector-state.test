@@ -1,0 +1,43 @@
+//# file: vector.s
+vsetvl t0, a0, a1
+## ^? config
+vsadd.vv v3, v1, v2
+## ^? sat
+csrr a2, vxsat
+## ^? observe
+vsub.vx v4, v3, a3, v0.t
+## ^? masked
+vnclip.wi v5, v6, 2
+## ^? clip
+csrr a4, vstart
+## ^? restart
+vfmul.vf v2, v4, ft0
+## ^? product
+frflags a5
+## ^? exceptions
+
+---
+binary = compile("vector.s", arch="riscv", isa="rv64gcv")
+fn = lift(binary)
+
+# Check the actual producers before and after serializing the typed IR.
+for program in (fn, bir.parse(fn.assembly(generic=True), binary.registry)):
+    by_pc = {op.address: op for op in program.instructions}
+    config, sat, observe, masked, clip, restart, product, flags = (
+        by_pc[binary.labels[name]].ssa
+        for name in ("config", "sat", "observe", "masked", "clip", "restart", "product", "exceptions")
+    )
+    for key in ("vl", "vtype", "vstart"):
+        assert sat.read(key) is config.write(key)
+    assert sat.read("vxsat").is_live_in
+    assert observe.read("vxsat") is sat.write("vxsat")
+    assert masked.read("v3") is sat.write("v3")
+    assert masked.read("v0").is_live_in
+    assert masked.read("vstart") is sat.write("vstart")
+    assert restart.read("vstart") is clip.write("vstart")
+    assert clip.write("vstart").owner.ssa.statement is clip.il
+    assert product.read("v4") is masked.write("v4")
+    assert product.read("frm").is_live_in
+    assert product.read("fflags").is_live_in
+    assert flags.read("fflags") is product.write("fflags")
+    assert str(product.write("v2").type) == "vector<?xf?>"

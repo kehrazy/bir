@@ -841,3 +841,31 @@ cc_binary(
         "//llvm:Support",
     ],
 )
+
+filegroup(
+    name = "python",
+    srcs = glob(["python/bir/**/*.py"]) + [":_bir.so"],
+)
+
+cc_binary(
+    name = "_bir.so",
+    srcs = ["lib/Bindings/Python/BIRModule.cpp"],
+    copts = [
+        "-fexceptions",
+        "-frtti",
+        "-fvisibility=hidden",
+    ],
+    linkshared = True,
+    deps = [
+        ":Analysis",
+        ":IR",
+        ":InitAllDialects",
+        ":Parser",
+        ":RISCV",
+        ":X86",
+        ":X86Architecture",
+        "//llvm:Support",
+        "@nanobind",
+        "@rules_python//python/cc:current_py_cc_headers",
+    ],
+)

@@ -1,0 +1,137 @@
+# Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+"""Build test inputs and resolve named expressions against native BIR."""
+
+import re
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+
+import bir
+
+
+@dataclass
+class Binary:
+    code: bytes
+    registry: bir.DialectRegistry
+    address: int
+    labels: dict[str, int]
+
+
+def _registry(arch, isa):
+    if arch == "x86" and not isa:
+        return bir.x86_64()
+    if arch == "riscv":
+        return bir.riscv(isa or "rv64i")
+    raise ValueError(f"unknown architecture configuration {arch!r} {isa!r}")
+
+
+def _markers(lines):
+    """Point to the previous source line, skipping consecutive markers."""
+    previous = None
+    seen = set()
+    for i, line in enumerate(lines):
+        match = re.fullmatch(r"\s*(?://|##)\s*\^\?\s+(\w+)\s*", line)
+        if not match:
+            previous = i
+            continue
+        name = match[1]
+        if name in seen or previous is None or not lines[previous].strip():
+            raise ValueError(f"invalid or duplicate marker {name!r} on line {i + 1}")
+        seen.add(name)
+        yield name, previous, line.index("^")
+
+
+def parse(filename, *, arch=None, isa=None):
+    """Resolve each caret against the operation token recorded by the parser."""
+    text = Path(filename).read_text()
+    lines = text.splitlines(keepends=True)
+    offsets = []
+    offset = 0
+    for line in lines:
+        offsets.append(offset)
+        offset += len(line.encode())
+    labels = {}
+    for name, line, column in _markers(lines):
+        if column >= len(lines[line].rstrip("\n")):
+            raise ValueError(f"{filename}:{line + 1}: marker {name!r} outside source")
+        labels[name] = offsets[line] + len(lines[line][:column].encode())
+    if arch is None:
+        return bir.parse(text, labels=labels)
+    return bir.parse(text, _registry(arch, isa), labels)
+
+
+def compile(*filenames, arch, isa=None, opt=0, address=0x1000):
+    """Compile a freestanding text image. Assembly labels survive relaxation."""
+    registry = _registry(arch, isa)
+    flags = []
+    if arch == "riscv":
+        isa = isa or "rv64i"
+        flags += [
+            "-target",
+            f"riscv{isa[2:4]}-unknown-elf",
+            f"-march={isa}",
+            "-mno-relax",
+        ]
+    else:
+        flags += ["-target", "x86_64-unknown-elf"]
+
+    objects = []
+    symbols = {}
+    for i, filename in enumerate(filenames):
+        source = Path(filename)
+        if source.suffix.lower() == ".s":
+            lines = source.read_text().splitlines(keepends=True)
+            for name, line, _ in list(_markers(lines)):
+                if name in symbols:
+                    raise ValueError(f"duplicate assembly marker {name!r}")
+                symbol = f"__bir_mark_{name}"
+                symbols[name] = symbol
+                lines[line] = f"{symbol}:\n" + lines[line]
+            source = source.with_name(f"marked-{i}{source.suffix}")
+            source.write_text("".join(lines))
+            options = []
+        else:
+            options = ["-ffreestanding", "-fno-stack-protector", f"-O{opt}"]
+        obj = f"input-{i}.o"
+        subprocess.run(["clang", *flags, *options, "-c", source, "-o", obj], check=True)
+        objects.append(obj)
+
+    subprocess.run(
+        [
+            "ld.lld",
+            "--image-base=0",
+            f"-Ttext={address:#x}",
+            "-e",
+            hex(address),
+            "--no-relax",
+            *objects,
+            "-o",
+            "image.elf",
+        ],
+        check=True,
+    )
+    subprocess.run(
+        [
+            "llvm-objcopy",
+            "-O",
+            "binary",
+            "--only-section=.text",
+            "image.elf",
+            "image.bin",
+        ],
+        check=True,
+    )
+    labels = {}
+    if symbols:
+        nm = subprocess.check_output(
+            ["llvm-nm", "--defined-only", "image.elf"], text=True
+        )
+        addresses = {s: int(pc, 16) for pc, _, s in map(str.split, nm.splitlines())}
+        labels = {name: addresses[symbol] for name, symbol in symbols.items()}
+    return Binary(Path("image.bin").read_bytes(), registry, address, labels)
+
+
+def lift(binary):
+    return bir.lift(binary.code, binary.registry, binary.address, binary.labels)

@@ -1,14 +1,18 @@
 # -*- Python -*-
 
 import os
+import sys
 
 import lit.formats
 from lit.llvm import llvm_config
 from lit.llvm.subst import ToolSubst
 
 config.name = "BIR"
-config.test_format = lit.formats.ShTest()
-config.suffixes = [".bir", ".hex", ".td"]
+sys.path.insert(0, os.path.dirname(__file__))
+from bir_format import BIRTest
+
+config.test_format = BIRTest()
+config.suffixes = [".bir", ".hex", ".td", ".test"]
 config.excludes = ["Inputs", "lib"]
 config.test_source_root = os.path.dirname(__file__)
 config.test_exec_root = os.path.join(config.bir_obj_root, "test")

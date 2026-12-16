@@ -25,6 +25,7 @@ configure_lit_site_cfg(
   )
 
 set(BIR_TEST_DEPENDS
+  _bir
   BIRUnitTests
   FileCheck count not
   bir-lift

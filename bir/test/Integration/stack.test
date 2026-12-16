@@ -1,0 +1,16 @@
+//# file: stack.c
+unsigned sum(unsigned a, unsigned b) {
+    volatile unsigned values[2];
+    values[0] = a;
+    values[1] = b;
+    return values[0] + values[1];
+}
+
+---
+for arch in ("x86", "riscv"):
+    fn = lift(compile("stack.c", arch=arch, opt=2))
+    # A saved frame pointer can occupy a separate machine word.
+    objects = [o for o in fn.mil.stack.objects if o.size == 4]
+    assert len(objects) == 2, (arch, len(objects))
+    assert all(not o.overlaps for o in objects)
+    assert {v.number for v in fn.mil.variables if v.is_argument} == {0, 1}

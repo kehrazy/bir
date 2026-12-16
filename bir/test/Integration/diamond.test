@@ -1,0 +1,23 @@
+//# file: diamond.bir
+scf.if (load(ecx) == 0) {
+  eax = load(edi)
+  //    ^? left
+} else {
+  eax = load(esi)
+  //    ^? right
+}
+ebx = load(eax)
+//    ^? join
+
+---
+fn = parse("diamond.bir", arch="x86")
+use = fn["join"].ssa
+arg, = use.operands
+
+assert arg.is_block_argument
+assert arg is use.block.arguments[0]
+assert arg.users == [fn["join"]]
+assert {v.owner for v in use.reaching_definitions(0)} == {
+    fn["left"].ssa.statement, fn["right"].ssa.statement,
+}
+assert str(arg.type) == "i32"
