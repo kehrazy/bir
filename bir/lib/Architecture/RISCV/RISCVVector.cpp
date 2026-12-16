@@ -13,6 +13,8 @@ using namespace bir::riscv;
 
 namespace {
 enum VectorCSR : unsigned {
+  FFlags = 0x001,
+  FRM = 0x002,
   VStart = 0x008,
   VXSAT = 0x009,
   VL = 0xc20,
@@ -21,12 +23,15 @@ enum VectorCSR : unsigned {
 } // namespace
 
 Value RISCV::getInputView(Value input, Type type) const {
-  if (!llvm::isa<VectorType>(type) || vectorRegisters.empty() ||
-      (!llvm::is_contained(vectorRegisters, input) &&
-       !llvm::is_contained(registers, input)))
+  if (!llvm::isa<VectorType>(type) || vectorRegisters.empty())
     return {};
-  // A scalar place used as a vector supplies uniform lanes at SEW. The
-  // original input retains its XLEN type for other uses and for SSA.
+  ArrayRef<Value> scalars = isFloatLike(type) ? ArrayRef<Value>(fpRegisters)
+                                              : ArrayRef<Value>(registers);
+  if (!llvm::is_contained(vectorRegisters, input) &&
+      !llvm::is_contained(scalars, input))
+    return {};
+  // A scalar supplies uniform lanes at SEW. Its storage retains the XLEN
+  // or FLEN type. A floating-point view reads a NaN-boxed scalar at SEW.
   Value &view = inputViews[{input, type}];
   if (!view)
     view = Value::createInputView(input, type);
@@ -95,11 +100,18 @@ void RISCV::getStateEffects(
   if (!op->hasAttr("riscv.packed_mask"))
     read(getCSR(VType));
   read(getCSR(VStart));
-  // An active lane can set VXSAT. No lane can clear an earlier saturation.
-  if (Instruction *source = store.getSource().getOwner();
-      source && (source->hasAttr("ssat") || source->hasAttr("usat"))) {
-    read(getCSR(VXSAT));
-    write(getCSR(VXSAT));
+  if (Instruction *source = store.getSource().getOwner()) {
+    // Only active lanes contribute exceptions or saturation. Neither
+    // operation can clear status accrued by earlier instructions.
+    if (source->hasAttr("ssat") || source->hasAttr("usat")) {
+      read(getCSR(VXSAT));
+      write(getCSR(VXSAT));
+    }
+    if (source->hasAttr("dynamicRounding") && getCSR(FRM)) {
+      read(getCSR(FRM));
+      read(getCSR(FFlags));
+      write(getCSR(FFlags));
+    }
   }
   if (auto mask = op->getAttrOfType<StringAttr>("mask"))
     for (Value input : vectorRegisters)
@@ -119,6 +131,26 @@ VectorType LifterBase::vectorType() {
   if (!lanes)
     lanes = b.getVectorType({VectorType::kDynamic}, b.getNoneType());
   return lanes;
+}
+
+LogicalResult LifterBase::useFloatLanes() {
+  // Only this instruction interprets SEW as a floating-point format.
+  // A subsequent integer instruction can use the same vector configuration.
+  auto shape = vectorType().getShape();
+  Type element;
+  if (auto bits = dyn_cast<IntegerType>(lanes.getElementType())) {
+    unsigned width = bits.getWidth();
+    const ISA &isa = arch.getISA();
+    if (width == 8 || (width == 16 && !isa.hasExtension(Extension::Zvfh)) ||
+        (width == 64 && !isa.hasExtension(Extension::Zve64d)))
+      return emitError(inst.loc)
+             << "reserved floating-point encoding for SEW=" << width;
+    element = FloatType::get(b.getContext(), width);
+  } else {
+    element = DynamicFloatType::get(b.getContext());
+  }
+  lanes = b.getVectorType(shape, element);
+  return success();
 }
 
 Instruction *LifterBase::configureVector(bool immediateAVL,

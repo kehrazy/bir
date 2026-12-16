@@ -602,6 +602,8 @@ LogicalResult RISCV::lift(ArrayRef<uint8_t> bytes, uint64_t address,
     Instruction *root = inst.liftExtension
                             ? inst.liftExtension(inst, builder, lanes)
                             : Lifter(inst, builder).lift();
+    if (!root)
+      return failure();
     Instruction *expr = root;
     if (auto store = dyn_cast<StoreOpInterface>(root))
       expr = store.getSource().getOwner();

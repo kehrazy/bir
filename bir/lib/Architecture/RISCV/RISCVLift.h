@@ -83,6 +83,10 @@ protected:
   Value mask() { return field(25, 25) ? Value() : v(0); }
   Instruction *configureVector(bool immediateAVL, bool registerLayout);
   VectorType vectorType();
+  LogicalResult useFloatLanes();
+  Value floatScalarRead(unsigned index) {
+    return b.load(arch.getInputView(arch.getF(index), vectorType()));
+  }
   Value vectorRead(unsigned index) {
     return b.load(arch.getInputView(arch.getV(index), vectorType()));
   }
@@ -103,6 +107,11 @@ protected:
   Instruction *writeVector(Value value, bool predicated = true) {
     return assign(arch.getInputView(arch.getV(rd), value.getType()), value,
                   predicated && !field(25, 25));
+  }
+  template <typename Op>
+  Instruction *writeRoundedVector(Op op) {
+    op.setDynamicRoundingAttr(b.getUnitAttr());
+    return writeVector(op);
   }
   Instruction *vectorMemory(unsigned width, bool store);
 

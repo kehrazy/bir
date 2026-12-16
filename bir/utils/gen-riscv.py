@@ -236,6 +236,7 @@ class Expansion:
 
     name: str
     expression: str
+    setup: str = ""
 
     def emit_ods(self, out):
         pass
@@ -619,6 +620,34 @@ def tile_op(name, record):
     return op
 
 
+def float_vector_expression(name, fields):
+    """Interpret scalar and vector operands at the active floating-point SEW."""
+    op, _, form = name.partition("_")
+    lhs = "vectorRead(rs2)"
+    rhs = "vectorRead(rs1)" if "vs1" in fields else "floatScalarRead(rs1)"
+    if name == "vfmv_v_f":
+        return f"writeVector({rhs}, false)"
+    if name == "vfmerge_vfm":
+        return f"writeVector(b.select(vectorMask(), {rhs}, {lhs}), false)"
+    if name == "vfsqrt_v":
+        return f"writeRoundedVector(b.sqrt({lhs}))"
+    if form not in ("vv", "vf"):
+        return None
+    if op in ("vfrsub", "vfrdiv"):
+        lhs, rhs = rhs, lhs
+        op = op.replace("vfr", "vf")
+    if op in ("vfadd", "vfsub", "vfmul", "vfdiv"):
+        expr = f"b.{op.removeprefix('vf')}({lhs}, {rhs})"
+    elif op in ("vfmacc", "vfmadd"):
+        factor, addend = lhs, "vectorRead(rd)"
+        if op == "vfmadd":
+            factor, addend = addend, factor
+        expr = f"b.fma({rhs}, {factor}, {addend})"
+    else:
+        return None
+    return f"writeRoundedVector({expr})"
+
+
 def vector_expression(name, fields):
     """Select the operand interpretation independently of the computation."""
     op, _, form = name.partition("_")
@@ -748,6 +777,8 @@ def vector_op(name, record):
         if width:
             store = "true" if opcode == 39 else "false"
             return Expansion(name, f"vectorMemory({width[1]}, {store})")
+    if fp and (expr := float_vector_expression(name, fields)):
+        return Expansion(name, expr, "if (failed(useFloatLanes())) return nullptr;")
     if expr := vector_expression(name, fields):
         return Expansion(name, expr)
 
@@ -871,7 +902,7 @@ struct {group}Lifter : LifterBase {{
         )
         for op in operations:
             print(f"    case Opcode::{op.name.upper()}: {{", file=out)
-            if isinstance(op, Operation) and op.setup:
+            if op.setup:
                 print(f"      {op.setup}", file=out)
             print(f"      return {op.build()};\n    }}", file=out)
         print(
