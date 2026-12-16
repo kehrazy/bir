@@ -1,0 +1,19 @@
+// RUN: bir-opt --arch=x86 --mode=long64 --split-input-file --verify-diagnostics %s
+
+// expected-error @+1 {{operand has type 'i32', expected 'i64'}}
+x86.read_vmcs(load(vmcs), load(ecx)) : i64
+
+// -----
+
+// expected-error @+1 {{'x86.write_vmcs' op field and source widths must match}}
+x86.write_vmcs(load(vmcs), load(rax), [load(rbx)] : i32)
+
+// -----
+
+// expected-error @+1 {{'x86.write_vmcs' op field and source widths must match}}
+x86.write_vmcs(load(vmcs), load(eax), load(rbx))
+
+// -----
+
+// expected-error @+1 {{expected a reference to a 128-bit descriptor}}
+x86.invalidate_vpid(load(vmcs), 1 : i2, 1 : i1, [load(rbx)] : i64)

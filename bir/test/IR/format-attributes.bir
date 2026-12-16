@@ -1,0 +1,74 @@
+// RUN: bir-opt --verify-roundtrip %s | FileCheck %s
+// RUN: bir-opt --verify-roundtrip --bir-print-op-generic %s | FileCheck %s --check-prefix=GENERIC
+
+// CHECK: test.format_qualified <name = "foo", offset = -8>, #test.layout<name = "bar", offset = 0, alignment = 4> {tag = "ok"} -> <32>, !test.width<64>
+// GENERIC: "test.format_qualified"() {first = #test.layout<name = "foo", offset = -8>, second = #test.layout<name = "bar", offset = 0, alignment = 4>, tag = "ok"} : () -> (!test.width<32>, !test.width<64>)
+test.format_qualified <offset = -8, name = "foo">, #test.layout<alignment = 4, name = "bar", offset = 0> {tag = "ok"} -> <32>, !test.width<64>
+
+// CHECK: nop {layout = #test.layout<name = "quoted", offset = 2>}
+nop {layout = #test.layout<name = "quoted", offset = 2, alignment = 1>}
+
+// CHECK: test.format_qualified <name = "x", offset = 1>, #test.layout<name = "y", offset = 2> -> <16>, !test.width<8>
+test.format_qualified #test.layout<name = "x", offset = 1>, #test.layout<name = "y", offset = 2> -> !test.width<16>, !test.width<8>
+
+// CHECK: test.oilist fast, exact, label = "foo" attributes {other}
+// GENERIC: "test.oilist"() {exact, fast, label = "foo", other}
+test.oilist label = "foo", exact, fast attributes {other}
+
+// CHECK: test.oilist{{$}}
+test.oilist
+
+// CHECK: test.format_optional enabled label "a"
+// GENERIC: "test.format_optional"() {enabled, label = "a"}
+test.format_optional enabled label "a"
+
+// CHECK: test.format_optional disabled
+// GENERIC: "test.format_optional"() : () -> ()
+test.format_optional disabled
+
+// CHECK: nop {x, y}
+nop {x, y = unit}
+
+// CHECK: test.format_default{{$}}
+// GENERIC: "test.format_default"() {mode = "none"}
+test.format_default mode "none"
+
+// CHECK: test.format_default mode "other"
+test.format_default mode "other"
+
+// CHECK: test.format_symbol @foo as @"two words"
+// GENERIC: "test.format_symbol"() {alias = "two words", sym_name = "foo"}
+test.format_symbol @foo as @"two words"
+
+// CHECK: test.format_symbol @"quoted name"
+test.format_symbol @"quoted name"
+
+// CHECK: test.format_attribute_list @mod::@"a b" : (i16) -> i32 [unit, i8, {nested = @inner}]
+// GENERIC: "test.format_attribute_list"() {callee = @mod::@"a b", params = [unit, i8, {nested = @inner}], signature = (i16) -> i32}
+test.format_attribute_list @mod::@"a b" : (i16) -> i32 [unit, i8, {nested = @inner}]
+
+// CHECK: test.format_attribute_list @foo : i16
+// GENERIC: "test.format_attribute_list"() {callee = @foo, signature = i16}
+test.format_attribute_list @foo : i16
+
+// The generic attribute parser must leave a closing delimiter untouched.
+// GENERIC: "test.format_optional_attributes"() : () -> ()
+test.format_optional_attributes(,,) () ()
+
+// CHECK: test.format_optional_attributes(@callee, "abc", [1 : i16, "x"]) (i32) (2 : i8)
+// GENERIC: "test.format_optional_attributes"() {callee = @callee, count = 2 : i8, label = "abc", params = [1 : i16, "x"], value = i32}
+test.format_optional_attributes(@callee, "abc", [1 : i16, "x"]) (i32) (2 : i8)
+
+// GENERIC: "test.format_optional_attributes"() {label = "lbl", value = -3 : i32}
+test.format_optional_attributes(, "lbl",) (-3 : i32) ()
+
+// GENERIC: "test.format_optional_attributes"() {params = [@abc], value}
+test.format_optional_attributes(,, [@abc]) (unit) ()
+
+// CHECK: test.declaration @x : i16 = 42
+// GENERIC: "test.declaration"() {sym_name = "x", value = 42 : i16}
+test.declaration @x : i16 = 42
+
+// CHECK: test.declaration @"long name" @alias : i8 = -1 with [1 : i32] {extra}
+// GENERIC: alias = "alias", extra, metadata = [1 : i32], sym_name = "long name", value = -1 : i8
+test.declaration @"long name" @alias : i8 = -1 with [1 : i32] {extra}

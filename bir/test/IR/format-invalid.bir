@@ -1,0 +1,442 @@
+// RUN: bir-opt --split-input-file --verify-diagnostics %s
+
+// expected-error @+1 {{expected 2 operand types, got 1}}
+test.format_functional_type(a, b) : (i32) -> i32
+
+// -----
+
+// expected-error @+1 {{operand has type 'i32', expected 'i8'}}
+test.format_types test.format_types a : i16 to i32 : i8 to i32
+
+// -----
+
+// expected-error @+1 {{expected 0 operand types, got 1}}
+test.format_variadic() : (i8)
+
+// -----
+
+// expected-error @+1 {{duplicate or unknown struct parameter name: name}}
+nop {layout = #test.layout<name = "x", name = "y">}
+
+// -----
+
+// expected-error @+1 {{struct is missing required parameter: offset}}
+nop {layout = #test.layout<name = "foo">}
+
+// -----
+
+// expected-error @+1 {{inherent attribute 'first' cannot be parsed from attr-dict}}
+test.format_qualified <name = "x", offset = 1>, #test.layout<name = "y", offset = 2> {first = "bad"} -> <16>, !test.width<8>
+
+// -----
+
+// expected-error @+1 {{`fast` clause can appear at most once}}
+test.oilist fast, fast
+
+// -----
+
+// expected-error @+1 {{expected ',' between oilist clauses}}
+test.oilist exact fast
+
+// -----
+
+// expected-error @+1 {{expected oilist clause after separator}}
+test.oilist fast,
+
+// -----
+
+// expected-error @+1 {{expected attribute value}}
+test.format_optional enabled label
+
+// -----
+
+// expected-error @+1 {{properties dictionary is missing required property: other}}
+test.format_properties 7 : i8 <name = "hi">
+
+// -----
+
+// expected-error @+1 {{duplicate or unknown property in properties dictionary: other}}
+test.format_properties 7 : i8 <other = "first", other = "second">
+
+// -----
+
+// expected-error @+1 {{reference to an undefined block}}
+test.regions { ^entry: test.br ^missing }
+
+// -----
+
+// expected-error @+1 {{redefinition of block}}
+test.regions { ^entry: nop ^entry: nop }
+
+// -----
+
+// expected-error @+1 {{successors in non-terminator}}
+test.regions { ^entry: "nop"()[^entry] : () -> () }
+
+// -----
+
+// expected-error @+1 {{expected function type}}
+"nop"() : i32
+
+// -----
+
+// expected-error @+1 {{null character not allowed in operation name}}
+"nop\00x"() : () -> ()
+
+// -----
+
+test.regions {
+  test.br ^out
+^out:
+  test.regions {
+    // expected-error @+1 {{reference to an undefined block}}
+    test.br ^out
+  }
+}
+
+// -----
+
+// expected-error @+1 {{expected ':' after block name}}
+test.regions { ^a: test.br ^b ^b nop }
+
+// -----
+
+// expected-error @+1 {{expected equally sized variadic groups}}
+test.format_variadic_operands(a) mid() : (i8, i16) -> ()
+
+// -----
+
+// expected-error @+1 {{expected equally sized variadic result groups}}
+test.format_variadic_operands() mid() : (i16) -> i32
+
+// -----
+
+// expected-error @+1 {{'operandSegmentSizes' attribute cannot have negative elements}}
+"test.format_segments"(a) <{operandSegmentSizes = array<i32: 1, 1, -1>, resultSegmentSizes = array<i32: 0, 0>}> : (i16) -> ()
+
+// -----
+
+// expected-error @+1 {{expected one operand in segment #1}}
+"test.format_segments"(a) <{operandSegmentSizes = array<i32: 1, 0, 0>, resultSegmentSizes = array<i32: 0, 0>}> : (i16) -> ()
+
+// -----
+
+// expected-error @+1 {{result count (1) does not match with the total size (0)}}
+"test.format_segments"(a) <{operandSegmentSizes = array<i32: 0, 1, 0>, resultSegmentSizes = array<i32: 0, 0>}> : (i16) -> i16
+
+// -----
+
+// expected-error @+1 {{operand count (1) does not match with the total size (2)}}
+"test.format_variadic_of_variadic_operand"(a) {operand_segments = array<i32: 2>} : (i16) -> ()
+
+// -----
+
+// expected-error @+1 {{expects region #0 to have 0 or 1 blocks}}
+test.single_block { ^a: test.end ^b: test.end }
+
+// -----
+
+// expected-error @+1 {{expects a non-empty block}}
+"test.single_block"() ({^a:}) : () -> ()
+
+// -----
+
+// expected-error @+1 {{expected string or keyword containing one of the following enum values for attribute 'value' [Case0, Case1]}}
+test.format_enum Missing
+
+// -----
+
+// expected-error @+1 {{Base64 encoded strings must be a multiple of 4 bytes in length}}
+test.parse_b64 "***"
+
+// -----
+
+// expected-error @+1 {{expected type}}
+test.format_variadic() : ()
+
+// -----
+
+// Verify literal must be hex or float
+
+// expected-error @+2 {{unexpected decimal integer literal for a floating point value}}
+// expected-note @+1 {{add a trailing dot to make the literal a float}}
+nop {attr = #test.custom_float<"float" : 42>}
+
+// -----
+
+// Integer value must be in the width of the floating point type
+
+// expected-error @+1 {{hexadecimal float constant out of range for type}}
+nop {attr = #test.custom_float<"float" : 0x7FC000000>}
+
+// -----
+
+// Integer value must be in the width of the floating point type
+
+// expected-error @+1 {{hexadecimal float constant out of range for type}}
+nop {attr = #test.custom_float<"double" : 0x7FC000007FC0000000>}
+
+// -----
+
+// Integer value must be in the width of the floating point type
+
+// expected-error @+1 {{hexadecimal float constant out of range for type}}
+nop {attr = #test.custom_float<"fp80" : 0x7FC0000007FC0000007FC000000>}
+
+// -----
+
+// Value must be a floating point literal or integer literal
+
+// expected-error @+1 {{expected floating point literal}}
+nop {attr = #test.custom_float<"float" : "blabla">}
+
+// -----
+
+// expected-error @+1 {{expected one type for 'source' in functional type}}
+test.format_functional_type_single x : () -> i32
+
+// -----
+
+// expected-error @+1 {{expected one type for 'result' in functional type}}
+test.format_functional_type_single x : (i16) -> ()
+
+// -----
+
+// expected-error @+1 {{expected one type for 'result' in functional type}}
+test.format_functional_type_single x : (i16) -> (i8, i16)
+
+// -----
+
+// expected-error @+1 {{expected a positive width}}
+test.format_types x : !test.width<0> to i32
+
+// -----
+
+// expected-error @+1 {{failed to verify that alignment is a power of two}}
+nop {layout = #test.layout<name = "a", offset = 0, alignment = 3>}
+
+// -----
+
+// expected-error @+1 {{expected a positive width}}
+test.format_qualified <name = "x", offset = 0>, #test.layout<name = "b", offset = 2> -> <0>, !test.width<8>
+
+// -----
+
+// expected-error @+1 {{expected nested symbol reference identifier}}
+nop {name = @mod::name}
+
+// -----
+
+// expected-error @+1 {{expected decimal integer value}}
+nop {shape = #test.decimal_shape<1x0xb>}
+
+// -----
+
+// expected-error @+1 {{expected 'x' in dimension list}}
+nop {shape = #test.decimal_shape<3,4>}
+
+// -----
+
+// expected-error @+1 {{integer value too large}}
+nop {shape = #test.decimal_shape<18446744073709551616>}
+
+// -----
+
+// expected-error @+1 {{result has twice the input width}}
+"test.format_types_match_context"(a) : (i16) -> i8
+
+// -----
+
+// expected-error @+1 {{expected result types to match operand types}}
+"test.format_types_match_variadic"(v, q) : (i8, i16) -> (i16, i8)
+
+// -----
+
+// expected-error @+1 {{mismatched type references}}
+test.format_type_refs : i8, f32 -> i2 type_refs_capture : i8 -> i2
+
+// -----
+
+// expected-error @+1 {{expected ')' in operand list}}
+test.format_operand_lists (a]
+
+// -----
+
+// expected-error @+1 {{expected ']' in operand list}}
+test.format_operand_lists [a)
+
+// -----
+
+// expected-error @+1 {{expected '>' in operand list}}
+test.format_operand_lists <a)
+
+// -----
+
+// expected-error @+1 {{expected '}' in operand list}}
+test.format_operand_lists {a)
+
+// -----
+
+// expected-error @+1 {{expected 2 operand types, got 1}}
+test.format_operand_lists (a)[b] : (i32) -> ()
+
+// -----
+
+// expected-error @+1 {{invalid kind of attribute specified}}
+test.format_optional_attributes(,,) () ("x")
+
+// -----
+
+// expected-error @+1 {{expected attribute value}}
+test.format_optional_attributes(,, ["a", ]) () ()
+
+// -----
+
+// expected-error @+1 {{expected string or keyword containing one of the following enum values for attribute 'access' [none, read, write, rw]}}
+test.format_access bad
+
+// -----
+
+// expected-error @+1 {{invalid access attribute specification: "read|missing"}}
+test.format_access "read|missing"
+
+// -----
+
+// expected-error @+1 {{attribute 'access' must be access rights, but got 4 : i32}}
+"test.format_access"() {access = 4 : i32} : () -> ()
+
+// -----
+
+// expected-error @+1 {{attribute 'access' must be access rights, but got 1 : i16}}
+"test.format_access"() {access = 1 : i16} : () -> ()
+
+// -----
+
+// expected-error @+1 {{attribute 'size' must be word size, but got 31 : i32}}
+"test.format_word_size"() {size = 31 : i32} : () -> ()
+
+// -----
+
+// expected-error @+1 {{expected three consecutive dots for an ellipsis}}
+test.format_punctuation { . ? * + - }
+
+// -----
+
+// expected-error @+1 {{expected '}'}}
+test.format_punctuation { ... ? * + - } {
+
+// -----
+
+// expected-error @+1 {{expected bare identifier or keyword}}
+test.parse_custom_operation_name_api(@foo) {}
+
+// -----
+
+// expected-error @+1 {{expected bare identifier or keyword}}
+test.parse_custom_operation_name_api(42) {}
+
+// -----
+
+// expected-error @+1 {{expected valid '@'-identifier for symbol name}}
+test.format_symbol missing
+
+// -----
+
+// expected-error @+1 {{expected operation name in quotes}}
+test.wrapping_region wraps nop
+
+// -----
+
+// expected-error @+1 {{expected ']'}}
+test.format_dimension_list [1]
+
+// -----
+
+// expected-error @+1 {{Did you mean an empty list?}}
+test.format_dimension_list foo
+
+// -----
+
+// expected-error @+1 {{expected valid '@'-identifier for symbol name}}
+test.declaration x : i8 = 0
+
+// -----
+
+// expected-error @+1 {{invalid kind of type specified}}
+test.declaration @x : f32 = 0
+
+// -----
+
+// expected-error @+1 {{invalid kind of attribute specified}}
+test.declaration @x : i8 = "abc"
+
+// -----
+
+// expected-error @+1 {{expected attribute value}}
+test.declaration @x : i8 =
+
+// -----
+
+// expected-error @+1 {{expected type}}
+test.declaration @x : = 0
+
+// -----
+
+// expected-error @+1 {{expected attribute value}}
+test.declaration @x : i8 = 0 with
+
+// -----
+
+// expected-error @+1 {{expected 2 operands}}
+test.format_operand_pair [a] : i8 -> ()
+
+// -----
+
+// expected-error @+1 {{expected 2 operands}}
+test.format_operand_pair [a,b,c] : i8,i8,i8 -> ()
+
+// -----
+
+// expected-error @+1 {{expected ':'}}
+test.format_operand_pair [a,b] i16, i16 -> ()
+
+// -----
+
+// expected-error @+1 {{expected '('}}
+test.format_operand_pair [a,b] : i16, i16 -> i16
+
+// -----
+
+// expected-error @+1 {{expected 3 operand types, got 2}}
+test.format_operand_pair [a,b], x : i64, i32 -> (i64)
+
+// -----
+
+// expected-error @+1 {{'and' op expected 2 operands, but found 1}}
+"and"(x) : (i32) -> i32
+
+// -----
+
+// expected-error @+1 {{'add' op expected 2 or more operands, but found 1}}
+"add"(x) : (i32) -> i32
+
+// -----
+
+// expected-error @+1 {{invalid kind of type specified: expected test.width, but found '!test.custom_type<-1>'}}
+test.format_qualified <name = "a", offset = 1>, #test.layout<name = "b", offset = 0> -> !test.custom_type<-1>, !test.width<32>
+
+// -----
+
+// expected-error @+1 {{invalid kind of attribute specified}}
+test.format_qualified #test.enum<Case0>, #test.layout<name = "foo", offset = 0> -> <32>, !test.width<32>
+
+// -----
+
+// expected-error @+1 {{result #1 must be a test width, but got '!test.custom_type<-1>'}}
+test.format_qualified <name = "a", offset = 1>, #test.layout<name = "b", offset = 0> -> !test.width<32>, !test.custom_type<-1>
+
+// -----
+
+// expected-error @+2 {{expects regions to end with 'test.end', found 'nop'}}
+// expected-note @+1 {{the absence of terminator implies 'test.end'}}
+"test.single_block"() ({ "nop"() : () -> () }) : () -> ()

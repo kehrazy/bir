@@ -10,7 +10,7 @@ licenses(["notice"])
 
 [
     lit_test(
-        name = src.removesuffix(".test"),
+        name = "%s.test" % src,
         size = "small",
         srcs = [src],
         data = [
@@ -20,8 +20,8 @@ licenses(["notice"])
             "//bir:RISCVISATdFiles",
             "//bir:SideEffectInterfacesTdFiles",
             "//bir:bir-tblgen",
-            "//bir/test:python_data",
+            "//bir/test:lit_data",
         ],
     )
-    for src in glob(["*.test"])
+    for src in glob(["*.td"])
 ]

@@ -1,0 +1,16 @@
+// RUN: bir-opt --split-input-file --verify-diagnostics %s
+
+// expected-warning @+2 {{incompatible input}}
+// expected-note @+1 {{first used here}}
+test.diagnostic warning "incompatible input" with "first used here"
+
+// expected-remark @+1 {{rewrote expression}}
+test.diagnostic remark "rewrote expression"
+
+// expected-note @+1 {{standalone}}
+test.diagnostic note "standalone"
+
+// -----
+
+// expected-error @+1 {{invalid expression}}
+test.diagnostic error "invalid expression"

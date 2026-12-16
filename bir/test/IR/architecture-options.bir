@@ -1,0 +1,20 @@
+// RUN: bir-opt --help | FileCheck %s
+// RUN: not bir-opt --arch=riscv --x86-mode=long64 %s 2>&1 | FileCheck %s --check-prefix=MODE
+// RUN: not bir-opt --riscv-isa=rv64imc --arch=python %s 2>&1 | FileCheck %s --check-prefix=ISA
+// RUN: not bir-opt --arch=x86 --x86-mode=bad %s 2>&1 | FileCheck %s --check-prefix=INVALID
+// RUN: bir-opt --arch=python --verify-roundtrip %s | FileCheck %s --check-prefix=PYTHON
+
+// CHECK: --arch=<value>
+// CHECK-NEXT: =python
+// CHECK-NEXT: =riscv
+// CHECK-NEXT: =x86
+// CHECK: --riscv-isa=<string>
+// CHECK: --x86-microcode-update
+// CHECK: --x86-mode=<value>
+
+// MODE: error: --x86-mode requires --arch=x86
+// ISA: error: --riscv-isa requires --arch=riscv
+// INVALID: for the --x86-mode option: Cannot find option named 'bad'
+
+// PYTHON: a = b
+a = b

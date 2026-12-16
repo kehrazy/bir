@@ -1,0 +1,14 @@
+// RUN: bir-opt --arch=x86 --mode=long64 --split-input-file --verify-diagnostics %s
+
+// expected-error @+1 {{expected IA32_BIOS_SIGN_ID as the signature destination}}
+x86.cpuid(eax, ecx) signature [rax] : i64
+
+// -----
+
+// expected-error @+1 {{expected IA32_BIOS_SIGN_ID as the signature destination}}
+x86.cpuid(eax, ecx) signature x86.msr(138 : i32) : ref<i64>
+
+// -----
+
+// expected-error @+1 {{expected IA32_BIOS_SIGN_ID as the signature destination}}
+x86.cpuid(eax, ecx) signature x86.msr(ecx) : ref<i64>

@@ -1,0 +1,11 @@
+// RUN: bir-opt --test-print-defuse --test-patterns --test-print-defuse %s -o %t 2>&1 | FileCheck %s
+// RUN: bir-opt --test-ssa --test-patterns --test-ssa %s -o %t 2>&1 | FileCheck %s --check-prefix=SSA
+
+// Observe both sides of a rewrite.
+// CHECK-LABEL: input x has 2 uses
+// CHECK: add result #0 has 1 use
+// CHECK: input x has 1 use
+// CHECK: shl result #0 has 1 use
+// SSA: out.1 = x + x
+// SSA: out.1 = x << 1
+out : i32 = x : i32 + x : i32

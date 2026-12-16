@@ -1,0 +1,49 @@
+// RUN: bir-opt --arch=riscv --riscv-isa=rv64iv --split-input-file --verify-diagnostics %s
+
+// expected-error @+1 {{expected 2, 4 or 8 vector registers}}
+riscv.group(v0, v1, v2) : ref<vector<3x16xi8>>
+
+// -----
+
+// expected-error @+1 {{expected one row per register in the group}}
+riscv.group(v0, v1) : ref<vector<4x16xi8>>
+
+// -----
+
+// expected-error @+1 {{expected equally sized vector registers}}
+riscv.group(v0, short : vector<8xi8>) : ref<vector<2x16xi8>>
+
+// -----
+
+// expected-error @+1 {{expected two equal-width halves and a double-width reference}}
+riscv.pair(x10, x11) : ref<i64>
+
+// -----
+
+// expected-error @+1 {{expected one mask bit per lane}}
+v1 : vector<4xi32> = load(v2 : vector<4xi32>) {mask = "v0" : vector<8xi1>}
+
+// -----
+
+// expected-error @+1 {{incompatible vector addressing mode}}
+[load(x10), 1 : i32] : vector<?xi32> = load(v2 : vector<?xi32>)
+
+// -----
+
+// expected-error @+1 {{expected length and layout inputs of width XLEN}}
+riscv.vl(avl load(x10)) {log2LMUL = 0 : i8, vtype = vector<?xi32>} : i32
+
+// -----
+
+// expected-error @+1 {{expected exactly one vector layout}}
+riscv.vl() {vtype = vector<?xi32>} : i64
+
+// -----
+
+// expected-error @+1 {{invalid vector element width or register grouping}}
+riscv.vl() {log2LMUL = -4 : i8, vtype = vector<?xi32>} : i64
+
+// -----
+
+// expected-error @+1 {{cannot infer lanes or policies from an unknown layout}}
+riscv.vl(layout load(x10)) {vtype = vector<4xi32>} : i64

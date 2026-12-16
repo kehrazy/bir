@@ -1,0 +1,23 @@
+// RUN: bir-opt --arch=x86 --mode=long64 --verify-roundtrip %s | FileCheck %s
+// RUN: bir-opt --arch=x86 --mode=long64 --bir-print-op-generic %s | FileCheck %s --check-prefix=GENERIC
+
+// CHECK: eax = (load(eax) + 1 { written = [cf, pf, af, zf] })
+// GENERIC: #x86.flags<read = [], written = [#x86.cf, #x86.pf, #x86.af, #x86.zf], undefined = []>
+eax = (load(eax) + 1 { written = [cf, pf, af, zf] })
+
+// CHECK: eax = (load(eax) + 1 { written = [zf], undefined = [af] })
+eax = (load(eax) + 1 {flags = #x86.flags<read = [], written = [#x86.zf], undefined = [#x86.af]>})
+
+// CHECK: eax = (eax << ecx { read = [cf], written = [cf], conditional })
+// GENERIC: #x86.flags<read = [#x86.cf], written = [#x86.cf], undefined = [], conditional>
+eax = (eax << ecx { read = [cf], written = [cf], conditional })
+
+// CHECK: eax = (ctlz(ecx) { written = [cf, zf], tag = "count" })
+eax = (ctlz(ecx) {tag = "count", written = [cf, zf]})
+
+// A quoted key stays ordinary metadata.
+// CHECK: eax = (eax + 1 {"written" = [1 : i8]})
+eax = (eax + 1 {"written" = [1 : i8]})
+
+// CHECK: nop {written = [1 : i8]}
+nop {written = [1 : i8]}

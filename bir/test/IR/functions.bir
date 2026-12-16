@@ -1,0 +1,41 @@
+// RUN: bir-opt --verify-roundtrip %s | FileCheck %s
+
+// CHECK: vector.step() : vector<8xi16>
+vector.step() : vector<8xi16>
+
+// CHECK: (vector.shuffle(? : vector<2x8xi16>, ? : vector<1x8xi16>) : vector<4x8xi16> {mask = array<i64: 2, 0, 2, -1>})
+vector.shuffle(? : vector<2x8xi16>, ? : vector<1x8xi16>) : vector<4x8xi16>
+    {mask = array<i64: 2, 0, 2, -1>}
+
+// CHECK: zext(a : i8) : i32
+zext(a : i8) : i32
+
+// CHECK: add(x : f32, y : f32, 1 : i2) : f32
+add(x : f32, y : f32, 1 : i2) : f32
+
+// CHECK: python.binary_add(left : !python.object, right : !python.object) : !python.object
+python.binary_add(left : !python.object, right : !python.object) : !python.object
+
+// CHECK: ctpop(bits : i32)
+ctpop(bits : i32)
+
+// CHECK: select(test : i1, a : i8, 3 : i8) : i8
+select(test : i1, a : i8, 3 : i8) : i8
+
+// CHECK: sqrt(x : f32) : f32
+sqrt(x : f32) : f32
+
+// CHECK: sqrt(x : f32, -2 : i2) : f32
+sqrt(x : f32, 2 : i2) : f32
+
+// CHECK: rint(z : f64, mode : i2) : f64
+rint(z : f64, mode : i2) : f64
+
+// CHECK: nearbyint(v : vector<8xf16>) : vector<8xf16>
+nearbyint(v : vector<8xf16>) : vector<8xf16>
+
+// CHECK: rsqrt(x : f32) : f32
+rsqrt(x : f32) : f32
+
+// CHECK: exp2(powers : vector<4xf64>) : vector<4xf64>
+exp2(powers : vector<4xf64>) : vector<4xf64>

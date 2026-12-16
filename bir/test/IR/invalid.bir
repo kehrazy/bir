@@ -1,0 +1,211 @@
+// RUN: bir-opt --arch=x86 --mode=long64 --split-input-file --verify-diagnostics %s
+
+// expected-error @+1 {{unknown input 'missing'}}
+eax = missing + 4
+
+// -----
+
+// expected-error @+1 {{integer literal out of range for 'i8'}}
+al = 256
+
+// -----
+
+// expected-error @+2 {{'add' op operand #0 has type 'i8', expected 'i32'}}
+// expected-note @+1 {{operand #0 is a result of 'unknown'}}
+"add"("unknown"() : () -> i8, eax) : (i8, i32) -> i32
+
+// -----
+
+// expected-error @+1 {{duplicate key 'tag' in dictionary attribute}}
+"nop"() {tag = "one", tag = "two"} : () -> ()
+
+// -----
+
+// expected-error @+1 {{'constant' op requires property 'value'}}
+"constant"() <{}> : () -> i32
+
+// -----
+
+// expected-error @+1 {{'load' op result must have the source element type}}
+"load"(eax) : (i32) -> i8 loc(bytes<0xA000, 4>)
+
+// -----
+
+// expected-error @+1 {{expected 2 operand types but had 1}}
+"store"(eax, ebx) : (i32) -> ()
+
+// -----
+
+// expected-error @+1 {{expected '"' in string literal}}
+nop {tag = "unterminated
+
+// -----
+
+// expected-error @+1 {{expected ',' or ')'}}
+"nop"(eax // Missing closing parenthesis.
+
+// -----
+
+// expected-error @+1 {{'scf.if' op must have an else block if defining values}}
+scf.if (eax == 0) -> i32 { yield eax }
+
+// -----
+
+// expected-error @+1 {{'scf.if' op expected yielded types to match result types}}
+scf.if (eax == 0) -> i32 { yield eax } else { yield al }
+
+// -----
+
+// expected-error @+2 {{unexpected decimal integer literal for a floating point value}}
+// expected-note @+1 {{add a trailing dot to make the literal a float}}
+1 : f32
+
+// -----
+
+// expected-error @+1 {{floating-point literal out of range}}
+1.0e+99 : f32
+
+// -----
+
+// expected-error @+1 {{unknown flag 'carry'}}
+eax = (eax + 1 {written = [carry]})
+
+// -----
+
+// expected-error @+1 {{duplicate flag 'cf'}}
+eax = (eax + 1 {written = [cf, cf]})
+
+// -----
+
+// expected-error @+1 {{cannot combine flag lists with a 'flags' attribute}}
+eax = (eax + 1 {written = [cf], flags = #x86.flags<read = [], written = [#x86.cf], undefined = []>})
+
+// -----
+
+// expected-error @+1 {{'mului_extended' op result #1 has type 'i64', expected 'i32'}}
+"mului_extended"(eax, ebx) : (i32, i32) -> (i32, i64)
+
+// -----
+
+// expected-error @+1 {{'divsi' op operand #1 has type 'i64', expected 'i32'}}
+"divsi"(eax, rbx) : (i32, i64) -> i32
+
+// -----
+
+// Scalar X86 comparisons cannot write flags from a vector predicate.
+// expected-error @+1 {{'lt' op unsupported flag write for this operation}}
+"lt"("unknown"() : () -> vector<4xf32>, "unknown"() : () -> vector<4xf32>)
+    {flags = #x86.comi} : (vector<4xf32>, vector<4xf32>) -> vector<4xi1>
+
+// -----
+
+// expected-error @+2 {{'add' op operand #1 has type 'bf16', expected 'f16'}}
+// expected-note @+1 {{operand #1 is a result of 'unknown'}}
+"add"("unknown"() : () -> f16, "unknown"() : () -> bf16) : (f16, bf16) -> f16
+
+// -----
+
+// expected-error @+1 {{'fshr' op operand #2 has type 'i8', expected 'i32'}}
+"fshr"(eax, ebx, cl) : (i32, i32, i8) -> i32
+
+// -----
+
+// expected-error @+1 {{'parallel_store' op expected at least one destination}}
+parallel_store() = ()
+
+// -----
+
+// expected-error @+1 {{'parallel_store' op expected one source per destination}}
+parallel_store(eax, al) = (load(ecx))
+
+// -----
+
+// expected-error @+1 {{'parallel_store' op source #1 must have the destination element type}}
+parallel_store(eax, al) = (load(eax), load(ecx))
+
+// -----
+
+// expected-error @+1 {{'is_fpclass' op expected an i32 mask of floating-point classes}}
+is_fpclass(? : f64, 1024 : i32) : i1
+
+// -----
+
+// expected-error @+1 {{'is_fpclass' op expected an i32 mask of floating-point classes}}
+is_fpclass(? : f16, 1 : i16) : i1
+
+// -----
+
+// expected-error @+1 {{'is_fpclass' op expected one result bit per element}}
+is_fpclass(? : vector<4xf32>, 1 : i32) : i1
+
+// -----
+
+// expected-error @+1 {{'rint' op expected matching input and result types}}
+rint(x : f64, mode : i2) : f32
+
+// -----
+
+// expected-error @+1 {{'nearbyint' op operand #0 must be float or vector of floats}}
+nearbyint(x : i32) : i32
+
+// -----
+
+// expected-error @+1 {{'rint' op operand #1 must be 2-bit string}}
+rint(x : f64, mode : i8) : f64
+
+// -----
+
+// expected-error @+1 {{expected '#<index>' to select a result}}
+eax = mulsi_extended(eax, ecx) + 1
+
+// -----
+
+// expected-error @+1 {{expected result number}}
+eax = mulsi_extended(eax, ecx)#bad
+
+// -----
+
+// expected-error @+1 {{result #2 out of range for 'mulsi_extended'}}
+eax = mulsi_extended(eax, ecx)#2
+
+// -----
+
+// expected-error @+1 {{result #1 out of range for 'load'}}
+eax = load(ecx)#1
+
+// -----
+
+// expected-error @+1 {{unregistered operation 'foo'}}
+eax = foo(ecx)
+
+// -----
+
+// expected-error @+2 {{expected expression}}
+eax =
+
+// -----
+
+// expected-error @+1 {{input 'eax' has type 'i32', expected 'i16'}}
+eax : i16 = 3
+
+// -----
+
+// expected-error @+1 {{successor outside of a region}}
+test.branches ^bb1 []
+
+// -----
+
+// expected-error @+1 {{expected block name}}
+test.regions { test.branches 0 [] }
+
+// -----
+
+nop {value}
+// expected-error @+1 {{duplicate attribute 'value'}}
+{value}
+nop
+
+// -----
+
+// expected-error @+1 {{expected matching coordinates and result}}
+atan2(y : f64, x : f32) : f64

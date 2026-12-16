@@ -1,0 +1,34 @@
+// RUN: bir-opt --split-input-file --verify-diagnostics %s
+
+// expected-error @+1 {{duplicate reduction dimension: 2}}
+vector.multi_reduction<add>(a : vector<4x8x16xi32>, acc) [2, 2] : vector<4x16xi32>
+
+// -----
+
+// expected-error @+1 {{reduction dimension out of range: 3}}
+vector.multi_reduction<add>(a : vector<4x8x16xi32>, acc) [3] : vector<4x16xi32>
+
+// -----
+
+// expected-error @+1 {{reduction dimension out of range: -1}}
+vector.multi_reduction<add>(a : vector<4x8x16xi32>, acc) [-1] : vector<4x16xi32>
+
+// -----
+
+// expected-error @+1 {{destination type 'vector<4x16xi32>' is incompatible with source type 'vector<4x8x16xi32>'}}
+vector.multi_reduction<add>(a : vector<4x8x16xi32>, acc) [0] : vector<4x16xi32>
+
+// -----
+
+// expected-error @+1 {{expected integer value}}
+vector.multi_reduction<add>(a : vector<4x8x16xi32>, acc) [bad] : vector<4x16xi32>
+
+// -----
+
+// expected-error @+1 {{expected floating-point elements for minimumf}}
+vector.multi_reduction<minimumf>(a : vector<4x8x16xi32>, acc) [1] : vector<4x16xi32>
+
+// -----
+
+// expected-error @+1 {{all of {result, acc} have same type}}
+"vector.multi_reduction"(src, acc) {kind = #vector.kind<add>, reduction_dims = array<i64: 0>} : (vector<4xi32>, i64) -> i32
