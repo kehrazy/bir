@@ -117,6 +117,10 @@ void FloatType::print(AsmPrinter &printer) const {
   }
 }
 
+void DynamicFloatType::print(AsmPrinter &printer) const {
+  printer << getMnemonic();
+}
+
 void VectorType::print(AsmPrinter &printer) const {
   printer << getMnemonic() << '<';
   for (int64_t dim : getShape()) {
@@ -157,7 +161,7 @@ bool bir::isBitsLike(Type type) {
 
 bool bir::isFloatLike(Type type) {
   if (auto vec = dyn_cast<VectorType>(type))
-    type = vec.getElementType();
+    return isa<FloatType, DynamicFloatType>(vec.getElementType());
   return isa<FloatType>(type);
 }
 
@@ -166,10 +170,19 @@ unsigned bir::getFloatWidth(Type type) {
 }
 
 Type bir::getIntSameWidth(Type type) {
+  if (auto vec = dyn_cast<VectorType>(type))
+    if (isa<DynamicFloatType>(vec.getElementType()))
+      return VectorType::get(vec.getShape(), NoneType::get(type.getContext()));
   auto bits = IntegerType::get(type.getContext(), getFloatWidth(type));
   if (auto vec = dyn_cast<VectorType>(type))
     return VectorType::get(vec.getShape(), bits);
   return bits;
+}
+
+bool bir::isFloatExtension(Type input, Type result) {
+  auto from = dyn_cast<FloatType>(getLiteralType(input));
+  auto to = dyn_cast<FloatType>(getLiteralType(result));
+  return from && to && from.getWidth() < to.getWidth();
 }
 
 bool bir::isIntegerExtension(Type input, Type result) {

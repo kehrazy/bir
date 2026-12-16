@@ -189,9 +189,15 @@ ParseResult Parser::parseVectorType(Type &type) {
       return failure();
   } while (getToken().isAny(Token::integer, Token::question));
 
-  if (!element && failed(parseType(element)))
+  if (!element && getTokenSpelling() == "f") {
+    consumeToken();
+    if (failed(parseToken(Token::question, "expected '?' after 'f'")))
+      return failure();
+    element = DynamicFloatType::get(context);
+  } else if (!element && failed(parseType(element))) {
     return failure();
-  if (!isa<IntegerType, FloatType, NoneType>(element))
+  }
+  if (!isa<IntegerType, FloatType, DynamicFloatType, NoneType>(element))
     return emitError("expected a numeric vector element type or '?'");
   if (failed(parseToken(Token::greater, "expected '>'")))
     return failure();

@@ -34,6 +34,7 @@ Type getMaskType(Type type);
 
 bool isBitsLike(Type type);
 bool isFloatLike(Type type);
+/// Return the width of a statically known floating-point element.
 unsigned getFloatWidth(Type type);
 
 /// Replace the floating-point element with an integer of the same width.
@@ -41,6 +42,9 @@ Type getIntSameWidth(Type type);
 
 /// Return true if the shape is preserved and each element grows wider.
 bool isIntegerExtension(Type input, Type result);
+
+/// Return true when both floating-point widths are known and increase.
+bool isFloatExtension(Type input, Type result);
 
 /// Return the statically known bit width of a scalar or fixed-size vector.
 std::optional<int64_t> getBitWidth(Type type);

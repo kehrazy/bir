@@ -1,0 +1,14 @@
+// RUN: bir-opt --split-input-file --verify-diagnostics %s
+
+// expected-error @+1 {{expected wider floating-point elements}}
+extf(a : vector<?xf?>) : vector<?xf64>
+
+// -----
+
+// expected-error @+1 {{expected narrower floating-point elements}}
+truncf(b : vector<4xf32>) : vector<4xf?>
+
+// -----
+
+// expected-error @+1 {{saturation requires integer operands}}
+"add"(x, y) {usat} : (vector<?xf?>, vector<?xf?>) -> vector<?xf?>

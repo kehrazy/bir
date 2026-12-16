@@ -810,8 +810,7 @@ class BIR_CastOp<string mnemonic, Type from, Type to,
 
 def BIR_ExtF : BIR_CastOp<"extf", BIR_FloatLike, BIR_FloatLike, [
     PredOpTrait<"expected wider floating-point elements",
-      CPred<"::bir::getFloatWidth($input.getType()) < "
-            "::bir::getFloatWidth($result.getType())">>]> {
+      CPred<"::bir::isFloatExtension($input.getType(), $result.getType())">>]> {
   let summary = "Extend each floating-point element exactly";
   let arguments = (ins BIR_FloatLike:$input);
   let assemblyFormat = "`(` $input `)` `:` type($result) attr-dict";
@@ -819,8 +818,7 @@ def BIR_ExtF : BIR_CastOp<"extf", BIR_FloatLike, BIR_FloatLike, [
 
 def BIR_TruncF : BIR_CastOp<"truncf", BIR_FloatLike, BIR_FloatLike, [
     PredOpTrait<"expected narrower floating-point elements",
-      CPred<"::bir::getFloatWidth($input.getType()) > "
-            "::bir::getFloatWidth($result.getType())">>]> {
+      CPred<"::bir::isFloatExtension($result.getType(), $input.getType())">>]> {
   let summary = "Round each element to a narrower floating-point format";
 }
 

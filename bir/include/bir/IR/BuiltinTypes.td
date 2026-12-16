@@ -80,6 +80,18 @@ def BIR_Float : TypeDef<BIR, "Float"> {
   let hasCustomAssemblyFormat = 1;
 }
 
+def BIR_DynamicFloat : TypeDef<BIR, "DynamicFloat"> {
+  let summary = "A floating-point vector element with runtime-selected format";
+  let description = [{
+    In `vector<?xf?>`, the operation is floating-point even when neither
+    the number of lanes nor the floating-point format is statically known.
+    No concrete APFloat semantics or bit width can be assumed.
+  }];
+  let mnemonic = "f?";
+  let typeName = "dynamic_float";
+  let hasCustomAssemblyFormat = 1;
+}
+
 def BIR_Vector : TypeDef<BIR, "Vector"> {
   let summary = "A shaped collection of numeric elements";
   let description = [{
@@ -101,7 +113,8 @@ def BIR_Vector : TypeDef<BIR, "Vector"> {
       assert(::llvm::all_of(shape, [](int64_t size) {
         return size > 0 || size == kDynamic;
       }) && "invalid vector dimension");
-      assert((::llvm::isa<::bir::IntegerType, ::bir::FloatType, ::bir::NoneType>(elementType)) &&
+      assert((::llvm::isa<::bir::IntegerType, ::bir::FloatType,
+                          ::bir::DynamicFloatType, ::bir::NoneType>(elementType)) &&
              "expected numeric elements or unknown element width");
       return $_get(elementType.getContext(), shape, elementType);
     }]>
