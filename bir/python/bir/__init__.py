@@ -3,12 +3,15 @@
 
 """Native BIR instructions and their attached analysis views."""
 
+from __future__ import annotations
+
 from _bir import (
+    MIL,
+    X86ABI,
     Block,
     DialectRegistry,
     Instruction,
     Loop,
-    MIL,
     Program,
     SSAValue,
     SSAView,
@@ -17,11 +20,10 @@ from _bir import (
     Type,
     Value,
     Variable,
+    X86Mode,
     lift,
     parse,
     riscv,
-    X86ABI,
-    X86Mode,
     x86,
     x86_64,
 )
@@ -35,12 +37,13 @@ class LiftError(ValueError):
 
 
 __all__ = [
-    "LiftError",
+    "MIL",
+    "X86ABI",
     "Block",
     "DialectRegistry",
     "Instruction",
+    "LiftError",
     "Loop",
-    "MIL",
     "Program",
     "SSAValue",
     "SSAView",
@@ -49,11 +52,10 @@ __all__ = [
     "Type",
     "Value",
     "Variable",
+    "X86Mode",
     "lift",
     "parse",
     "riscv",
-    "X86ABI",
-    "X86Mode",
     "x86",
     "x86_64",
 ]

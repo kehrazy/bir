@@ -7,8 +7,8 @@ import builtins
 import difflib
 import os
 import sys
-from functools import partial
 import tempfile
+from functools import partial
 from pathlib import Path
 
 import bir
@@ -75,7 +75,7 @@ def run(test):
         try:
             os.chdir(tmp)
             sys.path.insert(0, str(test.parent / "Inputs"))
-            exec(
+            exec(  # noqa: S102 - the test body is Python source
                 unpack(test),
                 {
                     "__name__": "__main__",
