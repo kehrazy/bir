@@ -338,18 +338,22 @@ Sub OpBuilder::sub(Value lhs, Value rhs, FlagWriteAttrInterface flags) {
   return Sub::create(*this, lhs, rhs, flags);
 }
 
+template <typename Op>
+static Op saturate(Op op, Saturation mode) {
+  UnitAttr unit = UnitAttr::get(op.getContext());
+  if (mode == Saturation::Signed)
+    op.setSsatAttr(unit);
+  else
+    op.setUsatAttr(unit);
+  return op;
+}
+
 Add OpBuilder::add(Value lhs, Value rhs, Saturation saturation) {
-  return Add::create(
-      *this, lhs.getType(), lhs, rhs, {}, {},
-      saturation == Saturation::Signed ? getUnitAttr() : UnitAttr(),
-      saturation == Saturation::Unsigned ? getUnitAttr() : UnitAttr());
+  return saturate(add(lhs, rhs), saturation);
 }
 
 Sub OpBuilder::sub(Value lhs, Value rhs, Saturation saturation) {
-  return Sub::create(
-      *this, lhs.getType(), lhs, rhs, {}, {},
-      saturation == Saturation::Signed ? getUnitAttr() : UnitAttr(),
-      saturation == Saturation::Unsigned ? getUnitAttr() : UnitAttr());
+  return saturate(sub(lhs, rhs), saturation);
 }
 
 Mul OpBuilder::mul(Value lhs, Value rhs, FlagWriteAttrInterface flags) {

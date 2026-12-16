@@ -216,13 +216,18 @@ class BIR_BinaryOp<string mnemonic, string symbol, int precedence,
   let results = (outs BitsLike:$result);
 }
 
+def OneRoundingMode : PredOpTrait<
+    "dynamic rounding excludes an explicit rounding mode",
+    CPred<"!$dynamicRounding || !$roundingMode">>;
+
 class BIR_ArithmeticOp<string mnemonic, string symbol, int precedence,
                        list<Trait> traits = [], Type dataType = BIR_Numeric,
                        code extra = [{}]>
     : BIR_InfixOp<mnemonic, symbol, precedence,
-                  !listconcat([FlagsInterface, SupportedFlagWrite,
+                  !listconcat([FlagsInterface, SupportedFlagWrite, OneRoundingMode,
                     PredOpTrait<"rounding requires floating-point operands",
-                      CPred<"!$roundingMode || ::bir::isFloatLike($lhs.getType())">>],
+                      CPred<"(!$roundingMode && !$dynamicRounding) || "
+                            "::bir::isFloatLike($lhs.getType())">>],
                     traits), [{
     ::bir::LogicalResult $_cppClass::verify() {
       return ::bir::OpTrait::impl::verifySameOperandsAndResultType(
@@ -234,12 +239,15 @@ class BIR_ArithmeticOp<string mnemonic, string symbol, int precedence,
     element width. Floating-point results round to nearest with ties to even
     unless a rounding direction is supplied. The two-bit direction encodes
     nearest (0), toward negative infinity (1), toward positive infinity (2)
-    or toward zero (3).
+    or toward zero (3). With `dynamicRounding`, the current floating-point
+    environment supplies the mode, including any additional directions
+    supported by the architecture.
   }];
   let description = arithmeticDescription;
   dag commonArgs = (ins dataType:$lhs, dataType:$rhs,
                         OptionalAttr<FlagWriteAttrInterface>:$flags,
-                        Optional<Bits<2>>:$roundingMode);
+                        Optional<Bits<2>>:$roundingMode,
+                        BIR_UnitAttr:$dynamicRounding);
   let arguments = commonArgs;
   let results = (outs dataType:$result);
   let hasVerifier = 1;
@@ -530,10 +538,12 @@ def BIR_Or : BIR_BinaryOp<"or", "|", 0, [Commutative]> {
 }
 
 class BIR_UnaryFloatOp<string mnemonic> : BIR_Op<mnemonic, [NoMemoryEffect,
+    OneRoundingMode,
     PredOpTrait<"expected matching input and result types",
       CPred<"$input.getType() == $result.getType()">>]> {
   let results = (outs BIR_FloatLike:$result);
-  let arguments = (ins BIR_FloatLike:$input, Optional<Bits<2>>:$roundingMode);
+  let arguments = (ins BIR_FloatLike:$input, Optional<Bits<2>>:$roundingMode,
+                       BIR_UnitAttr:$dynamicRounding);
   let builders = [
     OpBuilder<(ins "::bir::Value":$input, CArg<"::bir::Value", "{}">:$roundingMode), [{
       build($_builder, $_state, input.getType(), input, roundingMode);
@@ -675,7 +685,7 @@ def BIR_NearbyInt : BIR_UnaryFloatOp<"nearbyint"> {
   }];
 }
 
-def BIR_FMA : BIR_Op<"fma", [NoMemoryEffect,
+def BIR_FMA : BIR_Op<"fma", [NoMemoryEffect, OneRoundingMode,
     PredOpTrait<"expected matching data operands and result",
       CPred<"$lhs.getType() == $rhs.getType() && "
             "$lhs.getType() == $addend.getType() && "
@@ -683,7 +693,7 @@ def BIR_FMA : BIR_Op<"fma", [NoMemoryEffect,
   let results = (outs BIR_FloatLike:$result);
   let summary = "Multiply and add floating-point elements with a single rounding";
   let arguments = (ins BIR_FloatLike:$lhs, BIR_FloatLike:$rhs, BIR_FloatLike:$addend,
-                       Optional<Bits<2>>:$roundingMode);
+                       Optional<Bits<2>>:$roundingMode, BIR_UnitAttr:$dynamicRounding);
   let builders = [
     OpBuilder<(ins "::bir::Value":$lhs, "::bir::Value":$rhs,
                    "::bir::Value":$addend, CArg<"::bir::Value", "{}">:$roundingMode), [{

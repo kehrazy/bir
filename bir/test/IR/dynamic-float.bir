@@ -18,3 +18,11 @@ sqrt(a : vector<?xf?>) : vector<?xf?>
 // CHECK: e : vector<?x?> = frexp(a) : vector<?xf?>#1
 // GENERIC: "frexp"(a) : (vector<?xf?>) -> (vector<?xf?>, vector<?x?>)#1
 e : vector<?x?> = frexp(a) : vector<?xf?>#1
+
+// The environment supplies a rounding mode independent of the element type.
+// CHECK: (a : vector<?xf?> / b : vector<?xf?> {dynamicRounding})
+// GENERIC: "div"(a, b) {dynamicRounding}
+q : vector<?xf?> = (a : vector<?xf?> / b : vector<?xf?> {dynamicRounding})
+
+// CHECK: fma(x : vector<8xf?>, y : vector<8xf?>, x : vector<8xf?>) : vector<8xf?> {dynamicRounding}
+fma(x : vector<8xf?>, y : vector<8xf?>, x : vector<8xf?>) : vector<8xf?> {dynamicRounding}
