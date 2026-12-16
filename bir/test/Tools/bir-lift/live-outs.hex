@@ -1,0 +1,5 @@
+# RUN: not bir-lift --arch=riscv --riscv-isa=rv64i --view=ssa --live-out=a0,x10 --hex %s 2>&1 | FileCheck %s
+
+# Both spellings refer to the same storage.
+# CHECK: error: duplicate live-out input 'x10'
+67 80 00 00  # ret

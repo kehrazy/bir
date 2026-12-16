@@ -1,0 +1,12 @@
+# RUN: not bir-lift --arch=x86 --x86-mode=long64 --view=mil --arg=missing --hex %s 2>&1 | FileCheck %s --check-prefix=MISSING
+# RUN: not bir-lift --arch=x86 --x86-mode=long64 --view=mil --arg=edi,edi --hex %s 2>&1 | FileCheck %s --check-prefix=DUP
+# RUN: not bir-lift --arch=x86 --x86-mode=long64 --view=stack --stack-pointer=missing --hex %s 2>&1 | FileCheck %s --check-prefix=STACK
+# RUN: not bir-lift --arch=x86 --x86-mode=legacy32 --x86-abi=sysv --hex %s 2>&1 | FileCheck %s --check-prefix=ABI
+# RUN: not bir-lift --arch=x86 --x86-mode=legacy32 --mode=long64 --hex %s 2>&1 | FileCheck %s --check-prefix=CONFLICT
+
+# MISSING: error: invalid argument input 'missing'
+# DUP: error: duplicate argument input 'edi'
+# STACK: error: invalid stack pointer 'missing'
+# ABI: error: --x86-abi requires --x86-mode=long64
+# CONFLICT: error: X86 machine mode specified twice
+89 f8  # mov eax, edi

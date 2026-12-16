@@ -1,0 +1,10 @@
+# RUN: bir-lift --arch=x86 --x86-mode=long64 --base-address=4096 --hex --view=cfg %s | FileCheck %s
+
+# CHECK: ^bb0 -> ^bb2
+# CHECK-NEXT: 0x1000 jump
+# CHECK-NEXT: ^bb1 unreachable -> ^bb2
+# CHECK-NEXT: 0x1002 nop
+# CHECK-NEXT: ^bb2 idom ^bb0 ->
+# CHECK-NEXT: 0x1003 return
+# CHECK-NEXT: ^bb3 unreachable -> external 0x1085
+eb 01 90 c3 eb 7f

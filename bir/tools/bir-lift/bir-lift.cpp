@@ -20,25 +20,9 @@
 
 using namespace bir;
 
-#ifdef BIR_INCLUDE_TESTS
-namespace test {
-LogicalResult checkDataFlow(const SSAInfo &);
-LogicalResult checkExecution(const MILInfo &, ArrayRef<Value> liveOuts,
-                             StringRef path, Location loc);
-} // namespace test
-#endif
-
 namespace cl = llvm::cl;
 
 namespace {
-#ifdef BIR_INCLUDE_TESTS
-cl::opt<bool>
-    testDataFlow("test-data-flow", cl::Hidden,
-                 cl::desc("Cross-check SSA against a backwards CFG search"));
-cl::opt<std::string> testExecution(
-    "test-execute", cl::Hidden,
-    cl::desc("Compare the MIL view with recorded execution results"));
-#endif
 enum class View { IL, CFG, SSA, Stack, Types, MIL };
 cl::opt<View>
     view("view", cl::desc("Display an analysis view"),
@@ -156,10 +140,6 @@ static LogicalResult printAnalysis(Architecture *arch,
 
   DominatorTree tree(graph);
   SSAInfo ssa(graph, tree, arch->getAsObject(), liveOuts);
-#ifdef BIR_INCLUDE_TESTS
-  if (testDataFlow && failed(test::checkDataFlow(ssa)))
-    return failure();
-#endif
   if (view == View::SSA) {
     ssa.print(llvm::outs());
     return success();
@@ -189,10 +169,6 @@ static LogicalResult printAnalysis(Architecture *arch,
   if (failed(resolveInputs(argumentNames, "argument", arguments)))
     return failure();
   MILInfo mil(ssa, arguments, stack ? &*stack : nullptr);
-#ifdef BIR_INCLUDE_TESTS
-  if (testExecution.getNumOccurrences())
-    return test::checkExecution(mil, liveOuts, testExecution, loc);
-#endif
   mil.print(llvm::outs());
   return success();
 }
@@ -243,12 +219,6 @@ int main(int argc, char **argv) {
   BIRContext context;
   X86::registerLifter(context);
   Location loc = UnknownLoc::get(&context);
-#ifdef BIR_INCLUDE_TESTS
-  if (testExecution.getNumOccurrences() && view != View::MIL) {
-    emitError(loc) << "--test-execute requires --view=mil";
-    return 1;
-  }
-#endif
   DialectRegistry registry;
   if (failed(architectures.addToRegistry(registry, loc, /*defaultArch=*/"x86")))
     return 1;

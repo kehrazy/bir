@@ -1,0 +1,31 @@
+# RUN: bir-lift --arch=x86 --x86-mode=long64 --x86-abi=sysv --base-address=4096 --view=il --hex %s | FileCheck %s --check-prefix=IL
+# RUN: bir-lift --arch=x86 --x86-mode=long64 --x86-abi=sysv --base-address=4096 --view=ssa --hex %s | FileCheck %s --check-prefix=SSA
+# RUN: bir-lift --arch=x86 --x86-mode=long64 --x86-abi=sysv --base-address=4096 --view=stack --hex %s | FileCheck %s --check-prefix=STACK
+# RUN: bir-lift --arch=x86 --x86-mode=long64 --x86-abi=sysv --base-address=4096 --view=types --hex %s | FileCheck %s --check-prefix=TYPES
+# RUN: bir-lift --arch=x86 --x86-mode=long64 --x86-abi=sysv --base-address=4096 --view=mil --hex %s | FileCheck %s --check-prefix=MIL
+
+# IL: 0x1000 eax = load(edi)
+# IL-NEXT: 0x1002 eax = (load(eax) + 1
+# IL-NEXT: 0x1005 [load(rsp) + 8] : i32 = load(eax)
+# IL-NEXT: 0x1009 ecx = load([load(rsp) + 8] : i32)
+
+# SSA: 0x1000 eax.1 = edi.0
+# SSA-NEXT: 0x1002 eax.2 = (eax.1 + 1
+# SSA-NEXT: 0x1005 mem.1 = store(mem.0, [rsp.0 + 8] : i32, eax.2)
+# SSA-NEXT: 0x1009 ecx.1 = load(mem.1, [rsp.0 + 8] : i32)
+
+# STACK: stack[8, 12) : i32
+# STACK-NEXT: 0x1005 write
+# STACK-NEXT: 0x1009 read from mem.1
+
+# TYPES: rsp.0 : i64 address
+# TYPES: eax.2 : i32
+
+# MIL: 0x1000 t0 = arg0
+# MIL-NEXT: 0x1002 t1 = (t0 + 1
+# MIL-NEXT: 0x1005 local0 = t1
+# MIL-NEXT: 0x1009 t2 = local0
+89 f8           # mov eax, edi
+83 c0 01        # add eax, 1
+89 44 24 08     # mov [rsp+8], eax
+8b 4c 24 08     # mov ecx, [rsp+8]

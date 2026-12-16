@@ -777,19 +777,13 @@ cc_library(
 
 cc_binary(
     name = "bir-lift",
-    srcs = [
-        "tools/bir-lift/bir-lift.cpp",
-        "//bir/test:lib/Analysis/TestDataFlow.cpp",
-        "//bir/test:lib/Analysis/TestExecution.cpp",
-    ],
-    local_defines = ["BIR_INCLUDE_TESTS"],
+    srcs = ["tools/bir-lift/bir-lift.cpp"],
     deps = [
         ":Analysis",
         ":ArchitectureRegistry",
         ":IR",
         ":RISCV",
         ":RISCVOptions",
-        ":SCF",
         ":X86",
         ":X86Architecture",
         ":X86Options",

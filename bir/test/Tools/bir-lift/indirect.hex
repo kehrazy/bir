@@ -1,0 +1,9 @@
+# RUN: bir-lift --arch=x86 --x86-mode=long64 --hex --view=cfg %s | FileCheck %s
+
+# CHECK: ^bb0 {{.*}} -> ^bb1
+# CHECK: ^bb2 {{.*}} -> ^bb3 ?
+# CHECK-NEXT: 0x6 jump
+# CHECK: ^bb3 {{.*}} -> ^bb0 ^bb1 ^bb2
+e8 04 00 00 00  # call 9
+90              # nop
+ff e0           # jmp rax
