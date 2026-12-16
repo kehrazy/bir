@@ -1,0 +1,51 @@
+//# file: vector-float.hex
+# Different versions of one storage location can have different types.
+
+# Integer loads and FP uses share a definition. The scalar in f0 is a
+# uniform floating-point input even though the integer x0 is always zero.
+d7 72 05 0d # vsetvli t0, a0, e32, m1, ta, ma
+87 e0 05 02 # vle32.v v1, (a1)
+07 61 06 02 # vle32.v v2, (a2)
+d7 11 11 02 # vfadd.vv v3, v1, v2
+57 52 30 08 # vfsub.vf v4, v3, ft0, v0.t
+d7 52 45 92 # vfmul.vf v5, v4, fa0
+57 93 51 82 # vfdiv.vv v6, v5, v3
+d7 13 60 4e # vfsqrt.v v7, v6
+a7 e3 06 02 # vse32.v v7, (a3)
+73 27 10 00 # frflags a4
+
+# Reverse operands and distinguish the accumulator from the factor.
+d7 72 85 01 # vsetvli t0, a0, e64, m1, tu, mu
+d7 d0 25 86 # vfrdiv.vf v1, v2, fa1
+d7 51 16 9e # vfrsub.vf v3, v1, fa2
+57 d2 36 b0 # vfmacc.vf v4, fa3, v3, v0.t
+57 12 11 a2 # vfmadd.vv v4, v2, v1
+f3 27 10 00 # frflags a5
+
+# An unknown VTYPE keeps FP and integer additions distinct.
+d7 72 b5 80 # vsetvl t0, a0, a1
+d7 50 27 02 # vfadd.vf v1, v2, fa4
+d7 01 11 02 # vadd.vv v3, v1, v2
+
+---
+fn = lift("vector-float.hex", arch="riscv", isa="rv64gcv")
+fn.check_data_flow()
+fn.roundtrip(generic=True)
+
+ops = fn.instructions
+for run, width, kinds in [
+    (ops[3:8], 32, ["add", "sub", "mul", "div", "sqrt"]),
+    (ops[11:15], 64, ["div", "sub", "fma", "fma"]),
+]:
+    for assignment, kind in zip(run, kinds, strict=True):
+        value = assignment.operands[1]
+        assert value.owner.name == kind
+        assert str(value.type) == f"vector<?xf{width}>"
+        assert "dynamicRounding" in value.owner.attributes
+        assert assignment.ssa.read("frm").is_live_in
+    for prev, current in zip(run, run[1:]):
+        assert current.ssa.read("fflags") is prev.ssa.write("fflags")
+assert ops[9].ssa.read("fflags") is ops[7].ssa.write("fflags")
+assert ops[15].ssa.read("fflags") is ops[14].ssa.write("fflags")
+assert str(ops[17].operands[1].type) == "vector<?xf?>"
+assert str(ops[18].operands[1].type) == "vector<?x?>"

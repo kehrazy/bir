@@ -1,0 +1,32 @@
+//# file: bitmanip.hex
+3b e5 c5 20  # sh3add.uw a0,a1,a2
+9b 55 d6 61  # roriw a1,a2,29
+13 95 25 60  # cpop a0,a1
+13 95 f5 2b  # bseti a0,a1,63
+e8 81  # c.lbu a0,3(a1)
+2c 8e  # c.sh a1,2(a2)
+4d 9d  # c.mul a0,a1
+13 95 a5 31  # aes64ks1i a0,a1,10
+
+---
+fn = lift("bitmanip.hex", arch="riscv", isa="rv64imcb_zbc_zcb_zk_zks")
+fn.check_data_flow()
+fn.roundtrip()
+
+shift, rotate, pop, set_bit, read, write, mul, aes = [
+    op.operands[1].owner for op in fn.instructions
+]
+assert shift.name == "add"
+extension, amount = shift.operands[0].owner.operands
+assert extension.owner.name == "zext" and str(extension.owner.operands[0].type) == "i32"
+assert amount.owner.literal == 3
+funnel = rotate.operands[0].owner
+assert rotate.name == "sext" and funnel.name == "fshr"
+assert (
+    funnel.operands[0] is funnel.operands[1] and funnel.operands[2].owner.literal == 29
+)
+assert pop.name == "ctpop" and set_bit.name == "or"
+assert set_bit.operands[1].owner.operands[1].owner.literal == 63
+assert read.name == "zext" and str(read.operands[0].type) == "i8"
+assert write.name == "trunc" and str(write.results[0].type) == "i16"
+assert mul.name == "mul" and aes.name == "riscv.aes64ks1i"

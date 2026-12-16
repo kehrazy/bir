@@ -1,0 +1,22 @@
+//# file: float.hex
+53 71 62 00  # fadd.s f2, f4, f6
+53 12 a4 02  # fadd.d f4, f8, f10, rtz
+
+87 20 46 00  # flw f1, 4(a2)
+27 34 25 00  # fsd f2, 8(a0)
+
+---
+fn = lift("float.hex", arch="riscv", isa="rv64id")
+fn.check_data_flow()
+fn.roundtrip()
+
+single, double, load, store = fn.instructions
+for boxed in (single, load):
+    combine = boxed.operands[1].owner
+    assert combine.name == "or" and combine.operands[1].owner.literal == -(1 << 32)
+    assert combine.operands[0].owner.name == "zext"
+(add,) = [op for op in single.walk() if op.name == "riscv.fadd_s"]
+assert [op.owner.name for op in add.operands[:2]] == ["select", "select"]
+assert all(v.owner.operands[2].owner.literal == 0x7FC00000 for v in add.operands[:2])
+assert double.operands[1].owner.name == "riscv.fadd_d"
+assert store.ssa.read("f2") is single.ssa.write("f2")

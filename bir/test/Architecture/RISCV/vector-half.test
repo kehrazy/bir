@@ -1,0 +1,32 @@
+//# file: vector-half.hex
+# SEW=16 alone does not enable half-precision arithmetic.
+
+# Moving and merging do not accrue exceptions. The predicate is a data
+# operand of select. The next integer use keeps the original lane width.
+
+d7 72 85 0c # vsetvli t0, a0, e16, m1, ta, ma
+d7 51 10 02 # vfadd.vf v3, v1, ft0
+57 d1 06 5e # vfmv.v.f v2, fa3
+57 d2 35 5c # vfmerge.vfm v4, v3, fa1, v0
+d7 02 32 02 # vadd.vv v5, v3, v4
+73 27 10 00 # frflags a4
+
+---
+fn = lift("vector-half.hex", arch="riscv", isa="rv64gcv_zvfh")
+fn.check_data_flow()
+fn.roundtrip(generic=True)
+
+config, fp, move, merge, integer, flags = fn.instructions
+assert config.operands[1].owner.attributes["vtype"] == "vector<?xi16>"
+for stmt in [fp, move, merge]:
+    assert str(stmt.operands[1].type) == "vector<?xf16>"
+assert integer.operands[1].owner.name == fp.operands[1].owner.name == "add"
+assert str(integer.operands[1].type) == "vector<?xi16>"
+assert flags.ssa.read("fflags") is fp.ssa.write("fflags")
+
+try:
+    lift("vector-half.hex", arch="riscv", isa="rv64gcv")
+except bir.LiftError as error:
+    assert (error.offset, error.length) == (0x4, 4)
+else:
+    raise AssertionError("unexpectedly accepted vector-half.hex under rv64gcv")

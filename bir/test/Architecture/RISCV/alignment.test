@@ -1,0 +1,29 @@
+//# file: alignment.hex
+# Writing x0 discards the result but preserves memory reads.
+13 00 00 00  # nop
+03 a0 00 00  # lw zero, 0(x1)
+
+6f 00 20 00  # jal x0, 2
+63 81 c5 00  # beq a1,a2,2
+
+# JALR clears bit zero. Bit one is checked only without compressed instructions.
+67 85 15 00  # jalr a0, 1(a1)
+67 00 80 00  # jalr x0, 8(x0)
+67 80 05 00  # jalr x0, 0(a1)
+
+---
+for isa in ("rv64i", "rv64ic"):
+    fn = lift("alignment.hex", arch="riscv", isa=isa)
+    fn.roundtrip()
+    nop, load, absolute, branch, indirect, *rest = fn.instructions
+    assert nop.name == "nop" and load.name == "load"
+    assert load.operands[0].owner.name == "deref"
+    if isa == "rv64i":
+        assert absolute.name == "trap" and absolute.operands[0].owner.literal == 0
+        assert any(n.name == "trap" for n in branch.walk())
+        assert any(n.name == "trap" for n in indirect.walk())
+    else:
+        assert absolute.name == "jump" and absolute.operands[0].owner.literal == 10
+        (jump,) = [n for n in branch.walk() if n.name == "jump"]
+        assert jump.operands[0].owner.literal == 14
+        assert not any(n.name == "trap" for n in indirect.walk())

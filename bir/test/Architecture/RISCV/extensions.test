@@ -1,0 +1,25 @@
+//# file: extensions.hex
+33 d5 c5 0e  # czero.eqz a0,a1,a2
+33 f5 c5 0e  # czero.nez a0,a1,a2
+0f 10 00 00  # fence.i
+
+---
+fn = lift("extensions.hex", arch="riscv", isa="rv64i_zicond_zifencei")
+fn.check_data_flow()
+fn.roundtrip()
+
+eq, ne, fence = fn.instructions
+for op, index in [(eq, 1), (ne, 2)]:
+    select = op.operands[1].owner
+    assert select.name == "select"
+    assert select.operands[0].owner.name == "eq"
+    assert select.operands[index].owner.literal == 0
+    assert select.operands[3 - index].owner.operands[0].name == "x11"
+assert fence.name == "barrier"
+
+try:
+    lift("extensions.hex", arch="riscv", isa="rv64i_zicond")
+except bir.LiftError as error:
+    assert (error.offset, error.length) == (0x8, 4)
+else:
+    raise AssertionError("unexpectedly accepted extensions.hex under rv64i_zicond")

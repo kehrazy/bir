@@ -1,0 +1,11 @@
+//# file: invalid.hex
+01 00
+00 00
+
+---
+try:
+    lift("invalid.hex", arch="riscv", isa="rv64ic", address=0x1000)
+except bir.LiftError as error:
+    assert (error.offset, error.length) == (0x1002, 2)
+else:
+    raise AssertionError("unexpectedly accepted invalid.hex under rv64ic")

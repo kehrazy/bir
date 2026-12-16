@@ -1,0 +1,13 @@
+//# file: whole-registers-misaligned-rv64iv.hex
+
+57 b4 50 9e
+
+---
+try:
+    lift("whole-registers-misaligned-rv64iv.hex", arch="riscv", isa="rv64iv")
+except bir.LiftError as error:
+    assert error.offset == 0
+else:
+    raise AssertionError(
+        "unexpectedly accepted whole-registers-misaligned-rv64iv.hex under rv64iv"
+    )

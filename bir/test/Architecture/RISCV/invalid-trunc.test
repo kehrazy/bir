@@ -1,0 +1,11 @@
+//# file: invalid-trunc.hex
+
+130000
+
+---
+try:
+    lift("invalid-trunc.hex", arch="riscv")
+except bir.LiftError as error:
+    assert (error.offset, error.length) == (0x0, 3)
+else:
+    raise AssertionError("unexpectedly accepted invalid-trunc.hex")

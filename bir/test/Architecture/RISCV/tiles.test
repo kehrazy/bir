@@ -1,0 +1,21 @@
+//# file: tiles.hex
+57 70 88 85  # msetmtype
+07 70 88 53  # vtle32
+27 70 88 53  # vtse32
+77 02 88 f3  # vtmmu.tvv
+
+77 14 98 ae  # vfbdota.vv
+
+---
+fn = lift(
+    "tiles.hex", arch="riscv", isa="rv64iv_zvti8i32mm_zvfbdota32f0p2", experimental=True
+)
+fn.check_data_flow()
+fn.roundtrip()
+
+configure, load, store, product, dot = fn.instructions
+assert configure.name == "riscv.msetmtype"
+assert (load.name, store.name) == ("riscv.vtle32", "riscv.vtse32")
+assert product.name == "riscv.vtmmu_tvv"
+assert dot.operands[1].owner.name == "riscv.vfbdota_vv"
+assert dot.operands[0].name == "v8"

@@ -140,6 +140,7 @@ def lift(
     *,
     arch=None,
     mode="long64",
+    microcode_update=True,
     abi="unknown",
     isa="rv64i",
     abi_names=False,
@@ -181,7 +182,7 @@ def lift(
         code = b"".join(chunks)
 
     if arch == "x86":
-        registry = bir.x86(bir.X86Mode[mode], bir.X86ABI[abi])
+        registry = bir.x86(bir.X86Mode[mode], bir.X86ABI[abi], microcode_update)
     elif arch == "riscv":
         registry = bir.riscv(isa, abi_names, vlen, experimental)
     else:

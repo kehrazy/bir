@@ -1,0 +1,39 @@
+//# file: csr.hex
+# CSRRW to x0 only writes. CSRRS and CSRRC from x0 only read.
+73 10 05 34  # csrrw x0, 0x340, a0
+73 25 00 c0  # csrrs a0, 0xc00, zero
+73 30 00 34  # csrrc x0, 0x340, zero
+
+# The old value comes from the same atomic update, including when discarded.
+73 95 05 34  # csrrw a0, 0x340, a1
+73 a5 05 34  # csrrs a0, 0x340, a1
+73 b0 05 34  # csrrc x0, 0x340, a1
+
+# All five immediate bits remain available with sixteen registers.
+73 d5 0f 34  # csrrwi a0, 0x340, 31
+73 65 01 34  # csrrsi a0, 0x340, 2
+73 75 02 34  # csrrci a0, 0x340, 4
+73 75 00 34  # csrrci a0, 0x340, 0
+
+---
+for isa in ("rv64i_zicsr", "rv32e_zicsr", "rv64g"):
+    fn = lift("csr.hex", arch="riscv", isa=isa)
+    fn.roundtrip()
+    write, read, discard, swap, set_bits, clear, *immediate, final = fn.instructions
+    assert write.operands[0].owner.name == "riscv.csr"
+    assert read.operands[1].owner.name == discard.name == "load"
+    assert swap.operands[1].owner.name == "riscv.csr_swap"
+    assert set_bits.operands[1].owner.name == "riscv.csr_set"
+    assert clear.name == "riscv.csr_clear"
+    for op, kind in zip(immediate, ["swap", "set", "clear"], strict=True):
+        update = op.operands[1].owner
+        assert update.name == "riscv.csr_" + kind
+        assert update.operands[1].owner.literal is not None
+    assert str(final.operands[1].type) == "i" + isa[2:4]
+
+try:
+    lift("csr.hex", arch="riscv", isa="rv64i")
+except bir.LiftError as error:
+    assert (error.offset, error.length) == (0x0, 4)
+else:
+    raise AssertionError("unexpectedly accepted csr.hex under rv64i")

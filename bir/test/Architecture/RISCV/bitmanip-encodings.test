@@ -1,0 +1,78 @@
+---
+from riscv_samples import samples
+
+isa = "rv32imcb_zbc_zcb_zk_zks"
+cases = list(
+    samples(
+        [
+            "rv_zba",
+            "rv_zbb",
+            "rv_zbc",
+            "rv_zbs",
+            "rv_zcb",
+            "rv_zbkb",
+            "rv_zbkc",
+            "rv_zbkx",
+            "rv_zknh",
+            "rv_zksed",
+            "rv_zksh",
+            "rv_zk",
+            "rv_zkn",
+            "rv_zks",
+            "rv32_zbb",
+            "rv32_zbs",
+            "rv32_zbkb",
+            "rv32_zknd",
+            "rv32_zkne",
+            "rv32_zknh",
+            "rv32_zk",
+            "rv32_zkn",
+            "rv32_zks",
+        ],
+        pseudo=False,
+    )
+)
+assert len(cases) == 157
+fn = lift(b"".join(data for _, data in cases), arch="riscv", isa=isa)
+for (name, data), actual in zip(cases, fn.mnemonics, strict=True):
+    assert actual == name, (data.hex(" "), name, actual)
+fn.roundtrip()
+
+isa = "rv64imcb_zbc_zcb_zk_zks"
+cases = list(
+    samples(
+        [
+            "rv_zba",
+            "rv_zbb",
+            "rv_zbc",
+            "rv_zbs",
+            "rv_zcb",
+            "rv_zbkb",
+            "rv_zbkc",
+            "rv_zbkx",
+            "rv_zknh",
+            "rv_zksed",
+            "rv_zksh",
+            "rv_zk",
+            "rv_zkn",
+            "rv_zks",
+            "rv64_zba",
+            "rv64_zcb",
+            "rv64_zbb",
+            "rv64_zbs",
+            "rv64_zbkb",
+            "rv64_zknd",
+            "rv64_zkne",
+            "rv64_zknh",
+            "rv64_zk",
+            "rv64_zkn",
+            "rv64_zks",
+        ],
+        pseudo=False,
+    )
+)
+assert len(cases) == 183
+fn = lift(b"".join(data for _, data in cases), arch="riscv", isa=isa)
+for (name, data), actual in zip(cases, fn.mnemonics, strict=True):
+    assert actual == name, (data.hex(" "), name, actual)
+fn.roundtrip()

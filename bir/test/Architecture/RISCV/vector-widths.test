@@ -1,0 +1,30 @@
+//# file: vector-widths.hex
+# A zero AVL register with nonzero rd requests VLMAX.
+57 75 80 0d  # vsetvli a0, zero, e64, m1, ta, ma
+
+# RV32V can transfer 64-bit elements through a 32-bit address.
+07 f2 05 02  # vle64.v v4, (a1)
+27 f2 05 02  # vse64.v v4, (a1)
+
+# The index width is limited by XLEN, independently of the data width.
+07 e2 85 06  # vluxei32.v v4, (a1), v8
+57 42 20 02  # vadd.vx v4, v2, zero
+
+---
+fn = lift("vector-widths.hex", arch="riscv", isa="rv32iv")
+fn.check_data_flow()
+fn.roundtrip(generic=True)
+
+setup, read, write, indexed, add = fn.instructions
+assert setup.operands[1].owner.attributes["vtype"] == "vector<?xi64>"
+assert str(read.operands[1].type) == str(write.operands[1].type) == "vector<?xi64>"
+assert str(read.operands[1].owner.operands[0].owner.operands[0].type) == "i32"
+assert indexed.ssa.read("v8").is_live_in
+assert add.operands[1].owner.name == "add"
+
+try:
+    lift("vector-widths.hex", arch="riscv", isa="rv32i_zve32x")
+except bir.LiftError as error:
+    assert (error.offset, error.length) == (0x4, 4)
+else:
+    raise AssertionError("unexpectedly accepted vector-widths.hex under rv32i_zve32x")

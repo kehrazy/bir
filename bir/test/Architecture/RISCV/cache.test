@@ -1,0 +1,20 @@
+//# file: cache.hex
+# Write a word, clean its line, then invalidate and flush other lines.
+# All three operations order memory. The byte reference identifies a line.
+23 20 b5 00 # sw a1, 0(a0)
+0f 20 15 00 # cbo.clean (a0)
+0f 20 06 00 # cbo.inval (a2)
+0f a0 26 00 # cbo.flush (a3)
+
+---
+fn = lift("cache.hex", arch="riscv", isa="rv64i_zicbom")
+fn.check_data_flow()
+fn.roundtrip()
+
+store, *maintenance = fn.instructions
+(memory,) = [a.output for a in store.ssa.accesses if a.output and a.output.is_memory]
+for op in maintenance:
+    assert op.name == "cache"
+    effects = [a for a in op.ssa.accesses if a.input and a.input.is_memory]
+    assert all(a.input is memory for a in effects)
+    (memory,) = [a.output for a in effects if a.output]

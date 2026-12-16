@@ -1,0 +1,30 @@
+//# file: vector-mask-transfer.hex
+# Packed masks use VL bits. A whole-register spill ignores VL even when
+# VSTART is live. Both stores must see the preceding register definitions.
+07 00 b5 02 # vlm.v v0,(a0)
+27 80 b5 02 # vsm.v v0,(a1)
+07 71 85 02 # vl1re64.v v2,(a0)
+d7 30 20 9e # vmv1r.v v1, v2
+a7 80 85 02 # vs1r.v v1, (a1)
+
+---
+fn = lift("vector-mask-transfer.hex", arch="riscv", isa="rv64iv", abi_names=True)
+fn.check_data_flow()
+fn.roundtrip(generic=True)
+
+for stmt in fn.instructions[:2]:
+    assert "riscv.packed_mask" in stmt.attributes
+    assert str(stmt.operands[1].type) == "vector<?xi1>"
+    assert stmt.ssa.read("vl").is_live_in
+for stmt in fn.instructions[2:]:
+    assert "riscv.whole" in stmt.attributes
+    assert not any(
+        a.input and a.input.storage and a.input.storage.name == "vl"
+        for a in stmt.ssa.accesses
+    )
+for before, after in zip(fn.instructions, fn.instructions[1:]):
+    assert after.ssa.read("vstart") is before.ssa.write("vstart")
+read, write, load, copy, save = fn.instructions
+assert write.ssa.read("v0") is read.ssa.write("v0")
+assert copy.ssa.read("v2") is load.ssa.write("v2")
+assert save.ssa.read("v1") is copy.ssa.write("v1")

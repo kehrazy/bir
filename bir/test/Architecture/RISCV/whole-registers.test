@@ -1,0 +1,29 @@
+//# file: whole-registers.hex
+# The transfer width comes from the memory access. A copy has no inferred
+# element width until a configuration reaches it.
+
+# Only the load and store touch memory. Copying a group updates all members.
+07 62 85 22  # vl2re32.v v4,(a0)
+57 b4 40 9e  # vmv2r.v v8,v4
+27 84 85 22  # vs2r.v v8,(a1)
+57 b8 81 9e  # vmv4r.v v16,v8
+57 bc 03 9f  # vmv8r.v v24,v16
+
+---
+for vlen in (0, 256):
+    fn = lift("whole-registers.hex", arch="riscv", isa="rv64iv", vlen=vlen)
+    fn.check_data_flow()
+    fn.roundtrip(generic=True)
+    read, copy, store, four, eight = fn.instructions
+    assert str(read.operands[1].type) == (
+        "vector<2x8xi32>" if vlen else "vector<2x?xi32>"
+    )
+    for op, start, count in [(read, 4, 2), (copy, 8, 2), (four, 16, 4), (eight, 24, 8)]:
+        group = op.operands[0].owner
+        assert group.name == "riscv.group"
+        names = [f"v{i}" for i in range(start, start + count)]
+        assert [v.name for v in group.operands] == names
+        assert all(op.ssa.write(name).owner is op for name in names)
+    for i in (0, 1):
+        assert copy.ssa.read(f"v{4 + i}") is read.ssa.write(f"v{4 + i}")
+        assert store.ssa.read(f"v{8 + i}") is copy.ssa.write(f"v{8 + i}")

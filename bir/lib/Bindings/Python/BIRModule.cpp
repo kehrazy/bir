@@ -14,6 +14,8 @@
 #include "bir/IR/Verifier.h"
 #include "bir/InitAllDialects.h"
 #include "bir/Parser/Parser.h"
+#include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/SourceMgr.h"
@@ -155,8 +157,14 @@ lift(nb::bytes code, const DialectRegistry &registry, uint64_t address,
   if (!lifter)
     throw nb::value_error("architecture has no lifting interface");
   std::string message;
-  ScopedDiagnosticHandler handler(
-      &context, [&](Diagnostic &diag) { message += diag.str() + "\n"; });
+  std::optional<uint64_t> offset, length;
+  ScopedDiagnosticHandler handler(&context, [&](Diagnostic &diag) {
+    if (auto loc = dyn_cast<ByteRangeLoc>(diag.getLocation()); loc && !offset) {
+      offset = loc.getOffset();
+      length = loc.getLength();
+    }
+    message += diag.str() + "\n";
+  });
   OpBuilder builder(&context);
   auto emit = [&](Instruction *op, StringRef mnemonic, StringRef) {
     if (failed(verify(op)))
@@ -166,8 +174,14 @@ lift(nb::bytes code, const DialectRegistry &registry, uint64_t address,
     return success();
   };
   auto bytes = ArrayRef(static_cast<const uint8_t *>(code.data()), code.size());
-  if (failed(lifter.lift(bytes, address, builder, emit)))
-    throw nb::value_error(message.c_str());
+  if (failed(lifter.lift(bytes, address, builder, emit))) {
+    nb::object kind = nb::module_::import_("bir").attr("LiftError");
+    nb::object error = kind(message);
+    error.attr("offset") = nb::cast(offset);
+    error.attr("length") = nb::cast(length);
+    PyErr_SetObject(kind.ptr(), error.ptr());
+    throw nb::python_error();
+  }
   for (const auto &[name, pc] : labels) {
     for (Instruction *op : program->instructions) {
       auto loc = dyn_cast<ByteRangeLoc>(op->getLoc());
@@ -226,6 +240,7 @@ static std::string assembly(Program &program, bool generic) {
   }
   return text;
 }
+
 /// Use the same verifier as bir-opt while preserving the original graph.
 /// Decode-dependent input resolution must use the original architecture.
 static std::string roundtrip(Program &program, bool generic) {
@@ -247,6 +262,43 @@ static std::string roundtrip(Program &program, bool generic) {
       failed(verifyAssemblyRoundtrip(block, os, false, config, resources)))
     throw nb::value_error(message.c_str());
   return text;
+}
+
+/// Visit each operation once, even when an expression is shared across
+/// operand slots or is also a statement in a nested region.
+static nb::list walk(Instruction &root) {
+  SmallVector<Instruction *> result;
+  llvm::SmallPtrSet<Instruction *, 32> seen;
+  auto visit = [&](auto &&self, Instruction *op) -> void {
+    if (!op || !seen.insert(op).second)
+      return;
+    result.push_back(op);
+    for (Value operand : op->getOperands())
+      self(self, operand.getOwner());
+    for (Region &region : op->getRegions())
+      for (Block &block : region)
+        for (auto &child : block)
+          if (child.use_empty())
+            self(self, &child);
+  };
+  visit(visit, &root);
+  return borrow(root, result);
+}
+
+/// Python integers can represent the complete bit pattern of wide literals.
+static nb::object getLiteral(Instruction &op) {
+  auto constant = dyn_cast<Constant>(&op);
+  if (!constant)
+    return nb::none();
+  auto value = constant.getValue();
+  if (auto integer = dyn_cast<IntegerAttr>(value)) {
+    llvm::SmallString<32> digits;
+    integer.getValue().toString(digits, 10, true);
+    return nb::steal<nb::object>(
+        PyLong_FromString(digits.c_str(), nullptr, 10));
+  }
+  // Preserve extended precision and NaN payloads.
+  return nb::cast(printView(value));
 }
 
 static nb::list accesses(nb::object parent, ArrayRef<SSAAccess> effects) {
@@ -284,14 +336,17 @@ NB_MODULE(_bir, m) {
       .value("win64", x86::ABI::Win64);
   m.def(
       "x86",
-      [](x86::Mode mode, x86::ABI abi) {
+      [](x86::Mode mode, x86::ABI abi, bool microcodeUpdate) {
         if (abi != x86::ABI::Unknown && mode != x86::Mode::Long64)
           throw nb::value_error("X86 ABI requires 64-bit mode");
         DialectRegistry registry;
-        registry.addArchitecture<X86>(mode, x86::Features{}, abi);
+        x86::Features features;
+        features.microcodeUpdate = microcodeUpdate;
+        registry.addArchitecture<X86>(mode, features, abi);
         return registry;
       },
-      "mode"_a = x86::Mode::Long64, "abi"_a = x86::ABI::Unknown);
+      "mode"_a = x86::Mode::Long64, "abi"_a = x86::ABI::Unknown,
+      "microcode_update"_a = true);
   m.def(
       "riscv",
       [](const std::string &isa, bool abiNames, unsigned vlen,
@@ -476,6 +531,8 @@ NB_MODULE(_bir, m) {
                    [](CFGBlock &b) { return values(b, b.getArguments()); });
 
   nb::class_<Instruction>(m, "Instruction")
+      .def("walk", walk)
+      .def_prop_ro("literal", getLiteral)
       .def_prop_ro(
           "name",
           [](Instruction &op) { return op.getName().getStringRef().str(); })

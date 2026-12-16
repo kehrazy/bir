@@ -1,0 +1,56 @@
+//# file: indexed-loads.hex
+2f 95 c5 90  # lxh a0, a1, (a2)
+2f d5 c5 90  # lxhu a0, a1, (a2)
+2f a5 c5 90  # lxw a0, a1, (a2)
+
+# The element width scales rs1, leaving the base in rs2 unchanged.
+2f 85 c5 d0  # lxsb a0, a1, (a2)
+2f c5 c5 d0  # lxsbu a0, a1, (a2)
+2f 95 c5 d0  # lxsh a0, a1, (a2)
+2f d5 c5 d0  # lxshu a0, a1, (a2)
+2f a5 c5 d0  # lxsw a0, a1, (a2)
+
+2f e5 c5 90  # lxwu a0, a1, (a2)
+2f b5 c5 90  # lxd a0, a1, (a2)
+2f e5 c5 d0  # lxswu a0, a1, (a2)
+2f b5 c5 d0  # lxsd a0, a1, (a2)
+
+# Zero-extend the low word before scaling, even for signed loads.
+2f 85 c5 f0  # lxsuwb a0, a1, (a2)
+2f c5 c5 f0  # lxsuwbu a0, a1, (a2)
+2f 95 c5 f0  # lxsuwh a0, a1, (a2)
+2f d5 c5 f0  # lxsuwhu a0, a1, (a2)
+2f a5 c5 f0  # lxsuww a0, a1, (a2)
+2f e5 c5 f0  # lxsuwwu a0, a1, (a2)
+2f b5 c5 f0  # lxsuwd a0, a1, (a2)
+
+---
+fn = lift("indexed-loads.hex", arch="riscv", isa="rv64i_zilx0p1", experimental=True)
+fn.check_data_flow()
+fn.roundtrip()
+
+assert len(fn.instructions) == 19
+for op in fn.instructions:
+    (ref,) = [node for node in op.walk() if node.name == "deref"]
+    assert ref.operands[0].owner.name == "add"
+    assert str(ref.operands[0].type) == "i64"
+    value = op.operands[1].owner
+    if value.name == "load":
+        assert str(ref.results[0].type) == "ref<i64>"
+    else:
+        assert value.name in ("sext", "zext")
+        assert value.operands[0].owner.operands[0].owner is ref
+
+try:
+    lift("indexed-loads.hex", arch="riscv", isa="rv32i_zilx0p1", experimental=True)
+except bir.LiftError as error:
+    assert (error.offset, error.length) == (0x20, 4)
+else:
+    raise AssertionError("unexpectedly accepted indexed-loads.hex under rv32i_zilx0p1")
+
+try:
+    lift("indexed-loads.hex", arch="riscv", isa="rv64i")
+except bir.LiftError as error:
+    assert (error.offset, error.length) == (0x0, 4)
+else:
+    raise AssertionError("unexpectedly accepted indexed-loads.hex under rv64i")

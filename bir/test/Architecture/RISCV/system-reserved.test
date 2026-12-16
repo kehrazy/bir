@@ -1,0 +1,11 @@
+//# file: system-reserved.hex
+
+00 b8
+
+---
+try:
+    lift("system-reserved.hex", arch="riscv", isa="rv64i_zcmp")
+except bir.LiftError as error:
+    assert error.offset == 0
+else:
+    raise AssertionError("unexpectedly accepted system-reserved.hex under rv64i_zcmp")

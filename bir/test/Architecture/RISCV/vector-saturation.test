@@ -1,0 +1,40 @@
+//# file: vector-saturation.hex
+# The data result carries the lane type. The implicit status result has
+# its own type and uses even though both belong to the same store.
+
+# Mix two signed signals, then apply a masked bias before storing the result.
+
+# The unsigned immediate is sign extended. Ordinary subtraction leaves
+# the sticky status from the preceding unsigned subtraction intact.
+
+d7 72 85 0c # vsetvli t0, a0, e16, m1, ta, ma
+87 d0 05 02 # vle16.v v1, (a1)
+07 51 06 02 # vle16.v v2, (a2)
+d7 01 11 86 # vsadd.vv v3, v1, v2
+d7 c1 36 8c # vssub.vx v3, v3, a3, v0.t
+a7 51 07 02 # vse16.v v3, (a4)
+f3 27 90 00 # csrr a5, vxsat
+57 b2 3f 82 # vsaddu.vi v4, v3, -1
+d7 82 41 8a # vssubu.vv v5, v4, v3
+57 83 51 0a # vsub.vv v6, v5, v3
+73 28 90 00 # csrr a6, vxsat
+
+---
+fn = lift("vector-saturation.hex", arch="riscv", isa="rv64gcv", abi_names=True)
+fn.check_data_flow()
+fn.roundtrip(generic=True)
+
+ops = fn.instructions
+sat = [ops[i] for i in [3, 4, 7, 8]]
+for stmt, kind in zip(sat, ["signed", "signed", "unsigned", "unsigned"], strict=True):
+    dst, result = stmt.operands
+    assert ("ssat" if kind == "signed" else "usat") in result.owner.attributes
+    source = result.owner.operands[0].owner.operands[0]
+    assert kind in fn.mil.roles(stmt.ssa.read(source.name))
+assert fn.mil.roles(sat[0].ssa.write("vxsat")) == set()
+assert str(sat[0].ssa.write("vxsat").type) == "ref<i64>"
+for before, after in zip(sat, sat[1:]):
+    assert after.ssa.read("vxsat") is before.ssa.write("vxsat")
+assert ops[4].ssa.read("v0").is_live_in
+assert ops[6].ssa.read("vxsat") is ops[4].ssa.write("vxsat")
+assert ops[10].ssa.read("vxsat") is ops[8].ssa.write("vxsat")

@@ -1,0 +1,21 @@
+//# file: vector-widths-xlen32.hex
+# The index width is limited by XLEN, independently of the data width.
+
+07 72 85 06
+
+---
+fn = lift("vector-widths-xlen32.hex", arch="riscv", isa="rv64iv")
+fn.check_data_flow()
+fn.roundtrip(generic=True)
+
+(load,) = fn.instructions
+address = load.operands[1].owner.operands[0].owner.operands[0].owner
+assert address.name == "add"
+assert str(address.operands[1].type) == "vector<?xi64>"
+
+try:
+    lift("vector-widths-xlen32.hex", arch="riscv", isa="rv32iv")
+except bir.LiftError as error:
+    assert (error.offset, error.length) == (0x0, 4)
+else:
+    raise AssertionError("unexpectedly accepted vector-widths-xlen32.hex under rv32iv")

@@ -1,0 +1,20 @@
+//# file: multiply-divide-word.hex
+# Unsigned word results are also sign-extended to XLEN.
+3b 85 c5 02  # mulw a0,a1,a2
+3b c5 c5 02  # divw a0,a1,a2
+3b d5 c5 02  # divuw a0,a1,a2
+3b e5 c5 02  # remw a0,a1,a2
+3b f5 c5 02  # remuw a0,a1,a2
+
+---
+fn = lift("multiply-divide-word.hex", arch="riscv", isa="rv64im")
+fn.check_data_flow()
+fn.roundtrip()
+
+for op in fn.instructions:
+    result = op.operands[1].owner
+    assert result.name == "sext" and str(result.operands[0].type) == "i32"
+    assert op.ssa.read("x11").is_live_in and op.ssa.read("x12").is_live_in
+assert [op.operands[1].owner.operands[0].owner.name for op in fn.instructions] == [
+    "mul"
+] + ["select"] * 4

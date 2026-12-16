@@ -1,0 +1,42 @@
+//# file: atomic.hex
+2f a5 05 14  # lr.w.aq a0, (a1)
+2f a5 c5 1a  # sc.w.rl a0, a2, (a1)
+
+2f b0 c5 06  # amoadd.d.aqrl zero, a2, (a1)
+
+2f 45 c7 28  # amocas.q a0, a2, (a4)
+
+---
+fn = lift("atomic.hex", arch="riscv", isa="rv64ia_zacas")
+fn.check_data_flow()
+fn.roundtrip()
+
+lr, sc, amo, cas = fn.instructions
+reserved = lr.operands[1].owner
+conditional = sc.operands[1].owner
+assert reserved.name == "riscv.lr_w" and conditional.name == "riscv.sc_w"
+assert reserved.operands[1] is conditional.operands[1]
+assert reserved.operands[1].name == "reservation"
+assert str(reserved.operands[0].type) == "ref<i32>"
+assert str(amo.operands[0].type) == "ref<i64>"
+assert amo.name == "riscv.amoadd_d"
+for op, bits in [(reserved, [-1, 0]), (conditional, [0, -1]), (amo, [-1, -1])]:
+    assert [v.owner.literal for v in op.operands[-2:]] == bits
+pair, result = cas.operands
+assert str(pair.type) == "ref<i128>"
+assert [v.name for v in pair.owner.operands] == ["x10", "x11"]
+assert result.owner.name == "riscv.amocas_q_pair"
+
+try:
+    lift("atomic.hex", arch="riscv", isa="rv64i_zaamo")
+except bir.LiftError as error:
+    assert (error.offset, error.length) == (0x0, 4)
+else:
+    raise AssertionError("unexpectedly accepted atomic.hex under rv64i_zaamo")
+
+try:
+    lift("atomic.hex", arch="riscv", isa="rv64i_zalrsc")
+except bir.LiftError as error:
+    assert (error.offset, error.length) == (0x8, 4)
+else:
+    raise AssertionError("unexpectedly accepted atomic.hex under rv64i_zalrsc")

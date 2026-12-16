@@ -1,0 +1,11 @@
+//# file: invalid-long.hex
+
+1f00
+
+---
+try:
+    lift("invalid-long.hex", arch="riscv")
+except bir.LiftError as error:
+    assert (error.offset, error.length) == (0x0, 2)
+else:
+    raise AssertionError("unexpectedly accepted invalid-long.hex")

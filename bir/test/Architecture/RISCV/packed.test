@@ -1,0 +1,35 @@
+//# file: packed.hex
+9b 21 88 05  # pwadd.b
+1b 61 21 80  # padd.dh
+
+3b 04 88 81  # padd.h
+3b 04 88 91  # psadd.h
+3b 54 88 89  # pm2adda.h
+
+e3 20 08 02  # beqi
+e3 30 18 02  # bnei
+
+---
+fn = lift("packed.hex", arch="riscv", isa="rv32ip0p21_zibi", experimental=True)
+fn.check_data_flow()
+fn.roundtrip()
+
+wide, pair, add, sat, mac, *branches = fn.instructions
+for op in (wide, pair):
+    assert op.operands[0].owner.name == "riscv.pair"
+    assert len(op.operands[0].owner.operands) == 2
+assert [op.operands[1].owner.name for op in (wide, pair, add, sat, mac)] == [
+    "riscv.pwadd_b",
+    "riscv.padd_dh",
+    "riscv.padd_h",
+    "riscv.psadd_h",
+    "riscv.pm2adda_h",
+]
+assert [op.name for op in branches] == ["scf.if", "scf.if"]
+
+try:
+    lift("packed.hex", arch="riscv", isa="rv32ip0p21")
+except ValueError as error:
+    assert not isinstance(error, bir.LiftError)
+else:
+    raise AssertionError("unexpectedly accepted packed.hex under rv32ip0p21")

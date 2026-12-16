@@ -1,0 +1,34 @@
+//# file: mixed-width.hex
+
+# The first parcel encodes C.JAL on RV32 and C.ADDIW on RV64.
+01 28
+33 85 c5 02
+82 80
+
+---
+for isa, first in [("rv32imc", "call"), ("rv64imc", "store")]:
+    fn = lift("mixed-width.hex", arch="riscv", isa=isa, address=0x2000)
+    fn.roundtrip()
+    head, product, ret = fn.instructions
+    assert head.name == first
+    assert [op.address for op in fn.instructions] == [0x2000, 0x2002, 0x2006]
+    assert product.operands[1].owner.name == "mul" and ret.name == "return"
+    if first == "call":
+        assert head.operands[0].owner.literal == 0x2010
+    else:
+        assert head.operands[1].owner.name == "sext"
+        assert fn.mnemonics == ["c.addiw", "mul", "c.jr"]
+
+try:
+    lift("mixed-width.hex", arch="riscv", isa="rv64im")
+except bir.LiftError as error:
+    assert (error.offset, error.length) == (0x0, 2)
+else:
+    raise AssertionError("unexpectedly accepted mixed-width.hex under rv64im")
+
+try:
+    lift("mixed-width.hex", arch="riscv", isa="rv64ic")
+except bir.LiftError as error:
+    assert (error.offset, error.length) == (0x2, 4)
+else:
+    raise AssertionError("unexpectedly accepted mixed-width.hex under rv64ic")

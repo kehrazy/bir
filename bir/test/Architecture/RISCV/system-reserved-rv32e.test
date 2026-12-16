@@ -1,0 +1,13 @@
+//# file: system-reserved-rv32e.hex
+
+74 b8
+
+---
+try:
+    lift("system-reserved-rv32e.hex", arch="riscv", isa="rv32e_zcmp")
+except bir.LiftError as error:
+    assert error.offset == 0
+else:
+    raise AssertionError(
+        "unexpectedly accepted system-reserved-rv32e.hex under rv32e_zcmp"
+    )

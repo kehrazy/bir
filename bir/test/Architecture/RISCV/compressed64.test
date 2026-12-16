@@ -1,0 +1,25 @@
+//# file: compressed64.hex
+e8 7d  # c.ld a0,248(a1)
+e8 fd  # c.sd a0,248(a1)
+7d 35  # c.addiw a0,-1
+0d 9d  # c.subw a0,a1
+2d 9d  # c.addw a0,a1
+7e 75  # c.ldsp a0,504(sp)
+aa ff  # c.sdsp a0,504(sp)
+
+---
+fn = lift("compressed64.hex", arch="riscv", isa="rv64ic")
+fn.check_data_flow()
+fn.roundtrip()
+
+load, store, *math, spill, restore = fn.instructions
+assert str(load.operands[1].type) == str(store.operands[1].type) == "i64"
+assert [op.operands[1].owner.operands[0].owner.name for op in math] == [
+    "add",
+    "sub",
+    "add",
+]
+for op in math:
+    result = op.operands[1].owner
+    assert result.name == "sext" and str(result.operands[0].type) == "i32"
+assert spill.ssa.read("x2") is restore.ssa.read("x2")

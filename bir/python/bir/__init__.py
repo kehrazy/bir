@@ -26,7 +26,16 @@ from _bir import (
     x86_64,
 )
 
+
+class LiftError(ValueError):
+    """Failure to lift a stream, with its byte range when available."""
+
+    offset: int | None
+    length: int | None
+
+
 __all__ = [
+    "LiftError",
     "Block",
     "DialectRegistry",
     "Instruction",

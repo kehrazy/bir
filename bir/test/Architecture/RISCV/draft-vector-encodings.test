@@ -1,0 +1,38 @@
+---
+from riscv_samples import samples
+
+isa = "rv64iv_zvabd0p9_zvdot4a_zvfbdota32f0p2_zvfofp4min_zvfofp8min0p9_zvfqwbdota8f0p2_zvfqwdota8f0p2_zvfwbdota16bf0p2_zvfwdota16bf0p2_zvqwbdota8i0p2_zvqwdota8i0p2_zvzip0p3_zvtbase_zvt16e_zvt64e_zvt8e_zvtbf16fmm_zvtdmm_zvtfmm_zvtfp16fmm_zvti8i32mm_zvtofp8fmm"
+cases = list(
+    samples(
+        [
+            "unratified/rv_zvabd",
+            "unratified/rv_zvdot4a",
+            "unratified/rv_zvfbdota32f",
+            "unratified/rv_zvfofp4min",
+            "unratified/rv_zvfofp8min",
+            "unratified/rv_zvfqwbdota8f",
+            "unratified/rv_zvfqwdota8f",
+            "unratified/rv_zvfwbdota16bf",
+            "unratified/rv_zvfwdota16bf",
+            "unratified/rv_zvqwbdota8i",
+            "unratified/rv_zvqwdota8i",
+            "unratified/rv_zvzip",
+            "unratified/rv_zvtbase",
+            "unratified/rv_zvt16e",
+            "unratified/rv_zvt64e",
+            "unratified/rv_zvt8e",
+            "unratified/rv_zvtbf16fmm",
+            "unratified/rv_zvtdmm",
+            "unratified/rv_zvtfmm",
+            "unratified/rv_zvtfp16fmm",
+            "unratified/rv_zvti8i32mm",
+            "unratified/rv_zvtofp8fmm",
+        ],
+        pseudo=False,
+    )
+)
+assert len(cases) == 60
+fn = lift(b"".join(data for _, data in cases), arch="riscv", isa=isa, experimental=True)
+for (name, data), actual in zip(cases, fn.mnemonics, strict=True):
+    assert actual == name, (data.hex(" "), name, actual)
+fn.roundtrip()

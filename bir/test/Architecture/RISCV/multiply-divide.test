@@ -1,0 +1,37 @@
+//# file: multiply-divide.hex
+33 85 c5 02  # mul a0,a1,a2
+33 95 c5 02  # mulh a0,a1,a2
+33 b5 c5 02  # mulhu a0,a1,a2
+33 a5 c5 02  # mulhsu a0,a1,a2
+
+# Zmmul decodes all four multiplies and stops at DIV.
+33 c5 c5 02  # div a0,a1,a2
+33 d5 c5 02  # divu a0,a1,a2
+33 e5 c5 02  # rem a0,a1,a2
+33 f5 c5 02  # remu a0,a1,a2
+
+---
+fn = lift("multiply-divide.hex", arch="riscv", isa="rv64im")
+fn.check_data_flow()
+fn.roundtrip()
+
+low, signed, unsigned, mixed, *divs = [op.operands[1] for op in fn.instructions]
+assert low.owner.name == "mul"
+for value, kind in [(signed, "mulsi_extended"), (unsigned, "mului_extended")]:
+    assert value.owner.name == kind and value is value.owner.results[1]
+shift = mixed.owner.operands[0].owner
+assert mixed.owner.name == "trunc" and shift.name == "lshr"
+assert shift.operands[1].owner.literal == 64
+for result in divs:
+    select = result.owner
+    assert select.name == "select"
+    cond = select.operands[0].owner
+    assert cond.name == "eq" and cond.operands[1].owner.literal == 0
+    assert cond.operands[0].owner.operands[0].name == "x12"
+
+try:
+    lift("multiply-divide.hex", arch="riscv", isa="rv64i_zmmul")
+except bir.LiftError as error:
+    assert (error.offset, error.length) == (0x10, 4)
+else:
+    raise AssertionError("unexpectedly accepted multiply-divide.hex under rv64i_zmmul")

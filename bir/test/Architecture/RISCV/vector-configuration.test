@@ -1,0 +1,55 @@
+//# file: vector-configuration.hex
+# Reinterpret the same register after a change of element width and LMUL.
+# A minimum length never fixes capacity. The scalar assignment between
+# configuration and addition also reaches the uniform operand.
+d7 72 05 0d # vsetvli t0, a0, e32, m1, ta, ma
+13 05 15 00 # addi a0, a0, 1
+57 42 25 02 # vadd.vx v4, v2, a0
+
+d7 72 f5 0c # vsetvli t0, a0, e16, mf2, ta, ma
+d7 80 41 0a # vsub.vv v1, v4, v3
+
+# A register-supplied layout and a reserved encoding both lose the width.
+# Neither may inherit the preceding e16 configuration.
+d7 72 b0 80 # vsetvl t0, zero, a1
+d7 80 21 02 # vadd.vv v1, v2, v3
+d7 72 45 00 # vsetvli t0, a0, reserved LMUL
+
+# The backedge enters the add with e16, the fallthrough with e32.
+d7 72 05 0d # vsetvli t0, a0, e32, m1, ta, ma
+d7 80 21 02 # vadd.vv v1, v2, v3
+d7 72 85 0c # vsetvli t0, a0, e16, m1, ta, ma
+e3 1c 05 fe # bnez a0, -8
+
+---
+for isa, vlen, lanes in [("rv64gcv_zvl512b", 0, "?"), ("rv64gcv", 256, "8")]:
+    fn = lift("vector-configuration.hex", arch="riscv", isa=isa, vlen=vlen)
+    fn.roundtrip(generic=True)
+    fn.check_data_flow()
+    (
+        config,
+        scalar,
+        add,
+        reconfigure,
+        sub,
+        dynamic,
+        unknown,
+        reserved,
+        _,
+        joined,
+        _,
+        branch,
+    ) = fn.instructions
+    for setup, use, width in [(config, add, 32), (reconfigure, sub, 16)]:
+        ty = f"vector<{lanes}xi{width}>"
+        assert setup.operands[1].owner.attributes["vtype"] == ty
+        assert str(use.operands[1].type) == ty
+        assert use.ssa.read("vtype") is setup.ssa.write("vtype")
+    assert add.ssa.read("x10") is scalar.ssa.write("x10")
+    assert sub.ssa.read("v4") is add.ssa.write("v4")
+    assert dynamic.operands[1].owner.attributes["vtype"] == "vector<?x?>"
+    assert "unsupported" in reserved.operands[1].owner.attributes
+    assert (
+        str(unknown.operands[1].type) == str(joined.operands[1].type) == "vector<?x?>"
+    )
+    assert joined.ssa.read("vtype").is_block_argument

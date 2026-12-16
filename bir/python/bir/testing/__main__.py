@@ -4,6 +4,7 @@
 """Run one .test in a private workspace with original traceback locations."""
 
 import builtins
+import difflib
 import os
 import sys
 from functools import partial
@@ -11,7 +12,26 @@ import tempfile
 from pathlib import Path
 
 import bir
-from bir.testing import compile, lift, parse, tools
+from bir.testing import compile, lift, parse
+
+
+def snapshot(test, output, suffix="il"):
+    """Keep expected text next to its input, outside the private workspace."""
+    if Path(suffix).name != suffix or not suffix:
+        raise ValueError(f"invalid snapshot suffix {suffix!r}")
+    path = test.with_suffix("." + suffix)
+    if os.environ.get("BIR_BLESS") == "1":
+        path.write_text(output)
+        return
+    expected = path.read_text()
+    if output != expected:
+        diff = difflib.unified_diff(
+            expected.splitlines(keepends=True),
+            output.splitlines(keepends=True),
+            fromfile=str(path),
+            tofile="actual",
+        )
+        raise AssertionError("".join(diff))
 
 
 def unpack(test):
@@ -64,11 +84,7 @@ def run(test):
                     "lift": lift,
                     "parse": parse,
                     "inputs": test.parent / "Inputs",
-                    "bir_lift": tools.bir_lift,
-                    "opt": tools.opt,
-                    "tblgen": tools.tblgen,
-                    "filecheck": tools.filecheck,
-                    "snapshot": partial(tools.snapshot, test),
+                    "snapshot": partial(snapshot, test),
                 },
             )
         finally:

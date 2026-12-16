@@ -1,0 +1,59 @@
+//# file: compressed.hex
+e8 1b  # c.addi4spn a0,sp,508
+e8 5d  # c.lw a0,124(a1)
+e8 dd  # c.sw a0,124(a1)
+
+# C.ADDI16SP shares its major opcode with C.LUI.
+01 00  # c.nop
+6d 15  # c.addi a0,-5
+0d 45  # c.li a0,3
+79 71  # c.addi16sp sp,-48
+05 65  # c.lui a0,1
+
+1d 89  # c.andi a0,7
+0d 8d  # c.sub a0,a1
+2d 8d  # c.xor a0,a1
+4d 8d  # c.or a0,a1
+6d 8d  # c.and a0,a1
+
+# Offsets are relative to the compressed instruction itself.
+fd b7  # c.j -18
+75 d5  # c.beqz a0,-20
+09 e5  # c.bnez a0,10
+
+7e 55  # c.lwsp a0,252(sp)
+82 80  # c.jr ra
+2e 85  # c.mv a0,a1
+02 90  # c.ebreak
+82 95  # c.jalr a1
+2e 95  # c.add a0,a1
+aa df  # c.swsp a0,252(sp)
+
+45 81  # c.srli a0,17
+45 85  # c.srai a0,17
+46 05  # c.slli a0,17
+
+---
+for isa, width in [("rv32ic", "i32"), ("rv64i_zca", "i64")]:
+    fn = lift("compressed.hex", arch="riscv", isa=isa, address=0x1000)
+    fn.roundtrip()
+    ops = fn.instructions
+    assert [op.address for op in ops] == list(range(0x1000, 0x1034, 2))
+    assert [ops[i].name for i in [3, 13, 14, 15, 17, 19, 20]] == [
+        "nop",
+        "jump",
+        "scf.if",
+        "scf.if",
+        "return",
+        "trap",
+        "call",
+    ]
+    assert [op.operands[1].owner.name for op in ops[8:13]] == [
+        "and",
+        "sub",
+        "xor",
+        "or",
+        "and",
+    ]
+    assert [op.operands[1].owner.name for op in ops[-3:]] == ["lshr", "ashr", "shl"]
+    assert all(str(op.operands[1].type) == width for op in ops[8:13])

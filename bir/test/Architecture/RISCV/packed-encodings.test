@@ -1,0 +1,41 @@
+---
+from riscv_samples import samples
+
+isa = "rv32ip0p21_zibi_zabhlrsc_zbp"
+cases = list(
+    samples(
+        [
+            "unratified/rv_p",
+            "unratified/rv_zibi",
+            "unratified/rv_zabhlrsc",
+            "unratified/rv_zbp",
+            "unratified/rv32_p",
+        ],
+        pseudo=False,
+    )
+)
+assert len(cases) == 461
+fn = lift(b"".join(data for _, data in cases), arch="riscv", isa=isa, experimental=True)
+for (name, data), actual in zip(cases, fn.mnemonics, strict=True):
+    assert actual == name, (data.hex(" "), name, actual)
+fn.roundtrip()
+
+isa = "rv64ip0p21_zibi_zabhlrsc_zbp"
+cases = list(
+    samples(
+        [
+            "unratified/rv_p",
+            "unratified/rv_zibi",
+            "unratified/rv_zabhlrsc",
+            "unratified/rv_zbp",
+            "unratified/rv64_p",
+            "unratified/rv64_zbp",
+        ],
+        pseudo=False,
+    )
+)
+assert len(cases) == 333
+fn = lift(b"".join(data for _, data in cases), arch="riscv", isa=isa, experimental=True)
+for (name, data), actual in zip(cases, fn.mnemonics, strict=True):
+    assert actual == name, (data.hex(" "), name, actual)
+fn.roundtrip()

@@ -1,0 +1,17 @@
+//# file: inx.hex
+53 71 62 00  # fadd.s x2, x4, x6
+
+53 12 a4 02  # fadd.d x4, x8, x10, rtz
+
+---
+for isa in ("rv32i_zdinx", "rv64i_zdinx"):
+    fn = lift("inx.hex", arch="riscv", isa=isa)
+    fn.roundtrip()
+    single, double = fn.instructions
+    assert any(op.name == "riscv.fadd_s" for op in single.walk())
+    assert double.operands[1].owner.name == "riscv.fadd_d"
+    if isa.startswith("rv32"):
+        assert double.operands[0].owner.name == "riscv.pair"
+        assert len(double.operands[0].owner.operands) == 2
+    else:
+        assert double.operands[0].owner is None

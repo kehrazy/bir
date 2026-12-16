@@ -1,0 +1,71 @@
+---
+from riscv_samples import samples
+
+isa = "rv32ich_sdext_smrnmi_ssctr_svinval_zicbom_zicboz_zicbop_zicfilp_zicfiss_zicntr_zihintntl_zimop_zcmop_zcmp_zcmt_zihintpause"
+cases = list(
+    samples(
+        [
+            "rv_system",
+            "rv_s",
+            "rv_h",
+            "rv_sdext",
+            "rv_smrnmi",
+            "rv_ssctr",
+            "rv_svinval",
+            "rv_svinval_h",
+            "rv_zicbo",
+            "rv_zicfilp",
+            "rv_zicfiss",
+            "rv_zicntr",
+            "rv_zihintntl",
+            "rv_zimop",
+            "rv_zcmop",
+            "rv_zcmp",
+            "rv_zcmt",
+            "rv_c_zicfiss",
+            "rv_c_zihintntl",
+            "rv32_zicntr",
+        ],
+        pseudo=False,
+    )
+)
+assert len(cases) == 64
+fn = lift(b"".join(data for _, data in cases), arch="riscv", isa=isa)
+for (name, data), actual in zip(cases, fn.mnemonics, strict=True):
+    assert actual == name, (data.hex(" "), name, actual)
+fn.roundtrip()
+
+isa = "rv64ich_sdext_smrnmi_ssctr_svinval_zicbom_zicboz_zicbop_zicfilp_zicfiss_zicntr_zihintntl_zimop_zcmop_zcmp_zcmt_zihintpause"
+cases = list(
+    samples(
+        [
+            "rv_system",
+            "rv_s",
+            "rv_h",
+            "rv_sdext",
+            "rv_smrnmi",
+            "rv_ssctr",
+            "rv_svinval",
+            "rv_svinval_h",
+            "rv_zicbo",
+            "rv_zicfilp",
+            "rv_zicfiss",
+            "rv_zicntr",
+            "rv_zihintntl",
+            "rv_zimop",
+            "rv_zcmop",
+            "rv_zcmp",
+            "rv_zcmt",
+            "rv_c_zicfiss",
+            "rv_c_zihintntl",
+            "rv64_h",
+            "rv64_zicfiss",
+        ],
+        pseudo=False,
+    )
+)
+assert len(cases) == 65
+fn = lift(b"".join(data for _, data in cases), arch="riscv", isa=isa)
+for (name, data), actual in zip(cases, fn.mnemonics, strict=True):
+    assert actual == name, (data.hex(" "), name, actual)
+fn.roundtrip()

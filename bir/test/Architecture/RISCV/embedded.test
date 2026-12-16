@@ -1,0 +1,29 @@
+//# file: embedded.hex
+# The high register bit is legal in an immediate but reserved in rd.
+93 07 f0 ff
+13 08 10 00
+
+---
+fn = lift("embedded.hex", arch="riscv", isa="rv32i")
+fn.check_data_flow()
+fn.roundtrip()
+
+low, high = fn.instructions
+assert [(op.operands[0].name, op.operands[1].owner.literal) for op in (low, high)] == [
+    ("x15", -1),
+    ("x16", 1),
+]
+
+try:
+    lift("embedded.hex", arch="riscv", isa="rv32e")
+except bir.LiftError as error:
+    assert (error.offset, error.length) == (0x4, 4)
+else:
+    raise AssertionError("unexpectedly accepted embedded.hex under rv32e")
+
+try:
+    lift("embedded.hex", arch="riscv", isa="rv64e")
+except bir.LiftError as error:
+    assert (error.offset, error.length) == (0x4, 4)
+else:
+    raise AssertionError("unexpectedly accepted embedded.hex under rv64e")

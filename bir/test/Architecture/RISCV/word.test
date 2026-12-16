@@ -1,0 +1,32 @@
+//# file: word.hex
+03 65 41 00  # lwu a0,4(sp)
+03 35 81 00  # ld a0,8(sp)
+23 3c a1 fe  # sd a0,-8(sp)
+
+1b 85 c5 ff  # addiw a0,a1,-4
+1b 95 f5 01  # slliw a0,a1,31
+1b d5 f5 01  # srliw a0,a1,31
+1b d5 f5 41  # sraiw a0,a1,31
+
+3b 85 c5 00  # addw a0,a1,a2
+3b 85 c5 40  # subw a0,a1,a2
+3b 95 c5 00  # sllw a0,a1,a2
+3b d5 c5 00  # srlw a0,a1,a2
+3b d5 c5 40  # sraw a0,a1,a2
+
+---
+fn = lift("word.hex", arch="riscv", isa="rv64i")
+fn.check_data_flow()
+fn.roundtrip()
+
+unsigned, load, store, *narrow = fn.instructions
+assert unsigned.operands[1].owner.name == "zext"
+assert str(unsigned.operands[1].owner.operands[0].type) == "i32"
+assert load.operands[1].owner.name == "load"
+assert store.operands[0].owner.name == "deref"
+for inst in narrow:
+    result = inst.operands[1].owner
+    assert result.name == "sext"
+    assert (
+        str(result.operands[0].type) == "i32" and str(result.results[0].type) == "i64"
+    )
