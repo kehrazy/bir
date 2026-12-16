@@ -1,43 +1,54 @@
-//# file: vector.s
-vsetvl t0, a0, a1
+//# file: lanes.s
+vsetvli t0, a0, e32, m1, ta, ma
 ## ^? config
-vsadd.vv v3, v1, v2
-## ^? sat
-csrr a2, vxsat
-## ^? observe
-vsub.vx v4, v3, a3, v0.t
-## ^? masked
-vnclip.wi v5, v6, 2
-## ^? clip
-csrr a4, vstart
-## ^? restart
-vfmul.vf v2, v4, ft0
+vadd.vv v1, v2, v3
+## ^? sum
+vsub.vx v4, v5, a0
+## ^? diff
+vmul.vv v2, v4, v5, v0.t
 ## ^? product
-frflags a5
-## ^? exceptions
+vle32.v v4, (a0)
+## ^? read
+vse32.v v4, (a1)
+## ^? write
 
 ---
-binary = compile("vector.s", arch="riscv", isa="rv64gcv")
+binary = compile("lanes.s", arch="riscv", isa="rv64gcv")
 fn = lift(binary)
+fn.check_data_flow()
+fn.roundtrip(generic=True)
 
-# Check the actual producers before and after serializing the typed IR.
-for program in (fn, bir.parse(fn.assembly(generic=True), binary.registry)):
-    by_pc = {op.address: op for op in program.instructions}
-    config, sat, observe, masked, clip, restart, product, flags = (
-        by_pc[binary.labels[name]].ssa
-        for name in ("config", "sat", "observe", "masked", "clip", "restart", "product", "exceptions")
-    )
-    for key in ("vl", "vtype", "vstart"):
-        assert sat.read(key) is config.write(key)
-    assert sat.read("vxsat").is_live_in
-    assert observe.read("vxsat") is sat.write("vxsat")
-    assert masked.read("v3") is sat.write("v3")
-    assert masked.read("v0").is_live_in
-    assert masked.read("vstart") is sat.write("vstart")
-    assert restart.read("vstart") is clip.write("vstart")
-    assert clip.write("vstart").owner.ssa.statement is clip.il
-    assert product.read("v4") is masked.write("v4")
-    assert product.read("frm").is_live_in
-    assert product.read("fflags").is_live_in
-    assert flags.read("fflags") is product.write("fflags")
-    assert str(product.write("v2").type) == "vector<?xf?>"
+config = fn["config"]
+assert config.operands[1].owner.attributes["vtype"] == "vector<?xi32>"
+for label, kind, sources in [
+    ("sum", "add", ["v2", "v3"]),
+    ("diff", "sub", ["v5", "a0"]),
+    ("product", "mul", ["v4", "v5"]),
+]:
+    stmt = fn[label]
+    assert stmt.address == binary.labels[label]
+    assert stmt.ssa.read("vl") is config.ssa.write("vl")
+    assert stmt.ssa.read("vtype") is config.ssa.write("vtype")
+    dst, result = stmt.operands
+    assert result.owner.name == kind and dst.type is result.type
+    assert str(result.type) == "vector<?xi32>"
+    lhs, rhs = result.owner.operands
+    assert lhs.type is rhs.type is result.type
+    assert lhs.owner.name == rhs.owner.name == "load"
+    assert [v.owner.operands[0].name for v in (lhs, rhs)] == sources
+
+# The scalar read has the lane type. Its storage is still the AVL input.
+assert fn["diff"].ssa.read("a0") is config.ssa.read("a0")
+product = fn["product"]
+assert product.ssa.read("v4") is fn["diff"].ssa.write("v4")
+assert product.ssa.read("v0").is_live_in
+assert product.attributes["mask"] == '"v0" : vector<?xi1>'
+
+# Overwriting v4 after the multiplication changes what the store observes.
+read, write = fn["read"], fn["write"]
+assert write.ssa.read("v4") is read.ssa.write("v4")
+assert write.ssa.read("v4") is not product.ssa.read("v4")
+source = read.operands[1].owner.operands[0]
+target = write.operands[0]
+assert source.owner.name == target.owner.name == "deref"
+assert source.type is target.type and str(target.type) == "ref<vector<?xi32>>"

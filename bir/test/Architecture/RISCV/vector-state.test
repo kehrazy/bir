@@ -16,7 +16,6 @@ f3 27 10 00 # frflags a5
 
 ---
 fn = lift("vector-state.hex", arch="riscv", isa="rv64gcv", abi_names=True)
-fn.check_data_flow()
 fn.roundtrip(generic=True)
 
 # Both views must survive a typed reparse with the same sticky effects.
@@ -26,12 +25,15 @@ for program in (fn, reloaded):
     config, sat, observe, masked, clip, restart, product, flags = [
         s.ssa for s in program.instructions
     ]
-    assert sat.read("vtype") is config.write("vtype")
+    for key in ("vl", "vtype", "vstart"):
+        assert sat.read(key) is config.write(key)
     assert sat.read("vxsat").is_live_in and observe.read("vxsat") is sat.write("vxsat")
     assert masked.read("v3") is sat.write("v3")
     assert masked.read("v0").is_live_in
     assert masked.read("vstart") is sat.write("vstart")
     assert restart.read("vstart") is clip.write("vstart")
+    assert clip.write("vstart").owner.ssa.statement is clip.il
+    assert str(product.write("v2").type) == "vector<?xf?>"
     assert product.read("v4") is masked.write("v4")
     assert product.read("frm").is_live_in
     assert product.read("fflags").is_live_in and flags.read("fflags") is product.write(
