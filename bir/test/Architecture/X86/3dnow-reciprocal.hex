@@ -25,8 +25,7 @@
 # CHECK-SAME: | (is_fpclass(
 # CHECK-SAME: ^ bitcast(bitcast(load(mm1))
 # CHECK-SAME: & -2147483648
-# CHECK-SAME: fma(
-# CHECK-SAME: ^ -2147483648
+# CHECK-SAME: fma(neg(
 # CHECK-SAME: 2.0 : vector<2xf32>
 0f 0f d1 a6
 # CHECK-LABEL: mm3 = bitcast(select((is_fpclass(

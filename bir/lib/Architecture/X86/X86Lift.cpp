@@ -556,7 +556,7 @@ Instruction *X86::Lifter::lift3DNowIteration(bool squareRoot) {
     return b.bitcast(
         type, b.bitAnd(b.bitcast(bits, value), b.constant(bits, 0x7fffffff)));
   };
-  Value factor = b.fma(negate(magnitude(x)), magnitude(y),
+  Value factor = b.fma(b.neg(magnitude(x)), magnitude(y),
                        b.constant(type, squareRoot ? 3.0 : 2.0));
   setFloatEnvironment(factor);
   if (squareRoot) {
@@ -1609,7 +1609,7 @@ Instruction *X86::Lifter::liftFourFMA(bool subtract) {
   for (unsigned i = 0; i < 4; ++i) {
     Value lhs = readOperand(i + 1);
     if (subtract)
-      lhs = negate(lhs);
+      lhs = b.neg(lhs);
     result = b.fma(lhs, splatElement(tuple, i), result, mode);
   }
   return writeFloatResult(result, acc);
@@ -1694,21 +1694,12 @@ Instruction *X86::Lifter::liftSumAbsoluteDifferences(SADKind kind) {
   return writeOperand(0, sum);
 }
 
-Value X86::Lifter::negate(Value value) {
-  Type type = value.getType();
-  Type bits = getIntSameWidth(type);
-  APInt sign = APInt::getSignMask(getFloatWidth(type));
-  auto mask = b.getIntegerAttr(getLiteralType(bits), sign);
-  return b.bitcast(
-      type, b.bitXor(b.bitcast(bits, value), b.create<Constant>(bits, mask)));
-}
-
 Value X86::Lifter::negateAlternating(Value value, bool even) {
   unsigned lanes = operands.vectorType.getShape().front();
   SmallVector<int64_t, 16> indices;
   for (unsigned i = 0; i < lanes; ++i)
     indices.push_back((i % 2 == 0) == even ? i + lanes : i);
-  return b.create<vector::Shuffle>(value, negate(value), indices);
+  return b.create<vector::Shuffle>(value, b.neg(value), indices);
 }
 
 Instruction *X86::Lifter::liftHorizontal(bool subtract, bool saturate) {
@@ -1749,9 +1740,9 @@ Instruction *X86::Lifter::liftFMA(FMAKind kind, unsigned x, unsigned y,
   Value lhs = inputs[x], rhs = inputs[y], addend = inputs[z];
 
   if (kind == FMAKind::NegAdd || kind == FMAKind::NegSub)
-    lhs = negate(lhs);
+    lhs = b.neg(lhs);
   if (kind == FMAKind::Sub || kind == FMAKind::NegSub)
-    addend = negate(addend);
+    addend = b.neg(addend);
   if (kind == FMAKind::AddSub || kind == FMAKind::SubAdd)
     addend = negateAlternating(addend, kind == FMAKind::AddSub);
   Value result = b.fma(lhs, rhs, addend, getRoundingMode());

@@ -27,6 +27,6 @@
 
 # PFPNACC negates just the second element of the destination before addition.
 # CHECK: mm7 = {{.*}}mask = array<i64: 0, 2>}) + (vector.shuffle
-# CHECK-SAME: ^ -2147483648
+# CHECK-SAME: , neg(
 # CHECK-SAME: mask = array<i64: 2, 1>
 0f 0f f8 8e

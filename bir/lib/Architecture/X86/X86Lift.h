@@ -203,7 +203,6 @@ private:
                                     Conversion kind = Conversion::Signed,
                                     unsigned lanes = 0);
   enum class FMAKind { Add, Sub, NegAdd, NegSub, AddSub, SubAdd };
-  Value negate(Value value);
   Value selectFromPairs(Value value, bool odd);
   std::pair<Value, Value> splitPairs(Value value);
   Instruction *liftWideningReduction(unsigned from, unsigned to, bool isSigned,

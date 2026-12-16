@@ -324,14 +324,14 @@ Instruction *X86::Lifter::liftX87Remainder(bool nearest) {
       ratio.getOwner()->setAttr("x86.sae", b.getUnitAttr());
       Value q = b.fptoui(b.getI64Type(), ratio);
       q.getOwner()->setAttr("x86.sae", b.getUnitAttr());
-      Value r = b.fma(b.uitofp(fp, q), negate(divisor), a);
+      Value r = b.fma(b.uitofp(fp, q), b.neg(divisor), a);
       if (nearest && !partial) {
         // Compare the distances to consecutive multiples. On an exact
         // tie, select the even quotient.
         Value other = b.sub(divisor, r);
         Value tie = b.bitAnd(b.eq(other, r), b.trunc(b.getI1Type(), q));
         Value up = b.bitOr(b.lt(other, r), tie);
-        r = b.select(up, negate(other), r);
+        r = b.select(up, b.neg(other), r);
         q = b.add(q, b.zext(b.getI64Type(), up));
       }
       Value sign =
@@ -695,7 +695,7 @@ FailureOr<Instruction *> X86::Lifter::liftX87() {
     // Change only the sign bit. The tag and the NaN payload survive.
     Value value = readX87Operand(0);
     if (inst.getIClass() == XED_ICLASS_FCHS) {
-      value = negate(value);
+      value = b.neg(value);
     } else {
       auto bits = b.getIntegerType(80);
       Value magnitude =

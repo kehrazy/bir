@@ -26,15 +26,14 @@
 
 # Negate each product before accumulating. Zero inactive destination lanes.
 # CHECK-LABEL: zmm0 = bitcast(select(
-# CHECK-SAME: vector<16xi32> ^ -2147483648
+# CHECK-SAME: fma(neg(bitcast(load(zmm7)) : vector<16xf32>)
 # CHECK-SAME: vector.reduction<or>(bitcast(trunc(load(k1)) : i16)
-# CHECK-SAME: load(zmm4)
-# CHECK-SAME: vector<16xi32> ^ -2147483648
+# CHECK-SAME: fma(neg(bitcast(load(zmm4)) : vector<16xf32>)
 # CHECK-SAME: 0.0 : vector<16xf32>
 62 f2 57 c9 aa 00
 
 # CHECK-LABEL: xmm0 = bitcast((vector.shuffle(fma(
-# CHECK-SAME: vector<1xi32> ^ -2147483648
+# CHECK-SAME: neg(bitcast(trunc(load(xmm7)) : i32) : vector<1xf32>)
 # CHECK-SAME: array<i64: 3>
 # CHECK-SAME: array<i64: 0>
 62 f2 57 08 ab 00

@@ -30,21 +30,21 @@
 62 86 44 20 a8 f0  # vfmadd213bf16
 # CHECK: fma({{.*}}load(ymm23){{.*}}load(ymm24){{.*}}load(ymm22)
 62 86 44 20 b8 f0  # vfmadd231bf16
-# CHECK: fma({{.*}}load(ymm22){{.*}}load(ymm24){{.*}}load(ymm23){{.*}}^ -32768
+# CHECK: fma({{.*}}load(ymm22){{.*}}load(ymm24){{.*}}neg(bitcast(load(ymm23)
 62 86 44 20 9a f0  # vfmsub132bf16
-# CHECK: fma({{.*}}load(ymm23){{.*}}load(ymm22){{.*}}load(ymm24){{.*}}^ -32768
+# CHECK: fma({{.*}}load(ymm23){{.*}}load(ymm22){{.*}}neg(bitcast(load(ymm24)
 62 86 44 20 aa f0  # vfmsub213bf16
-# CHECK: fma({{.*}}load(ymm23){{.*}}load(ymm24){{.*}}load(ymm22){{.*}}^ -32768
+# CHECK: fma({{.*}}load(ymm23){{.*}}load(ymm24){{.*}}neg(bitcast(load(ymm22)
 62 86 44 20 ba f0  # vfmsub231bf16
-# CHECK: fma({{.*}}load(ymm22){{.*}}^ -32768{{.*}}load(ymm24){{.*}}load(ymm23)
+# CHECK: fma(neg(bitcast(load(ymm22){{.*}}load(ymm24){{.*}}load(ymm23)
 62 86 44 20 9c f0  # vfnmadd132bf16
-# CHECK: fma({{.*}}load(ymm23){{.*}}^ -32768{{.*}}load(ymm22){{.*}}load(ymm24)
+# CHECK: fma(neg(bitcast(load(ymm23){{.*}}load(ymm22){{.*}}load(ymm24)
 62 86 44 20 ac f0  # vfnmadd213bf16
-# CHECK: fma({{.*}}load(ymm23){{.*}}^ -32768{{.*}}load(ymm24){{.*}}load(ymm22)
+# CHECK: fma(neg(bitcast(load(ymm23){{.*}}load(ymm24){{.*}}load(ymm22)
 62 86 44 20 bc f0  # vfnmadd231bf16
-# CHECK: fma({{.*}}load(ymm22){{.*}}^ -32768{{.*}}load(ymm24){{.*}}load(ymm23){{.*}}^ -32768
+# CHECK: fma(neg(bitcast(load(ymm22){{.*}}load(ymm24){{.*}}neg(bitcast(load(ymm23)
 62 86 44 20 9e f0  # vfnmsub132bf16
-# CHECK: fma({{.*}}load(ymm23){{.*}}^ -32768{{.*}}load(ymm22){{.*}}load(ymm24){{.*}}^ -32768
+# CHECK: fma(neg(bitcast(load(ymm23){{.*}}load(ymm22){{.*}}neg(bitcast(load(ymm24)
 62 86 44 20 ae f0  # vfnmsub213bf16
-# CHECK: fma({{.*}}load(ymm23){{.*}}^ -32768{{.*}}load(ymm24){{.*}}load(ymm22){{.*}}^ -32768
+# CHECK: fma(neg(bitcast(load(ymm23){{.*}}load(ymm24){{.*}}neg(bitcast(load(ymm22)
 62 86 44 20 be f0  # vfnmsub231bf16
