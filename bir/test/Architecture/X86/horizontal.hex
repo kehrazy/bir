@@ -38,24 +38,28 @@
 # CHECK: vector<2xi32> {mask = array<i64: 0, 2>}) + (vector.shuffle({{.*}}mask = array<i64: 1, 3>
 0f 38 02 00  # PHADDD
 # CHECK-NEXT: vector<4xi16> {mask = array<i64: 0, 2, 4, 6>}) + (vector.shuffle({{.*}}mask = array<i64: 1, 3, 5, 7>
+# CHECK-SAME: {ssat}
 0f 38 03 00  # PHADDSW
 # CHECK-NEXT: vector<4xi16> {mask = array<i64: 0, 2, 4, 6>}) + (vector.shuffle({{.*}}mask = array<i64: 1, 3, 5, 7>
 0f 38 01 00  # PHADDW
 # CHECK-NEXT: vector<2xi32> {mask = array<i64: 0, 2>}) - (vector.shuffle({{.*}}mask = array<i64: 1, 3>
 0f 38 06 00  # PHSUBD
 # CHECK-NEXT: vector<4xi16> {mask = array<i64: 0, 2, 4, 6>}) - (vector.shuffle({{.*}}mask = array<i64: 1, 3, 5, 7>
+# CHECK-SAME: {ssat}
 0f 38 07 00  # PHSUBSW
 # CHECK-NEXT: vector<4xi16> {mask = array<i64: 0, 2, 4, 6>}) - (vector.shuffle({{.*}}mask = array<i64: 1, 3, 5, 7>
 0f 38 05 00  # PHSUBW
 # CHECK-NEXT: vector<4xi32> {mask = array<i64: 0, 2, 4, 6>}) + (vector.shuffle({{.*}}mask = array<i64: 1, 3, 5, 7>
 c4 e2 79 02 00  # VPHADDD
 # CHECK-NEXT: vector<8xi16> {mask = array<i64: 0, 2, 4, 6, 8, 10, 12, 14>}) + (vector.shuffle({{.*}}mask = array<i64: 1, 3, 5, 7, 9, 11, 13, 15>
+# CHECK-SAME: {ssat}
 c4 e2 79 03 00  # VPHADDSW
 # CHECK-NEXT: vector<8xi16> {mask = array<i64: 0, 2, 4, 6, 8, 10, 12, 14>}) + (vector.shuffle({{.*}}mask = array<i64: 1, 3, 5, 7, 9, 11, 13, 15>
 c4 e2 79 01 00  # VPHADDW
 # CHECK-NEXT: vector<4xi32> {mask = array<i64: 0, 2, 4, 6>}) - (vector.shuffle({{.*}}mask = array<i64: 1, 3, 5, 7>
 c4 e2 79 06 00  # VPHSUBD
 # CHECK-NEXT: vector<8xi16> {mask = array<i64: 0, 2, 4, 6, 8, 10, 12, 14>}) - (vector.shuffle({{.*}}mask = array<i64: 1, 3, 5, 7, 9, 11, 13, 15>
+# CHECK-SAME: {ssat}
 c4 e2 79 07 00  # VPHSUBSW
 # CHECK-NEXT: vector<8xi16> {mask = array<i64: 0, 2, 4, 6, 8, 10, 12, 14>}) - (vector.shuffle({{.*}}mask = array<i64: 1, 3, 5, 7, 9, 11, 13, 15>
 c4 e2 79 05 00  # VPHSUBW

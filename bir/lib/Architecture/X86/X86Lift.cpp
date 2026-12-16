@@ -1476,7 +1476,7 @@ Instruction *X86::Lifter::liftMultiplyAdd(bool bytes) {
   Value rhs = b.sext(wide, read(1));
   auto [even, odd] = splitPairs(b.mul(lhs, rhs));
   if (bytes)
-    return writeSaturated(even, odd, /*isSigned=*/true, /*subtract=*/false);
+    return writeOperand(0, b.add(even, odd, Saturation::Signed));
   return writeOperand(0, b.add(even, odd));
 }
 
@@ -1726,8 +1726,11 @@ Instruction *X86::Lifter::liftHorizontal(bool subtract, bool saturate) {
   for (int64_t &i : indices)
     ++i;
   Value odd = b.create<vector::Shuffle>(lhs, rhs, indices);
-  if (saturate)
-    return writeSaturated(even, odd, /*isSigned=*/true, subtract);
+  if (saturate) {
+    if (subtract)
+      return writeOperand(0, b.sub(even, odd, Saturation::Signed));
+    return writeOperand(0, b.add(even, odd, Saturation::Signed));
+  }
   if (isFloatLike(type)) {
     if (inst.getIClass() == XED_ICLASS_PFPNACC)
       odd = negateAlternating(odd, /*even=*/true);
@@ -1860,34 +1863,6 @@ Instruction *X86::Lifter::liftEvenMultiply(bool isSigned) {
     return b.zext(type, value);
   };
   return writeOperand(0, b.mul(even(readOperand(0)), even(readOperand(1))));
-}
-
-Instruction *X86::Lifter::writeSaturated(Value lhs, Value rhs, bool isSigned,
-                                         bool subtract) {
-  VectorType type = operands.vectorType;
-  Value result;
-  if (subtract)
-    result = b.sub(lhs, rhs);
-  else
-    result = b.add(lhs, rhs);
-  if (!isSigned) {
-    if (subtract)
-      return writeOperand(
-          0, b.select(b.ult(lhs, rhs), b.constant(type, 0), result));
-    return writeOperand(
-        0, b.select(b.ult(result, lhs), b.constant(type, -1), result));
-  }
-
-  // Saturation is selected by the sign of the left operand on overflow.
-  Value zero = b.constant(type, 0);
-  Value changesSign = b.bitXor(result, lhs);
-  Value overflow =
-      b.bitAnd(changesSign, b.bitXor(subtract ? lhs : result, rhs));
-  unsigned width = cast<IntegerType>(type.getElementType()).getWidth();
-  int64_t signBit = int64_t{1} << (width - 1);
-  Value limit = b.select(b.slt(lhs, zero), b.constant(type, -signBit),
-                         b.constant(type, signBit - 1));
-  return writeOperand(0, b.select(b.slt(overflow, zero), limit, result));
 }
 
 Instruction *X86::Lifter::liftPack(unsigned width, bool isSigned) {
@@ -4675,22 +4650,26 @@ FailureOr<Instruction *> X86::Lifter::lift() {
   case XED_ICLASS_PADDSW:
   case XED_ICLASS_VPADDSB:
   case XED_ICLASS_VPADDSW:
-    return liftSaturating(/*isSigned=*/true, /*subtract=*/false);
+    return writeOperand(
+        0, b.add(readOperand(0), readOperand(1), Saturation::Signed));
   case XED_ICLASS_PADDUSB:
   case XED_ICLASS_PADDUSW:
   case XED_ICLASS_VPADDUSB:
   case XED_ICLASS_VPADDUSW:
-    return liftSaturating(/*isSigned=*/false, /*subtract=*/false);
+    return writeOperand(
+        0, b.add(readOperand(0), readOperand(1), Saturation::Unsigned));
   case XED_ICLASS_PSUBSB:
   case XED_ICLASS_PSUBSW:
   case XED_ICLASS_VPSUBSB:
   case XED_ICLASS_VPSUBSW:
-    return liftSaturating(/*isSigned=*/true, /*subtract=*/true);
+    return writeOperand(
+        0, b.sub(readOperand(0), readOperand(1), Saturation::Signed));
   case XED_ICLASS_PSUBUSB:
   case XED_ICLASS_PSUBUSW:
   case XED_ICLASS_VPSUBUSB:
   case XED_ICLASS_VPSUBUSW:
-    return liftSaturating(/*isSigned=*/false, /*subtract=*/true);
+    return writeOperand(
+        0, b.sub(readOperand(0), readOperand(1), Saturation::Unsigned));
   case XED_ICLASS_BSF:
   case XED_ICLASS_BSR: {
     Value input = readOperand(0);

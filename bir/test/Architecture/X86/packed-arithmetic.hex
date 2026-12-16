@@ -36,40 +36,40 @@ c5 f9 fb 00  # VPSUBQ
 # CHECK-NEXT: xi16> - {{.*}}xi16>
 c5 f9 f9 00  # VPSUBW
 
-# Signed saturation tests the signs of the inputs and the wrapped result.
-# CHECK: select({{.*}}xi8> + {{.*}} ^ {{.*}} s< 0
+# Signed saturation clamps each lane to its signed range.
+# CHECK: vector<8xi8> + load([load(rax)] : vector<8xi8>) {ssat}
 0f ec 00  # PADDSB
-# CHECK-NEXT: select({{.*}}xi16> + {{.*}} ^ {{.*}} s< 0
+# CHECK-NEXT: vector<4xi16> + load([load(rax)] : vector<4xi16>) {ssat}
 0f ed 00  # PADDSW
-# CHECK-NEXT: select({{.*}}xi8> - {{.*}} ^ {{.*}} s< 0
+# CHECK-NEXT: vector<8xi8> - load([load(rax)] : vector<8xi8>) {ssat}
 0f e8 00  # PSUBSB
-# CHECK-NEXT: select({{.*}}xi16> - {{.*}} ^ {{.*}} s< 0
+# CHECK-NEXT: vector<4xi16> - load([load(rax)] : vector<4xi16>) {ssat}
 0f e9 00  # PSUBSW
-# CHECK-NEXT: select({{.*}}xi8> + {{.*}} ^ {{.*}} s< 0
+# CHECK-NEXT: vector<16xi8> + load([load(rax)] : vector<16xi8>) {ssat}
 c5 f9 ec 00  # VPADDSB
-# CHECK-NEXT: select({{.*}}xi16> + {{.*}} ^ {{.*}} s< 0
+# CHECK-NEXT: vector<8xi16> + load([load(rax)] : vector<8xi16>) {ssat}
 c5 f9 ed 00  # VPADDSW
-# CHECK-NEXT: select({{.*}}xi8> - {{.*}} ^ {{.*}} s< 0
+# CHECK-NEXT: vector<16xi8> - load([load(rax)] : vector<16xi8>) {ssat}
 c5 f9 e8 00  # VPSUBSB
-# CHECK-NEXT: select({{.*}}xi16> - {{.*}} ^ {{.*}} s< 0
+# CHECK-NEXT: vector<8xi16> - load([load(rax)] : vector<8xi16>) {ssat}
 c5 f9 e9 00  # VPSUBSW
 
 # Unsigned addition saturates on carry. Subtraction clamps at zero on borrow.
-# CHECK: xi8> + {{.*}} u< {{.*}}, -1 : vector<
+# CHECK: vector<8xi8> + load([load(rax)] : vector<8xi8>) {usat}
 0f dc 00  # PADDUSB
-# CHECK-NEXT: xi16> + {{.*}} u< {{.*}}, -1 : vector<
+# CHECK-NEXT: vector<4xi16> + load([load(rax)] : vector<4xi16>) {usat}
 0f dd 00  # PADDUSW
-# CHECK-NEXT: xi8> u< {{.*}}, 0 : vector<{{.*}}xi8>, {{.*}} - 
+# CHECK-NEXT: vector<8xi8> - load([load(rax)] : vector<8xi8>) {usat}
 0f d8 00  # PSUBUSB
-# CHECK-NEXT: xi16> u< {{.*}}, 0 : vector<{{.*}}xi16>, {{.*}} - 
+# CHECK-NEXT: vector<4xi16> - load([load(rax)] : vector<4xi16>) {usat}
 0f d9 00  # PSUBUSW
-# CHECK-NEXT: xi8> + {{.*}} u< {{.*}}, -1 : vector<
+# CHECK-NEXT: vector<16xi8> + load([load(rax)] : vector<16xi8>) {usat}
 c5 f9 dc 00  # VPADDUSB
-# CHECK-NEXT: xi16> + {{.*}} u< {{.*}}, -1 : vector<
+# CHECK-NEXT: vector<8xi16> + load([load(rax)] : vector<8xi16>) {usat}
 c5 f9 dd 00  # VPADDUSW
-# CHECK-NEXT: xi8> u< {{.*}}, 0 : vector<{{.*}}xi8>, {{.*}} - 
+# CHECK-NEXT: vector<16xi8> - load([load(rax)] : vector<16xi8>) {usat}
 c5 f9 d8 00  # VPSUBUSB
-# CHECK-NEXT: xi16> u< {{.*}}, 0 : vector<{{.*}}xi16>, {{.*}} - 
+# CHECK-NEXT: vector<8xi16> - load([load(rax)] : vector<8xi16>) {usat}
 c5 f9 d9 00  # VPSUBUSW
 
 # A zero control clears the lane. A negative control negates it.

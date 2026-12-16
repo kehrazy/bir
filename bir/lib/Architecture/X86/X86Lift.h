@@ -266,11 +266,6 @@ private:
   std::pair<Value, Value> broadcastRowsAndColumns(Value lhs, Value rhs);
   Instruction *liftConflict();
   Instruction *liftIntersect();
-  Instruction *liftSaturating(bool isSigned, bool subtract) {
-    return writeSaturated(readOperand(0), readOperand(1), isSigned, subtract);
-  }
-  Instruction *writeSaturated(Value lhs, Value rhs, bool isSigned,
-                              bool subtract);
   enum class NarrowKind { Truncate, Signed, Unsigned, Symmetric };
   Instruction *liftPack(unsigned width, bool isSigned);
   Instruction *liftNarrow(unsigned from, unsigned to, NarrowKind kind);

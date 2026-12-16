@@ -10,6 +10,7 @@
 
 # Multiply unsigned by signed bytes before summing adjacent products.
 # CHECK: vector.shuffle(zext({{.*}}vector<8xi16> * sext({{.*}}vector<8xi16>{{.*}}array<i64: 0, 2, 4, 6>
+# CHECK-SAME: {ssat}
 0f 38 04 00  # PMADDUBSW
 
 # Clamp signed inputs to the destination range before narrowing and packing.
