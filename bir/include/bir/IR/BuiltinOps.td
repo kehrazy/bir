@@ -465,6 +465,23 @@ def BIR_MinimumF : BIR_FloatMinMax<"minimumf"> {
   let summary = "Compute the floating-point minimum elementwise";
 }
 
+class BIR_FloatMinMaxNum<string mnemonic> : BIR_FloatMinMax<mnemonic> {
+  let description = [{
+    Follow IEEE 754-2019 minimumNumber and maximumNumber, as in
+    arith.minimumnumf and arith.maximumnumf. A single NaN selects the
+    numeric operand. Two NaNs produce a NaN. Negative zero compares
+    less than positive zero.
+  }];
+}
+
+def BIR_MinimumNumF : BIR_FloatMinMaxNum<"minimumnumf"> {
+  let summary = "Compute the floating-point minimumNumber elementwise";
+}
+
+def BIR_MaximumNumF : BIR_FloatMinMaxNum<"maximumnumf"> {
+  let summary = "Compute the floating-point maximumNumber elementwise";
+}
+
 class BIR_IntegerMinMax<string mnemonic> : BIR_Op<mnemonic, [
     NoMemoryEffect, SameOperandsAndResultType, Commutative]> {
   let arguments = (ins BitsLike:$lhs, BitsLike:$rhs);

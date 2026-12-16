@@ -410,6 +410,14 @@ MinimumF OpBuilder::minimumf(Value lhs, Value rhs) {
   return MinimumF::create(*this, lhs, rhs);
 }
 
+MaximumNumF OpBuilder::maximumnumf(Value lhs, Value rhs) {
+  return MaximumNumF::create(*this, lhs, rhs);
+}
+
+MinimumNumF OpBuilder::minimumnumf(Value lhs, Value rhs) {
+  return MinimumNumF::create(*this, lhs, rhs);
+}
+
 MaxSI OpBuilder::maxsi(Value lhs, Value rhs) {
   return MaxSI::create(*this, lhs, rhs);
 }

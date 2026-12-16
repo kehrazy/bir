@@ -87,6 +87,11 @@ protected:
   Value floatScalarRead(unsigned index) {
     return b.load(arch.getInputView(arch.getF(index), vectorType()));
   }
+  Value orderedLessEqual(Value lhs, Value rhs) {
+    // Both predicates are false for NaNs. Inverting rhs < lhs would
+    // accept unordered pairs.
+    return b.bitOr(b.lt(lhs, rhs), b.eq(lhs, rhs));
+  }
   Value vectorRead(unsigned index) {
     return b.load(arch.getInputView(arch.getV(index), vectorType()));
   }
@@ -112,6 +117,11 @@ protected:
   Instruction *writeRoundedVector(Op op) {
     op.setDynamicRoundingAttr(b.getUnitAttr());
     return writeVector(op);
+  }
+  Instruction *writeWithExceptions(Value value) {
+    Instruction *store = writeVector(value);
+    store->setAttr("riscv.fflags", b.getUnitAttr());
+    return store;
   }
   Instruction *vectorMemory(unsigned width, bool store);
 

@@ -8,3 +8,11 @@
 // GENERIC: "maximumf"({{.*}}) : (vector<8xf16>, vector<8xf16>) -> vector<8xf16>
 minimumf(-0.0 : f64, 0.0 : f64)
 maximumf(x : vector<8xf16>, 0x7E01 : vector<8xf16>)
+
+// Keep number-preferring extrema distinct from NaN-propagating extrema.
+// CHECK: minimumnumf(0x7FC00001 : f32, 1.0 : f32)
+// CHECK: maximumnumf(-0.0 : vector<4xf64>, 0.0 : vector<4xf64>)
+// GENERIC: "minimumnumf"({{.*}}) : (f32, f32) -> f32
+// GENERIC: "maximumnumf"({{.*}}) : (vector<4xf64>, vector<4xf64>) -> vector<4xf64>
+minimumnumf(0x7FC00001 : f32, 1.0 : f32)
+maximumnumf(-0.0 : vector<4xf64>, 0.0 : vector<4xf64>)

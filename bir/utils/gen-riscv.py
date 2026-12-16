@@ -633,6 +633,21 @@ def float_vector_expression(name, fields):
         return f"writeRoundedVector(b.sqrt({lhs}))"
     if form not in ("vv", "vf"):
         return None
+    if op in ("vfmin", "vfmax"):
+        fn = "minimumnumf" if op == "vfmin" else "maximumnumf"
+        return f"writeWithExceptions(b.{fn}({lhs}, {rhs}))"
+    if op in ("vmfeq", "vmfne", "vmflt", "vmfgt", "vmfle", "vmfge"):
+        if op in ("vmfgt", "vmfge"):
+            lhs, rhs = rhs, lhs
+        if op in ("vmfeq", "vmfne"):
+            cmp = f"b.eq({lhs}, {rhs})"
+            if op == "vmfne":
+                cmp = f"b.bitXor({cmp}, b.constant(getMaskType(vectorType()), 1))"
+        elif op in ("vmfle", "vmfge"):
+            cmp = f"orderedLessEqual({lhs}, {rhs})"
+        else:
+            cmp = f"b.lt({lhs}, {rhs})"
+        return f"writeWithExceptions({cmp})"
     if op in ("vfrsub", "vfrdiv"):
         lhs, rhs = rhs, lhs
         op = op.replace("vfr", "vf")

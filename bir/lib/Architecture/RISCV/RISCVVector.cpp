@@ -113,8 +113,10 @@ void RISCV::getStateEffects(
       read(getCSR(VXSAT));
       write(getCSR(VXSAT));
     }
-    if (source->hasAttr("dynamicRounding") && getCSR(FRM)) {
-      read(getCSR(FRM));
+    bool rounded = source->hasAttr("dynamicRounding");
+    if ((rounded || op->hasAttr("riscv.fflags")) && getCSR(FFlags)) {
+      if (rounded)
+        read(getCSR(FRM));
       read(getCSR(FFlags));
       write(getCSR(FFlags));
     }
