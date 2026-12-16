@@ -53,3 +53,7 @@ sat : i8 = (lo8 : i8 + hi8 : i8 {ssat})
 // CHECK: delta : vector<?xi16> = (u : vector<?xi16> - v : vector<?xi16> {usat})
 // GENERIC: "sub"(u, v) {usat} : (vector<?xi16>, vector<?xi16>) -> vector<?xi16>
 delta : vector<?xi16> = (u : vector<?xi16> - v : vector<?xi16> {usat})
+
+// CHECK: neg(-128 : i8)
+// GENERIC: "neg"({{.*}}) : (i8) -> i8
+neg(-128 : i8)

@@ -70,6 +70,7 @@ class Mul;
 class MulSIExtended;
 class MulUIExtended;
 class NearbyInt;
+class Neg;
 class Nop;
 class Or;
 class ParallelStore;
@@ -389,6 +390,7 @@ public:
   Trap trap(Value code);
 
   CountLeadingZeros ctlz(Value input, FlagWriteAttrInterface flags = nullptr);
+  Neg neg(Value input);
   BitReverse bitReverse(Value input);
   CountTrailingZeros cttz(Value input, FlagWriteAttrInterface flags = nullptr);
   CtPop ctpop(Value input, FlagWriteAttrInterface flags = nullptr);

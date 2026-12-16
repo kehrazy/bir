@@ -396,6 +396,18 @@ class BIR_CountOp<string mnemonic> : BIR_Op<mnemonic, [
   let assemblyFormat = "`(` $input `)` attr-dict";
 }
 
+def BIR_Neg : BIR_Op<"neg", [NoMemoryEffect, SameOperandsAndResultType]> {
+  let summary = "Negate each numeric element";
+  let description = [{
+    Integer negation wraps at the element width. Floating-point negation
+    inverts only the sign bit, as in LLVM fneg. This preserves NaN payloads,
+    exchanges the two zeros and performs no rounding.
+  }];
+  let arguments = (ins BIR_Numeric:$input);
+  let results = (outs BIR_Numeric:$result);
+  let assemblyFormat = "`(` $input `)` attr-dict";
+}
+
 def BIR_BitReverse : BIR_Op<"bitreverse", [
     NoMemoryEffect, SameOperandsAndResultType]> {
   let summary = "Reverse the order of the bits in each integer";

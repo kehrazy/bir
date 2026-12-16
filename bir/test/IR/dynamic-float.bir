@@ -26,3 +26,12 @@ q : vector<?xf?> = (a : vector<?xf?> / b : vector<?xf?> {dynamicRounding})
 
 // CHECK: fma(x : vector<8xf?>, y : vector<8xf?>, x : vector<8xf?>) : vector<8xf?> {dynamicRounding}
 fma(x : vector<8xf?>, y : vector<8xf?>, x : vector<8xf?>) : vector<8xf?> {dynamicRounding}
+
+// Negation preserves the payload and requires no knowledge of the sign
+// bit position. It can also negate a concrete NaN or signed zero.
+// GENERIC: "neg"(a) : (vector<?xf?>) -> vector<?xf?>
+// CHECK: neg(0x7FC00001 : f32)
+// CHECK: neg(-0.0 : f64)
+neg(a : vector<?xf?>)
+neg(0x7FC00001 : f32)
+neg(-0.0 : f64)

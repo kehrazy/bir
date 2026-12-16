@@ -638,10 +638,25 @@ def float_vector_expression(name, fields):
         op = op.replace("vfr", "vf")
     if op in ("vfadd", "vfsub", "vfmul", "vfdiv"):
         expr = f"b.{op.removeprefix('vf')}({lhs}, {rhs})"
-    elif op in ("vfmacc", "vfmadd"):
+    elif op in (
+        "vfmacc",
+        "vfnmacc",
+        "vfmsac",
+        "vfnmsac",
+        "vfmadd",
+        "vfnmadd",
+        "vfmsub",
+        "vfnmsub",
+    ):
+        # The destination supplies either the addend or a factor. Apply
+        # signs before the single rounding, including under directed modes.
         factor, addend = lhs, "vectorRead(rd)"
-        if op == "vfmadd":
+        if op.endswith(("add", "sub")):
             factor, addend = addend, factor
+        if op.startswith("vfn"):
+            rhs = f"b.neg({rhs})"
+        if op.startswith("vfn") != op.endswith(("sac", "sub")):
+            addend = f"b.neg({addend})"
         expr = f"b.fma({rhs}, {factor}, {addend})"
     else:
         return None
