@@ -61,34 +61,6 @@ static SourceMgr::DiagKind getDiagKind(DiagnosticSeverity severity) {
   llvm_unreachable("unknown diagnostic severity");
 }
 
-/// An architecture provides types only for its own inputs. Keep the explicit
-/// types when the buffer also contains inputs outside that scope.
-static bool needsInputTypes(Block &block, const ParserConfig &config) {
-  if (!config.hasInputResolver())
-    return true;
-  for (Instruction &op : block) {
-    for (Value operand : op.getOperands())
-      if (!operand.getOwner() && !config.lookupInput(operand.getName()))
-        return true;
-    for (Region &region : op.getRegions())
-      for (Block &nested : region)
-        if (needsInputTypes(nested, config))
-          return true;
-  }
-  return false;
-}
-
-static void printBlock(Block &block, raw_ostream &os, bool generic,
-                       const ParserConfig &config,
-                       FallbackAsmResourceMap &resources) {
-  OpPrintingFlags flags;
-  flags.assumeVerified()
-      .printGenericOpForm(generic)
-      .enableDebugInfo()
-      .printInputTypes(!generic && needsInputTypes(block, config));
-  AsmState(&block, flags, &resources).print(os);
-}
-
 static cl::list<BirOptPass> &getPassPipeline() {
   static cl::list<BirOptPass> passes(cl::desc("Passes to run"));
   return passes;
@@ -171,30 +143,10 @@ LogicalResult bir::BirOptMain(int argc, char **argv, StringRef toolName,
     if (failed(parsed))
       return failure();
     if (!verifyRoundtrip) {
-      printBlock(block, os, printGeneric, config, resources);
+      printAssembly(block, os, printGeneric, config, resources);
       return success();
     }
-
-    std::string text;
-    llvm::raw_string_ostream printed(text);
-    printBlock(block, printed, printGeneric, config, resources);
-    BIRContext freshContext;
-    FallbackAsmResourceMap freshResources;
-    ParserConfig freshConfig(&freshContext, registry, &freshResources);
-    freshConfig.allowUnregisteredDialects(allowUnregistered);
-    Block copy;
-    if (failed(parseSourceString(text, &copy, freshConfig, "<roundtrip>")))
-      return emitError(loc, "failed to parse printed assembly:\n") << text;
-    std::string before, after;
-    llvm::raw_string_ostream original(before), reparsed(after);
-    printBlock(block, original, true, config, resources);
-    printBlock(copy, reparsed, true, freshConfig, freshResources);
-    if (before != after)
-      return emitError(loc, "round-trip changed the IR\nbefore:\n")
-             << before << "after:\n"
-             << after;
-    os << text;
-    return success();
+    return verifyAssemblyRoundtrip(block, os, printGeneric, config, resources);
   };
 
   if (failed(mlir::splitAndProcessBuffer(std::move(input), processBuffer,

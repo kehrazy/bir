@@ -2000,3 +2000,62 @@ LogicalResult bir::parseSourceString(llvm::StringRef sourceStr, Block *block,
   sourceMgr.AddNewSourceBuffer(std::move(memBuffer), SMLoc());
   return parseSourceFile(sourceMgr, block, config);
 }
+
+/// An architecture provides types only for its own inputs. Keep the explicit
+/// types when the buffer also contains inputs outside that scope.
+static bool needsInputTypes(Block &block, const ParserConfig &config) {
+  if (!config.hasInputResolver())
+    return true;
+  for (Instruction &op : block) {
+    for (Value operand : op.getOperands())
+      if (!operand.getOwner() && !config.lookupInput(operand.getName()))
+        return true;
+    for (Region &region : op.getRegions())
+      for (Block &nested : region)
+        if (needsInputTypes(nested, config))
+          return true;
+  }
+  return false;
+}
+
+void bir::printAssembly(Block &block, raw_ostream &os, bool generic,
+                        const ParserConfig &config,
+                        FallbackAsmResourceMap &resources) {
+  OpPrintingFlags flags;
+  flags.assumeVerified()
+      .printGenericOpForm(generic)
+      .enableDebugInfo()
+      .printInputTypes(!generic && needsInputTypes(block, config));
+  AsmState(&block, flags, &resources).print(os);
+}
+
+LogicalResult bir::verifyAssemblyRoundtrip(Block &block, raw_ostream &os,
+                                           bool generic,
+                                           const ParserConfig &config,
+                                           FallbackAsmResourceMap &resources) {
+  Location loc = UnknownLoc::get(config.getContext());
+  DialectRegistry emptyRegistry;
+  std::string text;
+  llvm::raw_string_ostream printed(text);
+  printAssembly(block, printed, generic, config, resources);
+  BIRContext freshContext;
+  FallbackAsmResourceMap freshResources;
+  ParserConfig freshConfig(&freshContext,
+                           config.getRegistry() ? *config.getRegistry()
+                                                : emptyRegistry,
+                           &freshResources);
+  freshConfig.allowUnregisteredDialects(config.allowsUnregisteredDialects());
+  Block copy;
+  if (failed(parseSourceString(text, &copy, freshConfig, "<roundtrip>")))
+    return emitError(loc, "failed to parse printed assembly:\n") << text;
+  std::string before, after;
+  llvm::raw_string_ostream original(before), reparsed(after);
+  printAssembly(block, original, true, config, resources);
+  printAssembly(copy, reparsed, true, freshConfig, freshResources);
+  if (before != after)
+    return emitError(loc, "round-trip changed the IR\nbefore:\n")
+           << before << "after:\n"
+           << after;
+  os << text;
+  return success();
+}

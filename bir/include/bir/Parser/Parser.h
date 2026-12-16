@@ -24,6 +24,18 @@ LogicalResult parseSourceString(StringRef source, Block *block,
                                 const ParserConfig &config,
                                 StringRef sourceName = "<string>");
 
+/// Print assembly that can be parsed with this configuration. Include input
+/// types whenever the architecture cannot supply them all.
+void printAssembly(Block &block, raw_ostream &os, bool generic,
+                   const ParserConfig &config,
+                   FallbackAsmResourceMap &resources);
+
+/// Reparse in a fresh context and compare generic assembly, including types,
+/// locations and resources. Only write the requested spelling on success.
+LogicalResult verifyAssemblyRoundtrip(Block &block, raw_ostream &os,
+                                      bool generic, const ParserConfig &config,
+                                      FallbackAsmResourceMap &resources);
+
 /// Parse one complete type or return a null type after emitting a diagnostic.
 Type parseType(StringRef text, const ParserConfig &config);
 
