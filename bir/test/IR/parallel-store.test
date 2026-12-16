@@ -1,0 +1,17 @@
+//# file: parallel-store.bir
+// The second destination uses the original value of the first.
+// CHECK: parallel_store(rax, [load(rax)] : i64) = (load(rbx), load(rcx))
+parallel_store(rax, [load(rax)] : i64) = (load(rbx), load(rcx))
+
+// Source and destination types match pairwise.
+// CHECK: parallel_store(eax, al) = (load(ecx), load(cl))
+parallel_store(eax, al) = (load(ecx), load(cl))
+
+---
+output = opt("--arch=x86", "--mode=long64", "--verify-roundtrip", "parallel-store.bir")
+filecheck(output, "parallel-store.bir")
+output = opt(
+    "--arch=x86", "--mode=long64", "--bir-print-op-generic", "parallel-store.bir"
+)
+output = opt("--arch=x86", "--mode=long64", stdin=output)
+filecheck(output, "parallel-store.bir")

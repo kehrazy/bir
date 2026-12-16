@@ -6,11 +6,12 @@
 import builtins
 import os
 import sys
+from functools import partial
 import tempfile
 from pathlib import Path
 
 import bir
-from bir.testing import compile, lift, parse
+from bir.testing import compile, lift, parse, tools
 
 
 def unpack(test):
@@ -61,6 +62,12 @@ def run(test):
                     "compile": compile,
                     "lift": lift,
                     "parse": parse,
+                    "inputs": test.parent / "Inputs",
+                    "bir_lift": tools.bir_lift,
+                    "opt": tools.opt,
+                    "tblgen": tools.tblgen,
+                    "filecheck": tools.filecheck,
+                    "snapshot": partial(tools.snapshot, test),
                 },
             )
         finally:

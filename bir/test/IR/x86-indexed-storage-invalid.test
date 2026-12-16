@@ -1,0 +1,32 @@
+//# file: x86-indexed-storage-invalid.bir
+// expected-error @+1 {{'x86.pmc' op expected a reference to i64}}
+x86.pmc(load(ecx)) : ref<i16>
+
+// -----
+
+// expected-error @+1 {{'x86.processor_register' op expected a reference to i64}}
+x86.processor_register(load(ecx)) : ref<f64>
+
+// -----
+
+// expected-error @+1 {{'x86.pmc' op operand #0 must be 32-bit string, but got 'i64'}}
+x86.pmc(load(rcx)) : ref<i64>
+
+// -----
+
+// expected-error @+1 {{'x86.msr' op expected a reference to i64}}
+x86.msr(load(ecx)) : ref<i32>
+
+// -----
+
+// expected-error @+1 {{'x86.user_msr' op operand #0 must be 64-bit string, but got 'i32'}}
+x86.user_msr(load(ecx)) : ref<i64>
+
+---
+opt(
+    "--arch=x86",
+    "--mode=long64",
+    "--split-input-file",
+    "--verify-diagnostics",
+    "x86-indexed-storage-invalid.bir",
+)

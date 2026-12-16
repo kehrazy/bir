@@ -1,0 +1,106 @@
+//# file: scf.bir
+// CHECK: scf.if (eax == 0) {
+// CHECK-NEXT: eax = ebx
+// CHECK-NEXT: } else {
+// CHECK-NEXT: eax = eax + 4
+// CHECK-NEXT: }
+// GENERIC: "scf.if"("eq"
+// GENERIC: "store"(eax, ebx)
+// GENERIC-NEXT: "scf.yield"() : () -> ()
+// GENERIC-NEXT: }, {
+// GENERIC-NEXT: "store"
+// GENERIC-NEXT: "scf.yield"() : () -> ()
+scf.if (eax == 0) {
+  eax = ebx
+} else {
+  eax = eax + 4
+}
+
+// CHECK: eax = scf.if (ecx == 0) -> i32 {
+// CHECK-NEXT: yield eax
+// CHECK-NEXT: } else {
+// CHECK-NEXT: yield ebx
+// CHECK-NEXT: }
+// GENERIC: "store"(eax, "scf.if"
+// GENERIC: "scf.yield"(eax) : (i32) -> ()
+// GENERIC: "scf.yield"(ebx) : (i32) -> ()
+eax = scf.if (ecx == 0) -> i32 {
+  yield eax
+} else {
+  yield ebx
+}
+
+// CHECK: scf.execute_region {
+// CHECK-NEXT: if (ecx == 0) {
+// CHECK-NEXT: return
+// CHECK-NEXT: }
+// CHECK-NEXT: nop
+// CHECK-NEXT: yield loc(bytes<0x40, 4>)
+// CHECK-NEXT: }
+scf.execute_region {
+  if (ecx == 0) { return }
+  nop
+  yield loc(bytes<0x40, 4>)
+}
+
+// CHECK: scf.while {
+// CHECK-NEXT: condition(0 : i64 u< load(rcx))
+// CHECK-NEXT: } do {
+// CHECK-NEXT: rcx = load(rcx) - 1
+// CHECK-NEXT: }
+// GENERIC: "scf.while"() ({
+// GENERIC-NEXT: "scf.condition"("ult"
+// GENERIC-NEXT: }, {
+// GENERIC-NEXT: "store"(rcx
+// GENERIC-NEXT: "scf.yield"() : () -> ()
+scf.while {
+  condition(0 : i64 u< load(rcx))
+} do {
+  rcx = load(rcx) - 1
+}
+
+// CHECK: scf.while {
+// CHECK-NEXT: condition(0 : i1)
+// CHECK-NEXT: } do {
+// CHECK-NEXT: } {test}
+scf.while { condition(0 : i1) } do {} {test}
+
+// CHECK: scf.index_switch(eax)
+// CHECK-NEXT: case 2 {
+// CHECK-NEXT: ebx = ecx
+// CHECK: case 4 {
+// CHECK-NEXT: nop
+// CHECK: default {
+// CHECK-NEXT: trap 6 : i8
+// GENERIC: "scf.index_switch"(eax)
+// GENERIC-NEXT: "trap"
+// GENERIC: {cases = array<i64: 2, 4>}
+scf.index_switch(eax)
+case 2 { ebx = ecx }
+case 4 { nop }
+default { trap 6 : i8 }
+
+// CHECK: scf.index_switch(al) -> i32
+// CHECK-NEXT: case -1 {
+// CHECK-NEXT: yield eax
+// CHECK: default {
+// CHECK-NEXT: yield ebx
+ecx = scf.index_switch(al) -> i32
+case -1 { yield eax }
+default { yield ebx }
+
+// CHECK: scf.index_switch(rax)
+// CHECK-NEXT: default {
+scf.index_switch(rax) default {}
+
+---
+output = opt("--arch=x86", "--mode=long64", "--verify-roundtrip", "scf.bir")
+filecheck(output, "scf.bir")
+output = opt(
+    "--arch=x86",
+    "--mode=long64",
+    "--verify-roundtrip",
+    "--bir-print-op-generic",
+    "scf.bir",
+)
+filecheck(output, "scf.bir", "--check-prefix=GENERIC")

@@ -1,0 +1,46 @@
+//# file: invalid-types.bir
+// expected-error @+1 {{expected a signless integer type}}
+test.format_types a : si16 to i32
+
+// -----
+
+// expected-error @+1 {{expected a signless integer type}}
+test.format_types a : ui16 to i32
+
+// -----
+
+// expected-error @+1 {{expected a positive bit width}}
+test.format_types a : i0 to i32
+
+// -----
+
+// expected-error @+1 {{expected '<'}}
+test.format_types a : vector 4xi8 to i32
+
+// -----
+
+// expected-error @+1 {{expected type}}
+test.format_types a : vector<4x> to i32
+
+// -----
+
+// expected-error @+1 {{expected '>'}}
+test.format_types a : vector<1xi32 to i32
+
+// -----
+
+// expected-error @+1 {{invalid dimension}}
+test.format_types a : vector<18446744073709551615xi32> to i32
+
+// -----
+
+// expected-error @+1 {{invalid dimension}}
+test.format_dimension_list 3x18446744073709551615
+
+// -----
+
+// expected-error @+1 {{expected dimension}}
+test.format_dimension_list 3xfoo
+
+---
+opt("--split-input-file", "--verify-diagnostics", "invalid-types.bir")

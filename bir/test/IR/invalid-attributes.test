@@ -1,0 +1,130 @@
+//# file: invalid-attributes.bir
+// expected-error @+1 {{unknown attribute '#test.no_such_attr'}}
+nop {x = #test.no_such_attr<4>}
+
+// -----
+
+// expected-error @+1 {{unknown type '!test.no_such_type'}}
+nop {x = !test.no_such_type<4>}
+
+// -----
+
+// expected-error @+1 {{unbalanced '(' character in pretty dialect name}}
+nop {x = !test.width<32(>}
+
+// -----
+
+// expected-error @+1 {{unbalanced '[' character in pretty dialect name}}
+nop {x = #test.enum<Case0[>]}>
+
+// -----
+
+// expected-error @+1 {{unexpected token in dialect attribute}}
+nop {x = #test<enum<Case0>more>}
+
+// -----
+
+// expected-error @+1 {{unexpected token in dialect type}}
+nop {x = !test<width<32>more>}
+
+// -----
+
+// expected-error @+1 {{hexadecimal float literal should not have a leading minus}}
+nop {x = -0xFF : f32}
+
+// -----
+
+// expected-error @+1 {{hexadecimal float constant out of range for type}}
+nop {x = 0x10000 : f16}
+
+// -----
+
+// expected-error @+1 {{@ identifier expected to start with letter or '_'}}
+nop {x = @}
+
+// -----
+
+// expected-error @+1 {{expected three consecutive dots for an ellipsis}}
+nop {x = ..}
+
+// -----
+
+// expected-error @+1 {{expected attribute value}}
+nop {x = ...}
+
+// -----
+
+// expected-error @+1 {{unknown escape in string literal}}
+nop {x = "a\q"}
+
+// -----
+
+// expected-error @+2 {{expected a single character}}
+// expected-error @+1 {{failed to parse TestAttrWithCharParam parameter 'value'}}
+nop {arg = #test.attr_with_char_param<"ab">}
+
+// -----
+
+// expected-error @+2 {{expected valid keyword or string}}
+// expected-error @+1 {{failed to parse TestAttrWithCharParam parameter 'value'}}
+nop {arg = #test.attr_with_char_param<5>}
+
+// -----
+
+// expected-error @+2 {{expected a single character}}
+// expected-error @+1 {{failed to parse TestAttrWithOptionalChar parameter 'value'}}
+nop {arg = #test.attr_with_optional_char<abc>}
+
+// -----
+
+// expected-error @+2 {{integer value too large}}
+// expected-error @+1 {{failed to parse TestAttrWithOptionalUInt8 parameter 'value'}}
+nop {arg = #test.attr_with_optional_uint8<256>}
+
+// -----
+
+// expected-error @+1 {{expected '>'}}
+nop {arg = #test.attr_with_optional_enum<"oops">}
+
+// -----
+
+// expected-error @+1 {{expected 'i32' or 'i64'}}
+nop {a = array<i8: 1>}
+
+// -----
+
+// expected-error @+1 {{expected a signed 64-bit integer}}
+nop {a = array<i64: ->}
+
+// -----
+
+// expected-error @+1 {{expected a signed 64-bit integer}}
+nop {a = array<i64: 0x8000000000000000>}
+
+// -----
+
+// expected-error @+1 {{expected a signed 32-bit integer}}
+nop {a = array<i32: -2147483649>}
+
+// -----
+
+// expected-error @+1 {{expected numeric literal}}
+nop {a = -true}
+
+// -----
+
+// expected-error @+1 {{expected valid attribute name}}
+nop {"" = 1 : i8}
+
+// -----
+
+// expected-error @+1 {{expected attribute name}}
+nop {17}
+
+// -----
+
+// expected-error @+1 {{integer width exceeds 16777215 bits}}
+nop {foo = i16777216}
+
+---
+opt("--split-input-file", "--verify-diagnostics", "invalid-attributes.bir")

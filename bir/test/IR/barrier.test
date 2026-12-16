@@ -1,0 +1,12 @@
+//# file: barrier.bir
+// The spin hint preserves state. The barrier orders memory.
+nop {spin}
+barrier {loads, stores}
+
+// -----
+
+// expected-error @+1 {{expected an ordering scope}}
+barrier
+
+---
+opt("--split-input-file", "--verify-roundtrip", "--verify-diagnostics", "barrier.bir")

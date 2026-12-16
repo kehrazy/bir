@@ -1,0 +1,56 @@
+//# file: riscv-options.bir
+// EXPERIMENTAL: error: invalid RISC-V ISA 'rv64i_zilx0p1': requires '--riscv-experimental-extensions'
+// VERSION: error: invalid RISC-V ISA 'rv64i_zilx': experimental extension requires explicit version
+// E: error: unknown input 'a6'
+
+// Both spellings refer to the same input. The frame pointer aliases s0.
+// ABI: sp = s0 + 1
+// ABI-NEXT: a6 = a0 + ra
+// NUMERIC: x2 = x8 + 1
+// NUMERIC-NEXT: x16 = x10 + x1
+x2 = fp + 1
+a6 = x10 + ra
+
+---
+output = opt(
+    "--arch=riscv",
+    "--riscv-isa=rv64imc",
+    "--riscv-abi-names",
+    "--verify-roundtrip",
+    "riscv-options.bir",
+)
+filecheck(output, "riscv-options.bir", "--check-prefix=ABI")
+output = opt(
+    "--arch=riscv",
+    "--riscv-isa=rv64i_zilx0p1",
+    "--riscv-experimental-extensions",
+    "--verify-roundtrip",
+    "riscv-options.bir",
+)
+filecheck(output, "riscv-options.bir", "--check-prefix=NUMERIC")
+output = opt(
+    "--arch=riscv",
+    "--riscv-isa=rv64i_zilx0p1",
+    "riscv-options.bir",
+    fail=True,
+    merge=True,
+)
+filecheck(output, "riscv-options.bir", "--check-prefix=EXPERIMENTAL")
+output = opt(
+    "--arch=riscv",
+    "--riscv-isa=rv64i_zilx",
+    "--riscv-experimental-extensions",
+    "riscv-options.bir",
+    fail=True,
+    merge=True,
+)
+filecheck(output, "riscv-options.bir", "--check-prefix=VERSION")
+output = opt(
+    "--arch=riscv",
+    "--riscv-isa=rv32e",
+    "--riscv-abi-names",
+    "riscv-options.bir",
+    fail=True,
+    merge=True,
+)
+filecheck(output, "riscv-options.bir", "--check-prefix=E")

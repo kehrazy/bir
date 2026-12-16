@@ -1,0 +1,9 @@
+//# file: riscv-isa-invalid.td
+include "mlir/IR/EnumAttr.td"
+
+// CHECK: error: expected a RISCVExtension
+def Extension : I32Enum<"Extension", "invalid ISA", [I32EnumCase<"I", 0>]>;
+
+---
+generated = tblgen("-gen-riscv-isa", "riscv-isa-invalid.td", fail=True, merge=True)
+filecheck(generated, "riscv-isa-invalid.td")

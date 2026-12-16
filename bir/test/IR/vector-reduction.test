@@ -1,0 +1,20 @@
+//# file: vector-reduction.bir
+// CHECK: vector.reduction<minui>(words : vector<8xi16>) : i16
+// GENERIC: "vector.reduction"(words) {kind = #vector.kind<minui>} : (vector<8xi16>) -> i16
+vector.reduction<minui>(words : vector<8xi16>) : i16
+
+// CHECK: vector.reduction<add>(lanes : vector<4xf32>, seed) : f32
+// GENERIC: "vector.reduction"(lanes, seed) {kind = #vector.kind<add>} : (vector<4xf32>, f32) -> f32
+vector.reduction<add>(lanes : vector<4xf32>, seed) : f32
+
+// CHECK: vector.reduction<xor>(bits : vector<8xi1>) : i1
+vector.reduction<xor>(bits : vector<8xi1>) : i1
+
+// CHECK: vector.reduction<minimumf>(floats : vector<2xf64>) : f64
+vector.reduction<minimumf>(floats : vector<2xf64>) : f64
+
+---
+output = opt("--verify-roundtrip", "vector-reduction.bir")
+filecheck(output, "vector-reduction.bir")
+output = opt("--bir-print-op-generic", "--verify-roundtrip", "vector-reduction.bir")
+filecheck(output, "vector-reduction.bir", "--check-prefix=GENERIC")

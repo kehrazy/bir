@@ -1,0 +1,11 @@
+//# file: saturation-invalid.bir
+// expected-error @+1 {{expected at most one saturation mode}}
+"sub"(a, b) {ssat, usat} : (i16, i16) -> i16
+
+// -----
+
+// expected-error @+1 {{saturation requires integer operands}}
+"add"(x, y) {ssat} : (vector<?xf32>, vector<?xf32>) -> vector<?xf32>
+
+---
+opt("--split-input-file", "--verify-diagnostics", "saturation-invalid.bir")

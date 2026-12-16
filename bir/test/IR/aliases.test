@@ -1,0 +1,45 @@
+//# file: aliases.bir
+!byte = i8
+!word = !test<width<32>>
+!alias = !word
+#layout = #test<layout<name = "a>]", offset = 2>>
+#tag = #layout
+
+// CHECK: test.format_types r {tag = #test.layout<name = "a>]", offset = 2>} : i8 to !test.width<32>
+test.format_types r {tag = #tag} : !byte to !alias
+
+// CHECK: test.regions {
+// CHECK:   nop {layout = #test.layout<name = "a>]", offset = 2>}
+// CHECK:   test.format_types s : vector<2xi8> to !test.width<32>
+test.regions {
+  nop {layout = #layout}
+  test.format_types s : vector<2x!byte> to !word
+}
+
+// CHECK: nop loc(bytes<0x40, 4>)
+nop loc(#later)
+// CHECK: nop loc(bytes<0x40, 4>)
+"nop"() : () -> () loc(#later)
+#later = loc(bytes<0x40, 4>)
+// CHECK: nop loc(bytes<0x40, 4>)
+nop loc(#later)
+
+!signature = (i16) -> ((i8) -> i32)
+// CHECK: test.format_functional_type(x) : (i16) -> ((i8) -> i32)
+test.format_functional_type(x) : !signature
+
+!void = () -> ()
+// CHECK: nop
+"nop"() : !void
+
+// CHECK: test.format_types a : i8 to i32
+test.format_types a : i8 to i32
+#ref = loc(bytes<0x40, 4>)
+// CHECK: test.attr_with_loc("x" loc(bytes<0x40, 4>))
+test.attr_with_loc("x" loc(#ref))
+// CHECK: test.attr_with_loc("y" loc(bytes<0x80, 8>))
+test.attr_with_loc("y" loc(bytes<0x80, 8>))
+
+---
+output = opt("--verify-roundtrip", "aliases.bir")
+filecheck(output, "aliases.bir")

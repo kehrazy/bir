@@ -1,0 +1,12 @@
+//# file: op-format-invalid.td
+include "bir/IR/OpBase.td"
+
+// CHECK: error: operand 'value' is already bound
+def Test_Duplicate : BIR_Op<"duplicate"> {
+  let arguments = (ins AnyValue:$value);
+  let assemblyFormat = "$value `,` $value attr-dict";
+}
+
+---
+generated = tblgen("-gen-op-defs", "op-format-invalid.td", fail=True, merge=True)
+filecheck(generated, "op-format-invalid.td")

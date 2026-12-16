@@ -1,0 +1,74 @@
+//# file: riscv-extensions.bir
+// IMPLIED: 'f' and 'zfinx' extensions are incompatible
+// OVERLAP: 'zcd' and 'zcmp' use overlapping encodings
+// XLEN: 'zcf' requires RV32
+// VLEN: a minimum vector length requires a vector extension
+
+// RV32: "add"{{.*}}(i32, i32) -> i32
+// RV64: "add"{{.*}}(i64, i64) -> i64
+// CHECK: x2 = x1 + 1
+x2 = x1 + 1
+
+---
+output = opt(
+    "--arch=riscv",
+    "--riscv-isa=RV32E2p0_M2p0_C2p0",
+    "--bir-print-op-generic",
+    "--verify-roundtrip",
+    "riscv-extensions.bir",
+)
+filecheck(output, "riscv-extensions.bir", "--check-prefix=RV32")
+output = opt(
+    "--arch=riscv",
+    "--riscv-isa=rv64gc",
+    "--bir-print-op-generic",
+    "--verify-roundtrip",
+    "riscv-extensions.bir",
+)
+filecheck(output, "riscv-extensions.bir", "--check-prefix=RV64")
+output = opt(
+    "--arch=riscv",
+    "--riscv-isa=rv64i_zve32x1p0_zvl128b1p0",
+    "--verify-roundtrip",
+    "riscv-extensions.bir",
+)
+filecheck(output, "riscv-extensions.bir")
+output = opt(
+    "--arch=riscv",
+    "--riscv-isa=rv32if_zce",
+    "--verify-roundtrip",
+    "riscv-extensions.bir",
+)
+filecheck(output, "riscv-extensions.bir")
+output = opt(
+    "--arch=riscv",
+    "--riscv-isa=rv64i_zve32f_zfinx",
+    "riscv-extensions.bir",
+    fail=True,
+    merge=True,
+)
+filecheck(output, "riscv-extensions.bir", "--check-prefix=IMPLIED")
+output = opt(
+    "--arch=riscv",
+    "--riscv-isa=rv64gc_zcmp",
+    "riscv-extensions.bir",
+    fail=True,
+    merge=True,
+)
+filecheck(output, "riscv-extensions.bir", "--check-prefix=OVERLAP")
+output = opt(
+    "--arch=riscv",
+    "--riscv-isa=rv64i_zcf",
+    "riscv-extensions.bir",
+    fail=True,
+    merge=True,
+)
+filecheck(output, "riscv-extensions.bir", "--check-prefix=XLEN")
+output = opt(
+    "--arch=riscv",
+    "--riscv-isa=rv32i_zvl64b",
+    "riscv-extensions.bir",
+    fail=True,
+    merge=True,
+)
+filecheck(output, "riscv-extensions.bir", "--check-prefix=VLEN")

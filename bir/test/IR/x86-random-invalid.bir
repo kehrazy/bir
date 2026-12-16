@@ -1,9 +1,0 @@
-// RUN: bir-opt --arch=x86 --mode=long64 --verify-diagnostics --split-input-file %s
-
-// expected-error @+1 {{'x86.rdrand' op result #0 must be 16-, 32- or 64-bit integer, but got 'i8'}}
-al = x86.rdrand : i8#0
-
-// -----
-
-// expected-error @+1 {{'x86.rdseed' op result #1 must be 1-bit string, but got 'i32'}}
-"x86.rdseed"() : () -> (i64, i32)

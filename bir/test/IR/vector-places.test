@@ -1,0 +1,18 @@
+//# file: vector-places.bir
+// A predicate applies once per record, even for a two-field transfer.
+// CHECK: items : vector<?x2xi32> = load([base : i64, stride : i64] : vector<?x2xi32>) {mask = "active" : vector<?xi1>}
+// TREE: "store"(items, "load"("deref"(base, stride) : (i64, i64) -> ref<vector<?x2xi32>>)
+// TREE-SAME: {mask = "active" : vector<?xi1>}
+items : vector<?x2xi32> = load([base : i64, stride : i64] : vector<?x2xi32>) {mask = "active" : vector<?xi1>}
+
+// An address vector selects one record per lane. The address and element
+// widths are independent.
+// CHECK: [addresses : vector<?xi64>] : vector<?x2xi32> = load(items : vector<?x2xi32>)
+// TREE: "store"("deref"(addresses) : (vector<?xi64>) -> ref<vector<?x2xi32>>, "load"(items)
+[addresses : vector<?xi64>] : vector<?x2xi32> = load(items)
+
+---
+output = opt("--verify-roundtrip", "vector-places.bir")
+filecheck(output, "vector-places.bir")
+output = opt("--bir-print-op-generic", "--verify-roundtrip", "vector-places.bir")
+filecheck(output, "vector-places.bir", "--check-prefix=TREE")

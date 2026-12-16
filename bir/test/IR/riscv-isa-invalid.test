@@ -1,0 +1,63 @@
+//# file: riscv-isa-invalid.bir
+// PREFIX: error: invalid RISC-V ISA 'rv128i': expected 'rv32' or 'rv64'
+// BASE: error: invalid RISC-V ISA 'rv32m': expected base 'i', 'e' or 'g'
+// SECOND: base 'e' must appear only at the start
+// VERSION: malformed version for extension 'i'
+// DUP: duplicate extension 'm'
+// EMPTY: expected extension after '_'
+// ORDER: single-letter extension 'm' follows a multi-letter extension
+// UNKNOWN: unknown extension 'zunknown'
+
+---
+output = opt(
+    "--arch=riscv", "--riscv-isa=rv128i", "riscv-isa-invalid.bir", fail=True, merge=True
+)
+filecheck(output, "riscv-isa-invalid.bir", "--check-prefix=PREFIX")
+output = opt(
+    "--arch=riscv", "--riscv-isa=rv32m", "riscv-isa-invalid.bir", fail=True, merge=True
+)
+filecheck(output, "riscv-isa-invalid.bir", "--check-prefix=BASE")
+output = opt(
+    "--arch=riscv", "--riscv-isa=rv64ie", "riscv-isa-invalid.bir", fail=True, merge=True
+)
+filecheck(output, "riscv-isa-invalid.bir", "--check-prefix=SECOND")
+output = opt(
+    "--arch=riscv",
+    "--riscv-isa=rv64i2p",
+    "riscv-isa-invalid.bir",
+    fail=True,
+    merge=True,
+)
+filecheck(output, "riscv-isa-invalid.bir", "--check-prefix=VERSION")
+output = opt(
+    "--arch=riscv",
+    "--riscv-isa=rv64im_m",
+    "riscv-isa-invalid.bir",
+    fail=True,
+    merge=True,
+)
+filecheck(output, "riscv-isa-invalid.bir", "--check-prefix=DUP")
+output = opt(
+    "--arch=riscv",
+    "--riscv-isa=rv32i__zicsr",
+    "riscv-isa-invalid.bir",
+    fail=True,
+    merge=True,
+)
+filecheck(output, "riscv-isa-invalid.bir", "--check-prefix=EMPTY")
+output = opt(
+    "--arch=riscv",
+    "--riscv-isa=rv32i_zicsr_m",
+    "riscv-isa-invalid.bir",
+    fail=True,
+    merge=True,
+)
+filecheck(output, "riscv-isa-invalid.bir", "--check-prefix=ORDER")
+output = opt(
+    "--arch=riscv",
+    "--riscv-isa=rv64i_zunknown",
+    "riscv-isa-invalid.bir",
+    fail=True,
+    merge=True,
+)
+filecheck(output, "riscv-isa-invalid.bir", "--check-prefix=UNKNOWN")

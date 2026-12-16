@@ -1,0 +1,31 @@
+//# file: dynamic-float-invalid.bir
+// expected-error @+1 {{expected wider floating-point elements}}
+extf(a : vector<?xf?>) : vector<?xf64>
+
+// -----
+
+// expected-error @+1 {{expected narrower floating-point elements}}
+truncf(b : vector<4xf32>) : vector<4xf?>
+
+// -----
+
+// expected-error @+1 {{saturation requires integer operands}}
+"add"(x, y) {usat} : (vector<?xf?>, vector<?xf?>) -> vector<?xf?>
+
+// -----
+
+// expected-error @+1 {{rounding requires floating-point operands}}
+"mul"(x, y) {dynamicRounding} : (vector<?x?>, vector<?x?>) -> vector<?x?>
+
+// -----
+
+// expected-error @+1 {{dynamic rounding excludes an explicit rounding mode}}
+sqrt(x : vector<?xf32>, 1 : i2) : vector<?xf32> {dynamicRounding}
+
+// -----
+
+// expected-error @+1 {{dynamic rounding excludes an explicit rounding mode}}
+fma(x : f64, y : f64, z : f64, 2 : i2) : f64 {dynamicRounding}
+
+---
+opt("--split-input-file", "--verify-diagnostics", "dynamic-float-invalid.bir")

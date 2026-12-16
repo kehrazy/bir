@@ -1,0 +1,41 @@
+//# file: architecture-options.bir
+// CHECK: --arch=<value>
+// CHECK-NEXT: =python
+// CHECK-NEXT: =riscv
+// CHECK-NEXT: =x86
+// CHECK: --riscv-isa=<string>
+// CHECK: --x86-microcode-update
+// CHECK: --x86-mode=<value>
+
+// MODE: error: --x86-mode requires --arch=x86
+// ISA: error: --riscv-isa requires --arch=riscv
+// INVALID: for the --x86-mode option: Cannot find option named 'bad'
+
+// PYTHON: a = b
+a = b
+
+---
+output = opt("--help")
+filecheck(output, "architecture-options.bir")
+output = opt(
+    "--arch=riscv",
+    "--x86-mode=long64",
+    "architecture-options.bir",
+    fail=True,
+    merge=True,
+)
+filecheck(output, "architecture-options.bir", "--check-prefix=MODE")
+output = opt(
+    "--riscv-isa=rv64imc",
+    "--arch=python",
+    "architecture-options.bir",
+    fail=True,
+    merge=True,
+)
+filecheck(output, "architecture-options.bir", "--check-prefix=ISA")
+output = opt(
+    "--arch=x86", "--x86-mode=bad", "architecture-options.bir", fail=True, merge=True
+)
+filecheck(output, "architecture-options.bir", "--check-prefix=INVALID")
+output = opt("--arch=python", "--verify-roundtrip", "architecture-options.bir")
+filecheck(output, "architecture-options.bir", "--check-prefix=PYTHON")

@@ -1,9 +1,0 @@
-// RUN: bir-opt --arch=x86 --mode=long64 --verify-diagnostics --split-input-file %s
-
-// expected-error @+1 {{'x86.port' op expected a reference to i8, i16 or i32}}
-x86.port(255 : i16) : ref<i64> = 0
-
-// -----
-
-// expected-error @+1 {{'x86.port' op expected a reference to i8, i16 or i32}}
-x86.port(load(dx)) : ref<f32>

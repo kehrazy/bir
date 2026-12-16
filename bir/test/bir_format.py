@@ -27,6 +27,12 @@ class BIRTest(lit.formats.ShTest):
         env["PATH"] = os.pathsep.join(
             [config.bir_tools_dir, config.llvm_tools_dir, os.environ["PATH"]]
         )
+        env["BIR_INCLUDE_DIR"] = os.path.join(config.bir_src_root, "include")
+        env["MLIR_INCLUDE_DIR"] = os.path.join(config.mlir_src_root, "include")
+        if "LLVM_PROFILE_FILE" in os.environ:
+            env["LLVM_PROFILE_FILE"] = os.environ["LLVM_PROFILE_FILE"]
+        if litConfig.params.get("bless") == "1":
+            env["BIR_BLESS"] = "1"
         cmd = [sys.executable, "-B", "-m", "bir.testing", test.getSourcePath()]
         try:
             out, err, status = lit.util.executeCommand(

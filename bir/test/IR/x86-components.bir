@@ -1,9 +1,0 @@
-// RUN: bir-opt --arch=x86 --mode=long64 --verify-roundtrip %s | FileCheck %s
-
-// A standard save can omit unchanged payloads.
-// CHECK: x86.save_components([rax] : i8, 3 : i64, 0 : i64) modified wide
-x86.save_components([rax] : i8, 3 : i64, 0 : i64) modified wide
-
-// A component to initialize need not have storage in a compact image.
-// CHECK: x86.restore_components([rax] : i8, 1 : i64, 2 : i64, -9223372036854775807 : i64)
-x86.restore_components([rax] : i8, 1 : i64, 2 : i64, -9223372036854775807 : i64)

@@ -1,0 +1,37 @@
+//# file: low-precision.bir
+// The largest positive encoding is finite in these formats.
+// CHECK: 6.0 : f4E2M1FN
+// CHECK-NEXT: 7.5 : f6E2M3FN
+// CHECK-NEXT: 28.0 : f6E3M2FN
+0x7 : f4E2M1FN
+0x1F : f6E2M3FN
+0x1F : f6E3M2FN
+
+// The same byte denotes the largest E4M3FN value and a quiet E5M2 NaN.
+// CHECK: 448.0 : f8E4M3FN
+// CHECK-NEXT: 0x7E : f8E5M2
+0x7E : f8E4M3FN
+0x7E : f8E5M2
+
+// E5M3FNU uses all eight bits for the magnitude and reserves 0xff for NaN.
+// CHECK: {{[0-9.]+}}E+5 : f8E5M3FNU
+// CHECK-NEXT: 0xFF : f8E5M3FNU
+0xFE : f8E5M3FNU
+0xFF : f8E5M3FNU
+
+// Check the packed bit width and that casts preserve the format.
+// CHECK: bitcast(a : vector<32xf4E2M1FN>) : i128
+// CHECK-NEXT: bitcast(b : vector<16xf6E2M3FN>) : i96
+// CHECK-NEXT: extf(c : vector<8xf8E5M2>) : vector<8xbf16>
+// CHECK-NEXT: truncf(d : f16) : f8E4M3FN
+bitcast(a : vector<32xf4E2M1FN>) : i128
+bitcast(b : vector<16xf6E2M3FN>) : i96
+extf(c : vector<8xf8E5M2>) : vector<8xbf16>
+truncf(d : f16) : f8E4M3FN
+
+---
+output = opt("--verify-roundtrip", "low-precision.bir")
+filecheck(output, "low-precision.bir")
+output = opt("--bir-print-op-generic", "--verify-roundtrip", "low-precision.bir")
+output = opt(stdin=output)
+filecheck(output, "low-precision.bir")

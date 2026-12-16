@@ -1,0 +1,21 @@
+//# file: custom-float-attr-roundtrip.bir
+// CHECK: attr = #test.custom_float<"float" : 2.000000e+00>
+nop {attr = #test.custom_float<"float" : 2.>}
+// CHECK: attr = #test.custom_float<"double" : 2.000000e+00>
+nop {attr = #test.custom_float<"double" : 2.>}
+// CHECK: attr = #test.custom_float<"fp80" : 2.000000e+00>
+nop {attr = #test.custom_float<"fp80" : 2.>}
+// CHECK: attr = #test.custom_float<"float" : 0x7FC00000>
+nop {attr = #test.custom_float<"float" : 0x7FC00000>}
+// CHECK: attr = #test.custom_float<"double" : 0x7FF0000001000000>
+nop {attr = #test.custom_float<"double" : 0x7FF0000001000000>}
+// CHECK: attr = #test.custom_float<"fp80" : 0x7FFFC000000000100000>
+nop {attr = #test.custom_float<"fp80" : 0x7FFFC000000000100000>}
+// CHECK: attr = #test.custom_float<"fp80" : 9.99999999999999999986E+308>
+nop {attr = #test.custom_float<"fp80" : 1.0E+309>}
+// CHECK: attr = #test.custom_float<"fp80" : 1.100000e+00>
+nop {attr = #test.custom_float<"fp80" : 1.1>}
+
+---
+output = opt("--verify-roundtrip", "custom-float-attr-roundtrip.bir")
+filecheck(output, "custom-float-attr-roundtrip.bir")

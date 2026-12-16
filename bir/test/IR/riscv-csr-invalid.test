@@ -1,0 +1,16 @@
+//# file: riscv-csr-invalid.bir
+// expected-error @+1 {{'riscv.csr' op expected a 12-bit CSR number stored as i16}}
+riscv.csr(4096 : i16) : ref<i64>
+
+// -----
+
+// expected-error @+1 {{'riscv.csr' op expected a reference to i32 or i64}}
+riscv.csr(1 : i16) : ref<i16>
+
+// -----
+
+// expected-error @+1 {{'riscv.csr_set' op expected the CSR, input and result to have the same width}}
+riscv.csr_set((riscv.csr(1 : i16) : ref<i64>), 2 : i32) : i32
+
+---
+opt("--verify-diagnostics", "--split-input-file", "riscv-csr-invalid.bir")

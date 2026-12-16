@@ -1,0 +1,129 @@
+//# file: format-regions.bir
+// CHECK: test.format_regions()
+test.format_regions()
+
+// CHECK: test.format_regions({
+// CHECK: }, {
+// CHECK:   nop
+test.format_regions({}, { nop })
+
+// CHECK: test.format_named_regions {
+// CHECK:   nop
+test.format_named_regions { nop }
+
+// CHECK: test.format_named_regions {
+// CHECK: } else {
+// CHECK:   nop
+// CHECK: }, {
+// CHECK: } attributes {test}
+test.format_named_regions {} else { nop }, {} attributes {test}
+
+// CHECK:      test.regions {
+// CHECK-NEXT: ^bb0:
+// CHECK-NEXT:   test.switch[^bb1, ^bb0, ^bb1]
+// CHECK-NEXT: ^bb1:
+// CHECK-NEXT:   test.br ^bb0
+test.regions {
+^entry:
+  test.switch [^exit, ^entry, ^exit]
+^exit:
+  test.br ^entry
+}
+
+// CHECK: ^bb0:
+// CHECK:   test.branches ^bb0[^bb0, ^bb0]
+test.regions {
+^loop:
+  test.branches ^loop [^loop, ^loop]
+}
+
+// CHECK: test.wrapping_region wraps "nop"() : () -> ()
+test.wrapping_region wraps "nop"() : () -> ()
+
+// CHECK: test.wrapping_region wraps "nop"() : () -> ()
+test.wrapping_region() ({ nop }) : () -> ()
+
+// CHECK: test.single_block {
+// CHECK-NEXT: }
+test.single_block {}
+
+// CHECK: test.single_block {
+// CHECK-NEXT:   nop
+// CHECK-NEXT: }
+test.single_block { nop }
+
+// CHECK: test.single_block {
+// CHECK-NEXT:   test.end {tag}
+// CHECK-NEXT: }
+test.single_block { test.end {tag} }
+
+// CHECK:      test.block_names {
+// CHECK-NEXT: ^foo0:
+// CHECK-NEXT:   test.br ^foo1
+// CHECK-NEXT: ^foo1:
+// CHECK-NEXT:   test.br ^foo0
+// CHECK-NEXT: }
+test.block_names {
+^entry:
+  test.br ^exit
+^exit:
+  test.br ^entry
+}
+
+// CHECK:      test.default_dialect {
+// CHECK-NEXT:   format_types a : i8 to i32
+// CHECK-NEXT: }
+// CHECK-NEXT: test.format_types a : i8 to i16
+test.default_dialect {
+  format_types a : i8 to i32
+}
+test.format_types a : i8 to i16
+
+// CHECK-LABEL: test.format_custom_directive_regions {
+// CHECK: }, {
+// CHECK:   nop
+// CHECK: }, {
+test.format_custom_directive_regions {}, { nop }, {}
+
+// CHECK-LABEL: test.format_optional_region attributes {absent}
+test.format_optional_region attributes {absent}
+
+// CHECK-LABEL: test.format_optional_region {
+// CHECK:   nop
+test.format_optional_region { nop }
+
+// CHECK-LABEL: test.format_variadic_region attributes {absent}
+test.format_variadic_region attributes {absent}
+
+// CHECK-LABEL: test.format_variadic_region {
+// CHECK: }, {
+// CHECK: } found_regions
+test.format_variadic_region { nop }, {} found_regions
+
+// The same sanitized spelling must be used for definitions and branches.
+// CHECK-LABEL: test.block_names {
+// CHECK-NEXT: ^_42_bad2F0:
+// CHECK-NEXT:   test.br ^_42_bad2F1
+// CHECK-NEXT: ^_42_bad2F1:
+// CHECK-NEXT:   test.br ^_42_bad2F0
+test.block_names {
+^entry:
+  test.br ^exit
+^exit:
+  test.br ^entry
+} prefix "42 bad/"
+
+// CHECK-LABEL: test.block_names {
+// CHECK-NEXT: ^foo_bar0:
+// CHECK-NEXT:   test.br ^foo_bar0
+test.block_names {
+^entry:
+  test.br ^entry
+} prefix "foo bar"
+
+---
+output = opt("--verify-roundtrip", "format-regions.bir")
+filecheck(output, "format-regions.bir")
+output = opt("--bir-print-op-generic", "format-regions.bir")
+output = opt(stdin=output)
+filecheck(output, "format-regions.bir")

@@ -1,0 +1,16 @@
+//# file: interface.td
+include "bir/IR/Interface.td"
+
+// CHECK-LABEL: namespace sample
+// CHECK-LABEL: class CostInterface : public
+// CHECK: unsigned getCost(unsigned count) const
+def Cost : ObjectInterface<"CostInterface"> {
+  let cppNamespace = "::sample";
+  let methods = [
+    InterfaceMethod<"", "unsigned", "getCost", (ins "unsigned":$count)>
+  ];
+}
+
+---
+generated = tblgen("-gen-object-interface-decls", "interface.td")
+filecheck(generated, "interface.td")

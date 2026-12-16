@@ -1,0 +1,26 @@
+//# file: vector-reduction-invalid.bir
+// expected-error @+1 {{expected a rank-one vector}}
+vector.reduction<add>(v : vector<2x4xi32>) : i32
+
+// -----
+
+// expected-error @+1 {{expected result type to match vector element type}}
+vector.reduction<mul>(v : vector<4xi16>) : i32
+
+// -----
+
+// expected-error @+1 {{expected integer elements for and}}
+vector.reduction<and>(v : vector<4xf32>) : f32
+
+// -----
+
+// expected-error @+1 {{expected floating-point elements for maxnumf}}
+vector.reduction<maxnumf>(v : vector<4xi32>) : i32
+
+// -----
+
+// expected-error @+1 {{expected result and accumulator types to match}}
+"vector.reduction"(v, seed) {kind = #vector.kind<add>} : (vector<2xi32>, i8) -> i32
+
+---
+opt("--split-input-file", "--verify-diagnostics", "vector-reduction-invalid.bir")

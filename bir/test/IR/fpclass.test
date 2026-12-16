@@ -1,0 +1,16 @@
+//# file: fpclass.bir
+// Mask 3 selects both kinds of NaN.
+// CHECK: is_fpclass(f : f32, 3 : i32) : i1
+// GENERIC: "is_fpclass"(f) {bit = 3 : i32} : (f32) -> i1
+y : i1 = is_fpclass(f : f32, 3 : i32) : i1
+
+// Mask 96 selects both signs of zero, independently for each lane.
+// CHECK: is_fpclass(v : vector<4xf64>, 96 : i32) : vector<4xi1>
+// GENERIC: "is_fpclass"(v) {bit = 96 : i32} : (vector<4xf64>) -> vector<4xi1>
+m : vector<4xi1> = is_fpclass(v : vector<4xf64>, 96 : i32) : vector<4xi1>
+
+---
+output = opt("--verify-roundtrip", "fpclass.bir")
+filecheck(output, "fpclass.bir")
+output = opt("--bir-print-op-generic", "--verify-roundtrip", "fpclass.bir")
+filecheck(output, "fpclass.bir", "--check-prefix=GENERIC")

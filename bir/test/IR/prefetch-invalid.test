@@ -1,0 +1,11 @@
+//# file: prefetch-invalid.bir
+// expected-error @+1 {{expected an i32 locality hint between 0 and 3}}
+prefetch([p : i64] : i8), read, locality<4>, data
+
+// -----
+
+// expected-error @+1 {{expected one integer byte offset per mask bit}}
+prefetch([p : i64] : f32, idx : vector<2xi32>, mask : vector<4xi1>), write, locality<1>, data
+
+---
+opt("--split-input-file", "--verify-diagnostics", "prefetch-invalid.bir")

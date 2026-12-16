@@ -1,0 +1,64 @@
+//# file: format-types.bir
+// CHECK: test.format_types a {tag = "hi"} : i8 to i32
+// GENERIC: "test.format_types"(a) {tag = "hi"} : (i8) -> i32
+test.format_types a {tag = "hi"} : i8 to i32
+
+// CHECK: test.format_types test.format_types b : i32 to i16 : i16 to i32
+test.format_types test.format_types b : i32 to i16 : i16 to i32
+
+// CHECK: test.format_functional_type(x, y) : (i16, i64) -> (i32, i16)
+// GENERIC: "test.format_functional_type"(x, y) : (i16, i64) -> (i32, i16)
+test.format_functional_type(x, y) : (i16, i64) -> (i32, i16)
+
+// CHECK: test.format_functional_type() : () -> ()
+test.format_functional_type() : () -> ()
+
+// CHECK: test.format_variadic(p, q) : (i8, i32) -> (i64, i32)
+test.format_variadic(p, q) : (i8, i32) -> (i64, i32)
+
+// CHECK: test.format_variadic()
+test.format_variadic()
+
+// CHECK: test.format_optional_result -> i8
+test.format_optional_result -> i8
+
+// CHECK: test.format_optional_result{{$}}
+test.format_optional_result
+
+// CHECK: test.format_functional_type_single x : (i16) -> i32
+// GENERIC: "test.format_functional_type_single"(x) : (i16) -> i32
+test.format_functional_type_single x : (i16) -> i32
+
+// The same transformer runs in the parser and the verifier.
+// CHECK: test.format_types_match_context w : i12
+// GENERIC: "test.format_types_match_context"(w) : (i12) -> i24
+test.format_types_match_context w : i12
+
+// GENERIC: "test.format_types_match_var"(v) : (i16) -> i16
+test.format_types_match_var v : i16
+
+// GENERIC: "test.format_types_match_variadic"(p, q) : (i8, i32) -> (i8, i32)
+test.format_types_match_variadic(p, q) : (i8, i32)
+
+// GENERIC: "test.format_types_match_attr"() {value = 7 : i16} : () -> i16
+test.format_types_match_attr 7 : i16
+
+// GENERIC: "test.format_types_match_optional"() : () -> ()
+test.format_types_match_optional
+
+// GENERIC: "test.format_types_match_optional"(v) : (i16) -> i16
+test.format_types_match_optional(v : i16)
+
+// CHECK: test.format_type_refs : i8 -> () type_refs_capture : i8 -> ()
+// GENERIC: "test.format_type_refs"() {{.*}}resultSegmentSizes = array<i32: 1, 0, 0>
+test.format_type_refs : i8 -> () type_refs_capture : i8 -> ()
+
+// CHECK: test.format_type_refs : i8, f32 -> (i1, i2) type_refs_capture : i8, f32 -> (i1, i2)
+// GENERIC: "test.format_type_refs"() {{.*}}resultSegmentSizes = array<i32: 1, 1, 2>
+test.format_type_refs : i8, f32 -> (i1, i2) type_refs_capture : i8, f32 -> (i1, i2)
+
+---
+output = opt("--verify-roundtrip", "format-types.bir")
+filecheck(output, "format-types.bir")
+output = opt("--bir-print-op-generic", "--verify-roundtrip", "format-types.bir")
+filecheck(output, "format-types.bir", "--check-prefix=GENERIC")
