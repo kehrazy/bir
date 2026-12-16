@@ -12,6 +12,7 @@ licenses(["notice"])
     lit_test(
         name = src.removesuffix(".test"),
         size = "small",
+        args = ["--param=bindings_only=1"],
         srcs = [src],
         data = ["//bir/test:python_data"] + glob(
             [src.removesuffix(".test") + ".il"],

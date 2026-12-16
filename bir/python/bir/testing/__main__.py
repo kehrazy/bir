@@ -70,6 +70,7 @@ def run(test):
     if not __debug__:
         raise RuntimeError("BIR tests require Python assertions")
     previous = Path.cwd()
+    previous_path = sys.path.copy()
     with tempfile.TemporaryDirectory() as tmp:
         try:
             os.chdir(tmp)
@@ -88,7 +89,7 @@ def run(test):
                 },
             )
         finally:
-            sys.path.pop(0)
+            sys.path[:] = previous_path
             os.chdir(previous)
 
 

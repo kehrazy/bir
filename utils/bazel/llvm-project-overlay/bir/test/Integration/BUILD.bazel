@@ -8,6 +8,7 @@ load("//llvm:lit_test.bzl", "lit_test")
     lit_test(
         name = src.removesuffix(".test"),
         size = "small",
+        args = ["--param=bindings_only=1"],
         srcs = [src],
         data = ["//bir/test:python_data"],
         env_inherit = ["PATH"],
