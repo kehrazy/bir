@@ -1,0 +1,15 @@
+# RUN: bir-lift --arch=x86 --x86-mode=long64 --view=ssa --live-out=eax --base-address=4096 --hex %s | FileCheck %s --check-prefix=SSA
+# RUN: bir-lift --arch=x86 --x86-mode=long64 --view=mil --live-out=eax --base-address=4096 --hex %s | FileCheck %s --check-prefix=MIL
+
+# SSA: 0x1000 mem.1 = store(mem.0, [rsp.0] : i32, eax.0)
+# SSA-NEXT: 0x1003 call(4104 : i64) clobber rsp.1 clobber eax.1 clobber mem.2
+# SSA: 0x1008 eax.2 = load(mem.2, [rsp.1] : i32)
+# SSA-NEXT: 0x100b return read eax.2
+
+# MIL: 0x1000 local0 = eax.0
+# MIL: 0x1008 t0 = load(mem.2, [rsp.1] : i32)
+# MIL-NEXT: 0x100b return read t0
+89 04 24        # mov [rsp], eax
+e8 00 00 00 00  # call 0x1008
+8b 04 24        # mov eax, [rsp]
+c3              # ret

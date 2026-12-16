@@ -1,0 +1,19 @@
+# RUN: bir-lift --arch=x86 --x86-mode=long64 --view=cfg --base-address=4096 --hex %s | FileCheck %s --check-prefix=CFG
+# RUN: bir-lift --arch=x86 --x86-mode=long64 --view=ssa --base-address=4096 --hex %s | FileCheck %s --check-prefix=SSA
+# RUN: bir-lift --arch=x86 --x86-mode=long64 --view=mil --base-address=4096 --hex %s | FileCheck %s --check-prefix=MIL
+
+# CFG: ^bb0 loop ^bb0 depth 1 -> ^bb1 ^bb2
+# CFG: ^bb1 idom ^bb0 loop ^bb0 depth 1 -> ^bb0
+
+# SSA: entry -> ^bb0(eax.0)
+# SSA-NEXT: ^bb0(eax.1 : i32):
+# SSA-NEXT: 0x1000 eax.2 = (eax.1 + 1
+# SSA: -> ^bb0(eax.2)
+
+# MIL: entry -> ^bb0(eax.0)
+# MIL-NEXT: ^bb0(t0 : i32):
+# MIL-NEXT: 0x1000 t1 = (t0 + 1
+# MIL-NEXT: 0x1003 scf.if(t1 == 0 ^ 1)
+# MIL: -> ^bb0(t1)
+83 c0 01  # add eax, 1
+75 fb     # jnz 0x1000
