@@ -43,82 +43,29 @@ c4 e1 f5 4a ca
 c4 e1 f4 4a ca
 
 ---
+from bir.testing import loaded_inputs
+
 fn = lift("mask-logic.hex", arch="x86")
 snapshot(fn.roundtrip())
-kinds = ("and", "or", "xor", "add")
-assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
-    1,
-    1,
-    1,
-    1,
-    2,
-    2,
-    2,
-    2,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    2,
-    2,
-    2,
-    2,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-]
-operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
-    "and": 8,
-    "xor": 20,
-    "or": 4,
-    "add": 3,
-}
-assert {str(op.results[0].type) for op in operations} == {"i16", "i32", "i64", "i8"}
-for op in operations:
-    assert all(v.type is op.results[0].type for v in op.operands)
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
-    {"k1"},
-    {"k1"},
-    {"k1"},
-    {"k1"},
-    {"k1"},
-    {"k1"},
-    {"k1"},
-    {"k1"},
-    {"k1"},
-    {"k1"},
-    {"k1"},
-    {"k1"},
-    {"k1"},
-    {"k1"},
-    {"k1"},
-    {"k1"},
-    {"k1"},
-    {"k1"},
-    {"k1"},
-    {"k1"},
-    {"k1"},
-    {"k1"},
-    {"k1"},
-    {"k1"},
-    {"k1", "k2"},
-    {"k1", "k2"},
-    {"k1", "k2"},
-]
+
+for name, stmt in zip(fn.mnemonics, fn.instructions, strict=True):
+    kind = name[1:-1]
+    bits = {"B": 8, "W": 16, "D": 32, "Q": 64}[name[-1]]
+    assert loaded_inputs(stmt) == ({"k1", "k2"} if kind == "ADD" else {"k1"})
+    dst, result = stmt.operands
+    assert dst.name == "k1" and str(result.type) == "i64"
+    if bits < 64:
+        assert result.owner.name == "zext"
+        (result,) = result.owner.operands
+    assert str(result.type) == f"i{bits}"
+    op = result.owner
+    assert all(v.type is result.type for v in op.operands)
+    if kind == "ANDN":
+        assert op.name == "and"
+        op = op.operands[0].owner
+    if kind in ("NOT", "ANDN", "XNOR"):
+        assert op.name == "xor" and op.operands[1].owner.literal == -1
+        if kind == "XNOR":
+            assert op.operands[0].owner.name == "xor"
+    else:
+        assert op.name == kind.lower()

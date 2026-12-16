@@ -22,40 +22,15 @@ f3 0f 38 f8 cb
 ---
 fn = lift("msr.hex", arch="x86")
 snapshot(fn.roundtrip())
-assert [statement.name for statement in fn.instructions] == [
-    "parallel_store",
-    "store",
-    "store",
-    "store",
-    "store",
-    "store",
-    "store",
-    "store",
-    "store",
-    "store",
-    "store",
-    "exchange",
-]
+assert [statement.name for statement in fn.instructions] == ["parallel_store"] + [
+    "store"
+] * 10 + ["exchange"]
 kinds = ("x86.msr", "x86.user_msr")
 operations = fn.walk(*kinds)
 assert [(op.name, str(op.results[0].type)) for op in operations] == [
-    ("x86.msr", "ref<i64>"),
-    ("x86.msr", "ref<i64>"),
-    ("x86.msr", "ref<i64>"),
-    ("x86.msr", "ref<i64>"),
-    ("x86.msr", "ref<i64>"),
-    ("x86.user_msr", "ref<i64>"),
-    ("x86.user_msr", "ref<i64>"),
-    ("x86.user_msr", "ref<i64>"),
-    ("x86.user_msr", "ref<i64>"),
-    ("x86.user_msr", "ref<i64>"),
-    ("x86.user_msr", "ref<i64>"),
-    ("x86.msr", "ref<i64>"),
-]
+    ("x86.msr", "ref<i64>")
+] * 5 + [("x86.user_msr", "ref<i64>")] * 6 + [("x86.msr", "ref<i64>")]
 attributes = {
-    (n.name, key, value)
-    for n in fn.walk()
-    for key, value in n.attributes.items()
-    if key != "flags"
+    (n.name, key, value) for n in fn.walk() for key, value in n.attributes.items()
 }
 assert attributes == {("store", "x86.ordering", "#x86.non_serializing")}

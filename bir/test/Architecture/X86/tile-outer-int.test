@@ -10,11 +10,8 @@
 ---
 fn = lift("tile-outer-int.hex", arch="x86")
 fn.roundtrip()
-assert [statement.operands[0].name for statement in fn.instructions] == [
-    "tmm1",
-    "tmm1",
-    "tmm1",
-    "tmm7",
+assert [statement.operands[0].name for statement in fn.instructions] == ["tmm1"] * 3 + [
+    "tmm7"
 ]
 kinds = ("mul", "vector.multi_reduction")
 assert len(fn.instructions) == 4
@@ -31,10 +28,7 @@ assert [(op.name, str(op.results[0].type)) for op in operations] == [
     ("mul", "vector<16x16x4xi32>"),
 ]
 attributes = {
-    (n.name, key, value)
-    for n in fn.walk()
-    for key, value in n.attributes.items()
-    if key != "flags"
+    (n.name, key, value) for n in fn.walk() for key, value in n.attributes.items()
 }
 assert attributes == {
     ("vector.multi_reduction", "kind", "#vector.kind<add>"),

@@ -13,6 +13,10 @@ d5 00
 d4 00
 
 ---
+from collections import Counter
+
+from bir.testing import loaded_inputs
+
 fn = lift("ascii-radix.hex", arch="x86", mode="legacy32")
 fn.roundtrip()
 assert [statement.name for statement in fn.instructions] == [
@@ -25,47 +29,19 @@ assert [statement.name for statement in fn.instructions] == [
     "trap",
 ]
 kinds = ("divui", "mul", "trap")
-assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
-    1,
-    1,
-    2,
-    2,
-    2,
-    1,
-    1,
-]
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [1, 1] + [
+    2
+] * 3 + [1, 1]
 operations = [op for stmt in fn.instructions for op in stmt.walk(*kinds)]
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "mul": 6,
     "divui": 3,
     "trap": 1,
 }
-assert [(len(op.operands), len(op.results)) for op in operations] == [
-    (2, 1),
-    (2, 1),
-    (2, 1),
-    (2, 1),
-    (2, 1),
-    (2, 1),
-    (2, 1),
-    (2, 1),
-    (2, 1),
-    (1, 0),
+assert [(len(op.operands), len(op.results)) for op in operations] == [(2, 1)] * 9 + [
+    (1, 0)
 ]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
     {"ah", "al"},
     {"ah", "al"},
-    {"al"},
-    {"al"},
-    {"al"},
-    {"ah", "al"},
-    set(),
-]
+] + [{"al"}] * 3 + [{"ah", "al"}, set()]

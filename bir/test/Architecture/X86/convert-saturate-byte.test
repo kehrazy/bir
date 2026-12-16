@@ -39,19 +39,8 @@
 fn = lift("convert-saturate-byte.hex", arch="x86")
 fn.roundtrip()
 assert [statement.operands[0].name for statement in fn.instructions] == [
-    "xmm22",
-    "xmm22",
-    "xmm22",
-    "xmm22",
-    "zmm22",
-    "xmm22",
-    "xmm22",
-    "xmm22",
-    "xmm22",
-    "zmm22",
-    "xmm22",
-    "xmm22",
-]
+    "xmm22"
+] * 4 + ["zmm22"] + ["xmm22"] * 4 + ["zmm22", "xmm22", "xmm22"]
 kinds = ("fptosi_sat", "fptoui_sat")
 operations = fn.walk(*kinds)
 assert [(op.name, str(op.results[0].type)) for op in operations] == [
@@ -69,14 +58,10 @@ assert [(op.name, str(op.results[0].type)) for op in operations] == [
     ("fptoui_sat", "vector<4xi8>"),
 ]
 attributes = {
-    (n.name, key, value)
-    for n in fn.walk()
-    for key, value in n.attributes.items()
-    if key != "flags"
+    (n.name, key, value) for n in fn.walk() for key, value in n.attributes.items()
 }
 assert attributes == {
     ("fptosi_sat", "x86.sae", "unit"),
     ("fptoui_sat", "x86.sae", "unit"),
 }
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == ["ref<vector<1xf16>>"]
+assert [str(op.results[0].type) for op in fn.walk("deref")] == ["ref<vector<1xf16>>"]

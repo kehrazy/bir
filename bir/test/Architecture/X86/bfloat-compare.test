@@ -14,15 +14,11 @@
 ---
 fn = lift("bfloat-compare.hex", arch="x86")
 fn.roundtrip()
-assert [statement.name for statement in fn.instructions] == [
-    "lt",
-    "store",
-    "store",
-    "store",
-    "store",
-]
+assert [statement.name for statement in fn.instructions] == ["lt"] + ["store"] * 4
 kinds = ("lt", "eq")
-assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [3, 0, 3, 3, 3]
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [3, 0] + [
+    3
+] * 3
 operations = fn.walk(*kinds)
 assert [(op.name, str(op.results[0].type)) for op in operations] == [
     ("lt", "i1"),

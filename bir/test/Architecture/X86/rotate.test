@@ -23,68 +23,28 @@ d1 c3
 ---
 fn = lift("rotate.hex", arch="x86")
 fn.roundtrip()
-assert [statement.name for statement in fn.instructions] == [
-    "store",
-    "scf.if",
-    "store",
-    "scf.if",
-    "store",
-    "scf.if",
-    "store",
-    "scf.if",
-    "store",
-    "store",
-    "scf.if",
-]
-kinds = ("fshl", "fshr")
-assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
-    1,
-    1,
-    0,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    2,
-    2,
-]
-operations = [op for stmt in fn.instructions for op in stmt.walk(*kinds)]
-assert [(op.name, str(op.results[0].type)) for op in operations] == [
-    ("fshl", "i9"),
-    ("fshl", "i9"),
-    ("fshl", "i9"),
-    ("fshr", "i8"),
-    ("fshr", "i8"),
-    ("fshl", "i8"),
-    ("fshl", "i8"),
-    ("fshl", "i32"),
-    ("fshr", "i65"),
-    ("fshl", "i32"),
-    ("fshl", "i32"),
-    ("fshr", "i65"),
-]
-for op in operations:
-    assert all(v.type is op.results[0].type for v in op.operands)
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
-    {"al", "rflags"},
-    {"al", "rflags"},
-    {"al"},
-    {"al", "rflags"},
-    {"al"},
-    {"al"},
-    {"al"},
-    {"al"},
-    {"ebx"},
-    {"cl", "ebx", "rdx"},
-    {"cl", "ebx", "rdx"},
-]
+rcl, carry, nop, unchanged, ror, overflow, full, low, rol, rcr, final = fn.instructions
+
+# RCL includes the incoming carry in the rotation. The masked zero count
+# leaves the first result visible to both conditional branches.
+(wide,) = rcl.walk("fshl")
+assert str(wide.results[0].type) == "i9"
+assert wide.read_flags == {"#x86.cf"}
+assert wide.written_flags == {"#x86.cf", "#x86.of"}
+assert not nop.walk("fshr")
+assert carry.walk("fshl") == unchanged.walk("fshl") == [wide]
+
+(right,) = ror.walk("fshr")
+assert overflow.walk("fshr") == [right]
+assert not right.undefined_flags
+(turn,) = full.walk("fshl")
+assert turn.undefined_flags == {"#x86.of"}
+assert low.walk("fshl") == [turn]
+
+# A dynamic count may preserve the previous carry.
+(previous,) = rol.walk("fshl")
+(current,) = rcr.walk("fshr")
+assert str(previous.results[0].type) == "i32"
+assert str(current.results[0].type) == "i65"
+assert current.walk("fshl") == [previous]
+assert set(final.walk("fshl", "fshr")) == {previous, current}

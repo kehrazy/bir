@@ -28,45 +28,13 @@ dd 08
 ---
 fn = lift("x87-transfer.hex", arch="x86")
 fn.roundtrip()
-assert [statement.name for statement in fn.instructions] == [
-    "parallel_store",
-    "parallel_store",
-    "parallel_store",
-    "parallel_store",
-    "parallel_store",
-    "parallel_store",
-    "parallel_store",
-    "store",
-    "parallel_store",
-    "parallel_store",
-    "parallel_store",
-    "parallel_store",
-    "parallel_store",
-    "store",
-    "parallel_store",
-    "parallel_store",
-    "parallel_store",
-]
+assert [statement.name for statement in fn.instructions] == ["parallel_store"] * 7 + [
+    "store"
+] + ["parallel_store"] * 5 + ["store"] + ["parallel_store"] * 3
 kinds = ("extf", "truncf", "fptosi")
-assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
-    1,
-    1,
-    0,
-    0,
-    0,
-    0,
-    0,
-    1,
-    1,
-    0,
-    0,
-    0,
-    0,
-    1,
-    1,
-    1,
-    1,
-]
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [1, 1] + [
+    0
+] * 5 + [1, 1] + [0] * 4 + [1] * 4
 operations = fn.walk(*kinds)
 assert [(op.name, str(op.results[0].type)) for op in operations] == [
     ("extf", "f80"),
@@ -81,10 +49,7 @@ assert [(op.name, str(op.results[0].type)) for op in operations] == [
 constants = {op.literal for op in fn.walk("constant")}
 assert constants == {-1, -2, 0, 1, 10}
 attributes = {
-    (n.name, key, value)
-    for n in fn.walk()
-    for key, value in n.attributes.items()
-    if key != "flags"
+    (n.name, key, value) for n in fn.walk() for key, value in n.attributes.items()
 }
 assert attributes == {
     ("is_fpclass", "bit", "264 : i32"),

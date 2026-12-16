@@ -8,13 +8,15 @@ d9 f4
 d9 fd
 
 ---
+from collections import Counter
+
 fn = lift("x87-scale.hex", arch="x86")
 fn.roundtrip()
 assert len(fn.instructions) == 2
 assert all(statement.name == "parallel_store" for statement in fn.instructions)
 kinds = ("frexp", "ldexp")
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "frexp": 1,
     "ldexp": 1,
 }
@@ -31,10 +33,7 @@ assert constants == {
     "2.0 : f80",
 }
 attributes = {
-    (n.name, key, value)
-    for n in fn.walk()
-    for key, value in n.attributes.items()
-    if key != "flags"
+    (n.name, key, value) for n in fn.walk() for key, value in n.attributes.items()
 }
 assert attributes == {
     ("is_fpclass", "bit", "3 : i32"),

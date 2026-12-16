@@ -30,6 +30,10 @@ c4 e2 69 ee 08  # CMPLEXADD
 c4 e2 69 ef 08  # CMPNLEXADD
 
 ---
+from collections import Counter
+
+from bir.testing import loaded_inputs
+
 fn = lift("compare-add.hex", arch="x86")
 fn.roundtrip()
 kinds = ("add", "scf.if", "parallel_store")
@@ -39,25 +43,9 @@ assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
     2,
     1,
     4,
-    2,
-    2,
-    2,
-    2,
-    2,
-    2,
-    2,
-    2,
-    2,
-    2,
-    2,
-    2,
-    2,
-    2,
-    2,
-    2,
-]
+] + [2] * 16
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "parallel_store": 19,
     "add": 21,
     "scf.if": 2,
@@ -71,34 +59,10 @@ attributes = {
 assert attributes == {("parallel_store", "x86.ordering", "#x86.locked")}
 places = {str(n.results[0].type) for n in fn.walk("deref")}
 assert places == {"ref<i32>", "ref<i64>"}
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
     {"ecx", "edx", "rax"},
     {"ecx", "rax"},
     {"rax", "rcx", "rdx"},
     {"rax", "rcx"},
     {"ecx", "edx", "rax", "rbx"},
-    {"ecx", "edx", "rax"},
-    {"ecx", "edx", "rax"},
-    {"ecx", "edx", "rax"},
-    {"ecx", "edx", "rax"},
-    {"ecx", "edx", "rax"},
-    {"ecx", "edx", "rax"},
-    {"ecx", "edx", "rax"},
-    {"ecx", "edx", "rax"},
-    {"ecx", "edx", "rax"},
-    {"ecx", "edx", "rax"},
-    {"ecx", "edx", "rax"},
-    {"ecx", "edx", "rax"},
-    {"ecx", "edx", "rax"},
-    {"ecx", "edx", "rax"},
-    {"ecx", "edx", "rax"},
-    {"ecx", "edx", "rax"},
-]
+] + [{"ecx", "edx", "rax"}] * 16

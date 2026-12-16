@@ -44,10 +44,7 @@ for op in operations:
 constants = {op.literal for op in fn.walk("constant")}
 assert constants == {0, 1, 10, 17, 18, 19, 3, 6, 61, 7, 8}
 attributes = {
-    (n.name, key, value)
-    for n in fn.walk()
-    for key, value in n.attributes.items()
-    if key != "flags"
+    (n.name, key, value) for n in fn.walk() for key, value in n.attributes.items()
 }
 assert attributes == {
     ("vector.shuffle", "mask", "array<i64: 1, 2, 3, 4>"),

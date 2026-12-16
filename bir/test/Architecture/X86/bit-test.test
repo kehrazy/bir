@@ -25,20 +25,9 @@ f0 48 0f ba 28 44
 ---
 fn = lift("bit-test.hex", arch="x86")
 fn.roundtrip()
-assert [statement.name for statement in fn.instructions] == [
-    "sub",
-    "and",
-    "store",
-    "store",
-    "store",
-    "store",
-    "store",
-    "store",
-    "store",
-    "store",
-    "store",
-    "store",
-]
+assert [statement.name for statement in fn.instructions] == ["sub", "and"] + [
+    "store"
+] * 10
 kinds = ("ashr", "shl", "xor")
 assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
     0,

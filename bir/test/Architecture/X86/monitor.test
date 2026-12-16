@@ -11,6 +11,10 @@ f3 48 0f ae f1
 65 f3 0f ae f2
 
 ---
+from collections import Counter
+
+from bir.testing import loaded_inputs
+
 fn = lift("monitor.hex", arch="x86")
 snapshot(fn.roundtrip())
 assert [statement.name for statement in fn.instructions] == [
@@ -24,7 +28,7 @@ assert [statement.name for statement in fn.instructions] == [
 ]
 kinds = ("x86.monitor", "x86.mwait", "x86.umonitor")
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "x86.monitor": 3,
     "x86.mwait": 2,
     "x86.umonitor": 2,
@@ -32,28 +36,12 @@ assert {name: sum(op.name == name for op in operations) for name in kinds} == {
 assert [(len(op.operands), len(op.results)) for op in operations] == [
     (3, 0),
     (2, 0),
-    (3, 0),
-    (3, 0),
-    (3, 0),
-    (1, 0),
-    (1, 0),
-]
+] + [(3, 0)] * 3 + [(1, 0), (1, 0)]
 attributes = {
-    (n.name, key, value)
-    for n in fn.walk()
-    for key, value in n.attributes.items()
-    if key != "flags"
+    (n.name, key, value) for n in fn.walk() for key, value in n.attributes.items()
 }
 assert attributes == {("x86.monitor", "extended", "unit")}
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
     {"ecx", "edx", "rax"},
     {"eax", "ecx"},
     {"ecx", "edx", "rax"},

@@ -5,6 +5,8 @@ f3 0f ae d8
 f3 48 0f ae d0
 
 ---
+from bir.testing import loaded_inputs
+
 fn = lift("segment-base.hex", arch="x86")
 assert [statement.operands[0].name for statement in fn.instructions] == [
     "eax",
@@ -25,12 +27,9 @@ assert [(op.name, str(op.results[0].type)) for op in operations] == [
     ("trunc", "i32"),
     ("zext", "i64"),
 ]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
+    {"fsbase"},
+    {"gsbase"},
+    {"eax"},
+    {"rax"},
 ]
-assert sources == [{"fsbase"}, {"gsbase"}, {"eax"}, {"rax"}]

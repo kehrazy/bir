@@ -12,6 +12,8 @@
 62 f3 ed 08 dc cb 1f
 
 ---
+from collections import Counter
+
 fn = lift("ml-dsa-butterfly.hex", arch="x86")
 fn.roundtrip()
 assert [statement.operands[0].name for statement in fn.instructions] == [
@@ -24,7 +26,7 @@ kinds = ("add", "and", "vector.shuffle", "ashr")
 assert len(fn.instructions) == 4
 assert all(len(statement.walk(*kinds)) == 9 for statement in fn.instructions)
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "add": 8,
     "and": 4,
     "vector.shuffle": 16,
@@ -39,5 +41,4 @@ assert {str(op.results[0].type) for op in operations} == {
     "vector<8xi32>",
     "vector<8xi64>",
 }
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == ["ref<vector<8xi32>>"]
+assert [str(op.results[0].type) for op in fn.walk("deref")] == ["ref<vector<8xi32>>"]

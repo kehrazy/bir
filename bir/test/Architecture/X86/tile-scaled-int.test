@@ -24,12 +24,7 @@ fn.roundtrip()
 assert len(fn.instructions) == 8
 assert all(statement.operands[0].name == "tmm1" for statement in fn.instructions)
 kinds = ("ldexp", "mul")
-assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
-    2,
-    2,
-    2,
-    2,
-    2,
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [2] * 5 + [
     3,
     2,
     3,

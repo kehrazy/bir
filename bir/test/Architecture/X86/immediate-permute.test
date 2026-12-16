@@ -14,20 +14,13 @@ c4 e3 fd 00 00 1b
 ---
 fn = lift("immediate-permute.hex", arch="x86")
 fn.roundtrip()
-assert [statement.operands[0].name for statement in fn.instructions] == [
-    "xmm0",
-    "xmm0",
-    "xmm0",
+assert [statement.operands[0].name for statement in fn.instructions] == ["xmm0"] * 3 + [
     "ymm0",
     "ymm0",
 ]
 assert [len(statement.walk("vector.shuffle")) for statement in fn.instructions] == [
-    2,
-    1,
-    1,
-    1,
-    1,
-]
+    2
+] + [1] * 4
 operations = fn.walk("vector.shuffle")
 assert [str(op.results[0].type) for op in operations] == [
     "vector<16xi8>",
@@ -40,10 +33,7 @@ assert [str(op.results[0].type) for op in operations] == [
 for op in operations:
     assert all(v.type is op.results[0].type for v in op.operands)
 attributes = {
-    (n.name, key, value)
-    for n in fn.walk()
-    for key, value in n.attributes.items()
-    if key != "flags"
+    (n.name, key, value) for n in fn.walk() for key, value in n.attributes.items()
 }
 assert attributes == {
     (
@@ -59,8 +49,7 @@ assert attributes == {
     ("vector.shuffle", "mask", "array<i64: 3, 2, 1, 0>"),
     ("vector.shuffle", "mask", "array<i64: 1, 0>"),
 }
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == [
+assert [str(op.results[0].type) for op in fn.walk("deref")] == [
     "ref<vector<16xi8>>",
     "ref<vector<4xi64>>",
     "ref<vector<4xi64>>",

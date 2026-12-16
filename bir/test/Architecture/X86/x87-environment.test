@@ -27,26 +27,13 @@ d9 f7
 9b d9 38
 
 ---
+from collections import Counter
+
 fn = lift("x87-environment.hex", arch="x86")
 snapshot(fn.roundtrip())
-assert [statement.name for statement in fn.instructions] == [
-    "parallel_store",
-    "store",
-    "store",
-    "store",
-    "store",
-    "store",
-    "store",
-    "store",
-    "nop",
-    "nop",
-    "nop",
-    "nop",
-    "parallel_store",
-    "parallel_store",
-    "scf.if",
-    "store",
-]
+assert [statement.name for statement in fn.instructions] == ["parallel_store"] + [
+    "store"
+] * 7 + ["nop"] * 4 + ["parallel_store", "parallel_store", "scf.if", "store"]
 kinds = ("deref", "trap")
 assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
     0,
@@ -55,30 +42,16 @@ assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
     1,
     0,
     1,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    1,
-    1,
-]
+] + [0] * 8 + [1, 1]
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "deref": 4,
     "trap": 1,
 }
-assert [(len(op.operands), len(op.results)) for op in operations] == [
-    (1, 1),
-    (1, 1),
-    (1, 1),
+assert [(len(op.operands), len(op.results)) for op in operations] == [(1, 1)] * 3 + [
     (1, 0),
     (1, 1),
 ]
 constants = {op.literal for op in fn.walk("constant")}
 assert constants == {-1, 0, 1, 16, 0x7F00, 7, 895}
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == ["ref<i16>", "ref<i16>", "ref<i16>", "ref<i16>"]
+assert [str(op.results[0].type) for op in fn.walk("deref")] == ["ref<i16>"] * 4

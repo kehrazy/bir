@@ -13,20 +13,13 @@
 d2 e0 3f
 
 ---
+from bir.testing import loaded_inputs
+
 fn = lift("ascii-adjust.hex", arch="x86", mode="legacy32")
 fn.roundtrip()
-assert [statement.name for statement in fn.instructions] == [
-    "store",
-    "scf.if",
-    "store",
-    "store",
-    "store",
-    "store",
-    "store",
-    "store",
-    "store",
-    "store",
-]
+assert [statement.name for statement in fn.instructions] == ["store", "scf.if"] + [
+    "store"
+] * 8
 kinds = ("select", "add", "sub", "shl")
 assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
     2,
@@ -59,15 +52,7 @@ assert [(op.name, str(op.results[0].type)) for op in operations] == [
     ("select", "i1"),
     ("sub", "i16"),
 ]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
     {"ax", "rflags"},
     {"ax", "rflags"},
     {"al"},

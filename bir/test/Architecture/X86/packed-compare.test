@@ -50,11 +50,13 @@ c5 f9 65 00  # VPCMPGTW
 62 f2 fe 09 26 c8  # VPTESTNMW
 
 ---
+from collections import Counter
+
 fn = lift("packed-compare.hex", arch="x86")
 fn.roundtrip()
 kinds = ("eq", "slt", "ult")
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "eq": 12,
     "slt": 16,
     "ult": 12,

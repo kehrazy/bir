@@ -29,40 +29,20 @@ assert [statement.operands[0].name for statement in fn.instructions] == [
     "ymm0",
     "xmm0",
     "ymm0",
-    "xmm0",
-    "xmm0",
-    "xmm0",
-    "xmm0",
-]
+] + ["xmm0"] * 4
 assert [statement.operands[1].owner.name for statement in fn.instructions] == [
-    "zext",
-    "bitcast",
-    "bitcast",
-    "bitcast",
-    "zext",
-    "bitcast",
-    "bitcast",
-    "bitcast",
+    "zext"
+] + ["bitcast"] * 3 + ["zext"] + ["bitcast"] * 3 + [
     "zext",
     "bitcast",
     "zext",
     "bitcast",
 ]
 kinds = ("ctlz", "is_fpclass")
-assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
-    1,
-    1,
-    1,
-    1,
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [1] * 4 + [
     2,
     2,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-]
+] + [1] * 6
 operations = fn.walk(*kinds)
 assert [(op.name, str(op.results[0].type)) for op in operations] == [
     ("is_fpclass", "vector<8xi1>"),
@@ -81,9 +61,6 @@ assert [(op.name, str(op.results[0].type)) for op in operations] == [
     ("is_fpclass", "vector<16xi1>"),
 ]
 attributes = {
-    (n.name, key, value)
-    for n in fn.walk()
-    for key, value in n.attributes.items()
-    if key != "flags"
+    (n.name, key, value) for n in fn.walk() for key, value in n.attributes.items()
 }
 assert attributes == {("is_fpclass", "bit", "3 : i32")}

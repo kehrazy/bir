@@ -13,12 +13,17 @@
 62 f2 67 48 5c ca
 
 ---
+from bir.testing import loaded_inputs
+
 fn = lift("tile-outer-float.hex", arch="x86")
 fn.roundtrip()
 assert len(fn.instructions) == 5
 assert all(statement.operands[0].name == "tmm1" for statement in fn.instructions)
 kinds = ("mul", "fma", "vector.multi_reduction")
-assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [1, 1, 1, 2, 2]
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [1] * 3 + [
+    2,
+    2,
+]
 operations = fn.walk(*kinds)
 assert [(op.name, str(op.results[0].type)) for op in operations] == [
     ("fma", "vector<16x16xf32>"),
@@ -29,18 +34,7 @@ assert [(op.name, str(op.results[0].type)) for op in operations] == [
     ("vector.multi_reduction", "vector<16x16xf32>"),
     ("mul", "vector<16x16x2xf32>"),
 ]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
     {"mxcsr", "tmm1", "zmm2", "zmm3"},
     {"mxcsr", "tmm1", "zmm2", "zmm3", "zmm5"},
-    {"tmm1", "zmm2", "zmm3"},
-    {"tmm1", "zmm2", "zmm3"},
-    {"tmm1", "zmm2", "zmm3"},
-]
+] + [{"tmm1", "zmm2", "zmm3"}] * 3

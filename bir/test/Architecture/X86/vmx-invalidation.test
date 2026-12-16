@@ -31,12 +31,7 @@ assert [(op.name, str(op.results[0].type)) for op in operations] == [
     ("x86.msr", "ref<i64>"),
 ]
 places = [n.results[0] for stmt in fn.instructions for n in stmt.walk("deref")]
-assert [str(v.type) for v in places] == [
-    "ref<i128>",
-    "ref<i128>",
-    "ref<i128>",
-    "ref<i128>",
-]
+assert [str(v.type) for v in places] == ["ref<i128>"] * 4
 
 fn = lift("vmx-invalidation.hex", arch="x86", mode="legacy32")
 fn.roundtrip()
@@ -61,9 +56,4 @@ assert [(op.name, str(op.results[0].type)) for op in operations] == [
     ("x86.msr", "ref<i64>"),
 ]
 places = [n.results[0] for stmt in fn.instructions for n in stmt.walk("deref")]
-assert [str(v.type) for v in places] == [
-    "ref<i128>",
-    "ref<i128>",
-    "ref<i128>",
-    "ref<i128>",
-]
+assert [str(v.type) for v in places] == ["ref<i128>"] * 4

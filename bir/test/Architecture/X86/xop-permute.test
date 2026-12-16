@@ -9,6 +9,8 @@ c4 e3 d5 48 30 12
 c4 e3 dd 49 70 08 03
 
 ---
+from bir.testing import loaded_inputs
+
 fn = lift("xop-permute.hex", arch="x86")
 fn.roundtrip()
 assert [statement.operands[0].name for statement in fn.instructions] == [
@@ -26,17 +28,11 @@ assert [(op.name, str(op.results[0].type)) for op in operations] == [
     ("vector.shuffle", "vector<4xi64>"),
     ("vector.step", "vector<4xi64>"),
 ]
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == ["ref<vector<8xi32>>", "ref<vector<4xi64>>"]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
+assert [str(op.results[0].type) for op in fn.walk("deref")] == [
+    "ref<vector<8xi32>>",
+    "ref<vector<4xi64>>",
 ]
-assert sources == [
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
     {"xmm2", "xmm3", "xmm4"},
     {"rax", "ymm1", "ymm5"},
     {"rax", "ymm0", "ymm4"},

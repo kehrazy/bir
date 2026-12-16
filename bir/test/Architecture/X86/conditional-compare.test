@@ -58,6 +58,8 @@
 62 f4 04 0f 84 c1  # CTESTNLE
 
 ---
+from collections import Counter
+
 fn = lift("conditional-compare.hex", arch="x86")
 fn.roundtrip()
 kinds = ("scf.if", "sub", "and", "scf.execute_region")
@@ -70,41 +72,12 @@ assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
     1,
     2,
     2,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-]
+] + [3] * 28
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "sub": 17,
     "scf.if": 31,
     "and": 48,
     "scf.execute_region": 2,
 }
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == ["ref<i64>", "ref<i8>"]
+assert [str(op.results[0].type) for op in fn.walk("deref")] == ["ref<i64>", "ref<i8>"]

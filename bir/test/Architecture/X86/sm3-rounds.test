@@ -7,6 +7,8 @@ c4 e3 71 de c2 01
 c4 e3 71 de c2 d1
 
 ---
+from collections import Counter
+
 fn = lift("sm3-rounds.hex", arch="x86")
 fn.roundtrip()
 assert len(fn.instructions) == 2
@@ -15,7 +17,7 @@ kinds = ("fshl", "add")
 assert len(fn.instructions) == 2
 assert all(len(statement.walk(*kinds)) == 30 for statement in fn.instructions)
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "add": 32,
     "fshl": 28,
 }
@@ -36,10 +38,7 @@ assert constants == {
     0x3B14F50F,
 }
 attributes = {
-    (n.name, key, value)
-    for n in fn.walk()
-    for key, value in n.attributes.items()
-    if key != "flags"
+    (n.name, key, value) for n in fn.walk() for key, value in n.attributes.items()
 }
 assert attributes == {
     ("vector.shuffle", "mask", "array<i64: 0, 1, 2, 3>"),

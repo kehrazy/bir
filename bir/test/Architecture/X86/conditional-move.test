@@ -44,67 +44,32 @@ f3 ae
 62 f4 7c 08 4f c1  # CFCMOVNLE
 
 ---
+from bir.testing import loaded_inputs
+
 fn = lift("conditional-move.hex", arch="x86")
 fn.roundtrip()
-kinds = ("scf.if", "scf.condition")
-assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
-    0,
-    1,
-    1,
-    1,
-    2,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-]
-operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
-    "scf.if": 20,
-    "scf.condition": 1,
-}
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == ["ref<i32>", "ref<i32>", "ref<i8>"]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
-    {"eax", "ecx"},
-    {"eax", "ecx", "rdx"},
-    {"eax", "ecx", "rdx"},
-    {"eax", "ecx", "r18d", "r22d"},
-    {"al", "rcx", "rdi", "rflags"},
-    {"ecx", "rflags"},
-    {"ecx", "rflags"},
-    {"ecx", "rflags"},
-    {"ecx", "rflags"},
-    {"ecx", "rflags"},
-    {"ecx", "rflags"},
-    {"ecx", "rflags"},
-    {"ecx", "rflags"},
-    {"ecx", "rflags"},
-    {"ecx", "rflags"},
-    {"ecx", "rflags"},
-    {"ecx", "rflags"},
-    {"ecx", "rflags"},
-    {"ecx", "rflags"},
-    {"ecx", "rflags"},
-    {"ecx", "rflags"},
-]
+compare, read, write, three, scan, *moves = fn.instructions
+assert compare.name == "sub"
+for stmt in (read, write, three):
+    (guard,) = stmt.walk("scf.if")
+    assert guard.operands[0].owner.name == "eq"
+    assert guard.operands[0].owner.operands == compare.operands
+
+# Both memory accesses are inside the condition. Only one writes memory.
+then, otherwise = read.walk("scf.yield")
+assert str(then.walk("deref")[0].results[0].type) == "ref<i32>"
+assert otherwise.operands[0].owner.literal == 0
+(store,) = write.walk("store")
+assert store.operands[0].owner.name == "deref"
+assert loaded_inputs(store) == {"rdx", "eax"}
+assert [loaded_inputs(arm) for arm in three.walk("scf.yield")] == [{"r18d"}, {"r22d"}]
+
+# A repeated scan leaves the following conditions dependent on RFLAGS.
+assert scan.walk("scf.condition")
+assert len(moves) == 16
+for stmt in moves:
+    (guard,) = stmt.walk("scf.if")
+    assert loaded_inputs(guard.operands[0].owner) == {"rflags"}
+    then, otherwise = guard.walk("scf.yield")
+    assert loaded_inputs(then) == {"ecx"}
+    assert otherwise.operands[0].owner.literal == 0

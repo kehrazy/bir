@@ -6,6 +6,10 @@
 66 0f 01 cd
 
 ---
+from collections import Counter
+
+from bir.testing import loaded_inputs
+
 fn = lift("seam-transfer.hex", arch="x86")
 snapshot(fn.roundtrip())
 assert len(fn.instructions) == 2
@@ -13,7 +17,7 @@ assert all(statement.name == "scf.if" for statement in fn.instructions)
 kinds = ("x86.intercept_seam_call", "x86.msr", "x86.call_seam", "x86.return_from_seam")
 assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [3, 1]
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "x86.intercept_seam_call": 1,
     "x86.msr": 1,
     "x86.call_seam": 1,
@@ -25,15 +29,7 @@ assert [(len(op.operands), len(op.results)) for op in operations] == [
     (2, 1),
     (2, 1),
 ]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
     {"cs", "mov_ss_shadow", "rax", "seam", "smm", "vmcs", "vmx", "vmx_nonroot"},
     {"cs", "seam", "seam_loader", "vmcs", "vmx_nonroot"},
 ]

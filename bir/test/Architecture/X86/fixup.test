@@ -15,6 +15,8 @@
 62 f3 ed 18 55 cb ff
 
 ---
+from collections import Counter
+
 fn = lift("fixup.hex", arch="x86")
 fn.roundtrip()
 assert [statement.name for statement in fn.instructions] == [
@@ -31,7 +33,7 @@ assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
     15,
 ]
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "select": 36,
     "is_fpclass": 28,
 }
@@ -49,5 +51,4 @@ assert {str(op.results[0].type) for op in operations} == {
     "vector<8xi32>",
     "vector<8xi64>",
 }
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == ["ref<vector<1xf64>>"]
+assert [str(op.results[0].type) for op in fn.walk("deref")] == ["ref<vector<1xf64>>"]

@@ -9,6 +9,8 @@ f2 0f ae f1
 66 0f ae f3
 
 ---
+from bir.testing import loaded_inputs
+
 fn = lift("timed-wait.hex", arch="x86")
 fn.roundtrip()
 assert len(fn.instructions) == 3
@@ -30,15 +32,7 @@ attributes = {
     if key != "flags"
 }
 assert attributes == {("x86.timed_wait", "monitored", "unit")}
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
     {"eax", "ecx", "edx", "rflags"},
     {"rflags"},
     {"eax", "ebx", "edx", "rflags"},

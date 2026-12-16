@@ -11,6 +11,8 @@ c4 e3 f5 ce c2 41
 62 f3 ed 59 cf 08 63
 
 ---
+from bir.testing import loaded_inputs
+
 fn = lift("gf-affine.hex", arch="x86")
 fn.roundtrip()
 assert [statement.operands[0].name for statement in fn.instructions] == [
@@ -26,17 +28,8 @@ assert [str(op.results[0].type) for op in operations] == [
     "vector<128xi8>",
     "vector<512xi8>",
 ]
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == ["ref<i64>"]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
+assert [str(op.results[0].type) for op in fn.walk("deref")] == ["ref<i64>"]
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
     {"xmm0", "xmm1"},
     {"ymm1", "ymm2"},
     {"xmm0", "xmm3"},

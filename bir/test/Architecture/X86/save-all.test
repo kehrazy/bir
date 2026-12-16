@@ -8,6 +8,8 @@
 66 61
 
 ---
+from bir.testing import loaded_inputs
+
 fn = lift("save-all.hex", arch="x86", mode="legacy32")
 assert len(fn.instructions) == 4
 assert all(statement.name == "scf.execute_region" for statement in fn.instructions)
@@ -17,15 +19,7 @@ assert len(operations) == 30
 assert {str(op.results[0].type) for op in operations} == {"ref<i16>", "ref<i32>"}
 places = {str(n.results[0].type) for n in fn.walk("deref")}
 assert places == {"ref<i16>", "ref<i32>"}
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
     {"eax", "ebp", "ebx", "ecx", "edi", "edx", "esi", "esp", "ssbase"},
     {"esp", "ssbase"},
     {"ax", "bp", "bx", "cx", "di", "dx", "esp", "si", "sp", "ssbase"},

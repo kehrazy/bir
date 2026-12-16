@@ -15,130 +15,33 @@
 0f 00 c9
 
 ---
-fn = lift("descriptor-table.hex", arch="x86")
-fn.roundtrip()
-assert [statement.operands[1].owner.name for statement in fn.instructions] == [
-    "load",
-    "load",
-    "load",
-    "load",
-    "load",
-    "load",
-    "load",
-    "zext",
-    "zext",
-]
-assert [len(statement.walk("deref")) for statement in fn.instructions] == [
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    0,
-    0,
-]
-operations = fn.walk("deref")
-assert [str(op.results[0].type) for op in operations] == [
-    "ref<i80>",
-    "ref<i80>",
-    "ref<i80>",
-    "ref<i80>",
-    "ref<i80>",
-    "ref<i16>",
-    "ref<i16>",
-]
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == [
-    "ref<i80>",
-    "ref<i80>",
-    "ref<i80>",
-    "ref<i80>",
-    "ref<i80>",
-    "ref<i16>",
-    "ref<i16>",
-]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
-    {"rax"},
-    {"rax"},
-    {"gdtr", "rax"},
-    {"idtr", "rax"},
-    {"rax"},
-    {"ldtr", "rax"},
-    {"rax", "tr"},
-    {"ldtr"},
-    {"tr"},
-]
+from bir.testing import loaded_inputs
 
-fn = lift("descriptor-table.hex", arch="x86", mode="legacy32")
-fn.roundtrip()
-assert [statement.operands[1].owner.name for statement in fn.instructions] == [
-    "load",
-    "load",
-    "load",
-    "load",
-    "and",
-    "load",
-    "load",
-    "zext",
-    "zext",
-]
-assert [len(statement.walk("deref")) for statement in fn.instructions] == [
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    0,
-    0,
-]
-operations = fn.walk("deref")
-assert [str(op.results[0].type) for op in operations] == [
-    "ref<i48>",
-    "ref<i48>",
-    "ref<i48>",
-    "ref<i48>",
-    "ref<i48>",
-    "ref<i16>",
-    "ref<i16>",
-]
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == [
-    "ref<i48>",
-    "ref<i48>",
-    "ref<i48>",
-    "ref<i48>",
-    "ref<i48>",
-    "ref<i16>",
-    "ref<i16>",
-]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
-    {"dsbase", "eax"},
-    {"dsbase", "eax"},
-    {"dsbase", "eax", "gdtr"},
-    {"dsbase", "eax", "idtr"},
-    {"dsbase", "eax"},
-    {"dsbase", "eax", "ldtr"},
-    {"dsbase", "eax", "tr"},
-    {"ldtr"},
-    {"tr"},
-]
+for mode, bits in [("long64", 80), ("legacy32", 48)]:
+    fn = lift("descriptor-table.hex", arch="x86", mode=mode)
+    fn.roundtrip()
+    lgdt, lidt, sgdt, sidt, prefixed, *selectors = fn.instructions
+    for read, write, name in [(lgdt, sgdt, "gdtr"), (lidt, sidt, "idtr")]:
+        table, data = read.operands
+        address, saved = write.operands
+        assert table.name == name and saved.owner.operands[0] is table
+        assert data.owner.name == saved.owner.name == "load"
+        assert data.owner.operands[0].type is address.type
+        assert str(address.type) == f"ref<i{bits}>"
+        assert loaded_inputs(read) == ({"rax"} if bits == 80 else {"dsbase", "eax"})
+
+    update = prefixed.operands[1].owner
+    if mode == "legacy32":
+        assert (
+            update.name == "and" and update.operands[1].owner.literal == (1 << 40) - 1
+        )
+    else:
+        assert update.name == "load"
+    for write, name in zip(selectors, ["ldtr", "tr", "ldtr", "tr"], strict=True):
+        dst, value = write.operands
+        if dst.owner:
+            assert str(dst.type) == "ref<i16>"
+        else:
+            assert value.owner.name == "zext" and str(value.type) == "i32"
+            (value,) = value.owner.operands
+        assert value.owner.operands[0].name == name

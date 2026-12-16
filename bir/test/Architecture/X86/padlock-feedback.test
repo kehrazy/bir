@@ -12,6 +12,10 @@ f3 0f a7 d8
 67 f3 0f a7 e8
 
 ---
+from collections import Counter
+
+from bir.testing import loaded_inputs
+
 fn = lift("padlock-feedback.hex", arch="x86")
 fn.roundtrip()
 assert len(fn.instructions) == 4
@@ -19,7 +23,7 @@ assert all(statement.name == "scf.if" for statement in fn.instructions)
 kinds = ("x86.load_padlock_key", "x86.padlock_aes")
 assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [3, 3, 2, 2]
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "x86.load_padlock_key": 4,
     "x86.padlock_aes": 6,
 }
@@ -37,17 +41,6 @@ assert [(len(op.operands), len(op.results)) for op in operations] == [
 ]
 places = {str(n.results[0].type) for n in fn.walk("deref")}
 assert places == {"ref<i128>", "ref<i8>"}
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
-    {"cr4", "padlock_cw", "rax", "rbx", "rcx", "rdi", "rdx", "rflags", "rsi"},
-    {"cr4", "padlock_cw", "rax", "rbx", "rcx", "rdi", "rdx", "rflags", "rsi"},
-    {"cr4", "padlock_cw", "rax", "rbx", "rcx", "rdi", "rdx", "rflags", "rsi"},
-    {"cr4", "eax", "ebx", "ecx", "edi", "edx", "esi", "padlock_cw", "rflags"},
-]
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
+    {"cr4", "padlock_cw", "rax", "rbx", "rcx", "rdi", "rdx", "rflags", "rsi"}
+] * 3 + [{"cr4", "eax", "ebx", "ecx", "edi", "edx", "esi", "padlock_cw", "rflags"}]

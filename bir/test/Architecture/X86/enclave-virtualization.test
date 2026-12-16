@@ -7,6 +7,8 @@
 74 00
 
 ---
+from collections import Counter
+
 fn = lift("enclave-virtualization.hex", arch="x86")
 fn.roundtrip()
 assert len(fn.instructions) == 2
@@ -19,7 +21,7 @@ kinds = (
 )
 assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [5, 0]
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "x86.cpuid": 1,
     "x86.msr": 1,
     "x86.adjust_virtual_children": 2,
@@ -39,8 +41,9 @@ attributes = {
     if key != "flags"
 }
 assert attributes == {("scf.index_switch", "cases", "array<i64: 0, 1, 2>")}
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == ["ref<i8>", "ref<i8>", "ref<i8>", "ref<i64>"]
+assert [str(op.results[0].type) for op in fn.walk("deref")] == ["ref<i8>"] * 3 + [
+    "ref<i64>"
+]
 
 fn = lift("enclave-virtualization.hex", arch="x86", mode="legacy32")
 fn.roundtrip()
@@ -54,7 +57,7 @@ kinds = (
 )
 assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [5, 0]
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "x86.cpuid": 1,
     "x86.msr": 1,
     "x86.adjust_virtual_children": 2,
@@ -74,5 +77,6 @@ attributes = {
     if key != "flags"
 }
 assert attributes == {("scf.index_switch", "cases", "array<i64: 0, 1, 2>")}
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == ["ref<i8>", "ref<i8>", "ref<i8>", "ref<i64>"]
+assert [str(op.results[0].type) for op in fn.walk("deref")] == ["ref<i8>"] * 3 + [
+    "ref<i64>"
+]

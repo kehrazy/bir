@@ -16,10 +16,8 @@ kinds = ("mul", "minsi", "maxsi")
 assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [4, 12]
 operations = fn.walk(*kinds)
 assert [(op.name, str(op.results[0].type)) for op in operations] == [
-    ("mul", "vector<32xi32>"),
-    ("mul", "vector<32xi32>"),
-    ("mul", "vector<32xi32>"),
-    ("mul", "vector<32xi32>"),
+    ("mul", "vector<32xi32>")
+] * 4 + [
     ("minsi", "vector<16xi64>"),
     ("maxsi", "vector<16xi64>"),
     ("minsi", "vector<16xi64>"),
@@ -28,12 +26,10 @@ assert [(op.name, str(op.results[0].type)) for op in operations] == [
     ("maxsi", "vector<16xi64>"),
     ("minsi", "vector<16xi64>"),
     ("maxsi", "vector<16xi64>"),
-    ("mul", "vector<32xi64>"),
-    ("mul", "vector<32xi64>"),
-    ("mul", "vector<32xi64>"),
-    ("mul", "vector<32xi64>"),
-]
+] + [("mul", "vector<32xi64>")] * 4
 for op in operations:
     assert all(v.type is op.results[0].type for v in op.operands)
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == ["ref<vector<4xi32>>", "ref<vector<4xi32>>"]
+assert [str(op.results[0].type) for op in fn.walk("deref")] == [
+    "ref<vector<4xi32>>",
+    "ref<vector<4xi32>>",
+]

@@ -17,10 +17,7 @@ assert all(statement.name == "return" for statement in fn.instructions)
 operations = fn.walk("return")
 assert len(operations) == 5
 attributes = {
-    (n.name, key, value)
-    for n in fn.walk()
-    for key, value in n.attributes.items()
-    if key != "flags"
+    (n.name, key, value) for n in fn.walk() for key, value in n.attributes.items()
 }
 assert attributes == {
     ("return", "x86.linkage", "#x86.sysret<64>"),

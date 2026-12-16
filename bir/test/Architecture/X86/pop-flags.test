@@ -7,6 +7,10 @@
 72 00
 
 ---
+from collections import Counter
+
+from bir.testing import loaded_inputs
+
 fn = lift("pop-flags.hex", arch="x86")
 fn.roundtrip()
 assert [statement.name for statement in fn.instructions] == [
@@ -16,7 +20,7 @@ assert [statement.name for statement in fn.instructions] == [
 ]
 kinds = ("parallel_store", "jump")
 operations = [op for stmt in fn.instructions for op in stmt.walk(*kinds)]
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "parallel_store": 2,
     "jump": 1,
 }
@@ -27,19 +31,9 @@ assert [(len(op.operands), len(op.results)) for op in operations] == [
 ]
 places = [n.results[0] for stmt in fn.instructions for n in stmt.walk("deref")]
 assert [str(v.type) for v in places] == ["ref<i16>", "ref<i64>", "ref<i64>"]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
-    {"cs", "rflags", "rsp"},
-    {"cs", "rflags", "rsp"},
-    {"cs", "rflags", "rsp"},
-]
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
+    {"cs", "rflags", "rsp"}
+] * 3
 
 fn = lift("pop-flags.hex", arch="x86", mode="legacy32")
 fn.roundtrip()
@@ -50,7 +44,7 @@ assert [statement.name for statement in fn.instructions] == [
 ]
 kinds = ("parallel_store", "jump")
 operations = [op for stmt in fn.instructions for op in stmt.walk(*kinds)]
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "parallel_store": 2,
     "jump": 1,
 }
@@ -61,16 +55,6 @@ assert [(len(op.operands), len(op.results)) for op in operations] == [
 ]
 places = [n.results[0] for stmt in fn.instructions for n in stmt.walk("deref")]
 assert [str(v.type) for v in places] == ["ref<i16>", "ref<i32>", "ref<i32>"]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
-    {"cs", "esp", "rflags", "ssbase"},
-    {"cs", "esp", "rflags", "ssbase"},
-    {"cs", "esp", "rflags", "ssbase"},
-]
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
+    {"cs", "esp", "rflags", "ssbase"}
+] * 3

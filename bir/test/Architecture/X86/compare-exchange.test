@@ -19,24 +19,18 @@ f0 0f c7 08
 48 0f c7 08
 
 ---
+from collections import Counter
+
 fn = lift("compare-exchange.hex", arch="x86")
 fn.roundtrip()
 assert len(fn.instructions) == 9
 assert all(statement.name == "scf.if" for statement in fn.instructions)
 kinds = ("eq", "scf.if")
-assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
-    2,
-    1,
-    2,
-    2,
-    2,
-    2,
-    2,
-    2,
-    2,
-]
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [2, 1] + [
+    2
+] * 7
 operations = [op for stmt in fn.instructions for op in stmt.walk(*kinds)]
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "scf.if": 9,
     "eq": 8,
 }

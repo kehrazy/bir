@@ -24,15 +24,11 @@ kinds = ("eq", "lt", "sext")
 assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [4, 5, 4, 3, 3]
 operations = fn.walk(*kinds)
 assert [(op.name, str(op.results[0].type)) for op in operations] == [
-    ("sext", "vector<2xi32>"),
-    ("eq", "vector<2xi1>"),
-    ("eq", "vector<2xi1>"),
-    ("eq", "vector<2xi1>"),
+    ("sext", "vector<2xi32>")
+] + [("eq", "vector<2xi1>")] * 3 + [
     ("sext", "vector<2xi32>"),
     ("lt", "vector<2xi1>"),
-    ("eq", "vector<2xi1>"),
-    ("eq", "vector<2xi1>"),
-    ("eq", "vector<2xi1>"),
+] + [("eq", "vector<2xi1>")] * 3 + [
     ("sext", "vector<2xi32>"),
     ("lt", "vector<2xi1>"),
     ("eq", "vector<2xi1>"),
@@ -44,5 +40,4 @@ assert [(op.name, str(op.results[0].type)) for op in operations] == [
     ("eq", "vector<2xi1>"),
     ("eq", "vector<2xi1>"),
 ]
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == ["ref<vector<2xf32>>"]
+assert [str(op.results[0].type) for op in fn.walk("deref")] == ["ref<vector<2xf32>>"]

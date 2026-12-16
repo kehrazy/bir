@@ -3,12 +3,16 @@
 0f ae 08
 
 ---
+from collections import Counter
+
+from bir.testing import loaded_inputs
+
 fn = lift("fx-state-legacy.hex", arch="x86")
 fn.roundtrip()
 assert fn.instructions[0].name == "scf.if"
 kinds = ("deref", "is_fpclass")
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "deref": 33,
     "is_fpclass": 16,
 }
@@ -21,10 +25,7 @@ assert {str(op.results[0].type) for op in operations} == {
     "ref<i8>",
 }
 attributes = {
-    (n.name, key, value)
-    for n in fn.walk()
-    for key, value in n.attributes.items()
-    if key != "flags"
+    (n.name, key, value) for n in fn.walk() for key, value in n.attributes.items()
 }
 assert attributes == {
     ("is_fpclass", "bit", "264 : i32"),
@@ -32,22 +33,16 @@ assert attributes == {
 }
 places = {str(n.results[0].type) for n in fn.walk("deref")}
 assert places == {"ref<f80>", "ref<i128>", "ref<i16>", "ref<i32>", "ref<i8>"}
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
+    {"ftop", "mxcsr_mask", "rax"}
 ]
-assert sources == [{"ftop", "mxcsr_mask", "rax"}]
 
 fn = lift("fx-state-legacy.hex", arch="x86", mode="legacy32")
 fn.roundtrip()
 assert fn.instructions[0].name == "scf.if"
 kinds = ("deref", "is_fpclass")
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "deref": 25,
     "is_fpclass": 16,
 }
@@ -60,10 +55,7 @@ assert {str(op.results[0].type) for op in operations} == {
     "ref<i8>",
 }
 attributes = {
-    (n.name, key, value)
-    for n in fn.walk()
-    for key, value in n.attributes.items()
-    if key != "flags"
+    (n.name, key, value) for n in fn.walk() for key, value in n.attributes.items()
 }
 assert attributes == {
     ("is_fpclass", "bit", "264 : i32"),

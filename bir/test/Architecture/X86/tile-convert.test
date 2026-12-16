@@ -11,6 +11,8 @@
 62 e2 75 48 6d f5
 
 ---
+from bir.testing import loaded_inputs
+
 fn = lift("tile-convert.hex", arch="x86")
 fn.roundtrip()
 assert len(fn.instructions) == 5
@@ -25,25 +27,14 @@ assert [(op.name, str(op.results[0].type)) for op in operations] == [
     ("truncf", "vector<16xf16>"),
 ]
 attributes = {
-    (n.name, key, value)
-    for n in fn.walk()
-    for key, value in n.attributes.items()
-    if key != "flags"
+    (n.name, key, value) for n in fn.walk() for key, value in n.attributes.items()
 }
 assert attributes == {
     ("sitofp", "x86.sae", "unit"),
     ("truncf", "x86.denormals", "#x86.preserve_sign"),
     ("truncf", "x86.sae", "unit"),
 }
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
     {"ecx", "tilecfg", "tmm5"},
     {"tilecfg", "tmm5"},
     {"ecx", "tilecfg", "tmm5"},

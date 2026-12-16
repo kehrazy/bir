@@ -20,6 +20,10 @@
 62 83 45 00 53 f0 08
 
 ---
+from collections import Counter
+
+from bir.testing import loaded_inputs
+
 fn = lift("float-minmax.hex", arch="x86")
 fn.roundtrip()
 assert len(fn.instructions) == 7
@@ -35,7 +39,7 @@ assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
     7,
 ]
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "is_fpclass": 36,
     "maximumf": 3,
     "minimumf": 4,
@@ -53,15 +57,7 @@ assert {str(op.results[0].type) for op in operations} == {
     "vector<8xf16>",
     "vector<8xi1>",
 }
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
     {"xmm23", "xmm24"},
     {"mxcsr", "xmm23", "xmm24"},
     {"xmm23", "xmm24"},

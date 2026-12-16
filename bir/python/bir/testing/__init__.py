@@ -1,7 +1,21 @@
 # Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-"""Build test inputs and resolve named expressions against native BIR."""
+"""Build test inputs and resolve named expressions against native BIR.
+
+Each .test describes one input. Lines beginning with `//# file: name` start
+virtual files, followed by a line containing `---` and Python assertions.
+Mark a hex or assembly instruction on the next line with `## ^? name`.
+In BIR, align the caret in `// ^? name` with the operation token. Index the
+program by name to retrieve the original instruction and its analysis views.
+
+Use `lift("input.hex", arch="x86")`, `lift(compile("input.c", arch="x86"))`
+or `parse("input.bir")` in the test body. A supplemental `snapshot(text)`
+compares a full listing with its .il file. Use lit's `--param bless=1` to
+refresh snapshots and review the diff before committing it.
+"""
+
+from __future__ import annotations
 
 import re
 import subprocess
@@ -17,6 +31,15 @@ class Binary:
     registry: bir.DialectRegistry
     address: int
     labels: dict[str, int]
+
+
+def loaded_inputs(stmt):
+    """Return names loaded directly from architecture inputs in a statement."""
+    return {
+        load.operands[0].name
+        for load in stmt.walk("load")
+        if load.operands[0].owner is None
+    }
 
 
 def _registry(arch, isa):

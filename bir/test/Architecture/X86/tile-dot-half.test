@@ -12,6 +12,10 @@ c4 e2 59 6c f5
 c4 e2 58 6c f5
 
 ---
+from collections import Counter
+
+from bir.testing import loaded_inputs
+
 fn = lift("tile-dot-half.hex", arch="x86")
 fn.roundtrip()
 assert len(fn.instructions) == 4
@@ -20,22 +24,14 @@ kinds = ("fma", "mul")
 assert len(fn.instructions) == 4
 assert all(len(statement.walk(*kinds)) == 17 for statement in fn.instructions)
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "mul": 4,
     "fma": 64,
 }
 assert {str(op.results[0].type) for op in operations} == {"i16", "vector<16x16x2xf32>"}
 for op in operations:
     assert all(v.type is op.results[0].type for v in op.operands)
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
     {"tilecfg", "tmm4", "tmm5", "tmm6"},
     {"tilecfg", "tmm3", "tmm4", "tmm5"},
     {"tilecfg", "tmm4", "tmm5", "tmm6"},

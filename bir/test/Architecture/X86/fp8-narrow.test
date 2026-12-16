@@ -34,6 +34,8 @@
 62 f5 7e 28 3a c2
 
 ---
+from collections import Counter
+
 fn = lift("fp8-narrow.hex", arch="x86")
 fn.roundtrip()
 kinds = ("truncf", "maximumf", "minimumf")
@@ -64,7 +66,7 @@ assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
     3,
 ]
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "truncf": 24,
     "minimumf": 12,
     "maximumf": 10,
@@ -87,8 +89,7 @@ assert {str(op.results[0].type) for op in operations} == {
     "vector<8xf8E4M3FN>",
     "vector<8xf8E5M3FNU>",
 }
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == [
+assert [str(op.results[0].type) for op in fn.walk("deref")] == [
     "ref<vector<16xbf16>>",
     "ref<bf16>",
     "ref<vector<32xbf16>>",

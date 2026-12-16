@@ -14,6 +14,8 @@ c4 e2 79 0e cb
 c4 e2 7d 0f 10
 
 ---
+from bir.testing import loaded_inputs
+
 fn = lift("vector-test.hex", arch="x86")
 fn.roundtrip()
 assert [statement.name for statement in fn.instructions] == [
@@ -39,22 +41,10 @@ assert [(op.name, str(op.results[0].type)) for op in operations] == [
     ("slt", "vector<4xi1>"),
     ("slt", "vector<4xi1>"),
     ("eq", "i1"),
-    ("slt", "vector<4xi1>"),
-    ("slt", "vector<4xi1>"),
-    ("slt", "vector<4xi1>"),
-    ("slt", "vector<4xi1>"),
-]
+] + [("slt", "vector<4xi1>")] * 4
 places = [n.results[0] for stmt in fn.instructions for n in stmt.walk("deref")]
 assert [str(v.type) for v in places] == ["ref<i256>", "ref<vector<4xi64>>"]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
     {"xmm0", "xmm1"},
     {"xmm0", "xmm1"},
     {"rax", "ymm2"},

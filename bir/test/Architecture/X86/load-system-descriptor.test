@@ -4,6 +4,8 @@
 0f 00 18
 
 ---
+from bir.testing import loaded_inputs
+
 fn = lift("load-system-descriptor.hex", arch="x86")
 fn.roundtrip()
 assert len(fn.instructions) == 2
@@ -14,17 +16,11 @@ assert [(op.name, str(op.results[0].type)) for op in operations] == [
     ("x86.resolve_ldt", "i128"),
     ("x86.acquire_task", "i128"),
 ]
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == ["ref<i16>"]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
+assert [str(op.results[0].type) for op in fn.walk("deref")] == ["ref<i16>"]
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
+    {"ax", "cs", "gdtr"},
+    {"cs", "gdtr", "rax"},
 ]
-assert sources == [{"ax", "cs", "gdtr"}, {"cs", "gdtr", "rax"}]
 
 fn = lift("load-system-descriptor.hex", arch="x86", mode="legacy32")
 fn.roundtrip()
@@ -36,14 +32,8 @@ assert [(op.name, str(op.results[0].type)) for op in operations] == [
     ("x86.resolve_ldt", "i128"),
     ("x86.acquire_task", "i128"),
 ]
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == ["ref<i16>"]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
+assert [str(op.results[0].type) for op in fn.walk("deref")] == ["ref<i16>"]
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
+    {"ax", "cs", "gdtr"},
+    {"cs", "dsbase", "eax", "gdtr"},
 ]
-assert sources == [{"ax", "cs", "gdtr"}, {"cs", "dsbase", "eax", "gdtr"}]

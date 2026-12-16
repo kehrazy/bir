@@ -6,6 +6,8 @@
 0f 01 ef
 
 ---
+from bir.testing import loaded_inputs
+
 fn = lift("protection-keys.hex", arch="x86")
 snapshot(fn.roundtrip())
 assert len(fn.instructions) == 2
@@ -14,12 +16,7 @@ operations = fn.walk("trap")
 assert len(operations) == 2
 for op in operations:
     assert [str(v.type) for v in op.operands] == ["i8"]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
+    {"ecx", "pkru"},
+    {"eax", "ecx", "edx"},
 ]
-assert sources == [{"ecx", "pkru"}, {"eax", "ecx", "edx"}]

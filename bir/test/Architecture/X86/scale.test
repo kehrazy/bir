@@ -21,10 +21,7 @@ assert [statement.operands[0].name for statement in fn.instructions] == [
     "zmm0",
     "xmm0",
     "ymm22",
-    "xmm0",
-    "xmm0",
-    "xmm0",
-]
+] + ["xmm0"] * 3
 kinds = ("ldexp", "fptosi_sat")
 assert len(fn.instructions) == 7
 assert all(len(statement.walk(*kinds)) == 2 for statement in fn.instructions)

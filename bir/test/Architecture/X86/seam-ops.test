@@ -8,6 +8,8 @@
 66 0f 01 ce
 
 ---
+from collections import Counter
+
 fn = lift("seam-ops.hex", arch="x86")
 fn.roundtrip()
 assert fn.instructions[0].name == "scf.if"
@@ -26,7 +28,7 @@ kinds = (
     "x86.seam_features",
 )
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "x86.seam_capabilities": 13,
     "x86.seam_report": 1,
     "x86.clear_seam_database": 1,

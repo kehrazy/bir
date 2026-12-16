@@ -32,8 +32,12 @@ assert attributes == {
     ("scf.if", "x86.ordering", "#x86.locked"),
     ("deref", "x86.access", "#x86.shadow_stack"),
 }
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == ["ref<i64>", "ref<i64>", "ref<i32>", "ref<i64>"]
+assert [str(op.results[0].type) for op in fn.walk("deref")] == [
+    "ref<i64>",
+    "ref<i64>",
+    "ref<i32>",
+    "ref<i64>",
+]
 
 fn = lift("shadow-restore.hex", arch="x86", mode="legacy32")
 fn.roundtrip()
@@ -74,8 +78,7 @@ assert attributes == {
     ("scf.if", "x86.ordering", "#x86.locked"),
     ("deref", "x86.access", "#x86.shadow_stack"),
 }
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == [
+assert [str(op.results[0].type) for op in fn.walk("deref")] == [
     "ref<i64>",
     "ref<i32>",
     "ref<i64>",

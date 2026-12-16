@@ -4,32 +4,22 @@
 66 0f 01 cc
 
 ---
+from bir.testing import loaded_inputs
+
 fn = lift("tdcall.hex", arch="x86")
 fn.roundtrip()
 assert fn.instructions[0].name == "scf.if"
 (operation,) = fn.walk("x86.td_call")
-assert [str(v.type) for v in operation.operands] == ["i64", "i64", "i64"]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
+assert [str(v.type) for v in operation.operands] == ["i64"] * 3
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
+    {"cs", "rax", "rcx", "vmcs", "vmx_nonroot"}
 ]
-assert sources == [{"cs", "rax", "rcx", "vmcs", "vmx_nonroot"}]
 
 fn = lift("tdcall.hex", arch="x86", mode="legacy32")
 fn.roundtrip()
 assert fn.instructions[0].name == "scf.if"
 (operation,) = fn.walk("x86.td_call")
 assert [str(v.type) for v in operation.operands] == ["i64", "i32", "i32"]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
+    {"cs", "eax", "ecx", "vmcs", "vmx_nonroot"}
 ]
-assert sources == [{"cs", "eax", "ecx", "vmcs", "vmx_nonroot"}]

@@ -15,14 +15,11 @@ dd 30
 66 dd 20
 
 ---
+from bir.testing import loaded_inputs
+
 fn = lift("x87-state.hex", arch="x86")
 fn.roundtrip()
-assert [statement.name for statement in fn.instructions] == [
-    "parallel_store",
-    "parallel_store",
-    "parallel_store",
-    "parallel_store",
-    "parallel_store",
+assert [statement.name for statement in fn.instructions] == ["parallel_store"] * 5 + [
     "scf.execute_region",
     "scf.execute_region",
 ]
@@ -36,8 +33,7 @@ assert [str(op.results[0].type) for op in operations] == [
     "ref<i864>",
     "ref<i752>",
 ]
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == [
+assert [str(op.results[0].type) for op in fn.walk("deref")] == [
     "ref<i224>",
     "ref<i224>",
     "ref<i112>",
@@ -46,15 +42,7 @@ assert [str(v.type) for v in places] == [
     "ref<i864>",
     "ref<i752>",
 ]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
     {"fcs", "fcw", "fdp", "fds", "fip", "fop", "fsw", "ftw", "rax"},
     {"rax"},
     {"rax"},

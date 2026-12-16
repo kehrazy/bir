@@ -27,16 +27,9 @@ assert [statement.operands[1].owner.name for statement in fn.instructions] == [
     "zext",
 ]
 kinds = ("truncf", "maximumf", "minimumf")
-assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
-    3,
-    3,
-    3,
-    1,
-    1,
-    1,
-    1,
-    3,
-]
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [3] * 3 + [
+    1
+] * 4 + [3]
 operations = fn.walk(*kinds)
 assert [(op.name, str(op.results[0].type)) for op in operations] == [
     ("truncf", "vector<16xf4E2M1FN>"),
@@ -56,8 +49,7 @@ assert [(op.name, str(op.results[0].type)) for op in operations] == [
     ("minimumf", "vector<8xf16>"),
     ("maximumf", "vector<8xf16>"),
 ]
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == [
+assert [str(op.results[0].type) for op in fn.walk("deref")] == [
     "ref<vector<32xf16>>",
     "ref<bf16>",
     "ref<vector<16xf4E2M1FN>>",

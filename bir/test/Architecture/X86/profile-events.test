@@ -7,6 +7,10 @@
 8f ea f8 12 0b 02 00 00 00
 
 ---
+from collections import Counter
+
+from bir.testing import loaded_inputs
+
 fn = lift("profile-events.hex", arch="x86")
 fn.roundtrip()
 assert [statement.name for statement in fn.instructions] == [
@@ -15,22 +19,16 @@ assert [statement.name for statement in fn.instructions] == [
 ]
 kinds = ("x86.insert_profile_event", "x86.sample_profile_value")
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "x86.insert_profile_event": 1,
     "x86.sample_profile_value": 1,
 }
 assert [(len(op.operands), len(op.results)) for op in operations] == [(4, 1), (4, 0)]
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == ["ref<i32>"]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
+assert [str(op.results[0].type) for op in fn.walk("deref")] == ["ref<i32>"]
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
+    {"ecx", "edx", "rflags"},
+    {"rax", "rbx"},
 ]
-assert sources == [{"ecx", "edx", "rflags"}, {"rax", "rbx"}]
 
 fn = lift("profile-events.hex", arch="x86", mode="legacy32")
 fn.roundtrip()
@@ -40,19 +38,13 @@ assert [statement.name for statement in fn.instructions] == [
 ]
 kinds = ("x86.insert_profile_event", "x86.sample_profile_value")
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "x86.insert_profile_event": 1,
     "x86.sample_profile_value": 1,
 }
 assert [(len(op.operands), len(op.results)) for op in operations] == [(4, 1), (4, 0)]
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == ["ref<i32>"]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
+assert [str(op.results[0].type) for op in fn.walk("deref")] == ["ref<i32>"]
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
+    {"ecx", "edx", "rflags"},
+    {"dsbase", "eax", "ebx"},
 ]
-assert sources == [{"ecx", "edx", "rflags"}, {"dsbase", "eax", "ebx"}]

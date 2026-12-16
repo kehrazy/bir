@@ -8,6 +8,8 @@ f2 0f 38 f8 13
 f3 0f 38 f8 11
 
 ---
+from bir.testing import loaded_inputs
+
 fn = lift("enqueue.hex", arch="x86")
 fn.roundtrip()
 assert len(fn.instructions) == 2
@@ -20,22 +22,11 @@ assert [(op.name, str(op.results[0].type)) for op in operations] == [
     ("x86.enqueue", "i1"),
     ("x86.enqueue", "i1"),
 ]
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == [
-    "ref<i512>",
-    "ref<i512>",
-    "ref<i512>",
-    "ref<i512>",
+assert [str(op.results[0].type) for op in fn.walk("deref")] == ["ref<i512>"] * 4
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
+    {"rbx", "rdx", "rflags"},
+    {"cs", "rcx", "rdx", "rflags"},
 ]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [{"rbx", "rdx", "rflags"}, {"cs", "rcx", "rdx", "rflags"}]
 
 fn = lift("enqueue.hex", arch="x86", mode="legacy32")
 fn.roundtrip()
@@ -49,22 +40,8 @@ assert [(op.name, str(op.results[0].type)) for op in operations] == [
     ("x86.enqueue", "i1"),
     ("x86.enqueue", "i1"),
 ]
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == [
-    "ref<i512>",
-    "ref<i512>",
-    "ref<i512>",
-    "ref<i512>",
-]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
+assert [str(op.results[0].type) for op in fn.walk("deref")] == ["ref<i512>"] * 4
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
     {"dsbase", "ebx", "edx", "esbase", "rflags"},
     {"cs", "dsbase", "ecx", "edx", "esbase", "rflags"},
 ]

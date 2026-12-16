@@ -17,14 +17,11 @@ f3 66 6d
 67 f3 6e
 
 ---
+from bir.testing import loaded_inputs
+
 fn = lift("port-io.hex", arch="x86")
 fn.roundtrip()
-assert [statement.name for statement in fn.instructions] == [
-    "store",
-    "store",
-    "store",
-    "store",
-    "store",
+assert [statement.name for statement in fn.instructions] == ["store"] * 5 + [
     "parallel_store",
     "parallel_store",
     "scf.while",
@@ -42,17 +39,13 @@ assert [str(op.results[0].type) for op in operations] == [
     "ref<i16>",
     "ref<i8>",
 ]
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == ["ref<i8>", "ref<i32>", "ref<i16>", "ref<i8>"]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
+assert [str(op.results[0].type) for op in fn.walk("deref")] == [
+    "ref<i8>",
+    "ref<i32>",
+    "ref<i16>",
+    "ref<i8>",
 ]
-assert sources == [
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
     set(),
     set(),
     {"dx"},

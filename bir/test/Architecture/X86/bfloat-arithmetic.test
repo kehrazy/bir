@@ -35,19 +35,7 @@ assert [statement.operands[0].name for statement in fn.instructions] == [
     "xmm22",
     "zmm22",
     "zmm22",
-    "ymm22",
-    "ymm22",
-    "ymm22",
-    "ymm22",
-    "ymm22",
-    "ymm22",
-    "ymm22",
-    "ymm22",
-    "ymm22",
-    "ymm22",
-    "ymm22",
-    "ymm22",
-]
+] + ["ymm22"] * 12
 kinds = ("add", "sub", "mul", "div", "fma", "sqrt")
 operations = fn.walk(*kinds)
 assert [(op.name, str(op.results[0].type)) for op in operations] == [
@@ -56,18 +44,5 @@ assert [(op.name, str(op.results[0].type)) for op in operations] == [
     ("mul", "vector<8xbf16>"),
     ("div", "vector<32xbf16>"),
     ("sqrt", "vector<32xbf16>"),
-    ("fma", "vector<16xbf16>"),
-    ("fma", "vector<16xbf16>"),
-    ("fma", "vector<16xbf16>"),
-    ("fma", "vector<16xbf16>"),
-    ("fma", "vector<16xbf16>"),
-    ("fma", "vector<16xbf16>"),
-    ("fma", "vector<16xbf16>"),
-    ("fma", "vector<16xbf16>"),
-    ("fma", "vector<16xbf16>"),
-    ("fma", "vector<16xbf16>"),
-    ("fma", "vector<16xbf16>"),
-    ("fma", "vector<16xbf16>"),
-]
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == ["ref<bf16>"]
+] + [("fma", "vector<16xbf16>")] * 12
+assert [str(op.results[0].type) for op in fn.walk("deref")] == ["ref<bf16>"]

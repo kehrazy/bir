@@ -12,26 +12,17 @@ d5 08 59
 62 f4 fc 18 8f c2
 
 ---
+from collections import Counter
+
 fn = lift("apx-stack.hex", arch="x86")
 assert [statement.name for statement in fn.instructions] == [
     "scf.execute_region",
     "parallel_store",
-    "scf.execute_region",
-    "scf.execute_region",
-    "scf.execute_region",
-    "scf.execute_region",
-]
+] + ["scf.execute_region"] * 4
 kinds = ("parallel_store", "sub", "add")
-assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
-    1,
-    2,
-    2,
-    2,
-    2,
-    2,
-]
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [1] + [2] * 5
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "sub": 5,
     "parallel_store": 1,
     "add": 5,
@@ -39,26 +30,5 @@ assert {name: sum(op.name == name for op in operations) for name in kinds} == {
 assert [(len(op.operands), len(op.results)) for op in operations] == [
     (2, 1),
     (4, 0),
-    (2, 1),
-    (2, 1),
-    (2, 1),
-    (2, 1),
-    (2, 1),
-    (2, 1),
-    (2, 1),
-    (2, 1),
-    (2, 1),
-]
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == [
-    "ref<i64>",
-    "ref<i64>",
-    "ref<i64>",
-    "ref<i64>",
-    "ref<i64>",
-    "ref<i64>",
-    "ref<i64>",
-    "ref<i64>",
-    "ref<i64>",
-    "ref<i64>",
-]
+] + [(2, 1)] * 9
+assert [str(op.results[0].type) for op in fn.walk("deref")] == ["ref<i64>"] * 10

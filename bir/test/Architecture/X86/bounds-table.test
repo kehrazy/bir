@@ -7,6 +7,8 @@
 0f 1b 10
 
 ---
+from bir.testing import loaded_inputs
+
 fn = lift("bounds-table.hex", arch="x86")
 fn.roundtrip()
 assert len(fn.instructions) == 2
@@ -16,8 +18,7 @@ assert len(operations) == 2
 for op in operations:
     assert [str(v.type) for v in op.operands] == ["i32"]
 assert all([str(v.type) for v in op.results] == ["ref<i64>"] for op in operations)
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == [
+assert [str(op.results[0].type) for op in fn.walk("deref")] == [
     "ref<i64>",
     "ref<i64>",
     "ref<i128>",
@@ -25,15 +26,10 @@ assert [str(v.type) for v in places] == [
     "ref<i64>",
     "ref<i128>",
 ]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
+    {"bndcfgu", "cs", "rax", "rcx"},
+    {"bnd2", "bndcfgu", "cs", "rax"},
 ]
-assert sources == [{"bndcfgu", "cs", "rax", "rcx"}, {"bnd2", "bndcfgu", "cs", "rax"}]
 
 fn = lift("bounds-table.hex", arch="x86", mode="legacy32")
 fn.roundtrip()
@@ -44,8 +40,7 @@ assert len(operations) == 2
 for op in operations:
     assert [str(v.type) for v in op.operands] == ["i32"]
 assert all([str(v.type) for v in op.results] == ["ref<i64>"] for op in operations)
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == [
+assert [str(op.results[0].type) for op in fn.walk("deref")] == [
     "ref<i32>",
     "ref<i32>",
     "ref<i64>",
@@ -53,15 +48,7 @@ assert [str(v.type) for v in places] == [
     "ref<i32>",
     "ref<i64>",
 ]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
     {"bndcfgu", "cs", "dsbase", "eax", "ecx"},
     {"bnd2", "bndcfgu", "cs", "dsbase", "eax"},
 ]

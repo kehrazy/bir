@@ -41,16 +41,7 @@ assert [statement.operands[0].name for statement in fn.instructions] == [
     "edx",
     "eax",
     "cl",
-    "eax",
-    "eax",
-    "eax",
-    "eax",
-    "eax",
-    "eax",
-    "eax",
-    "eax",
-    "edx",
-]
+] + ["eax"] * 8 + ["edx"]
 assert [statement.operands[1].owner.name for statement in fn.instructions] == [
     "and",
     "zext",
@@ -63,12 +54,7 @@ assert [statement.operands[1].owner.name for statement in fn.instructions] == [
     "or",
     "and",
     "xor",
-    "or",
-    "or",
-    "or",
-    "and",
-    "and",
-]
+] + ["or"] * 3 + ["and", "and"]
 kinds = ("sub", "add", "xor")
 assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
     1,
@@ -78,16 +64,7 @@ assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
     2,
     1,
     1,
-    2,
-    2,
-    2,
-    2,
-    1,
-    2,
-    1,
-    2,
-    1,
-]
+] + [2] * 4 + [1, 2, 1, 2, 1]
 operations = [op for stmt in fn.instructions for op in stmt.walk(*kinds)]
 assert [(op.name, str(op.results[0].type)) for op in operations] == [
     ("sub", "i32"),

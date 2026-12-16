@@ -24,43 +24,19 @@ df e9
 0f 94 c0
 
 ---
+from collections import Counter
+
 fn = lift("x87-compare.hex", arch="x86")
 fn.roundtrip()
-assert [statement.name for statement in fn.instructions] == [
-    "parallel_store",
-    "parallel_store",
-    "parallel_store",
-    "parallel_store",
-    "parallel_store",
-    "parallel_store",
-    "parallel_store",
-    "parallel_store",
-    "parallel_store",
-    "scf.execute_region",
-    "scf.execute_region",
-    "scf.execute_region",
-    "scf.execute_region",
-    "store",
-]
+assert [statement.name for statement in fn.instructions] == ["parallel_store"] * 9 + [
+    "scf.execute_region"
+] * 4 + ["store"]
 kinds = ("lt", "eq", "is_fpclass")
-assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
-    4,
-    4,
-    4,
-    4,
-    4,
-    4,
-    4,
-    4,
-    4,
-    1,
-    1,
-    1,
-    1,
-    0,
-]
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [4] * 9 + [
+    1
+] * 4 + [0]
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "lt": 13,
     "is_fpclass": 18,
     "eq": 9,
@@ -79,5 +55,9 @@ assert attributes == {
     ("lt", "x86.quiet", "unit"),
     ("eq", "x86.quiet", "unit"),
 }
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == ["ref<f32>", "ref<f64>", "ref<i16>", "ref<i32>"]
+assert [str(op.results[0].type) for op in fn.walk("deref")] == [
+    "ref<f32>",
+    "ref<f64>",
+    "ref<i16>",
+    "ref<i32>",
+]

@@ -4,21 +4,15 @@
 0f 02 d3
 
 ---
+from bir.testing import loaded_inputs
+
 fn = lift("descriptor-types.hex", arch="x86", mode="legacy32")
 fn.roundtrip()
 assert fn.instructions[0].name == "scf.if"
 (operation,) = fn.walk("x86.query_descriptor")
 assert [str(v.type) for v in operation.operands] == ["i16", "i2"]
 assert [str(v.type) for v in operation.results] == ["i64", "i1"]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [{"cs", "ebx", "rflags"}]
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [{"cs", "ebx", "rflags"}]
 
 fn = lift("descriptor-types.hex", arch="x86", mode="compat32")
 fn.roundtrip()
@@ -33,12 +27,4 @@ attributes = {
     if key != "flags"
 }
 assert attributes == {("x86.query_descriptor", "ia32e", "unit")}
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [{"cs", "ebx", "rflags"}]
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [{"cs", "ebx", "rflags"}]

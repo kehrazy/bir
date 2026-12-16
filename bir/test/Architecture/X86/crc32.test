@@ -73,9 +73,6 @@ assert [(op.name, str(op.results[0].type)) for op in operations] == [
     ("xor", "i64"),
 ]
 attributes = {
-    (n.name, key, value)
-    for n in fn.walk()
-    for key, value in n.attributes.items()
-    if key != "flags"
+    (n.name, key, value) for n in fn.walk() for key, value in n.attributes.items()
 }
 assert attributes == {("vector.reduction", "kind", "#vector.kind<xor>")}

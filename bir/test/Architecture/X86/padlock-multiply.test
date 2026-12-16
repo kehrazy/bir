@@ -3,40 +3,14 @@
 f3 0f a6 c0
 
 ---
+from bir.testing import loaded_inputs
+
 fn = lift("padlock-multiply.hex", arch="x86", mode="legacy32")
 fn.roundtrip()
 assert fn.instructions[0].name == "scf.if"
 (operation,) = fn.walk("x86.montgomery_multiply")
-assert [str(v.type) for v in operation.operands] == [
-    "ref<i32>",
-    "ref<i32>",
-    "ref<i32>",
-    "ref<i32>",
-    "ref<i32>",
-    "i32",
-    "i32",
-    "i32",
+assert [str(v.type) for v in operation.operands] == ["ref<i32>"] * 5 + ["i32"] * 3
+assert [str(op.results[0].type) for op in fn.walk("deref")] == ["ref<i32>"] * 11
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
+    {"cr4", "eax", "ecx", "esbase", "esi"}
 ]
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == [
-    "ref<i32>",
-    "ref<i32>",
-    "ref<i32>",
-    "ref<i32>",
-    "ref<i32>",
-    "ref<i32>",
-    "ref<i32>",
-    "ref<i32>",
-    "ref<i32>",
-    "ref<i32>",
-    "ref<i32>",
-]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [{"cr4", "eax", "ecx", "esbase", "esi"}]

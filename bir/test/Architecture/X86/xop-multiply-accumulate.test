@@ -70,10 +70,7 @@ assert [(op.name, str(op.results[0].type)) for op in operations] == [
 for op in operations:
     assert all(v.type is op.results[0].type for v in op.operands)
 attributes = {
-    (n.name, key, value)
-    for n in fn.walk()
-    for key, value in n.attributes.items()
-    if key != "flags"
+    (n.name, key, value) for n in fn.walk() for key, value in n.attributes.items()
 }
 assert attributes == {
     ("vector.shuffle", "mask", "array<i64: 1, 3, 5, 7>"),

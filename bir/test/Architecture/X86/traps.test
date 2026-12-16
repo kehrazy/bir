@@ -15,11 +15,7 @@ fn = lift("traps.hex", arch="x86")
 snapshot(fn.roundtrip())
 
 assert all(op.name == "trap" for op in fn.instructions)
-assert [op.operands[0].owner.literal for op in fn.instructions] == [
-    6,
-    6,
-    6,
-    6,
+assert [op.operands[0].owner.literal for op in fn.instructions] == [6] * 4 + [
     3,
     1,
     -128,

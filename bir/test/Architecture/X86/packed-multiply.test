@@ -26,18 +26,7 @@ fn.roundtrip()
 assert [statement.operands[0].name for statement in fn.instructions] == [
     "xmm0",
     "mm0",
-    "xmm0",
-    "xmm0",
-    "xmm0",
-    "mm0",
-    "mm0",
-    "xmm0",
-    "xmm0",
-    "xmm0",
-    "mm0",
-    "xmm0",
-    "xmm0",
-]
+] + ["xmm0"] * 3 + ["mm0", "mm0"] + ["xmm0"] * 3 + ["mm0", "xmm0", "xmm0"]
 operations = fn.walk("mul")
 assert [str(op.results[0].type) for op in operations] == [
     "vector<4xi32>",
@@ -56,8 +45,7 @@ assert [str(op.results[0].type) for op in operations] == [
 ]
 for op in operations:
     assert all(v.type is op.results[0].type for v in op.operands)
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == [
+assert [str(op.results[0].type) for op in fn.walk("deref")] == [
     "ref<vector<4xi32>>",
     "ref<vector<4xi16>>",
     "ref<vector<4xi32>>",

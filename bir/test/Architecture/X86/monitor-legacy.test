@@ -4,6 +4,10 @@
 67 f3 0f ae f1
 
 ---
+from collections import Counter
+
+from bir.testing import loaded_inputs
+
 fn = lift("monitor-legacy.hex", arch="x86", mode="legacy32")
 snapshot(fn.roundtrip())
 assert [statement.name for statement in fn.instructions] == [
@@ -13,7 +17,7 @@ assert [statement.name for statement in fn.instructions] == [
 ]
 kinds = ("x86.monitor", "x86.umonitor")
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "x86.monitor": 2,
     "x86.umonitor": 1,
 }
@@ -23,21 +27,10 @@ assert [(len(op.operands), len(op.results)) for op in operations] == [
     (1, 0),
 ]
 attributes = {
-    (n.name, key, value)
-    for n in fn.walk()
-    for key, value in n.attributes.items()
-    if key != "flags"
+    (n.name, key, value) for n in fn.walk() for key, value in n.attributes.items()
 }
 assert attributes == {("x86.monitor", "extended", "unit")}
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
     {"ax", "dsbase", "ecx", "edx"},
     {"dsbase", "eax", "ecx", "edx"},
     {"cx", "dsbase"},

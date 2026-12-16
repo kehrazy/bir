@@ -9,6 +9,10 @@
 8f e9 f8 12 cf
 
 ---
+from collections import Counter
+
+from bir.testing import loaded_inputs
+
 fn = lift("profile-control.hex", arch="x86")
 fn.roundtrip()
 assert [statement.name for statement in fn.instructions] == [
@@ -19,7 +23,7 @@ assert [statement.name for statement in fn.instructions] == [
 ]
 kinds = ("x86.configure_profile", "x86.flush_profile")
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "x86.configure_profile": 2,
     "x86.flush_profile": 2,
 }
@@ -29,15 +33,12 @@ assert [(len(op.operands), len(op.results)) for op in operations] == [
     (2, 0),
     (1, 1),
 ]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
+    {"ecx"},
+    set(),
+    {"rsi"},
+    set(),
 ]
-assert sources == [{"ecx"}, set(), {"rsi"}, set()]
 
 fn = lift("profile-control.hex", arch="x86", mode="legacy32")
 fn.roundtrip()
@@ -49,7 +50,7 @@ assert [statement.name for statement in fn.instructions] == [
 ]
 kinds = ("x86.configure_profile", "x86.flush_profile")
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "x86.configure_profile": 2,
     "x86.flush_profile": 2,
 }
@@ -59,12 +60,9 @@ assert [(len(op.operands), len(op.results)) for op in operations] == [
     (2, 0),
     (1, 1),
 ]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
+    {"dsbase", "ecx"},
+    {"dsbase"},
+    {"dsbase", "esi"},
+    {"dsbase"},
 ]
-assert sources == [{"dsbase", "ecx"}, {"dsbase"}, {"dsbase", "esi"}, {"dsbase"}]

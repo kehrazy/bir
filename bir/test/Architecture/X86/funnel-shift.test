@@ -18,6 +18,8 @@
 62 f3 fd 09 73 c1 41
 
 ---
+from bir.testing import loaded_inputs
+
 fn = lift("funnel-shift.hex", arch="x86")
 fn.roundtrip()
 assert [statement.operands[0].name for statement in fn.instructions] == [
@@ -26,20 +28,12 @@ assert [statement.operands[0].name for statement in fn.instructions] == [
     "r15",
     "xmm21",
     "xmm21",
-    "xmm0",
-    "xmm0",
-    "xmm0",
-]
+] + ["xmm0"] * 3
 assert [statement.operands[1].owner.name for statement in fn.instructions] == [
     "bitcast",
     "bitcast",
     "fshr",
-    "bitcast",
-    "bitcast",
-    "bitcast",
-    "bitcast",
-    "bitcast",
-]
+] + ["bitcast"] * 5
 kinds = ("fshl", "fshr")
 operations = fn.walk(*kinds)
 assert [(op.name, str(op.results[0].type)) for op in operations] == [
@@ -54,21 +48,10 @@ assert [(op.name, str(op.results[0].type)) for op in operations] == [
 ]
 for op in operations:
     assert all(v.type is op.results[0].type for v in op.operands)
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
     {"zmm27"},
     {"xmm21", "xmm24"},
     {"r9"},
     {"xmm22", "xmm23"},
     {"xmm21", "xmm22", "xmm23"},
-    {"k1", "xmm0", "xmm1"},
-    {"k1", "xmm0", "xmm1"},
-    {"k1", "xmm0", "xmm1"},
-]
+] + [{"k1", "xmm0", "xmm1"}] * 3

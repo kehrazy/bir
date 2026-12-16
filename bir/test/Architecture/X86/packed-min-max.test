@@ -40,8 +40,9 @@ fn.roundtrip()
 assert len(fn.instructions) == 28
 for name, stmt in zip(fn.mnemonics, fn.instructions, strict=True):
     # A masked form also selects between the result and the old destination.
-    (select,) = (op for op in stmt.walk("select")
-                 if op.operands[0].owner.name in ("slt", "ult"))
+    (select,) = (
+        op for op in stmt.walk("select") if op.operands[0].owner.name in ("slt", "ult")
+    )
     predicate, when_true, when_false = select.operands
     compare = predicate.owner
     assert compare.name == ("slt" if name[-2] == "S" else "ult")

@@ -6,6 +6,10 @@
 0f 01 d1
 
 ---
+from collections import Counter
+
+from bir.testing import loaded_inputs
+
 fn = lift("extended-control.hex", arch="x86")
 fn.roundtrip()
 assert len(fn.instructions) == 2
@@ -13,7 +17,7 @@ assert all(statement.name == "scf.if" for statement in fn.instructions)
 kinds = ("trap", "select")
 assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [2, 1]
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "select": 1,
     "trap": 2,
 }
@@ -22,12 +26,7 @@ assert [(len(op.operands), len(op.results)) for op in operations] == [
     (1, 0),
     (1, 0),
 ]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
+    {"ecx", "xcr0", "xinuse"},
+    {"eax", "ecx", "edx"},
 ]
-assert sources == [{"ecx", "xcr0", "xinuse"}, {"eax", "ecx", "edx"}]

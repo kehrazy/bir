@@ -9,6 +9,8 @@ df c3
 df c0
 
 ---
+from bir.testing import loaded_inputs
+
 fn = lift("x87-stack.hex", arch="x86")
 snapshot(fn.roundtrip())
 assert [statement.name for statement in fn.instructions] == [
@@ -35,15 +37,7 @@ assert [(len(op.operands), len(op.results)) for op in operations] == [
 ]
 constants = {op.literal for op in fn.walk("constant")}
 assert constants == {-1, 0, 1}
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
     {"ftag0", "ftag5", "st0", "st5"},
     {"ftag0", "st0"},
     set(),

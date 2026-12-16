@@ -15,29 +15,20 @@ c9
 66 c9
 
 ---
+from collections import Counter
+
 fn = lift("pop.hex", arch="x86")
 snapshot(fn.roundtrip())
 assert [statement.name for statement in fn.instructions] == [
     "parallel_store",
     "store",
-    "parallel_store",
-    "parallel_store",
-    "parallel_store",
-    "parallel_store",
-    "parallel_store",
-]
+] + ["parallel_store"] * 5
 kinds = ("parallel_store", "add")
-assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
-    2,
-    0,
-    3,
-    3,
-    3,
-    2,
-    2,
-]
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [2, 0] + [
+    3
+] * 3 + [2, 2]
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "parallel_store": 6,
     "add": 9,
 }
@@ -58,16 +49,7 @@ assert [(len(op.operands), len(op.results)) for op in operations] == [
     (4, 0),
     (2, 1),
 ]
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == [
-    "ref<i64>",
-    "ref<i64>",
-    "ref<i64>",
-    "ref<i64>",
+assert [str(op.results[0].type) for op in fn.walk("deref")] == ["ref<i64>"] * 4 + [
     "ref<i16>",
     "ref<i16>",
-    "ref<i64>",
-    "ref<i64>",
-    "ref<i64>",
-    "ref<i16>",
-]
+] + ["ref<i64>"] * 3 + ["ref<i16>"]

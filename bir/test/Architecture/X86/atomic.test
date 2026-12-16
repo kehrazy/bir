@@ -56,7 +56,13 @@ assert [op.operands[1].owner.name for op in rest[:10]] == [
     "addcarry",
     "subborrow",
 ]
-assert all(op.attributes["x86.ordering"] == "#x86.remote_atomic" for op in rest[10:14])
+for stmt in rest[4:6]:
+    assert "#x86.cf" not in stmt.operands[1].owner.written_flags
+for stmt in rest[8:10]:
+    assert stmt.operands[1].owner.read_flags == {"#x86.cf"}
+for stmt in rest[10:14]:
+    assert stmt.attributes["x86.ordering"] == "#x86.remote_atomic"
+    assert not stmt.operands[1].owner.written_flags
 register, *memory = rest[14:]
 assert register.name == "exchange" and "x86.ordering" not in register.attributes
 assert all(

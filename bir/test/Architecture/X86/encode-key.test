@@ -7,6 +7,8 @@ f3 0f 38 fa ca
 f3 0f 38 fb dc
 
 ---
+from bir.testing import loaded_inputs
+
 fn = lift("encode-key.hex", arch="x86")
 fn.roundtrip()
 assert len(fn.instructions) == 2
@@ -14,12 +16,7 @@ assert all(statement.name == "scf.if" for statement in fn.instructions)
 operations = fn.walk("x86.wrap_key")
 assert len(operations) == 2
 assert [(len(op.operands), len(op.results)) for op in operations] == [(2, 3), (2, 3)]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
+    {"edx", "rflags", "xmm0"},
+    {"esp", "rflags", "xmm0", "xmm1"},
 ]
-assert sources == [{"edx", "rflags", "xmm0"}, {"esp", "rflags", "xmm0", "xmm1"}]

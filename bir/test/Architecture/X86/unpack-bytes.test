@@ -10,6 +10,8 @@
 62 f3 7c c9 3d 07 df
 
 ---
+from bir.testing import loaded_inputs
+
 fn = lift("unpack-bytes.hex", arch="x86")
 fn.roundtrip()
 assert [statement.operands[0].name for statement in fn.instructions] == [
@@ -31,14 +33,9 @@ assert [(op.name, str(op.results[0].type)) for op in operations] == [
     ("zext", "vector<64xi8>"),
     ("trunc", "i448"),
 ]
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == ["ref<vector<64xi8>>"]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
+assert [str(op.results[0].type) for op in fn.walk("deref")] == ["ref<vector<64xi8>>"]
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
+    {"xmm1"},
+    {"k1", "ymm0", "ymm1"},
+    {"k1", "rdi"},
 ]
-assert sources == [{"xmm1"}, {"k1", "ymm0", "ymm1"}, {"k1", "rdi"}]

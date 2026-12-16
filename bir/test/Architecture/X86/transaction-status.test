@@ -6,6 +6,10 @@
 72 05
 
 ---
+from collections import Counter
+
+from bir.testing import loaded_inputs
+
 fn = lift("transaction-status.hex", arch="x86")
 snapshot(fn.roundtrip())
 assert [statement.name for statement in fn.instructions] == [
@@ -16,7 +20,7 @@ assert [statement.name for statement in fn.instructions] == [
 kinds = ("select", "jump")
 assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [1, 2, 2]
 operations = [op for stmt in fn.instructions for op in stmt.walk(*kinds)]
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "select": 3,
     "jump": 2,
 }
@@ -27,16 +31,6 @@ assert [(len(op.operands), len(op.results)) for op in operations] == [
     (3, 1),
     (1, 0),
 ]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
-    {"rflags", "transactional"},
-    {"rflags", "transactional"},
-    {"rflags", "transactional"},
-]
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
+    {"rflags", "transactional"}
+] * 3

@@ -9,6 +9,10 @@ f3 0f a7 c0
 67 f3 0f a7 c0
 
 ---
+from collections import Counter
+
+from bir.testing import loaded_inputs
+
 fn = lift("padlock-random.hex", arch="x86")
 fn.roundtrip()
 assert len(fn.instructions) == 3
@@ -17,7 +21,7 @@ kinds = ("x86.msr", "x86.padlock_random")
 assert len(fn.instructions) == 3
 assert all(len(statement.walk(*kinds)) == 2 for statement in fn.instructions)
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "x86.msr": 3,
     "x86.padlock_random": 3,
 }
@@ -29,8 +33,7 @@ assert [(len(op.operands), len(op.results)) for op in operations] == [
     (1, 1),
     (1, 2),
 ]
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == [
+assert [str(op.results[0].type) for op in fn.walk("deref")] == [
     "ref<i64>",
     "ref<i32>",
     "ref<i64>",
@@ -38,15 +41,7 @@ assert [str(v.type) for v in places] == [
     "ref<i64>",
     "ref<i32>",
 ]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
     {"cr4", "edx", "rdi"},
     {"cr4", "edx", "rcx", "rdi"},
     {"cr4", "ecx", "edi", "edx"},
@@ -60,7 +55,7 @@ kinds = ("x86.msr", "x86.padlock_random")
 assert len(fn.instructions) == 3
 assert all(len(statement.walk(*kinds)) == 2 for statement in fn.instructions)
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "x86.msr": 3,
     "x86.padlock_random": 3,
 }
@@ -72,8 +67,7 @@ assert [(len(op.operands), len(op.results)) for op in operations] == [
     (1, 1),
     (1, 2),
 ]
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == [
+assert [str(op.results[0].type) for op in fn.walk("deref")] == [
     "ref<i64>",
     "ref<i32>",
     "ref<i64>",

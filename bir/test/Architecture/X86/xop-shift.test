@@ -27,21 +27,9 @@ fn.roundtrip()
 assert len(fn.instructions) == 13
 assert all(statement.operands[0].name == "xmm0" for statement in fn.instructions)
 kinds = ("ashr", "fshl", "lshr", "shl")
-assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
-    1,
-    1,
-    1,
-    1,
-    1,
-    2,
-    2,
-    2,
-    2,
-    2,
-    2,
-    2,
-    2,
-]
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [1] * 5 + [
+    2
+] * 8
 operations = fn.walk(*kinds)
 assert [(op.name, str(op.results[0].type)) for op in operations] == [
     ("fshl", "vector<16xi8>"),
@@ -68,8 +56,7 @@ assert [(op.name, str(op.results[0].type)) for op in operations] == [
 ]
 for op in operations:
     assert all(v.type is op.results[0].type for v in op.operands)
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == [
+assert [str(op.results[0].type) for op in fn.walk("deref")] == [
     "ref<vector<16xi8>>",
     "ref<vector<8xi16>>",
     "ref<vector<4xi32>>",

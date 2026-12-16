@@ -14,12 +14,8 @@ d9 f3
 ---
 fn = lift("x87-trigonometry.hex", arch="x86")
 fn.roundtrip()
-assert [statement.name for statement in fn.instructions] == [
-    "scf.if",
-    "scf.if",
-    "scf.if",
-    "scf.if",
-    "parallel_store",
+assert [statement.name for statement in fn.instructions] == ["scf.if"] * 4 + [
+    "parallel_store"
 ]
 kinds = ("atan2", "cos", "sin", "tan")
 assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [1, 1, 2, 1, 1]
@@ -44,10 +40,7 @@ assert constants == {
     "9223372036854775808.0 : f80",
 }
 attributes = {
-    (n.name, key, value)
-    for n in fn.walk()
-    for key, value in n.attributes.items()
-    if key != "flags"
+    (n.name, key, value) for n in fn.walk() for key, value in n.attributes.items()
 }
 assert attributes == {
     ("is_fpclass", "bit", "519 : i32"),

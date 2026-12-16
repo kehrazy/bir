@@ -17,98 +17,19 @@ f3 0f c7 30
 0f 01 c4
 
 ---
-fn = lift("vmcs-pointer.hex", arch="x86")
-fn.roundtrip()
-assert [statement.name for statement in fn.instructions] == [
-    "store",
-    "scf.if",
-    "store",
-    "scf.if",
-    "store",
-    "scf.if",
-    "parallel_store",
-    "store",
-]
-kinds = ("x86.enter_vmx", "x86.load_vmcs", "x86.clear_vmcs", "x86.leave_vmx")
-assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
-    1,
-    1,
-    1,
-    1,
-    1,
-    0,
-    0,
-    1,
-]
-operations = [op for stmt in fn.instructions for op in stmt.walk(*kinds)]
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
-    "x86.enter_vmx": 2,
-    "x86.load_vmcs": 2,
-    "x86.clear_vmcs": 1,
-    "x86.leave_vmx": 1,
-}
-assert [(len(op.operands), len(op.results)) for op in operations] == [
-    (2, 2),
-    (2, 2),
-    (2, 2),
-    (2, 2),
-    (2, 2),
-    (1, 2),
-]
-places = [n.results[0] for stmt in fn.instructions for n in stmt.walk("deref")]
-assert [str(v.type) for v in places] == [
-    "ref<i64>",
-    "ref<i64>",
-    "ref<i64>",
-    "ref<i64>",
-    "ref<i64>",
-    "ref<i64>",
-]
-
-fn = lift("vmcs-pointer.hex", arch="x86", mode="legacy32")
-fn.roundtrip()
-assert [statement.name for statement in fn.instructions] == [
-    "store",
-    "scf.if",
-    "store",
-    "scf.if",
-    "store",
-    "scf.if",
-    "parallel_store",
-    "store",
-]
-kinds = ("x86.enter_vmx", "x86.load_vmcs", "x86.clear_vmcs", "x86.leave_vmx")
-assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
-    1,
-    1,
-    1,
-    1,
-    1,
-    0,
-    0,
-    1,
-]
-operations = [op for stmt in fn.instructions for op in stmt.walk(*kinds)]
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
-    "x86.enter_vmx": 2,
-    "x86.load_vmcs": 2,
-    "x86.clear_vmcs": 1,
-    "x86.leave_vmx": 1,
-}
-assert [(len(op.operands), len(op.results)) for op in operations] == [
-    (2, 2),
-    (2, 2),
-    (2, 2),
-    (2, 2),
-    (2, 2),
-    (1, 2),
-]
-places = [n.results[0] for stmt in fn.instructions for n in stmt.walk("deref")]
-assert [str(v.type) for v in places] == [
-    "ref<i64>",
-    "ref<i64>",
-    "ref<i64>",
-    "ref<i64>",
-    "ref<i64>",
-    "ref<i64>",
-]
+for mode in ("long64", "legacy32"):
+    fn = lift("vmcs-pointer.hex", arch="x86", mode=mode)
+    fn.roundtrip()
+    enter, invalid, load, valid, clear, overflow, save, leave = fn.instructions
+    for stmt, branch, name in [
+        (enter, invalid, "x86.enter_vmx"),
+        (load, valid, "x86.load_vmcs"),
+    ]:
+        (op,) = stmt.walk(name)
+        assert branch.walk(name) == [op]
+        assert len(op.results) == 2
+        assert str(op.walk("deref")[0].results[0].type) == "ref<i64>"
+    assert clear.walk("x86.clear_vmcs")
+    assert overflow.operands[0].owner.literal == 0
+    assert save.name == "parallel_store"
+    assert len(leave.walk("x86.leave_vmx")[0].results) == 2

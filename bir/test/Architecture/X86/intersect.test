@@ -8,6 +8,8 @@
 62 f2 7f 38 68 38
 
 ---
+from bir.testing import loaded_inputs
+
 fn = lift("intersect.hex", arch="x86")
 fn.roundtrip()
 assert len(fn.instructions) == 3
@@ -19,20 +21,15 @@ assert [str(op.results[0].type) for op in operations] == [
     "vector<8x8xi1>",
 ]
 attributes = {
-    (n.name, key, value)
-    for n in fn.walk()
-    for key, value in n.attributes.items()
-    if key != "flags"
+    (n.name, key, value) for n in fn.walk() for key, value in n.attributes.items()
 }
 assert attributes == {("vector.reduction", "kind", "#vector.kind<or>")}
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == ["ref<vector<8xi64>>", "ref<i32>"]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
+assert [str(op.results[0].type) for op in fn.walk("deref")] == [
+    "ref<vector<8xi64>>",
+    "ref<i32>",
 ]
-assert sources == [{"xmm0", "xmm1"}, {"rax", "zmm0"}, {"rax", "ymm0"}]
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
+    {"xmm0", "xmm1"},
+    {"rax", "zmm0"},
+    {"rax", "ymm0"},
+]

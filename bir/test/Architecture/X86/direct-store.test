@@ -6,6 +6,8 @@
 0f 38 f9 00
 
 ---
+from bir.testing import loaded_inputs
+
 fn = lift("direct-store.hex", arch="x86")
 assert [len(statement.walk("deref")) for statement in fn.instructions] == [2, 1]
 operations = fn.walk("deref")
@@ -15,23 +17,18 @@ assert [str(op.results[0].type) for op in operations] == [
     "ref<i32>",
 ]
 attributes = {
-    (n.name, key, value)
-    for n in fn.walk()
-    for key, value in n.attributes.items()
-    if key != "flags"
+    (n.name, key, value) for n in fn.walk() for key, value in n.attributes.items()
 }
 assert attributes == {("store", "x86.cache", "#x86.direct_store")}
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == ["ref<i512>", "ref<i512>", "ref<i32>"]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
+assert [str(op.results[0].type) for op in fn.walk("deref")] == [
+    "ref<i512>",
+    "ref<i512>",
+    "ref<i32>",
 ]
-assert sources == [{"rbx", "rcx"}, {"eax", "rax"}]
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
+    {"rbx", "rcx"},
+    {"eax", "rax"},
+]
 
 fn = lift("direct-store.hex", arch="x86", mode="legacy32")
 assert [len(statement.walk("deref")) for statement in fn.instructions] == [2, 1]
@@ -42,20 +39,15 @@ assert [str(op.results[0].type) for op in operations] == [
     "ref<i32>",
 ]
 attributes = {
-    (n.name, key, value)
-    for n in fn.walk()
-    for key, value in n.attributes.items()
-    if key != "flags"
+    (n.name, key, value) for n in fn.walk() for key, value in n.attributes.items()
 }
 assert attributes == {("store", "x86.cache", "#x86.direct_store")}
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == ["ref<i512>", "ref<i512>", "ref<i32>"]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
+assert [str(op.results[0].type) for op in fn.walk("deref")] == [
+    "ref<i512>",
+    "ref<i512>",
+    "ref<i32>",
 ]
-assert sources == [{"dsbase", "ebx", "ecx", "esbase"}, {"dsbase", "eax"}]
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
+    {"dsbase", "ebx", "ecx", "esbase"},
+    {"dsbase", "eax"},
+]

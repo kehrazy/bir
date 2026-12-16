@@ -4,18 +4,14 @@
 f3 0f 38 dc d3
 
 ---
+from bir.testing import loaded_inputs
+
 fn = lift("wrapping-key.hex", arch="x86")
 fn.roundtrip()
 assert fn.instructions[0].name == "scf.if"
 (operation,) = fn.walk("x86.install_wrapping_key")
 assert [str(v.type) for v in operation.operands] == ["i128", "i256", "i1", "i1"]
 assert [str(v.type) for v in operation.results] == ["i1"]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
+    {"cs", "eax", "rflags", "xmm0", "xmm2", "xmm3"}
 ]
-assert sources == [{"cs", "eax", "rflags", "xmm0", "xmm2", "xmm3"}]

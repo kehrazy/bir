@@ -21,6 +21,8 @@
 72 00
 
 ---
+from bir.testing import loaded_inputs
+
 fn = lift("double-shift.hex", arch="x86")
 fn.roundtrip()
 assert [statement.name for statement in fn.instructions] == [
@@ -40,12 +42,7 @@ assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
     0,
     1,
     2,
-    1,
-    1,
-    1,
-    1,
-    0,
-]
+] + [1] * 4 + [0]
 operations = [op for stmt in fn.instructions for op in stmt.walk(*kinds)]
 assert [(op.name, str(op.results[0].type)) for op in operations] == [
     ("fshl", "i32"),
@@ -59,15 +56,7 @@ assert [(op.name, str(op.results[0].type)) for op in operations] == [
 ]
 for op in operations:
     assert all(v.type is op.results[0].type for v in op.operands)
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
     {"eax", "ebx"},
     {"eax"},
     {"cl", "eax", "ebx"},

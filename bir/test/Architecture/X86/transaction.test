@@ -11,6 +11,8 @@ f2 0f 01 e8
 f2 0f 01 e9
 
 ---
+from collections import Counter
+
 fn = lift("transaction.hex", arch="x86", address=0x10000)
 fn.roundtrip()
 assert [statement.name for statement in fn.instructions] == [
@@ -29,21 +31,16 @@ kinds = (
     "x86.resume_tracking",
 )
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "x86.begin_transaction": 2,
     "x86.abort_transaction": 1,
     "x86.end_transaction": 1,
     "x86.suspend_tracking": 1,
     "x86.resume_tracking": 1,
 }
-assert [(len(op.operands), len(op.results)) for op in operations] == [
-    (1, 0),
-    (1, 0),
-    (1, 0),
-    (0, 0),
-    (0, 0),
-    (0, 0),
-]
+assert [(len(op.operands), len(op.results)) for op in operations] == [(1, 0)] * 3 + [
+    (0, 0)
+] * 3
 
 fn = lift("transaction.hex", arch="x86", address=0x10000, mode="legacy32")
 fn.roundtrip()
@@ -63,18 +60,13 @@ kinds = (
     "x86.resume_tracking",
 )
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "x86.begin_transaction": 2,
     "x86.abort_transaction": 1,
     "x86.end_transaction": 1,
     "x86.suspend_tracking": 1,
     "x86.resume_tracking": 1,
 }
-assert [(len(op.operands), len(op.results)) for op in operations] == [
-    (1, 0),
-    (1, 0),
-    (1, 0),
-    (0, 0),
-    (0, 0),
-    (0, 0),
-]
+assert [(len(op.operands), len(op.results)) for op in operations] == [(1, 0)] * 3 + [
+    (0, 0)
+] * 3

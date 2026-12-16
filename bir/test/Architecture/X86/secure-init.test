@@ -3,31 +3,27 @@
 0f 01 de
 
 ---
+from collections import Counter
+
+from bir.testing import loaded_inputs
+
 fn = lift("secure-init.hex", arch="x86")
 fn.roundtrip()
 assert fn.instructions[0].name == "scf.if"
 kinds = ("x86.prepare_loader", "x86.cpuid")
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "x86.prepare_loader": 1,
     "x86.cpuid": 1,
 }
 assert [(len(op.operands), len(op.results)) for op in operations] == [(2, 0), (2, 4)]
 attributes = {
-    (n.name, key, value)
-    for n in fn.walk()
-    for key, value in n.attributes.items()
-    if key != "flags"
+    (n.name, key, value) for n in fn.walk() for key, value in n.attributes.items()
 }
 assert attributes == {("deref", "x86.access", "#x86.physical")}
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == ["ref<i8>", "ref<i16>", "ref<i16>"]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
+assert [str(op.results[0].type) for op in fn.walk("deref")] == [
+    "ref<i8>",
+    "ref<i16>",
+    "ref<i16>",
 ]
-assert sources == [{"cs", "eax"}]
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [{"cs", "eax"}]

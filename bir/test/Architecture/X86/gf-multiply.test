@@ -8,6 +8,8 @@ c4 e2 6d cf dd
 62 f2 65 ca cf 09
 
 ---
+from bir.testing import loaded_inputs
+
 fn = lift("gf-multiply.hex", arch="x86")
 fn.roundtrip()
 assert [statement.operands[0].name for statement in fn.instructions] == [
@@ -18,20 +20,12 @@ assert [statement.operands[0].name for statement in fn.instructions] == [
 operations = fn.walk("vector.reduction")
 assert [str(op.results[0].type) for op in operations] == ["i256", "i512", "i1024"]
 attributes = {
-    (n.name, key, value)
-    for n in fn.walk()
-    for key, value in n.attributes.items()
-    if key != "flags"
+    (n.name, key, value) for n in fn.walk() for key, value in n.attributes.items()
 }
 assert attributes == {("vector.reduction", "kind", "#vector.kind<xor>")}
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == ["ref<vector<64xi8>>"]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
+assert [str(op.results[0].type) for op in fn.walk("deref")] == ["ref<vector<64xi8>>"]
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
+    {"xmm0", "xmm1"},
+    {"ymm2", "ymm5"},
+    {"k2", "rcx", "zmm3"},
 ]
-assert sources == [{"xmm0", "xmm1"}, {"ymm2", "ymm5"}, {"k2", "rcx", "zmm3"}]

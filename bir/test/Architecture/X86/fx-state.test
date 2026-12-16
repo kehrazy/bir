@@ -11,6 +11,8 @@
 48 0f ae 00
 
 ---
+from collections import Counter
+
 fn = lift("fx-state.hex", arch="x86")
 fn.roundtrip()
 assert len(fn.instructions) == 3
@@ -18,7 +20,7 @@ assert all(statement.name == "scf.if" for statement in fn.instructions)
 kinds = ("deref", "is_fpclass")
 assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [34, 47, 32]
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "deref": 97,
     "is_fpclass": 16,
 }
@@ -32,10 +34,7 @@ assert {str(op.results[0].type) for op in operations} == {
     "ref<i8>",
 }
 attributes = {
-    (n.name, key, value)
-    for n in fn.walk()
-    for key, value in n.attributes.items()
-    if key != "flags"
+    (n.name, key, value) for n in fn.walk() for key, value in n.attributes.items()
 }
 assert attributes == {
     ("is_fpclass", "bit", "264 : i32"),

@@ -15,6 +15,10 @@ f2 0f 01 fe
 f3 0f 01 fe
 
 ---
+from collections import Counter
+
+from bir.testing import loaded_inputs
+
 fn = lift("page-assignment.hex", arch="x86")
 fn.roundtrip()
 assert [statement.name for statement in fn.instructions] == [
@@ -26,16 +30,12 @@ assert [statement.name for statement in fn.instructions] == [
     "store",
 ]
 kinds = ("x86.split_page", "x86.update_page", "x86.adjust_page")
-assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
-    1,
-    1,
-    1,
-    1,
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [1] * 4 + [
     0,
     1,
 ]
 operations = [op for stmt in fn.instructions for op in stmt.walk(*kinds)]
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "x86.split_page": 2,
     "x86.update_page": 2,
     "x86.adjust_page": 1,
@@ -49,15 +49,7 @@ assert [(len(op.operands), len(op.results)) for op in operations] == [
 ]
 places = [n.results[0] for stmt in fn.instructions for n in stmt.walk("deref")]
 assert [str(v.type) for v in places] == ["ref<i128>", "ref<i128>"]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
     {"rax"},
     {"rax"},
     {"rax", "rcx"},

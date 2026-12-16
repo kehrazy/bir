@@ -12,13 +12,17 @@
 67 0f 01 df
 
 ---
+from collections import Counter
+
+from bir.testing import loaded_inputs
+
 fn = lift("page-invalidation.hex", arch="x86")
 fn.roundtrip()
 assert len(fn.instructions) == 5
 assert all(statement.name == "scf.if" for statement in fn.instructions)
 kinds = ("x86.invalidate_page", "x86.broadcast_invalidation", "x86.tlbsync")
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "x86.invalidate_page": 3,
     "x86.broadcast_invalidation": 1,
     "x86.tlbsync": 1,
@@ -30,15 +34,7 @@ assert [(len(op.operands), len(op.results)) for op in operations] == [
     (1, 0),
     (2, 0),
 ]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
     {"cs", "rax"},
     {"cs", "ecx", "rax"},
     {"cs", "ecx", "edx", "rax"},
@@ -52,7 +48,7 @@ assert len(fn.instructions) == 5
 assert all(statement.name == "scf.if" for statement in fn.instructions)
 kinds = ("x86.invalidate_page", "x86.broadcast_invalidation", "x86.tlbsync")
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "x86.invalidate_page": 3,
     "x86.broadcast_invalidation": 1,
     "x86.tlbsync": 1,
@@ -64,15 +60,7 @@ assert [(len(op.operands), len(op.results)) for op in operations] == [
     (1, 0),
     (2, 0),
 ]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
     {"cs", "dsbase", "eax"},
     {"cs", "eax", "ecx"},
     {"cs", "eax", "ecx", "edx"},

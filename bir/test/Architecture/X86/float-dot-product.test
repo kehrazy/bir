@@ -13,18 +13,19 @@ c4 e3 69 41 08 12
 c4 e3 6d 40 08 5a
 
 ---
+from collections import Counter
+
+from bir.testing import loaded_inputs
+
 fn = lift("float-dot-product.hex", arch="x86")
 fn.roundtrip()
-assert [statement.operands[0].name for statement in fn.instructions] == [
-    "xmm1",
-    "xmm1",
-    "xmm1",
-    "ymm1",
+assert [statement.operands[0].name for statement in fn.instructions] == ["xmm1"] * 3 + [
+    "ymm1"
 ]
 kinds = ("mul", "add", "vector.shuffle")
 assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [5, 7, 8, 10]
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "vector.shuffle": 20,
     "add": 6,
     "mul": 4,
@@ -37,17 +38,11 @@ assert {str(op.results[0].type) for op in operations} == {
     "vector<4xf32>",
     "vector<8xf32>",
 }
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == ["ref<vector<2xf64>>", "ref<vector<8xf32>>"]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
+assert [str(op.results[0].type) for op in fn.walk("deref")] == [
+    "ref<vector<2xf64>>",
+    "ref<vector<8xf32>>",
 ]
-assert sources == [
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
     {"mxcsr", "xmm1", "xmm2"},
     {"mxcsr", "rax", "xmm2"},
     {"mxcsr", "xmm1", "xmm2"},

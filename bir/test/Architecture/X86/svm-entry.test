@@ -10,18 +10,17 @@ f3 0f 01 d9
 f2 0f 01 d9
 
 ---
+from collections import Counter
+
 fn = lift("svm-entry.hex", arch="x86")
 fn.roundtrip()
-assert [statement.name for statement in fn.instructions] == [
-    "scf.if",
-    "x86.svm_call",
-    "x86.svm_call",
-    "x86.svm_call",
-]
+assert [statement.name for statement in fn.instructions] == ["scf.if"] + [
+    "x86.svm_call"
+] * 3
 kinds = ("x86.msr", "x86.run_guest", "x86.svm_call")
 assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [3, 1, 2, 2]
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "x86.msr": 4,
     "x86.run_guest": 1,
     "x86.svm_call": 3,
@@ -37,27 +36,20 @@ assert [(len(op.operands), len(op.results)) for op in operations] == [
     (1, 1),
 ]
 attributes = {
-    (n.name, key, value)
-    for n in fn.walk()
-    for key, value in n.attributes.items()
-    if key != "flags"
+    (n.name, key, value) for n in fn.walk() for key, value in n.attributes.items()
 }
 assert attributes == {("deref", "x86.access", "#x86.physical")}
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == ["ref<i8>", "ref<i8>"]
+assert [str(op.results[0].type) for op in fn.walk("deref")] == ["ref<i8>", "ref<i8>"]
 
 fn = lift("svm-entry.hex", arch="x86", mode="legacy32")
 fn.roundtrip()
-assert [statement.name for statement in fn.instructions] == [
-    "scf.if",
-    "x86.svm_call",
-    "x86.svm_call",
-    "x86.svm_call",
-]
+assert [statement.name for statement in fn.instructions] == ["scf.if"] + [
+    "x86.svm_call"
+] * 3
 kinds = ("x86.msr", "x86.run_guest", "x86.svm_call")
 assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [3, 1, 2, 2]
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "x86.msr": 4,
     "x86.run_guest": 1,
     "x86.svm_call": 3,
@@ -73,11 +65,7 @@ assert [(len(op.operands), len(op.results)) for op in operations] == [
     (1, 1),
 ]
 attributes = {
-    (n.name, key, value)
-    for n in fn.walk()
-    for key, value in n.attributes.items()
-    if key != "flags"
+    (n.name, key, value) for n in fn.walk() for key, value in n.attributes.items()
 }
 assert attributes == {("deref", "x86.access", "#x86.physical")}
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == ["ref<i8>", "ref<i8>"]
+assert [str(op.results[0].type) for op in fn.walk("deref")] == ["ref<i8>", "ref<i8>"]

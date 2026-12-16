@@ -3,22 +3,18 @@
 f3 0f 3a f0 c0 01
 
 ---
+from collections import Counter
+
+from bir.testing import loaded_inputs
+
 fn = lift("reset-history.hex", arch="x86")
 snapshot(fn.roundtrip())
 assert fn.instructions[0].name == "scf.if"
 kinds = ("x86.msr", "x86.reset_history")
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "x86.msr": 1,
     "x86.reset_history": 1,
 }
 assert [(len(op.operands), len(op.results)) for op in operations] == [(1, 1), (1, 0)]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [{"cs", "eax"}]
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [{"cs", "eax"}]

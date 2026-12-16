@@ -9,6 +9,8 @@
 0f 94 c2
 
 ---
+from bir.testing import loaded_inputs
+
 fn = lift("bit-scan.hex", arch="x86")
 assert [statement.operands[0].name for statement in fn.instructions] == [
     "rax",
@@ -33,12 +35,9 @@ assert [(op.name, str(op.results[0].type)) for op in operations] == [
 ]
 places = [n.results[0] for stmt in fn.instructions for n in stmt.walk("deref")]
 assert [str(v.type) for v in places] == ["ref<i64>", "ref<i64>"]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
+    {"rbx"},
+    {"rbx"},
+    {"rcx"},
+    {"rcx"},
 ]
-assert sources == [{"rbx"}, {"rbx"}, {"rcx"}, {"rcx"}]

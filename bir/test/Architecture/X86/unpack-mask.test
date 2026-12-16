@@ -8,6 +8,8 @@ c5 f4 4b e3
 c4 e1 f4 4b eb
 
 ---
+from bir.testing import loaded_inputs
+
 fn = lift("unpack-mask.hex", arch="x86")
 assert [statement.operands[0].name for statement in fn.instructions] == [
     "k2",
@@ -33,12 +35,4 @@ assert [(op.name, str(op.results[0].type)) for op in operations] == [
 ]
 for op in operations:
     assert all(v.type is op.results[0].type for v in op.operands)
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [{"k1", "k3"}, {"k1", "k3"}, {"k1", "k3"}]
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [{"k1", "k3"}] * 3

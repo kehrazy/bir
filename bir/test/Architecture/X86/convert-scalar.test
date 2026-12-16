@@ -42,11 +42,13 @@ c5 fa 2c 00  # VCVTTSS2SI
 62 f1 7e 08 78 c0  # VCVTTSS2USI
 
 ---
+from collections import Counter
+
 fn = lift("convert-scalar.hex", arch="x86")
 fn.roundtrip()
 kinds = ("extf", "fptosi", "fptoui", "sitofp", "truncf", "uitofp")
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "fptosi": 10,
     "fptoui": 6,
     "truncf": 4,
@@ -64,10 +66,7 @@ assert {str(op.results[0].type) for op in operations} == {
     "vector<1xf64>",
 }
 attributes = {
-    (n.name, key, value)
-    for n in fn.walk()
-    for key, value in n.attributes.items()
-    if key != "flags"
+    (n.name, key, value) for n in fn.walk() for key, value in n.attributes.items()
 }
 assert attributes == {
     ("vector.shuffle", "mask", "array<i64: 0, 2, 3, 4>"),

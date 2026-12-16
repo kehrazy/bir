@@ -28,44 +28,25 @@ f3 0f 5c 00  # SUBSS
 ---
 fn = lift("float-arithmetic.hex", arch="x86")
 fn.roundtrip()
-kinds = ("add", "sub", "mul", "div", "sqrt")
-operations = fn.walk(*kinds)
-assert [(op.name, str(op.results[0].type)) for op in operations] == [
-    ("add", "vector<1xf64>"),
-    ("add", "vector<1xf32>"),
-    ("div", "vector<1xf64>"),
-    ("div", "vector<1xf32>"),
-    ("mul", "vector<1xf64>"),
-    ("mul", "vector<1xf32>"),
-    ("sqrt", "vector<1xf64>"),
-    ("sqrt", "vector<1xf32>"),
-    ("sub", "vector<1xf64>"),
-    ("sub", "vector<1xf32>"),
-    ("add", "vector<2xf64>"),
-    ("add", "vector<4xf32>"),
-    ("div", "vector<2xf64>"),
-    ("div", "vector<4xf32>"),
-    ("mul", "vector<2xf64>"),
-    ("mul", "vector<4xf32>"),
-    ("sqrt", "vector<2xf64>"),
-    ("sqrt", "vector<4xf32>"),
-    ("sub", "vector<2xf64>"),
-    ("sub", "vector<4xf32>"),
-]
-attributes = {
-    (n.name, key, value)
-    for n in fn.walk()
-    for key, value in n.attributes.items()
-    if key != "flags"
-}
-assert attributes == {
-    ("vector.shuffle", "mask", "array<i64: 0, 2>"),
-    ("vector.shuffle", "mask", "array<i64: 0, 2, 3, 4>"),
-}
-places = {str(n.results[0].type) for n in fn.walk("deref")}
-assert places == {
-    "ref<vector<1xf32>>",
-    "ref<vector<1xf64>>",
-    "ref<vector<2xf64>>",
-    "ref<vector<4xf32>>",
-}
+
+for name, stmt in zip(fn.mnemonics, fn.instructions, strict=True):
+    bits = 64 if name.endswith("D") else 32
+    scalar = name[-2] == "S"
+    lanes = 1 if scalar else 128 // bits
+    (op,) = stmt.walk("add", "sub", "mul", "div", "sqrt")
+    assert op.name == name[:-2].lower()
+    (result,) = op.results
+    assert str(result.type) == f"vector<{lanes}xf{bits}>"
+    *args, rounding = op.operands
+    assert len(args) == (1 if op.name == "sqrt" else 2)
+    assert all(arg.type is result.type for arg in args)
+    assert args[-1].owner.name == "load"
+    assert str(rounding.type) == "i2"
+    assert any(load.operands[0].name == "mxcsr" for load in rounding.owner.walk("load"))
+    if scalar:
+        (merge,) = stmt.walk("vector.shuffle")
+        assert merge.operands[0] is result
+        expected = "0, 2" if bits == 64 else "0, 2, 3, 4"
+        assert merge.attributes["mask"] == f"array<i64: {expected}>"
+    else:
+        assert not stmt.walk("vector.shuffle")

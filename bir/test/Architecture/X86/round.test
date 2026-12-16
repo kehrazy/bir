@@ -33,18 +33,7 @@ assert [statement.operands[0].name for statement in fn.instructions] == [
     "xmm0",
     "zmm0",
     "zmm22",
-    "xmm0",
-    "xmm0",
-    "xmm0",
-    "xmm0",
-    "xmm0",
-    "xmm0",
-    "xmm0",
-    "xmm0",
-    "xmm0",
-    "xmm0",
-    "zmm0",
-]
+] + ["xmm0"] * 10 + ["zmm0"]
 kinds = ("nearbyint", "rint")
 operations = fn.walk(*kinds)
 assert [(op.name, str(op.results[0].type)) for op in operations] == [
@@ -64,8 +53,7 @@ assert [(op.name, str(op.results[0].type)) for op in operations] == [
     ("rint", "vector<1xf16>"),
     ("rint", "vector<8xf64>"),
 ]
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == [
+assert [str(op.results[0].type) for op in fn.walk("deref")] == [
     "ref<vector<4xf32>>",
     "ref<vector<2xf64>>",
     "ref<vector<1xf64>>",

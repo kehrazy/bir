@@ -43,6 +43,8 @@ c5 f9 7d 00  # VHSUBPD
 c5 fb 7d 00  # VHSUBPS
 
 ---
+from collections import Counter
+
 fn = lift("horizontal.hex", arch="x86")
 fn.roundtrip()
 kinds = ("sub", "add", "vector.shuffle")
@@ -53,38 +55,9 @@ assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
     3,
     6,
     9,
-    3,
-    3,
-    3,
-    6,
-    3,
-    6,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-]
+] + [3] * 3 + [6, 3, 6] + [3] * 23
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "add": 30,
     "vector.shuffle": 86,
     "sub": 13,

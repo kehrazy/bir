@@ -13,6 +13,8 @@ c4 e2 7b 49 f8
 c4 e2 78 49 c0
 
 ---
+from collections import Counter
+
 fn = lift("tile-config.hex", arch="x86")
 fn.roundtrip()
 assert [statement.name for statement in fn.instructions] == [
@@ -22,19 +24,18 @@ assert [statement.name for statement in fn.instructions] == [
     "parallel_store",
 ]
 kinds = ("trap", "vector.reduction")
-assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [2, 0, 0, 0]
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [2] + [0] * 3
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "vector.reduction": 1,
     "trap": 1,
 }
 assert [(len(op.operands), len(op.results)) for op in operations] == [(1, 1), (1, 0)]
 attributes = {
-    (n.name, key, value)
-    for n in fn.walk()
-    for key, value in n.attributes.items()
-    if key != "flags"
+    (n.name, key, value) for n in fn.walk() for key, value in n.attributes.items()
 }
 assert attributes == {("vector.reduction", "kind", "#vector.kind<and>")}
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == ["ref<i512>", "ref<i512>"]
+assert [str(op.results[0].type) for op in fn.walk("deref")] == [
+    "ref<i512>",
+    "ref<i512>",
+]

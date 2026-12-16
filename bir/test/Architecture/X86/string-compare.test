@@ -29,23 +29,16 @@ f2 a7
 f2 48 a7
 
 ---
+from collections import Counter
+
+from bir.testing import loaded_inputs
+
 fn = lift("string-compare.hex", arch="x86")
 fn.roundtrip()
 assert [statement.name for statement in fn.instructions] == [
     "scf.execute_region",
     "scf.execute_region",
-    "scf.if",
-    "scf.if",
-    "scf.if",
-    "scf.execute_region",
-    "scf.if",
-    "scf.if",
-    "scf.if",
-    "scf.if",
-    "scf.if",
-    "scf.if",
-    "scf.if",
-]
+] + ["scf.if"] * 3 + ["scf.execute_region"] + ["scf.if"] * 7
 kinds = ("scf.while", "scf.condition", "sub")
 assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
     1,
@@ -54,42 +47,20 @@ assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
     5,
     0,
     1,
-    5,
-    5,
-    5,
-    5,
-    5,
-    5,
-    5,
-]
+] + [5] * 7
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "sub": 30,
     "scf.while": 9,
     "scf.condition": 9,
 }
 places = {str(n.results[0].type) for n in fn.walk("deref")}
 assert places == {"ref<i16>", "ref<i32>", "ref<i64>", "ref<i8>"}
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
     {"rdi", "rflags", "rsi"},
     {"eax", "rdi", "rflags"},
     {"rcx", "rdi", "rflags", "rsi"},
     {"al", "ecx", "edi", "rflags"},
     {"rflags"},
     {"rdi", "rflags", "rsi"},
-    {"rcx", "rdi", "rflags", "rsi"},
-    {"rcx", "rdi", "rflags", "rsi"},
-    {"rcx", "rdi", "rflags", "rsi"},
-    {"rcx", "rdi", "rflags", "rsi"},
-    {"rcx", "rdi", "rflags", "rsi"},
-    {"rcx", "rdi", "rflags", "rsi"},
-    {"rcx", "rdi", "rflags", "rsi"},
-]
+] + [{"rcx", "rdi", "rflags", "rsi"}] * 7

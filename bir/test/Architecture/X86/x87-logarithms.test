@@ -7,6 +7,8 @@ d9 f1
 d9 f9
 
 ---
+from bir.testing import loaded_inputs
+
 fn = lift("x87-logarithms.hex", arch="x86")
 fn.roundtrip()
 assert len(fn.instructions) == 3
@@ -21,24 +23,13 @@ assert [(op.name, str(op.results[0].type)) for op in operations] == [
 constants = {op.literal for op in fn.walk("constant")}
 assert constants == {-1, -2, 0, 1, 10}
 attributes = {
-    (n.name, key, value)
-    for n in fn.walk()
-    for key, value in n.attributes.items()
-    if key != "flags"
+    (n.name, key, value) for n in fn.walk() for key, value in n.attributes.items()
 }
 assert attributes == {
     ("is_fpclass", "bit", "264 : i32"),
     ("is_fpclass", "bit", "96 : i32"),
 }
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
     {"fcw", "st0"},
     {"fcw", "ftop", "st0", "st1"},
     {"fcw", "ftop", "st0", "st1"},

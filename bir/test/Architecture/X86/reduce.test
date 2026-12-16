@@ -19,25 +19,11 @@
 ---
 fn = lift("reduce.hex", arch="x86")
 fn.roundtrip()
-assert [statement.operands[0].name for statement in fn.instructions] == [
-    "xmm0",
-    "xmm0",
-    "xmm0",
-    "xmm0",
-    "xmm0",
-    "xmm0",
-    "xmm22",
+assert [statement.operands[0].name for statement in fn.instructions] == ["xmm0"] * 6 + [
+    "xmm22"
 ]
 kinds = ("nearbyint", "rint", "mul", "sub")
-assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
-    3,
-    2,
-    2,
-    2,
-    2,
-    2,
-    2,
-]
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [3] + [2] * 6
 operations = fn.walk(*kinds)
 assert [(op.name, str(op.results[0].type)) for op in operations] == [
     ("sub", "vector<4xf32>"),

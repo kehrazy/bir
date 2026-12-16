@@ -74,11 +74,13 @@ c5 fa 5b 00  # VCVTTPS2DQ
 62 f1 7d 09 78 c0  # VCVTTPS2UQQ
 
 ---
+from collections import Counter
+
 fn = lift("convert-packed.hex", arch="x86")
 fn.roundtrip()
 kinds = ("extf", "fptosi", "fptoui", "sitofp", "truncf", "uitofp")
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "sitofp": 11,
     "uitofp": 7,
     "fptosi": 22,
@@ -103,10 +105,7 @@ assert {str(op.results[0].type) for op in operations} == {
     "vector<8xi32>",
 }
 attributes = {
-    (n.name, key, value)
-    for n in fn.walk()
-    for key, value in n.attributes.items()
-    if key != "flags"
+    (n.name, key, value) for n in fn.walk() for key, value in n.attributes.items()
 }
 assert attributes == {("vector.shuffle", "mask", "array<i64: 0, 1, 4, 5>")}
 places = {str(n.results[0].type) for n in fn.walk("deref")}

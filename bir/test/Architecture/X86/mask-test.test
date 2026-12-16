@@ -19,63 +19,19 @@ c4 e1 f8 99 ca
 ---
 fn = lift("mask-test.hex", arch="x86")
 snapshot(fn.roundtrip())
-assert [statement.name for statement in fn.instructions] == [
-    "and",
-    "store",
-    "store",
-    "or",
-    "store",
-    "store",
-    "and",
-    "or",
-    "or",
-    "and",
-]
-kinds = ("and", "or", "eq")
-assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
-    1,
-    2,
-    2,
-    1,
-    2,
-    0,
-    1,
-    1,
-    1,
-    1,
-]
-operations = [op for stmt in fn.instructions for op in stmt.walk(*kinds)]
-assert [(op.name, str(op.results[0].type)) for op in operations] == [
-    ("and", "i8"),
-    ("eq", "i1"),
-    ("and", "i8"),
-    ("eq", "i1"),
-    ("and", "i8"),
-    ("or", "i16"),
-    ("eq", "i1"),
-    ("or", "i16"),
+both, subset, disjoint, either, full, overflow, *others = fn.instructions
+assert both.name == "and" and str(both.results[0].type) == "i8"
+assert either.name == "or" and str(either.results[0].type) == "i16"
+assert subset.walk("eq")[0].operands == [both.results[0], both.operands[1]]
+for test, producer, expected in [(disjoint, both, 0), (full, either, -1)]:
+    (compare,) = test.walk("eq")
+    value, constant = compare.operands
+    assert value is producer.results[0]
+    assert constant.type is value.type and constant.owner.literal == expected
+assert overflow.operands[1].owner.operands[0].owner.literal == 0
+assert [(s.name, str(s.results[0].type)) for s in others] == [
     ("and", "i32"),
     ("or", "i64"),
     ("or", "i8"),
     ("and", "i64"),
-]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
-    {"k1", "k2"},
-    {"k1", "k2"},
-    {"k1", "k2"},
-    {"k2", "k3"},
-    {"k2", "k3"},
-    set(),
-    {"k4", "k5"},
-    {"k2", "k6"},
-    {"k1", "k2"},
-    {"k1", "k2"},
 ]

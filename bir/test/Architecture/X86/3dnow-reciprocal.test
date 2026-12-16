@@ -14,6 +14,8 @@
 0f 0f e2 b6
 
 ---
+from bir.testing import loaded_inputs
+
 fn = lift("3dnow-reciprocal.hex", arch="x86")
 fn.roundtrip()
 assert [statement.operands[0].name for statement in fn.instructions] == [
@@ -24,7 +26,7 @@ assert [statement.operands[0].name for statement in fn.instructions] == [
     "mm4",
 ]
 kinds = ("div", "rsqrt", "fma")
-assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [1, 1, 1, 1, 0]
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [1] * 4 + [0]
 operations = fn.walk(*kinds)
 assert [(op.name, str(op.results[0].type)) for op in operations] == [
     ("div", "vector<2xf32>"),
@@ -32,14 +34,11 @@ assert [(op.name, str(op.results[0].type)) for op in operations] == [
     ("fma", "vector<2xf32>"),
     ("fma", "vector<2xf32>"),
 ]
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == ["ref<vector<2xf32>>"]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
+assert [str(op.results[0].type) for op in fn.walk("deref")] == ["ref<vector<2xf32>>"]
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
+    {"mm1"},
+    {"rax"},
+    {"mm1", "mm2"},
+    {"mm1", "mm3"},
+    {"mm2", "mm4"},
 ]
-assert sources == [{"mm1"}, {"rax"}, {"mm1", "mm2"}, {"mm1", "mm3"}, {"mm2", "mm4"}]

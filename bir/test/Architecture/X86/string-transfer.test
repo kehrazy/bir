@@ -16,27 +16,19 @@ f3 48 a5
 67 f3 aa
 
 ---
+from collections import Counter
+
 fn = lift("string-transfer.hex", arch="x86")
 fn.roundtrip()
-assert [statement.name for statement in fn.instructions] == [
-    "parallel_store",
-    "parallel_store",
-    "parallel_store",
-    "scf.while",
-    "scf.while",
-    "scf.while",
-]
+assert [statement.name for statement in fn.instructions] == ["parallel_store"] * 3 + [
+    "scf.while"
+] * 3
 kinds = ("scf.while", "scf.condition")
-assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
-    0,
-    0,
-    0,
-    2,
-    2,
-    2,
-]
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [0] * 3 + [
+    2
+] * 3
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "scf.while": 3,
     "scf.condition": 3,
 }
@@ -48,8 +40,7 @@ assert [(len(op.operands), len(op.results)) for op in operations] == [
     (0, 0),
     (1, 0),
 ]
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == [
+assert [str(op.results[0].type) for op in fn.walk("deref")] == [
     "ref<i8>",
     "ref<i8>",
     "ref<i16>",

@@ -7,6 +7,8 @@
 0f 01 cf
 
 ---
+from collections import Counter
+
 fn = lift("enclave-supervisor.hex", arch="x86")
 fn.roundtrip()
 assert fn.instructions[0].name == "scf.if"
@@ -32,7 +34,7 @@ kinds = (
     "x86.update_security_version",
 )
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "x86.cpuid": 9,
     "x86.msr": 1,
     "x86.create_enclave": 1,
@@ -92,7 +94,7 @@ kinds = (
     "x86.update_security_version",
 )
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "x86.cpuid": 9,
     "x86.msr": 1,
     "x86.create_enclave": 1,

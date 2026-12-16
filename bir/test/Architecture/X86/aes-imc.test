@@ -21,5 +21,4 @@ constants = {op.literal for op in fn.walk("constant")}
 assert constants == {
     0x7090B0D0B8C8D8E85CE46CF42E72B6FA67A9EB2D43C445C62162A2E3E02161A1D07090B0E8B8C8D8F45CE46CFA2E72B62D67A9EBC643C445E32162A2A1E02161B0D07090D8E8B8C86CF45CE4B6FA2E72EB2D67A945C643C4A2E3216261A1E02190B0D070C8D8E8B8E46CF45C72B6FA2EA9EB2D67C445C64362A2E3212161A1E0
 }
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == ["ref<vector<16xi8>>"]
+assert [str(op.results[0].type) for op in fn.walk("deref")] == ["ref<vector<16xi8>>"]

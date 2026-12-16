@@ -24,6 +24,8 @@
 62 f6 56 08 d7 71 7f
 
 ---
+from collections import Counter
+
 fn = lift("complex-fp16.hex", arch="x86", mode="legacy32")
 fn.roundtrip()
 assert [statement.operands[0].name for statement in fn.instructions] == [
@@ -48,7 +50,7 @@ assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
     4,
 ]
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "fma": 12,
     "add": 8,
     "sub": 2,
@@ -59,8 +61,7 @@ assert {str(op.results[0].type) for op in operations} == {
     "vector<2xf16>",
     "vector<32xf16>",
 }
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == [
+assert [str(op.results[0].type) for op in fn.walk("deref")] == [
     "ref<vector<1xi32>>",
     "ref<vector<16xi32>>",
     "ref<vector<1xi32>>",

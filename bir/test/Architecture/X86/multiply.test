@@ -24,7 +24,10 @@ byte, carry, wide, overflow, two, three, mulx, memory = fn.instructions
 assert len(fn.walk("mului_extended", "mulsi_extended")) == 6
 
 # The flag consumers refer to the product that was already computed.
-for stmt, flag, kind in [(byte, carry, "mului_extended"), (wide, overflow, "mulsi_extended")]:
+for stmt, flag, kind in [
+    (byte, carry, "mului_extended"),
+    (wide, overflow, "mulsi_extended"),
+]:
     (product,) = stmt.walk(kind)
     assert flag.walk(kind) == [product]
     low, high = product.results

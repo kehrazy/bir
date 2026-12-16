@@ -3,17 +3,11 @@
 f4
 
 ---
+from bir.testing import loaded_inputs
+
 fn = lift("halt.hex", arch="x86")
 snapshot(fn.roundtrip())
 assert fn.instructions[0].name == "scf.if"
 (operation,) = fn.walk("x86.halt")
 assert not operation.operands and not operation.results
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [{"cs"}]
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [{"cs"}]

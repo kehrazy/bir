@@ -15,6 +15,8 @@
 62 f6 7d 09 43 c1
 
 ---
+from bir.testing import loaded_inputs
+
 fn = lift("get-exponent.hex", arch="x86")
 fn.roundtrip()
 assert [statement.operands[0].name for statement in fn.instructions] == [
@@ -22,30 +24,11 @@ assert [statement.operands[0].name for statement in fn.instructions] == [
     "zmm0",
     "xmm0",
     "xmm22",
-    "xmm0",
-    "xmm0",
-    "xmm0",
-]
+] + ["xmm0"] * 3
 operations = fn.walk("frexp")
 assert len(operations) == 7
-assert [(len(op.operands), len(op.results)) for op in operations] == [
-    (1, 2),
-    (1, 2),
-    (1, 2),
-    (1, 2),
-    (1, 2),
-    (1, 2),
-    (1, 2),
-]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
+assert [(len(op.operands), len(op.results)) for op in operations] == [(1, 2)] * 7
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
     {"mxcsr", "zmm1"},
     {"mxcsr", "zmm1"},
     {"xmm1"},

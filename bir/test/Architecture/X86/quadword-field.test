@@ -14,6 +14,10 @@ f2 0f 78 d3 10 08
 f2 0f 79 d3
 
 ---
+from collections import Counter
+
+from bir.testing import loaded_inputs
+
 fn = lift("quadword-field.hex", arch="x86")
 fn.roundtrip()
 assert [statement.operands[0].name for statement in fn.instructions] == [
@@ -39,22 +43,14 @@ assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
     10,
 ]
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "shl": 10,
     "unknown": 7,
     "lshr": 5,
     "select": 4,
 }
 assert {str(op.results[0].type) for op in operations} == {"i128", "i64"}
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
     {"xmm0"},
     {"xmm2", "xmm3"},
     set(),

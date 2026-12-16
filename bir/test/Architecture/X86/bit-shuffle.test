@@ -12,6 +12,8 @@
 62 f2 7d 09 8f ca
 
 ---
+from bir.testing import loaded_inputs
+
 fn = lift("bit-shuffle.hex", arch="x86")
 fn.roundtrip()
 assert [statement.operands[0].name for statement in fn.instructions] == [
@@ -21,30 +23,21 @@ assert [statement.operands[0].name for statement in fn.instructions] == [
     "k1",
 ]
 assert [statement.operands[1].owner.name for statement in fn.instructions] == [
-    "bitcast",
-    "bitcast",
-    "bitcast",
-    "zext",
-]
+    "bitcast"
+] * 3 + ["zext"]
 kinds = ("fshr", "vector.maskedload")
-assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [1, 1, 1, 0]
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [1] * 3 + [0]
 operations = fn.walk(*kinds)
 assert [(op.name, str(op.results[0].type)) for op in operations] == [
     ("fshr", "vector<16xi64>"),
     ("fshr", "vector<16xi64>"),
     ("vector.maskedload", "vector<64xi8>"),
 ]
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == ["ref<i64>", "ref<vector<64xi8>>"]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
+assert [str(op.results[0].type) for op in fn.walk("deref")] == [
+    "ref<i64>",
+    "ref<vector<64xi8>>",
 ]
-assert sources == [
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
     {"rcx", "xmm29"},
     {"k1", "xmm0", "xmm2"},
     {"k2", "rcx", "zmm23"},

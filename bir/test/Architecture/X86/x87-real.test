@@ -8,6 +8,8 @@ d9 20
 66 d9 20
 
 ---
+from bir.testing import loaded_inputs
+
 fn = lift("x87-real.hex", arch="x86", mode="real16")
 fn.roundtrip()
 assert len(fn.instructions) == 4
@@ -21,22 +23,13 @@ assert [str(op.results[0].type) for op in operations] == [
 ]
 constants = {op.literal for op in fn.walk("constant")}
 assert constants == {108, 128, 140, 16, 160, 204, 32, 48, 63, 64, 76, 80, 96}
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == [
+assert [str(op.results[0].type) for op in fn.walk("deref")] == [
     "ref<i112>",
     "ref<i112>",
     "ref<i224>",
     "ref<i224>",
 ]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [
     {"bx", "dsbase", "fcw", "fdp", "fip", "fop", "fsw", "ftw", "si"},
     {"bx", "dsbase", "si"},
     {"bx", "dsbase", "fcw", "fdp", "fip", "fop", "fsw", "ftw", "si"},

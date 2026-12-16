@@ -17,43 +17,29 @@
 48 0f c7 28
 
 ---
+from collections import Counter
+
 fn = lift("xsave.hex", arch="x86")
 fn.roundtrip()
 assert len(fn.instructions) == 8
 assert all(statement.name == "scf.if" for statement in fn.instructions)
 kinds = ("x86.save_components", "x86.msr")
-assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [1] * 6 + [
     2,
     2,
 ]
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "x86.save_components": 8,
     "x86.msr": 2,
 }
-assert [(len(op.operands), len(op.results)) for op in operations] == [
-    (3, 0),
-    (3, 0),
-    (3, 0),
-    (3, 0),
-    (3, 0),
-    (3, 0),
-    (3, 0),
+assert [(len(op.operands), len(op.results)) for op in operations] == [(3, 0)] * 7 + [
     (1, 1),
     (3, 0),
     (1, 1),
 ]
 attributes = {
-    (n.name, key, value)
-    for n in fn.walk()
-    for key, value in n.attributes.items()
-    if key != "flags"
+    (n.name, key, value) for n in fn.walk() for key, value in n.attributes.items()
 }
 assert attributes == {
     ("x86.save_components", "widePointers", "unit"),

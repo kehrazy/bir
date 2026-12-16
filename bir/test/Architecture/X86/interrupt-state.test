@@ -10,37 +10,22 @@ f3 0f 01 ed
 72 00
 
 ---
+from collections import Counter
+
+from bir.testing import loaded_inputs
+
 fn = lift("interrupt-state.hex", arch="x86")
 snapshot(fn.roundtrip())
-assert [statement.name for statement in fn.instructions] == [
-    "store",
-    "store",
-    "store",
-    "store",
-    "store",
-    "scf.if",
-]
+assert [statement.name for statement in fn.instructions] == ["store"] * 5 + ["scf.if"]
 kinds = ("jump", "trunc")
-assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
-    0,
-    0,
-    0,
-    0,
-    0,
-    2,
-]
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [0] * 5 + [2]
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "trunc": 1,
     "jump": 1,
 }
 assert [(len(op.operands), len(op.results)) for op in operations] == [(1, 1), (1, 0)]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [set()] * 4 + [
+    {"rflags", "uif"},
+    {"rflags", "uif"},
 ]
-assert sources == [set(), set(), set(), set(), {"rflags", "uif"}, {"rflags", "uif"}]

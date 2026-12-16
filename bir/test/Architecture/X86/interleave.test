@@ -26,10 +26,7 @@ assert [str(op.results[0].type) for op in operations] == [
 for op in operations:
     assert all(v.type is op.results[0].type for v in op.operands)
 attributes = {
-    (n.name, key, value)
-    for n in fn.walk()
-    for key, value in n.attributes.items()
-    if key != "flags"
+    (n.name, key, value) for n in fn.walk() for key, value in n.attributes.items()
 }
 assert attributes == {
     (
@@ -43,5 +40,4 @@ assert attributes == {
         "array<i64: 0, 32, 1, 33, 2, 34, 3, 35, 4, 36, 5, 37, 6, 38, 7, 39, 8, 40, 9, 41, 10, 42, 11, 43, 12, 44, 13, 45, 14, 46, 15, 47>",
     ),
 }
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == ["ref<vector<32xi16>>"]
+assert [str(op.results[0].type) for op in fn.walk("deref")] == ["ref<vector<32xi16>>"]

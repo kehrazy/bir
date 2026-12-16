@@ -34,11 +34,15 @@ c4 e2 79 34 c0  # VPMOVZXWQ
 62 f2 fe 08 28 c1  # VPMOVM2W
 
 ---
+from collections import Counter
+
+from bir.testing import loaded_inputs
+
 fn = lift("packed-extend.hex", arch="x86")
 fn.roundtrip()
 kinds = ("sext", "zext")
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "sext": 16,
     "zext": 12,
 }
@@ -48,8 +52,7 @@ assert {str(op.results[0].type) for op in operations} == {
     "vector<4xi32>",
     "vector<8xi16>",
 }
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == [
+assert [str(op.results[0].type) for op in fn.walk("deref")] == [
     "ref<vector<4xi8>>",
     "ref<vector<2xi8>>",
     "ref<vector<8xi8>>",
@@ -63,41 +66,6 @@ assert [str(v.type) for v in places] == [
     "ref<vector<4xi16>>",
     "ref<vector<2xi16>>",
 ]
-sources = [
-    {
-        node.operands[0].name
-        for node in stmt.walk("load")
-        if node.operands[0].owner is None
-    }
-    for stmt in fn.instructions
-]
-assert sources == [
-    {"rax"},
-    {"rax"},
-    {"rax"},
-    {"rax"},
-    {"rax"},
-    {"rax"},
-    {"rax"},
-    {"rax"},
-    {"rax"},
-    {"rax"},
-    {"rax"},
-    {"rax"},
-    {"xmm0"},
-    {"xmm0"},
-    {"xmm0"},
-    {"xmm0"},
-    {"xmm0"},
-    {"xmm0"},
-    {"xmm0"},
-    {"xmm0"},
-    {"xmm0"},
-    {"xmm0"},
-    {"xmm0"},
-    {"xmm0"},
-    {"k1"},
-    {"k1"},
-    {"k1"},
-    {"k1"},
-]
+assert [loaded_inputs(stmt) for stmt in fn.instructions] == [{"rax"}] * 12 + [
+    {"xmm0"}
+] * 12 + [{"k1"}] * 4

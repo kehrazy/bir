@@ -33,28 +33,9 @@ d9 fc
 fn = lift("x87-arithmetic.hex", arch="x86")
 fn.roundtrip()
 kinds = ("add", "sub", "mul", "div")
-assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    2,
-    2,
-    2,
-    2,
-    2,
-    2,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    0,
-    0,
-]
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [1] * 6 + [
+    2
+] * 6 + [1] * 6 + [0, 0]
 operations = fn.walk(*kinds)
 assert [(op.name, str(op.results[0].type)) for op in operations] == [
     ("add", "f80"),
@@ -84,8 +65,7 @@ assert [(op.name, str(op.results[0].type)) for op in operations] == [
 ]
 constants = {op.literal for op in fn.walk("constant")}
 assert constants == {-1, -2, 0, 1, 10}
-places = [n.results[0] for n in fn.walk("deref")]
-assert [str(v.type) for v in places] == [
+assert [str(op.results[0].type) for op in fn.walk("deref")] == [
     "ref<f32>",
     "ref<i32>",
     "ref<i16>",

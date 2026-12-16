@@ -11,6 +11,8 @@
 62 f3 75 89 51 c2 0f
 
 ---
+from collections import Counter
+
 fn = lift("range.hex", arch="x86")
 fn.roundtrip()
 assert len(fn.instructions) == 4
@@ -19,7 +21,7 @@ kinds = ("maximumf", "minimumf", "is_fpclass")
 assert len(fn.instructions) == 4
 assert all(len(statement.walk(*kinds)) == 7 for statement in fn.instructions)
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "is_fpclass": 24,
     "minimumf": 2,
     "maximumf": 2,
@@ -34,10 +36,7 @@ assert {str(op.results[0].type) for op in operations} == {
     "vector<4xi1>",
 }
 attributes = {
-    (n.name, key, value)
-    for n in fn.walk()
-    for key, value in n.attributes.items()
-    if key != "flags"
+    (n.name, key, value) for n in fn.walk() for key, value in n.attributes.items()
 }
 assert attributes == {
     ("is_fpclass", "bit", "1 : i32"),

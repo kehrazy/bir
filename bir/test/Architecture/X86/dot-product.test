@@ -29,32 +29,16 @@ c4 e2 78 d3 c0  # VPDPWUUDS
 62 82 44 01 d3 f0
 
 ---
+from collections import Counter
+
 fn = lift("dot-product.hex", arch="x86")
 fn.roundtrip()
 kinds = ("mul", "add", "minsi", "maxsi")
-assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
-    4,
-    4,
-    4,
-    4,
-    3,
-    3,
-    3,
-    3,
-    6,
-    6,
-    6,
-    4,
-    5,
-    5,
-    5,
-    3,
-    4,
-    5,
-    3,
-]
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [4] * 4 + [
+    3
+] * 4 + [6] * 3 + [4] + [5] * 3 + [3, 4, 5, 3]
 operations = fn.walk(*kinds)
-assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+assert Counter(op.name for op in operations) == {
     "add": 47,
     "mul": 19,
     "minsi": 7,
@@ -71,10 +55,7 @@ assert {str(op.results[0].type) for op in operations} == {
 for op in operations:
     assert all(v.type is op.results[0].type for v in op.operands)
 attributes = {
-    (n.name, key, value)
-    for n in fn.walk()
-    for key, value in n.attributes.items()
-    if key != "flags"
+    (n.name, key, value) for n in fn.walk() for key, value in n.attributes.items()
 }
 assert attributes == {
     ("vector.shuffle", "mask", "array<i64: 0, 2, 4, 6>"),

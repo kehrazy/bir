@@ -19,10 +19,7 @@ for op in operations:
     assert [str(v.type) for v in op.operands] == ["i32"]
 assert all([str(v.type) for v in op.results] == ["ref<i64>"] for op in operations)
 attributes = {
-    (n.name, key, value)
-    for n in fn.walk()
-    for key, value in n.attributes.items()
-    if key != "flags"
+    (n.name, key, value) for n in fn.walk() for key, value in n.attributes.items()
 }
 assert attributes == {("deref", "x86.access", "#x86.physical")}
 places = {str(n.results[0].type) for n in fn.walk("deref")}
@@ -40,10 +37,7 @@ for op in operations:
     assert [str(v.type) for v in op.operands] == ["i32"]
 assert all([str(v.type) for v in op.results] == ["ref<i64>"] for op in operations)
 attributes = {
-    (n.name, key, value)
-    for n in fn.walk()
-    for key, value in n.attributes.items()
-    if key != "flags"
+    (n.name, key, value) for n in fn.walk() for key, value in n.attributes.items()
 }
 assert attributes == {("deref", "x86.access", "#x86.physical")}
 places = {str(n.results[0].type) for n in fn.walk("deref")}
