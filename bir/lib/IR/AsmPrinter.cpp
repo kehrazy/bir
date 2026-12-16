@@ -642,7 +642,8 @@ public:
       printKeywordOrString(value.getName());
     if (printType && !flags.shouldPrintGenericOpForm() &&
         (flags.shouldPrintInputTypes() ||
-         (!flags.shouldPrintPretty() && value.getStorage() != value)))
+         (!flags.shouldPrintPretty() &&
+          value.getStorage().getType() != value.getType())))
       os << " : " << value.getType();
   }
 

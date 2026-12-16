@@ -3,14 +3,14 @@
 
 # With register-selected SEW, the lane type can be identical to the storage
 # type. Both analyses must still see the same sticky status and mask reads.
-# CHECK: 0x4 {{.*}}v1.0 + v2.0 {ssat}{{.*}}read vl.1 read vtype.1 read vstart.1 read vxsat.0
+# CHECK: 0x4 store(v3, (v1.0 + v2.0 {ssat})) read vl.1 read vtype.1 read vstart.1 read vxsat.0
 # CHECK: 0x8 a2.1 = vxsat.1
-# CHECK: 0xc {{.*}}v3.1 - a3.0{{.*}}read vstart.2 read v0.0{{.*}}write v4.1
+# CHECK: 0xc store(v4, v3.1 - a3.0) read vl.1 read vtype.1 read vstart.2 read v0.0{{.*}}write v4.1
 
 # Clipping already updates VSTART. Count that write once, then use the
 # integer result of the masked subtraction in a floating-point computation.
 # CHECK: 0x14 a4.1 = vstart.4
-# CHECK: 0x18 {{.*}}v4.1 * f0.0{{.*}}read vstart.4 read frm.0 read fflags.0
+# CHECK: 0x18 store(v2 : vector<?xf?>, (v4.1 * f0.0 {dynamicRounding})) read vl.1 read vtype.1 read vstart.4 read frm.0 read fflags.0
 # CHECK: 0x1c a5.1 = fflags.1
 
 d7 72 b5 80 # vsetvl t0, a0, a1
