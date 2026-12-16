@@ -13,6 +13,7 @@
 #include "bir/IR/BuiltinOps.h"
 #include "bir/IR/Verifier.h"
 #include "bir/InitAllDialects.h"
+#include "bir/Interfaces/FlagInterfaces.h"
 #include "bir/Parser/Parser.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallString.h"
@@ -266,13 +267,20 @@ static std::string roundtrip(Program &program, bool generic) {
 
 /// Visit each operation once, even when an expression is shared across
 /// operand slots or is also a statement in a nested region.
-static nb::list walk(Instruction &root) {
+template <typename Owner>
+static nb::list walk(Owner &owner, ArrayRef<Instruction *> roots,
+                     nb::args names) {
+  SmallVector<std::string> filter;
+  for (auto name : names)
+    filter.push_back(nb::cast<std::string>(name));
   SmallVector<Instruction *> result;
   llvm::SmallPtrSet<Instruction *, 32> seen;
   auto visit = [&](auto &&self, Instruction *op) -> void {
     if (!op || !seen.insert(op).second)
       return;
-    result.push_back(op);
+    if (filter.empty() ||
+        llvm::is_contained(filter, op->getName().getStringRef()))
+      result.push_back(op);
     for (Value operand : op->getOperands())
       self(self, operand.getOwner());
     for (Region &region : op->getRegions())
@@ -281,8 +289,9 @@ static nb::list walk(Instruction &root) {
           if (child.use_empty())
             self(self, &child);
   };
-  visit(visit, &root);
-  return borrow(root, result);
+  for (auto *root : roots)
+    visit(visit, root);
+  return borrow(owner, result);
 }
 
 /// Python integers can represent the complete bit pattern of wide literals.
@@ -299,6 +308,15 @@ static nb::object getLiteral(Instruction &op) {
   }
   // Preserve extended precision and NaN payloads.
   return nb::cast(printView(value));
+}
+
+static nb::set flags(Instruction &op,
+                     ArrayRef<Attribute> (FlagsInterface::*get)()) {
+  nb::set result;
+  if (auto interface = dyn_cast<FlagsInterface>(&op))
+    for (Attribute flag : (interface.*get)())
+      result.add(printView(flag));
+  return result;
 }
 
 static nb::list accesses(nb::object parent, ArrayRef<SSAAccess> effects) {
@@ -400,6 +418,10 @@ NB_MODULE(_bir, m) {
             return p.loops->getLoopFor(&block);
           },
           nb::rv_policy::reference_internal)
+      .def("walk",
+           [](Program &p, nb::args names) {
+             return walk(p, p.instructions, names);
+           })
       .def("roundtrip", roundtrip, "generic"_a = false)
       .def_prop_ro(
           "definitions",
@@ -531,7 +553,20 @@ NB_MODULE(_bir, m) {
                    [](CFGBlock &b) { return values(b, b.getArguments()); });
 
   nb::class_<Instruction>(m, "Instruction")
-      .def("walk", walk)
+      .def("walk", [](Instruction &root,
+                      nb::args names) { return walk(root, &root, names); })
+      .def_prop_ro("read_flags",
+                   [](Instruction &op) {
+                     return flags(op, &FlagsInterface::getReadFlags);
+                   })
+      .def_prop_ro("written_flags",
+                   [](Instruction &op) {
+                     return flags(op, &FlagsInterface::getWrittenFlags);
+                   })
+      .def_prop_ro("undefined_flags",
+                   [](Instruction &op) {
+                     return flags(op, &FlagsInterface::getUndefinedFlags);
+                   })
       .def_prop_ro("literal", getLiteral)
       .def_prop_ro(
           "name",

@@ -1,0 +1,38 @@
+//# file: xrstor.hex
+# XRSTOR chooses the required reserved fields from XCOMP_BV[63].
+0f ae 28
+48 0f ae 28
+
+# XRSTORS requires a compact image and enables supervisor components.
+0f c7 18
+48 0f c7 18
+
+---
+fn = lift("xrstor.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 4
+assert all(statement.name == "scf.if" for statement in fn.instructions)
+kinds = ("x86.restore_components", "x86.msr")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [1, 1, 2, 2]
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "x86.restore_components": 4,
+    "x86.msr": 2,
+}
+assert [(len(op.operands), len(op.results)) for op in operations] == [
+    (4, 0),
+    (4, 0),
+    (1, 1),
+    (4, 0),
+    (1, 1),
+    (4, 0),
+]
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {("x86.restore_components", "widePointers", "unit")}
+places = {str(n.results[0].type) for n in fn.walk("deref")}
+assert places == {"ref<i384>", "ref<i64>", "ref<i8>"}

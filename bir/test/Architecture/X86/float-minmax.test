@@ -1,0 +1,72 @@
+//# file: float-minmax.hex
+# AVX10.2 encodings adapted from llvm/test/MC/X86/avx10.2minmax-64-intel.s.
+# BF16 always flushes subnormals and suppresses exceptions.
+62 83 47 00 52 f0 1b
+
+# Ordinary minimum propagates a NaN on either side. A signaling NaN
+# takes priority over a quiet NaN.
+62 83 c5 00 52 f0 04
+
+# FP16 retains subnormals and forces a negative sign here.
+62 83 44 00 52 f0 0e
+
+# MinimumMagnitudeNumber returns a number when exactly one source is
+# a NaN, including when source one would otherwise supply the sign.
+62 83 45 00 52 f0 12
+
+# Scalar forms copy upper bits from the first source.
+62 83 c5 00 53 f0 01
+62 83 44 00 53 f0 15
+62 83 45 00 53 f0 08
+
+---
+fn = lift("float-minmax.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 7
+assert all(statement.operands[0].name == "xmm22" for statement in fn.instructions)
+kinds = ("maximumf", "minimumf", "is_fpclass")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    5,
+    7,
+    5,
+    7,
+    7,
+    5,
+    7,
+]
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "is_fpclass": 36,
+    "maximumf": 3,
+    "minimumf": 4,
+}
+assert {str(op.results[0].type) for op in operations} == {
+    "vector<1xf16>",
+    "vector<1xf32>",
+    "vector<1xf64>",
+    "vector<1xi1>",
+    "vector<2xf64>",
+    "vector<2xi1>",
+    "vector<4xf32>",
+    "vector<4xi1>",
+    "vector<8xbf16>",
+    "vector<8xf16>",
+    "vector<8xi1>",
+}
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"xmm23", "xmm24"},
+    {"mxcsr", "xmm23", "xmm24"},
+    {"xmm23", "xmm24"},
+    {"mxcsr", "xmm23", "xmm24"},
+    {"mxcsr", "xmm23", "xmm24"},
+    {"xmm23", "xmm24"},
+    {"mxcsr", "xmm23", "xmm24"},
+]

@@ -1,0 +1,38 @@
+//# file: tile-dot-fp8.hex
+# Scale the exact products by 2^32, sum in i128, and round once before
+# removing the scale. NaNs and subnormal outputs have separate handling.
+c4 e5 58 fd f5
+
+c4 e5 5b fd f5
+
+c4 e5 5a fd f5
+
+c4 e5 59 fd f5
+
+---
+fn = lift("tile-dot-fp8.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 4
+assert all(statement.name == "scf.if" for statement in fn.instructions)
+kinds = ("ldexp", "mul")
+assert len(fn.instructions) == 4
+assert all(len(statement.walk(*kinds)) == 4 for statement in fn.instructions)
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("mul", "i16"),
+    ("mul", "vector<16x16x16x4xf32>"),
+    ("ldexp", "vector<16x16xf32>"),
+    ("ldexp", "vector<16x16x16x4xf32>"),
+    ("mul", "i16"),
+    ("mul", "vector<16x16x16x4xf32>"),
+    ("ldexp", "vector<16x16xf32>"),
+    ("ldexp", "vector<16x16x16x4xf32>"),
+    ("mul", "i16"),
+    ("mul", "vector<16x16x16x4xf32>"),
+    ("ldexp", "vector<16x16xf32>"),
+    ("ldexp", "vector<16x16x16x4xf32>"),
+    ("mul", "i16"),
+    ("mul", "vector<16x16x16x4xf32>"),
+    ("ldexp", "vector<16x16xf32>"),
+    ("ldexp", "vector<16x16x16x4xf32>"),
+]

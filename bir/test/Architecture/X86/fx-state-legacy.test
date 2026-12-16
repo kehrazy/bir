@@ -1,0 +1,73 @@
+//# file: fx-state-legacy.hex
+# The narrow pointer layout includes selectors in both modes.
+0f ae 08
+
+---
+fn = lift("fx-state-legacy.hex", arch="x86")
+fn.roundtrip()
+assert fn.instructions[0].name == "scf.if"
+kinds = ("deref", "is_fpclass")
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "deref": 33,
+    "is_fpclass": 16,
+}
+assert {str(op.results[0].type) for op in operations} == {
+    "i1",
+    "ref<f80>",
+    "ref<i128>",
+    "ref<i16>",
+    "ref<i32>",
+    "ref<i8>",
+}
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("is_fpclass", "bit", "264 : i32"),
+    ("is_fpclass", "bit", "96 : i32"),
+}
+places = {str(n.results[0].type) for n in fn.walk("deref")}
+assert places == {"ref<f80>", "ref<i128>", "ref<i16>", "ref<i32>", "ref<i8>"}
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [{"ftop", "mxcsr_mask", "rax"}]
+
+fn = lift("fx-state-legacy.hex", arch="x86", mode="legacy32")
+fn.roundtrip()
+assert fn.instructions[0].name == "scf.if"
+kinds = ("deref", "is_fpclass")
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "deref": 25,
+    "is_fpclass": 16,
+}
+assert {str(op.results[0].type) for op in operations} == {
+    "i1",
+    "ref<f80>",
+    "ref<i128>",
+    "ref<i16>",
+    "ref<i32>",
+    "ref<i8>",
+}
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("is_fpclass", "bit", "264 : i32"),
+    ("is_fpclass", "bit", "96 : i32"),
+}
+places = {str(n.results[0].type) for n in fn.walk("deref")}
+assert places == {"ref<f80>", "ref<i128>", "ref<i16>", "ref<i32>", "ref<i8>"}

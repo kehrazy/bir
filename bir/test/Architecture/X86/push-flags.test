@@ -1,0 +1,63 @@
+//# file: push-flags.hex
+# The 16-bit image stops at NT.
+66 9c
+
+# The wider images clear RF and VM without changing the live flags.
+9c
+
+---
+fn = lift("push-flags.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 2
+assert all(statement.name == "scf.execute_region" for statement in fn.instructions)
+kinds = ("sub", "and")
+assert len(fn.instructions) == 2
+assert all(len(statement.walk(*kinds)) == 2 for statement in fn.instructions)
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("sub", "i64"),
+    ("and", "i16"),
+    ("sub", "i64"),
+    ("and", "i64"),
+]
+for op in operations:
+    assert all(v.type is op.results[0].type for v in op.operands)
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<i16>", "ref<i64>"]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [{"rflags", "rsp"}, {"rflags", "rsp"}]
+
+fn = lift("push-flags.hex", arch="x86", mode="legacy32")
+fn.roundtrip()
+assert len(fn.instructions) == 2
+assert all(statement.name == "scf.execute_region" for statement in fn.instructions)
+kinds = ("sub", "and")
+assert len(fn.instructions) == 2
+assert all(len(statement.walk(*kinds)) == 2 for statement in fn.instructions)
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("sub", "i32"),
+    ("and", "i16"),
+    ("sub", "i32"),
+    ("and", "i32"),
+]
+for op in operations:
+    assert all(v.type is op.results[0].type for v in op.operands)
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<i16>", "ref<i32>"]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [{"esp", "rflags", "ssbase"}, {"esp", "rflags", "ssbase"}]

@@ -1,0 +1,16 @@
+//# file: architecture.hex
+# The first byte is a REX prefix only in 64-bit mode.
+48 01 d8
+
+---
+long = lift("architecture.hex", arch="x86")
+legacy = lift("architecture.hex", arch="x86", mode="legacy32")
+long.roundtrip()
+legacy.roundtrip()
+(add,) = long.instructions
+assert add.operands[0].name == "rax" and add.operands[1].owner.name == "add"
+assert add.ssa.read("rbx").is_live_in
+dec, add = legacy.instructions
+assert dec.operands[1].owner.name == "sub"
+assert dec.operands[1].owner.operands[1].owner.literal == 1
+assert add.ssa.read("eax") is dec.ssa.write("eax")

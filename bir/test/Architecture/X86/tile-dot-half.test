@@ -1,0 +1,43 @@
+//# file: tile-dot-half.hex
+# The two chains start at zero. The last column wraps the first, and
+# the horizontal sum is added to the old tile only once.
+c4 e2 5a 5c f5
+
+c4 e2 53 5c dc
+
+# Imaginary part exchanges the two halves in each dword of the right tile.
+c4 e2 59 6c f5
+
+# Real part negates the imaginary component of the left tile.
+c4 e2 58 6c f5
+
+---
+fn = lift("tile-dot-half.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 4
+assert all(statement.name == "scf.if" for statement in fn.instructions)
+kinds = ("fma", "mul")
+assert len(fn.instructions) == 4
+assert all(len(statement.walk(*kinds)) == 17 for statement in fn.instructions)
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "mul": 4,
+    "fma": 64,
+}
+assert {str(op.results[0].type) for op in operations} == {"i16", "vector<16x16x2xf32>"}
+for op in operations:
+    assert all(v.type is op.results[0].type for v in op.operands)
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"tilecfg", "tmm4", "tmm5", "tmm6"},
+    {"tilecfg", "tmm3", "tmm4", "tmm5"},
+    {"tilecfg", "tmm4", "tmm5", "tmm6"},
+    {"tilecfg", "tmm4", "tmm5", "tmm6"},
+]

@@ -1,0 +1,43 @@
+//# file: cache.hex
+# Demotion observes the state after writeback. The subsequent whole-cache
+# invalidation consumes that same version.
+
+# Any byte identifies the line. No instruction reads a 512-bit value.
+0f ae 78 03
+66 0f ae 38
+66 0f ae 30
+0f 1c 00
+
+# Invalidation and writeback can also apply to the entire cache.
+0f 08
+0f 09
+f3 0f 09
+
+# CLZERO aligns the linear address after address-size and segment handling.
+0f 01 fc
+67 0f 01 fc
+64 0f 01 fc
+
+---
+fn = lift("cache.hex", arch="x86")
+fn.roundtrip()
+
+fn.check_data_flow()
+flush, opt, writeback, demote, invalidate, both, write, *zero = fn.instructions
+assert [set(op.attributes) for op in fn.instructions[:7]] == [
+    {"invalidate", "writeback"},
+    {"invalidate", "relaxed", "writeback"},
+    {"relaxed", "writeback"},
+    {"demote"},
+    {"invalidate"},
+    {"invalidate", "writeback"},
+    {"writeback"},
+]
+(updated,) = [
+    a.output for a in writeback.ssa.accesses if a.output and a.output.is_memory
+]
+(read,) = [a for a in demote.ssa.accesses if a.input and a.input.is_memory]
+assert read.input is updated and read.output is None
+assert any(a.input is updated and a.output for a in invalidate.ssa.accesses)
+for store in zero:
+    assert store.operands[1].owner.literal == 0

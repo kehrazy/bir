@@ -1,0 +1,55 @@
+//# file: float-dot-product.hex
+# DPPD multiplies both elements, sums them and clears the high result.
+66 0f 3a 41 ca 31
+
+# VDPPD uses just the low product. Both factors of the high product
+# become zero before multiplication, including the memory input.
+c4 e3 69 41 08 12
+
+# DPPS pairs lanes 0 and 1, then 2 and 3, before the final addition.
+66 0f 3a 40 ca f5
+
+# The two halves of YMM1 have independent sums.
+c4 e3 6d 40 08 5a
+
+---
+fn = lift("float-dot-product.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "xmm1",
+    "xmm1",
+    "xmm1",
+    "ymm1",
+]
+kinds = ("mul", "add", "vector.shuffle")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [5, 7, 8, 10]
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "vector.shuffle": 20,
+    "add": 6,
+    "mul": 4,
+}
+assert {str(op.results[0].type) for op in operations} == {
+    "vector<1xf32>",
+    "vector<1xf64>",
+    "vector<2xf32>",
+    "vector<2xf64>",
+    "vector<4xf32>",
+    "vector<8xf32>",
+}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<vector<2xf64>>", "ref<vector<8xf32>>"]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"mxcsr", "xmm1", "xmm2"},
+    {"mxcsr", "rax", "xmm2"},
+    {"mxcsr", "xmm1", "xmm2"},
+    {"mxcsr", "rax", "ymm2"},
+]

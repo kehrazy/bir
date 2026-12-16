@@ -1,0 +1,82 @@
+//# file: convert-saturate-byte.hex
+# vcvtbf162ibs xmm22, xmm23
+62 a5 7f 08 69 f7
+
+# vcvtbf162iubs xmm22 {k7}, xmm23
+62 a5 7f 0f 6b f7
+
+# vcvtph2ibs xmm22 {k7} {z}, xmm23
+62 a5 7c 8f 69 f7
+
+# vcvtph2iubs xmm22, xmm23
+62 a5 7c 08 6b f7
+
+# vcvtps2ibs zmm22 {k7} {z}, zmm23, {rz-sae}
+62 a5 7d ff 69 f7
+
+# vcvtps2iubs xmm22 {k7} {z}, xmm23
+62 a5 7d 8f 6b f7
+
+# vcvttbf162ibs xmm22, xmm23
+62 a5 7f 08 68 f7
+
+# vcvttbf162iubs xmm22 {k7}, xmm23
+62 a5 7f 0f 6a f7
+
+# vcvttph2ibs xmm22 {k7} {z}, xmm23
+62 a5 7c 8f 68 f7
+
+# vcvttph2iubs zmm22 {k7} {z}, word ptr [rdx - 256]{1to32}
+62 e5 7c df 6a 72 80
+
+# vcvttps2ibs xmm22 {k7}, xmm23
+62 a5 7d 0f 68 f7
+
+# vcvttps2iubs xmm22 {k7} {z}, xmm23
+62 a5 7d 8f 6a f7
+
+---
+fn = lift("convert-saturate-byte.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "xmm22",
+    "xmm22",
+    "xmm22",
+    "xmm22",
+    "zmm22",
+    "xmm22",
+    "xmm22",
+    "xmm22",
+    "xmm22",
+    "zmm22",
+    "xmm22",
+    "xmm22",
+]
+kinds = ("fptosi_sat", "fptoui_sat")
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("fptosi_sat", "vector<8xi8>"),
+    ("fptoui_sat", "vector<8xi8>"),
+    ("fptosi_sat", "vector<8xi8>"),
+    ("fptoui_sat", "vector<8xi8>"),
+    ("fptosi_sat", "vector<16xi8>"),
+    ("fptoui_sat", "vector<4xi8>"),
+    ("fptosi_sat", "vector<8xi8>"),
+    ("fptoui_sat", "vector<8xi8>"),
+    ("fptosi_sat", "vector<8xi8>"),
+    ("fptoui_sat", "vector<32xi8>"),
+    ("fptosi_sat", "vector<4xi8>"),
+    ("fptoui_sat", "vector<4xi8>"),
+]
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("fptosi_sat", "x86.sae", "unit"),
+    ("fptoui_sat", "x86.sae", "unit"),
+}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<vector<1xf16>>"]

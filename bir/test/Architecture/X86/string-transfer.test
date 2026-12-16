@@ -1,0 +1,61 @@
+//# file: string-transfer.hex
+# MOVSB loads from the old source address, then updates both indices.
+a4
+
+# LODSW and STOSD update only their own index.
+66 ad
+ab
+
+# REP MOVSQ must skip the memory operations when RCX is zero.
+f3 48 a5
+
+# REP LODSD with an FS override.
+64 f3 ad
+
+# With 32-bit addresses REP STOSB uses ECX and EDI.
+67 f3 aa
+
+---
+fn = lift("string-transfer.hex", arch="x86")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "parallel_store",
+    "parallel_store",
+    "parallel_store",
+    "scf.while",
+    "scf.while",
+    "scf.while",
+]
+kinds = ("scf.while", "scf.condition")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    0,
+    0,
+    0,
+    2,
+    2,
+    2,
+]
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "scf.while": 3,
+    "scf.condition": 3,
+}
+assert [(len(op.operands), len(op.results)) for op in operations] == [
+    (0, 0),
+    (1, 0),
+    (0, 0),
+    (1, 0),
+    (0, 0),
+    (1, 0),
+]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<i8>",
+    "ref<i8>",
+    "ref<i16>",
+    "ref<i32>",
+    "ref<i64>",
+    "ref<i64>",
+    "ref<i32>",
+    "ref<i8>",
+]

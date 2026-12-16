@@ -1,0 +1,20 @@
+//# file: far-return.hex
+# Pop counts are unsigned byte counts, independent of the frame width.
+cb
+ca 08 00
+66 cb
+48 ca ff ff
+
+# Interrupt frames also restore flags. UIRET has no code selector.
+66 cf
+cf
+48 cf
+f3 0f 01 ec
+
+---
+fn = lift("far-return.hex", arch="x86")
+snapshot(fn.roundtrip())
+assert len(fn.instructions) == 8
+assert all(statement.name == "return" for statement in fn.instructions)
+operations = fn.walk("return")
+assert len(operations) == 8

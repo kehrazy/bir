@@ -1,0 +1,107 @@
+//# file: packed-narrow.hex
+# Encodings from Binary Ninja's X86 instruction class manifest.
+
+# Truncation preserves only the low bits.
+62 f2 7e 49 31 c0  # VPMOVDB
+62 f2 7e 49 33 c0  # VPMOVDW
+62 f2 7e 49 32 c0  # VPMOVQB
+62 f2 7e 49 35 c0  # VPMOVQD
+62 f2 7e 49 34 c0  # VPMOVQW
+62 f2 7e 09 30 c0  # VPMOVWB
+
+# Signed and unsigned narrowing clamp at different bounds.
+62 f2 7e 49 21 c0  # VPMOVSDB
+62 f2 7e 49 23 c0  # VPMOVSDW
+62 f2 7e 49 22 c0  # VPMOVSQB
+62 f2 7e 49 25 c0  # VPMOVSQD
+62 f2 7e 49 24 c0  # VPMOVSQW
+62 f2 7e 09 20 c0  # VPMOVSWB
+62 f2 7e 49 11 c0  # VPMOVUSDB
+62 f2 7e 49 13 c0  # VPMOVUSDW
+62 f2 7e 49 12 c0  # VPMOVUSQB
+62 f2 7e 49 15 c0  # VPMOVUSQD
+62 f2 7e 49 14 c0  # VPMOVUSQW
+62 f2 7e 09 10 c0  # VPMOVUSWB
+
+# Only the two narrowed bytes participate in the merge. Zero the rest.
+62 02 7e 0c 32 e8
+
+# The memory forms mask four bytes after clamping in dword lanes.
+62 f2 7e 09 11 0f
+
+62 f2 7e 09 21 0f
+
+# Symmetric saturation excludes -128.
+62 f2 7e 09 41 0f  # VPMOVSSDB
+
+---
+fn = lift("packed-narrow.hex", arch="x86")
+fn.roundtrip()
+kinds = ("trunc", "vector.maskedstore")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    2,
+    2,
+    3,
+    2,
+    2,
+    3,
+    2,
+    2,
+    3,
+    2,
+    2,
+    3,
+    2,
+    2,
+    3,
+    2,
+    2,
+    3,
+    3,
+    3,
+    3,
+    3,
+]
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "trunc": 51,
+    "vector.maskedstore": 3,
+}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<vector<4xi8>>",
+    "ref<vector<4xi8>>",
+    "ref<vector<4xi8>>",
+]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"k1", "xmm0", "zmm0"},
+    {"k1", "ymm0", "zmm0"},
+    {"k1", "xmm0", "zmm0"},
+    {"k1", "ymm0", "zmm0"},
+    {"k1", "xmm0", "zmm0"},
+    {"k1", "xmm0"},
+    {"k1", "xmm0", "zmm0"},
+    {"k1", "ymm0", "zmm0"},
+    {"k1", "xmm0", "zmm0"},
+    {"k1", "ymm0", "zmm0"},
+    {"k1", "xmm0", "zmm0"},
+    {"k1", "xmm0"},
+    {"k1", "xmm0", "zmm0"},
+    {"k1", "ymm0", "zmm0"},
+    {"k1", "xmm0", "zmm0"},
+    {"k1", "ymm0", "zmm0"},
+    {"k1", "xmm0", "zmm0"},
+    {"k1", "xmm0"},
+    {"k4", "xmm24", "xmm29"},
+    {"k1", "rdi", "xmm1"},
+    {"k1", "rdi", "xmm1"},
+    {"k1", "rdi", "xmm1"},
+]

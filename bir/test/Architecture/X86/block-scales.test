@@ -1,0 +1,79 @@
+//# file: block-scales.hex
+# All 128 scales start at unity.
+c4 e2 fb 49 c0
+
+# BSRMOVF places the first source above the second.
+62 f6 f4 48 95 c2
+62 f6 f4 48 95 00
+
+# Inserting row scales preserves the low half.
+62 f6 ff 48 95 c1
+62 f6 ff 48 95 03
+62 f6 7f 48 95 c1
+62 f6 7f 48 95 01
+
+# Inserting column scales preserves the high half.
+62 f6 fe 48 95 c2
+62 f6 fe 48 95 02
+62 f6 7e 48 95 c3
+62 f6 7e 48 95 06
+
+---
+fn = lift("block-scales.hex", arch="x86")
+snapshot(fn.roundtrip())
+assert [statement.operands[1].owner.name for statement in fn.instructions] == [
+    "bitcast",
+    "or",
+    "or",
+    "or",
+    "or",
+    "trunc",
+    "trunc",
+    "or",
+    "or",
+    "trunc",
+    "trunc",
+]
+kinds = ("lshr", "trunc", "shl")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    0,
+    1,
+    1,
+    2,
+    2,
+    2,
+    2,
+    3,
+    3,
+    1,
+    1,
+]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("shl", "i1024"),
+    ("shl", "i1024"),
+    ("shl", "i1024"),
+    ("trunc", "i512"),
+    ("shl", "i1024"),
+    ("trunc", "i512"),
+    ("trunc", "i512"),
+    ("lshr", "i1024"),
+    ("trunc", "i512"),
+    ("lshr", "i1024"),
+    ("shl", "i1024"),
+    ("trunc", "i512"),
+    ("lshr", "i1024"),
+    ("shl", "i1024"),
+    ("trunc", "i512"),
+    ("lshr", "i1024"),
+    ("trunc", "i512"),
+    ("trunc", "i512"),
+]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<i512>",
+    "ref<i512>",
+    "ref<i512>",
+    "ref<i512>",
+    "ref<i512>",
+]

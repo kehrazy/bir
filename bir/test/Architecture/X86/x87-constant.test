@@ -1,0 +1,29 @@
+//# file: x87-constant.hex
+# Exact constants set the tag without consulting the control word.
+d9 ee
+d9 e8
+
+# FLDPI rounds up for nearest and toward positive infinity.
+d9 eb
+
+# Only RC = 10 selects the upper neighbor of log2(10).
+d9 e9
+d9 ea
+d9 ec
+d9 ed
+
+---
+fn = lift("x87-constant.hex", arch="x86")
+fn.roundtrip()
+
+zero, one, *irrational = fn.instructions
+for statement, tag in [(zero, 1), (one, 0)]:
+    assert not statement.walk("select")
+    assert statement.operands[4].owner.literal == ("0.0 : f80" if tag else "1.0 : f80")
+    assert statement.operands[5].owner.literal == tag
+for statement in irrational:
+    (choice,) = statement.walk("select")
+    condition, upper, lower = choice.operands
+    assert str(upper.type) == str(lower.type) == "f80"
+    assert upper.owner.literal != lower.owner.literal
+    assert statement.ssa.read("fcw").is_live_in

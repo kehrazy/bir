@@ -1,0 +1,44 @@
+//# file: descriptor-types.hex
+# Compatibility mode excludes the legacy system descriptors even though
+# the general-purpose operands are the same width.
+0f 02 d3
+
+---
+fn = lift("descriptor-types.hex", arch="x86", mode="legacy32")
+fn.roundtrip()
+assert fn.instructions[0].name == "scf.if"
+(operation,) = fn.walk("x86.query_descriptor")
+assert [str(v.type) for v in operation.operands] == ["i16", "i2"]
+assert [str(v.type) for v in operation.results] == ["i64", "i1"]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [{"cs", "ebx", "rflags"}]
+
+fn = lift("descriptor-types.hex", arch="x86", mode="compat32")
+fn.roundtrip()
+assert fn.instructions[0].name == "scf.if"
+(operation,) = fn.walk("x86.query_descriptor")
+assert [str(v.type) for v in operation.operands] == ["i16", "i2"]
+assert [str(v.type) for v in operation.results] == ["i64", "i1"]
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {("x86.query_descriptor", "ia32e", "unit")}
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [{"cs", "ebx", "rflags"}]

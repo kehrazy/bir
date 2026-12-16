@@ -1,0 +1,59 @@
+//# file: compare-exchange.hex
+# The accumulator is the left operand of the comparison. Success changes
+# only the destination, failure changes the accumulator.
+0f b1 cb
+72 00
+
+# LOCK includes the write cycle on failure, even when AL aliases the base.
+f0 0f b0 08
+
+# CMPXCHG8B reads EDX:EAX and ECX:EBX in high-to-low order.
+0f c7 08
+74 00
+
+# The 16-byte variant compares the complete 128-bit pair.
+f0 48 0f c7 08
+74 00
+
+f0 0f c7 08
+48 0f c7 08
+
+---
+fn = lift("compare-exchange.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 9
+assert all(statement.name == "scf.if" for statement in fn.instructions)
+kinds = ("eq", "scf.if")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    2,
+    1,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+]
+operations = [op for stmt in fn.instructions for op in stmt.walk(*kinds)]
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "scf.if": 9,
+    "eq": 8,
+}
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {("scf.if", "x86.ordering", "#x86.locked")}
+places = [n.results[0] for stmt in fn.instructions for n in stmt.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<i8>",
+    "ref<i64>",
+    "ref<i64>",
+    "ref<i128>",
+    "ref<i128>",
+    "ref<i64>",
+    "ref<i128>",
+]

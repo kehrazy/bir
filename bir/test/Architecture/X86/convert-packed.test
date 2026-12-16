@@ -1,0 +1,120 @@
+//# file: convert-packed.hex
+# Encodings from Binary Ninja's X86 instruction class manifest.
+
+# Integer widening is exact. Other integer conversions read MXCSR.
+f3 0f e6 00  # CVTDQ2PD
+0f 5b 00  # CVTDQ2PS
+66 0f 2a 00  # CVTPI2PD
+0f 2a 00  # CVTPI2PS
+c5 fa e6 00  # VCVTDQ2PD
+62 f5 7c 09 5b c0  # VCVTDQ2PH
+c5 f8 5b 00  # VCVTDQ2PS
+62 f1 fe 09 e6 c0  # VCVTQQ2PD
+62 f5 fc 09 5b c0  # VCVTQQ2PH
+62 f1 fc 09 5b c0  # VCVTQQ2PS
+62 f1 7e 49 7a c0  # VCVTUDQ2PD
+62 f5 7f 09 7a c0  # VCVTUDQ2PH
+62 f1 7f 49 7a c0  # VCVTUDQ2PS
+62 f1 fe 09 7a c0  # VCVTUQQ2PD
+62 f5 ff 09 7a c0  # VCVTUQQ2PH
+62 f1 ff 09 7a c0  # VCVTUQQ2PS
+62 f5 7f 09 7d c0  # VCVTUW2PH
+62 f5 7e 09 7d c0  # VCVTW2PH
+
+# Floating-point to integer conversions read MXCSR.
+f2 0f e6 00  # CVTPD2DQ
+66 0f 2d 00  # CVTPD2PI
+66 0f 5b 00  # CVTPS2DQ
+0f 2d 00  # CVTPS2PI
+c5 fb e6 00  # VCVTPD2DQ
+62 f1 fd 09 7b c0  # VCVTPD2QQ
+62 f1 fc 49 79 c0  # VCVTPD2UDQ
+62 f1 fd 09 79 c0  # VCVTPD2UQQ
+62 f5 7d 09 5b c0  # VCVTPH2DQ
+62 f5 7d 09 7b c0  # VCVTPH2QQ
+62 f5 7c 09 79 c0  # VCVTPH2UDQ
+62 f5 7d 09 79 c0  # VCVTPH2UQQ
+62 f5 7c 09 7d c0  # VCVTPH2UW
+62 f5 7d 09 7d c0  # VCVTPH2W
+c5 f9 5b 00  # VCVTPS2DQ
+62 f1 7d 09 7b c0  # VCVTPS2QQ
+62 f1 7c 49 79 c0  # VCVTPS2UDQ
+62 f1 7d 09 79 c0  # VCVTPS2UQQ
+
+# Floating-point widening is exact. Narrowing uses the selected rounding mode.
+66 0f 5a 00  # CVTPD2PS
+0f 5a 00  # CVTPS2PD
+62 f5 fd 09 5a c0  # VCVTPD2PH
+c5 f9 5a 00  # VCVTPD2PS
+62 f5 7c 09 5a c0  # VCVTPH2PD
+c4 e2 79 13 00  # VCVTPH2PS
+62 f6 7d 09 13 c0  # VCVTPH2PSX
+c5 f8 5a 00  # VCVTPS2PD
+c4 e3 79 1d 00 01  # VCVTPS2PH
+62 f5 7d 09 1d c0  # VCVTPS2PHX
+
+# Truncating conversions have no rounding operand.
+66 0f e6 00  # CVTTPD2DQ
+66 0f 2c 00  # CVTTPD2PI
+f3 0f 5b 00  # CVTTPS2DQ
+0f 2c 00  # CVTTPS2PI
+c5 f9 e6 00  # VCVTTPD2DQ
+62 f1 fd 09 7a c0  # VCVTTPD2QQ
+62 f1 fc 49 78 c0  # VCVTTPD2UDQ
+62 f1 fd 09 78 c0  # VCVTTPD2UQQ
+62 f5 7e 09 5b c0  # VCVTTPH2DQ
+62 f5 7d 09 7a c0  # VCVTTPH2QQ
+62 f5 7c 09 78 c0  # VCVTTPH2UDQ
+62 f5 7d 09 78 c0  # VCVTTPH2UQQ
+62 f5 7c 09 7c c0  # VCVTTPH2UW
+62 f5 7d 09 7c c0  # VCVTTPH2W
+c5 fa 5b 00  # VCVTTPS2DQ
+62 f1 7d 09 7a c0  # VCVTTPS2QQ
+62 f1 7c 49 78 c0  # VCVTTPS2UDQ
+62 f1 7d 09 78 c0  # VCVTTPS2UQQ
+
+---
+fn = lift("convert-packed.hex", arch="x86")
+fn.roundtrip()
+kinds = ("extf", "fptosi", "fptoui", "sitofp", "truncf", "uitofp")
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "sitofp": 11,
+    "uitofp": 7,
+    "fptosi": 22,
+    "fptoui": 14,
+    "truncf": 5,
+    "extf": 5,
+}
+assert {str(op.results[0].type) for op in operations} == {
+    "vector<16xf32>",
+    "vector<16xi32>",
+    "vector<2xf16>",
+    "vector<2xf32>",
+    "vector<2xf64>",
+    "vector<2xi32>",
+    "vector<2xi64>",
+    "vector<4xf16>",
+    "vector<4xf32>",
+    "vector<4xi32>",
+    "vector<8xf16>",
+    "vector<8xf64>",
+    "vector<8xi16>",
+    "vector<8xi32>",
+}
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {("vector.shuffle", "mask", "array<i64: 0, 1, 4, 5>")}
+places = {str(n.results[0].type) for n in fn.walk("deref")}
+assert places == {
+    "ref<vector<2xf32>>",
+    "ref<vector<2xf64>>",
+    "ref<vector<2xi32>>",
+    "ref<vector<4xf16>>",
+    "ref<vector<4xf32>>",
+    "ref<vector<4xi32>>",
+}

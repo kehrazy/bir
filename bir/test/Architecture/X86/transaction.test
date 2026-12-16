@@ -1,0 +1,80 @@
+//# file: transaction.hex
+# The fallback is relative to the next instruction. A rel16 displacement
+# never truncates the high half of EIP.
+c7 f8 10 00 00 00
+66 c7 f8 f0 ff
+
+c6 f8 ab
+0f 01 d5
+
+f2 0f 01 e8
+f2 0f 01 e9
+
+---
+fn = lift("transaction.hex", arch="x86", address=0x10000)
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "x86.begin_transaction",
+    "x86.begin_transaction",
+    "x86.abort_transaction",
+    "x86.end_transaction",
+    "x86.suspend_tracking",
+    "x86.resume_tracking",
+]
+kinds = (
+    "x86.begin_transaction",
+    "x86.abort_transaction",
+    "x86.end_transaction",
+    "x86.suspend_tracking",
+    "x86.resume_tracking",
+)
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "x86.begin_transaction": 2,
+    "x86.abort_transaction": 1,
+    "x86.end_transaction": 1,
+    "x86.suspend_tracking": 1,
+    "x86.resume_tracking": 1,
+}
+assert [(len(op.operands), len(op.results)) for op in operations] == [
+    (1, 0),
+    (1, 0),
+    (1, 0),
+    (0, 0),
+    (0, 0),
+    (0, 0),
+]
+
+fn = lift("transaction.hex", arch="x86", address=0x10000, mode="legacy32")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "x86.begin_transaction",
+    "x86.begin_transaction",
+    "x86.abort_transaction",
+    "x86.end_transaction",
+    "x86.suspend_tracking",
+    "x86.resume_tracking",
+]
+kinds = (
+    "x86.begin_transaction",
+    "x86.abort_transaction",
+    "x86.end_transaction",
+    "x86.suspend_tracking",
+    "x86.resume_tracking",
+)
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "x86.begin_transaction": 2,
+    "x86.abort_transaction": 1,
+    "x86.end_transaction": 1,
+    "x86.suspend_tracking": 1,
+    "x86.resume_tracking": 1,
+}
+assert [(len(op.operands), len(op.results)) for op in operations] == [
+    (1, 0),
+    (1, 0),
+    (1, 0),
+    (0, 0),
+    (0, 0),
+    (0, 0),
+]

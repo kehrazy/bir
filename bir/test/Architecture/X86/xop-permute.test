@@ -1,0 +1,43 @@
+//# file: xop-permute.hex
+# VPERMIL2PS xmm1, xmm2, xmm3, xmm4, 0
+c4 e3 69 48 cb 40
+
+# VPERMIL2PS ymm6, ymm5, ymm1, [rax], 2
+c4 e3 d5 48 30 12
+
+# VPERMIL2PD ymm6, ymm4, ymm0, [rax + 8], 3
+c4 e3 dd 49 70 08 03
+
+---
+fn = lift("xop-permute.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "xmm1",
+    "ymm6",
+    "ymm6",
+]
+kinds = ("vector.shuffle", "vector.step")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [1, 2, 2]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("vector.shuffle", "vector<4xi32>"),
+    ("vector.shuffle", "vector<8xi32>"),
+    ("vector.step", "vector<8xi32>"),
+    ("vector.shuffle", "vector<4xi64>"),
+    ("vector.step", "vector<4xi64>"),
+]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<vector<8xi32>>", "ref<vector<4xi64>>"]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"xmm2", "xmm3", "xmm4"},
+    {"rax", "ymm1", "ymm5"},
+    {"rax", "ymm0", "ymm4"},
+]

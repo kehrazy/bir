@@ -1,0 +1,92 @@
+//# file: system-call.hex
+# SYSCALL selects LSTAR, STAR or CSTAR according to the calling mode.
+0f 05
+
+0f 07
+
+# SYSENTER loads the entry address from IA32_SYSENTER_EIP in every mode.
+0f 34
+
+0f 35
+
+---
+fn = lift("system-call.hex", arch="x86")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "call",
+    "return",
+    "call",
+    "return",
+]
+assert [len(statement.walk("x86.msr")) for statement in fn.instructions] == [1, 0, 1, 0]
+operations = fn.walk("x86.msr")
+assert len(operations) == 2
+for op in operations:
+    assert [str(v.type) for v in op.operands] == ["i32"]
+assert all([str(v.type) for v in op.results] == ["ref<i64>"] for op in operations)
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("call", "x86.linkage", "#x86.syscall"),
+    ("return", "x86.linkage", "#x86.sysret<32>"),
+    ("call", "x86.linkage", "#x86.sysenter"),
+    ("return", "x86.linkage", "#x86.sysexit<32>"),
+}
+
+fn = lift("system-call.hex", arch="x86", mode="legacy32")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "call",
+    "return",
+    "call",
+    "return",
+]
+assert [len(statement.walk("x86.msr")) for statement in fn.instructions] == [1, 0, 1, 0]
+operations = fn.walk("x86.msr")
+assert len(operations) == 2
+for op in operations:
+    assert [str(v.type) for v in op.operands] == ["i32"]
+assert all([str(v.type) for v in op.results] == ["ref<i64>"] for op in operations)
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("call", "x86.linkage", "#x86.syscall"),
+    ("return", "x86.linkage", "#x86.sysret<32>"),
+    ("call", "x86.linkage", "#x86.sysenter"),
+    ("return", "x86.linkage", "#x86.sysexit<32>"),
+}
+
+fn = lift("system-call.hex", arch="x86", mode="compat32")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "call",
+    "return",
+    "call",
+    "return",
+]
+assert [len(statement.walk("x86.msr")) for statement in fn.instructions] == [1, 0, 1, 0]
+operations = fn.walk("x86.msr")
+assert len(operations) == 2
+for op in operations:
+    assert [str(v.type) for v in op.operands] == ["i32"]
+assert all([str(v.type) for v in op.results] == ["ref<i64>"] for op in operations)
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("call", "x86.linkage", "#x86.syscall"),
+    ("return", "x86.linkage", "#x86.sysret<32>"),
+    ("call", "x86.linkage", "#x86.sysenter"),
+    ("return", "x86.linkage", "#x86.sysexit<32>"),
+}

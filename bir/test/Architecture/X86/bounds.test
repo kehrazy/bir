@@ -1,0 +1,104 @@
+//# file: bounds.hex
+# BNDMK takes the lower bound from the base. Complement the effective
+# address for the upper bound without accessing memory.
+f3 0f 1b 44 48 10
+
+# Register copies are full width in both modes.
+66 0f 1a c8
+66 0f 1a 10
+66 0f 1b 18
+
+# Lower bounds are inclusive. BNDCU complements the upper bound and
+# BNDCN compares the same field directly.
+f3 0f 1a c1
+f2 0f 1a 08
+f2 0f 1b d3
+
+---
+fn = lift("bounds.hex", arch="x86")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "store",
+    "store",
+    "store",
+    "store",
+    "scf.if",
+    "scf.if",
+    "scf.if",
+]
+assert [len(statement.walk("trap")) for statement in fn.instructions] == [
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+]
+operations = fn.walk("trap")
+assert len(operations) == 3
+for op in operations:
+    assert [str(v.type) for v in op.operands] == ["i8"]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<i128>", "ref<i128>"]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"rax", "rcx"},
+    {"bnd0"},
+    {"rax"},
+    {"bnd3", "rax"},
+    {"bnd0", "rcx"},
+    {"bnd1", "rax"},
+    {"bnd2", "rbx"},
+]
+
+fn = lift("bounds.hex", arch="x86", mode="legacy32")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "store",
+    "store",
+    "store",
+    "store",
+    "scf.if",
+    "scf.if",
+    "scf.if",
+]
+assert [len(statement.walk("trap")) for statement in fn.instructions] == [
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+]
+operations = fn.walk("trap")
+assert len(operations) == 3
+for op in operations:
+    assert [str(v.type) for v in op.operands] == ["i8"]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<i64>", "ref<i64>"]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"eax", "ecx"},
+    {"bnd0"},
+    {"dsbase", "eax"},
+    {"bnd3", "dsbase", "eax"},
+    {"bnd0", "ecx"},
+    {"bnd1", "eax"},
+    {"bnd2", "ebx"},
+]

@@ -1,0 +1,75 @@
+//# file: fpclass.hex
+# Both NaN classes map to LLVM mask 3. Inactive bits are cleared.
+62 f3 7d 09 66 c8 81
+
+# Negative finite numbers include negative subnormals only with DAZ clear.
+62 f3 fd 09 66 c8 40
+
+# Half precision tests both signs of subnormal regardless of MXCSR.
+62 f3 7c 09 66 c8 20
+
+# DAZ extends each signed zero class to include subnormals of that sign.
+62 f3 7d 09 67 c8 02
+62 f3 fd 09 67 c8 04
+
+# The scalar infinity test produces only one bit.
+62 f3 7c 09 67 c8 18
+
+# BF16 always treats subnormals as zeros.
+62 b3 7f 48 66 ef 06
+
+# The memory access uses the input shape even when no vector register
+# occurs in the instruction. A broadcast reads at most one element.
+62 f3 7d 49 66 08 01
+62 f3 7d 59 66 08 01
+62 f3 7c 09 67 08 40
+
+---
+fn = lift("fpclass.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "k1",
+    "k1",
+    "k1",
+    "k1",
+    "k1",
+    "k1",
+    "k5",
+    "k1",
+    "k1",
+    "k1",
+]
+assert [len(statement.walk("is_fpclass")) for statement in fn.instructions] == [
+    1,
+    2,
+    1,
+    2,
+    2,
+    1,
+    1,
+    1,
+    1,
+    1,
+]
+operations = fn.walk("is_fpclass")
+assert [str(op.results[0].type) for op in operations] == [
+    "vector<4xi1>",
+    "vector<2xi1>",
+    "vector<2xi1>",
+    "vector<8xi1>",
+    "vector<1xi1>",
+    "vector<1xi1>",
+    "vector<1xi1>",
+    "vector<1xi1>",
+    "vector<1xi1>",
+    "vector<32xi1>",
+    "vector<16xi1>",
+    "vector<16xi1>",
+    "vector<1xi1>",
+]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<vector<16xf32>>",
+    "ref<vector<1xf32>>",
+    "ref<vector<1xf16>>",
+]

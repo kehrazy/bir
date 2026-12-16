@@ -1,0 +1,64 @@
+//# file: packed-blend.hex
+# Encodings from Binary Ninja's X86 instruction class manifest.
+
+# The sign of each implicit XMM0 element selects the source.
+66 0f 38 15 00  # BLENDVPD
+66 0f 38 14 00  # BLENDVPS
+
+# The mask selects elements from two data sources.
+62 f2 7d 49 65 c0  # VBLENDMPS
+62 f2 fd 49 65 c0  # VBLENDMPD
+62 f2 7d 09 66 c0  # VPBLENDMB
+62 f2 fd 09 66 c0  # VPBLENDMW
+
+# Index masks span the number of available table elements.
+c4 e2 79 0c 00  # VPERMILPS
+62 f2 7d 09 7d c0  # VPERMT2B
+62 f2 fd 09 7d c0  # VPERMT2W
+
+---
+fn = lift("packed-blend.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "xmm0",
+    "xmm0",
+    "zmm0",
+    "zmm0",
+    "xmm0",
+    "xmm0",
+    "xmm0",
+    "xmm0",
+    "xmm0",
+]
+kinds = ("select", "vector.shuffle")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    2,
+    2,
+]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("select", "vector<2xi64>"),
+    ("select", "vector<4xi32>"),
+    ("select", "vector<16xi32>"),
+    ("select", "vector<8xi64>"),
+    ("select", "vector<16xi8>"),
+    ("select", "vector<8xi16>"),
+    ("vector.shuffle", "vector<4xi32>"),
+    ("select", "vector<16xi8>"),
+    ("vector.shuffle", "vector<16xi8>"),
+    ("select", "vector<8xi16>"),
+    ("vector.shuffle", "vector<8xi16>"),
+]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<vector<2xi64>>",
+    "ref<vector<4xi32>>",
+    "ref<vector<4xi32>>",
+]

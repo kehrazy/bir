@@ -1,0 +1,79 @@
+//# file: time-stamp.hex
+# RDTSC reads a single counter. RDTSCP orders the read after prior
+# loads and also returns the auxiliary identifier.
+0f 31
+0f 01 f9
+
+# RDPID zero-extends the same ID to its destination width.
+f3 0f c7 fb
+
+---
+fn = lift("time-stamp.hex", arch="x86")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "parallel_store",
+    "parallel_store",
+    "store",
+]
+kinds = ("lshr", "trunc")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [3, 3, 0]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("trunc", "i32"),
+    ("trunc", "i32"),
+    ("lshr", "i64"),
+    ("trunc", "i32"),
+    ("trunc", "i32"),
+    ("lshr", "i64"),
+]
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {("parallel_store", "x86.ordering", "#x86.after_loads")}
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [{"tsc"}, {"tsc", "tsc_aux"}, {"tsc_aux"}]
+
+fn = lift("time-stamp.hex", arch="x86", mode="legacy32")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "parallel_store",
+    "parallel_store",
+    "store",
+]
+kinds = ("lshr", "trunc")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [3, 3, 0]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("trunc", "i32"),
+    ("trunc", "i32"),
+    ("lshr", "i64"),
+    ("trunc", "i32"),
+    ("trunc", "i32"),
+    ("lshr", "i64"),
+]
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {("parallel_store", "x86.ordering", "#x86.after_loads")}
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [{"tsc"}, {"tsc", "tsc_aux"}, {"tsc_aux"}]

@@ -1,0 +1,16 @@
+//# file: stream.hex
+# CMP, JNZ. The branch uses the comparison and the address after the jump.
+83 f8 01
+75f6
+
+---
+fn = lift("stream.hex", arch="x86", address=0x1000)
+fn.roundtrip(generic=True)
+
+compare, branch = fn.instructions
+assert [compare.address, branch.address] == [0x1000, 0x1003]
+assert compare.name == "sub" and branch.name == "scf.if"
+(test,) = [n for n in branch.walk() if n.name == "eq"]
+assert test.operands == compare.operands
+(jump,) = [n for n in branch.walk() if n.name == "jump"]
+assert jump.operands[0].owner.literal == 4091

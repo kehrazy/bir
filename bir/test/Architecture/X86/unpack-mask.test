@@ -1,0 +1,44 @@
+//# file: unpack-mask.hex
+# KUNPCK concatenates the low bits of two masks. The first source
+# supplies the high half, and bits above the result are cleared.
+c5 f5 4b d3
+
+c5 f4 4b e3
+
+c4 e1 f4 4b eb
+
+---
+fn = lift("unpack-mask.hex", arch="x86")
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "k2",
+    "k4",
+    "k5",
+]
+assert [statement.operands[1].owner.name for statement in fn.instructions] == [
+    "zext",
+    "zext",
+    "or",
+]
+kinds = ("shl", "or")
+assert len(fn.instructions) == 3
+assert all(len(statement.walk(*kinds)) == 2 for statement in fn.instructions)
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("or", "i16"),
+    ("shl", "i16"),
+    ("or", "i32"),
+    ("shl", "i32"),
+    ("or", "i64"),
+    ("shl", "i64"),
+]
+for op in operations:
+    assert all(v.type is op.results[0].type for v in op.operands)
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [{"k1", "k3"}, {"k1", "k3"}, {"k1", "k3"}]

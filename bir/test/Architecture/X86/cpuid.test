@@ -1,0 +1,18 @@
+//# file: cpuid.hex
+0f a2
+
+---
+for update in (True, False):
+    fn = lift("cpuid.hex", arch="x86", microcode_update=update)
+    fn.roundtrip()
+    (query,) = fn.instructions
+    assert query.name == "x86.cpuid"
+    leaf, subleaf, *signature = query.operands
+    assert [v.owner.operands[0].name for v in (leaf, subleaf)] == ["eax", "ecx"]
+    assert [str(v.type) for v in query.results] == ["i32"] * 4
+    if update:
+        (msr,) = signature
+        assert msr.owner.name == "x86.msr" and str(msr.type) == "ref<i64>"
+        assert msr.owner.operands[0].owner.literal == 0x8B
+    else:
+        assert not signature

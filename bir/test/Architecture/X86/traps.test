@@ -1,0 +1,26 @@
+//# file: traps.hex
+# D6 is UDB in long mode. Like UD0, UD1 and UD2 it raises #UD without
+# evaluating any encoded memory address.
+d6
+0f ff 00
+0f b9 00
+0f 0b
+
+cc
+f1
+cd 80
+
+---
+fn = lift("traps.hex", arch="x86")
+snapshot(fn.roundtrip())
+
+assert all(op.name == "trap" for op in fn.instructions)
+assert [op.operands[0].owner.literal for op in fn.instructions] == [
+    6,
+    6,
+    6,
+    6,
+    3,
+    1,
+    -128,
+]

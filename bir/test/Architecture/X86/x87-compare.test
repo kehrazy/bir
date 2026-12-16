@@ -1,0 +1,83 @@
+//# file: x87-compare.hex
+# FCOM, FCOMP and FCOMPP have distinct stack effects. An unordered
+# comparison sets C0, C2 and C3. C1 is clear on normal completion.
+d8 10
+dc 18
+de d9
+
+# Signed integer operands and implicit zero.
+de 10
+da 18
+d9 e4
+
+# FUCOM signals only on signaling NaNs.
+dd e1
+dd e9
+da e9
+
+# FCOMI writes RFLAGS. After FUCOMIP the consumer reads the saved ZF,
+# since the original ST(0) is no longer at the top.
+db f1
+df f1
+db e9
+df e9
+0f 94 c0
+
+---
+fn = lift("x87-compare.hex", arch="x86")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "parallel_store",
+    "parallel_store",
+    "parallel_store",
+    "parallel_store",
+    "parallel_store",
+    "parallel_store",
+    "parallel_store",
+    "parallel_store",
+    "parallel_store",
+    "scf.execute_region",
+    "scf.execute_region",
+    "scf.execute_region",
+    "scf.execute_region",
+    "store",
+]
+kinds = ("lt", "eq", "is_fpclass")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    1,
+    1,
+    1,
+    1,
+    0,
+]
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "lt": 13,
+    "is_fpclass": 18,
+    "eq": 9,
+}
+assert {str(op.results[0].type) for op in operations} == {"i1"}
+constants = {op.literal for op in fn.walk("constant")}
+assert constants == {-1, 0, "0.0 : f80", 1, 2, 6}
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("is_fpclass", "bit", "3 : i32"),
+    ("lt", "x86.quiet", "unit"),
+    ("eq", "x86.quiet", "unit"),
+}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<f32>", "ref<f64>", "ref<i16>", "ref<i32>"]

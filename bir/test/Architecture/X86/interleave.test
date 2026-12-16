@@ -1,0 +1,47 @@
+//# file: interleave.hex
+# Both sources contribute bytes from a single half of the full YMM register.
+62 f6 75 28 68 c2
+62 f6 75 28 60 c2
+
+# The mask applies to output words after interleaving.
+62 f6 75 4a 69 c2
+62 f6 75 ca 61 00
+
+---
+fn = lift("interleave.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "ymm0",
+    "ymm0",
+    "zmm0",
+    "zmm0",
+]
+operations = fn.walk("vector.shuffle")
+assert [str(op.results[0].type) for op in operations] == [
+    "vector<32xi8>",
+    "vector<32xi8>",
+    "vector<32xi16>",
+    "vector<32xi16>",
+]
+for op in operations:
+    assert all(v.type is op.results[0].type for v in op.operands)
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    (
+        "vector.shuffle",
+        "mask",
+        "array<i64: 16, 48, 17, 49, 18, 50, 19, 51, 20, 52, 21, 53, 22, 54, 23, 55, 24, 56, 25, 57, 26, 58, 27, 59, 28, 60, 29, 61, 30, 62, 31, 63>",
+    ),
+    (
+        "vector.shuffle",
+        "mask",
+        "array<i64: 0, 32, 1, 33, 2, 34, 3, 35, 4, 36, 5, 37, 6, 38, 7, 39, 8, 40, 9, 41, 10, 42, 11, 43, 12, 44, 13, 45, 14, 46, 15, 47>",
+    ),
+}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<vector<32xi16>>"]

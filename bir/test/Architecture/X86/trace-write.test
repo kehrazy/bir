@@ -1,0 +1,24 @@
+//# file: trace-write.hex
+# The PTW packet carries the full operand even for a memory source.
+f3 0f ae e0
+f3 48 0f ae 20
+
+---
+fn = lift("trace-write.hex", arch="x86")
+snapshot(fn.roundtrip())
+assert len(fn.instructions) == 2
+assert all(statement.name == "x86.trace_write" for statement in fn.instructions)
+operations = fn.walk("x86.trace_write")
+assert len(operations) == 2
+assert [(len(op.operands), len(op.results)) for op in operations] == [(1, 0), (1, 0)]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<i64>"]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [{"eax"}, {"rax"}]

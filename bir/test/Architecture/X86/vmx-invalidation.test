@@ -1,0 +1,69 @@
+//# file: vmx-invalidation.hex
+# The two capabilities occupy different bit ranges. A bad scope
+# fails before the descriptor is accessed, so pass a reference.
+66 0f 38 80 13
+72 02
+
+66 0f 38 81 31
+74 02
+
+---
+fn = lift("vmx-invalidation.hex", arch="x86")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "x86.invalidate_ept",
+    "scf.if",
+    "x86.invalidate_vpid",
+    "scf.if",
+]
+kinds = ("x86.invalidate_ept", "x86.msr", "x86.invalidate_vpid")
+assert len(fn.instructions) == 4
+assert all(len(statement.walk(*kinds)) == 2 for statement in fn.instructions)
+operations = [op for stmt in fn.instructions for op in stmt.walk(*kinds)]
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("x86.invalidate_ept", "i2"),
+    ("x86.msr", "ref<i64>"),
+    ("x86.invalidate_ept", "i2"),
+    ("x86.msr", "ref<i64>"),
+    ("x86.invalidate_vpid", "i2"),
+    ("x86.msr", "ref<i64>"),
+    ("x86.invalidate_vpid", "i2"),
+    ("x86.msr", "ref<i64>"),
+]
+places = [n.results[0] for stmt in fn.instructions for n in stmt.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<i128>",
+    "ref<i128>",
+    "ref<i128>",
+    "ref<i128>",
+]
+
+fn = lift("vmx-invalidation.hex", arch="x86", mode="legacy32")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "x86.invalidate_ept",
+    "scf.if",
+    "x86.invalidate_vpid",
+    "scf.if",
+]
+kinds = ("x86.invalidate_ept", "x86.msr", "x86.invalidate_vpid")
+assert len(fn.instructions) == 4
+assert all(len(statement.walk(*kinds)) == 2 for statement in fn.instructions)
+operations = [op for stmt in fn.instructions for op in stmt.walk(*kinds)]
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("x86.invalidate_ept", "i2"),
+    ("x86.msr", "ref<i64>"),
+    ("x86.invalidate_ept", "i2"),
+    ("x86.msr", "ref<i64>"),
+    ("x86.invalidate_vpid", "i2"),
+    ("x86.msr", "ref<i64>"),
+    ("x86.invalidate_vpid", "i2"),
+    ("x86.msr", "ref<i64>"),
+]
+places = [n.results[0] for stmt in fn.instructions for n in stmt.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<i128>",
+    "ref<i128>",
+    "ref<i128>",
+    "ref<i128>",
+]

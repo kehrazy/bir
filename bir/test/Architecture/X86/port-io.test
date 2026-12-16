@@ -1,0 +1,65 @@
+//# file: port-io.hex
+# The immediate encodes an unsigned port number, even for a byte access.
+e4 ff
+e5 01
+
+66 ed
+e6 ff
+ef
+
+6c
+6f
+
+# The count must be tested before the first device access.
+f3 66 6d
+
+# Address size controls both the index and the counter, independently of DX.
+67 f3 6e
+
+---
+fn = lift("port-io.hex", arch="x86")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "store",
+    "store",
+    "store",
+    "store",
+    "store",
+    "parallel_store",
+    "parallel_store",
+    "scf.while",
+    "scf.while",
+]
+operations = fn.walk("x86.port")
+assert [str(op.results[0].type) for op in operations] == [
+    "ref<i8>",
+    "ref<i32>",
+    "ref<i16>",
+    "ref<i8>",
+    "ref<i32>",
+    "ref<i8>",
+    "ref<i32>",
+    "ref<i16>",
+    "ref<i8>",
+]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<i8>", "ref<i32>", "ref<i16>", "ref<i8>"]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    set(),
+    set(),
+    {"dx"},
+    {"al"},
+    {"dx", "eax"},
+    {"dx", "rdi", "rflags"},
+    {"dx", "rflags", "rsi"},
+    {"dx", "rcx", "rdi", "rflags"},
+    {"dx", "ecx", "esi", "rflags"},
+]

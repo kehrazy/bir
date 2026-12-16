@@ -1,0 +1,46 @@
+//# file: x87-scale.hex
+# FXTRACT maps zero to a negative infinite exponent and infinity to a
+# positive infinite exponent. The significand becomes the new ST(0).
+d9 f4
+
+# FSCALE truncates the exponent toward zero regardless of FCW.RC.
+# Negative infinity supplies a zero scale factor.
+d9 fd
+
+---
+fn = lift("x87-scale.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 2
+assert all(statement.name == "parallel_store" for statement in fn.instructions)
+kinds = ("frexp", "ldexp")
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "frexp": 1,
+    "ldexp": 1,
+}
+assert [(len(op.operands), len(op.results)) for op in operations] == [(1, 2), (3, 1)]
+constants = {op.literal for op in fn.walk("constant")}
+assert constants == {
+    -2,
+    0,
+    "0.0 : f80",
+    "0x7FFF8000000000000000 : f80",
+    "0xFFFF8000000000000000 : f80",
+    1,
+    10,
+    "2.0 : f80",
+}
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("is_fpclass", "bit", "3 : i32"),
+    ("is_fpclass", "bit", "516 : i32"),
+    ("is_fpclass", "bit", "96 : i32"),
+    ("is_fpclass", "bit", "264 : i32"),
+    ("is_fpclass", "bit", "504 : i32"),
+    ("is_fpclass", "bit", "4 : i32"),
+}

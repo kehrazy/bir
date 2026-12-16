@@ -1,0 +1,100 @@
+//# file: x87-state.hex
+# FNSTENV saves the old control word before masking exceptions.
+d9 30
+d9 20
+
+# The compact protected-mode layout has no opcode field.
+66 d9 20
+
+# FNSAVE appends eight consecutive f80 slots, then resets the FPU.
+66 dd 30
+dd 30
+
+# FRSTOR restores TOP before selecting the logical stack destinations.
+48 dd 20
+66 dd 20
+
+---
+fn = lift("x87-state.hex", arch="x86")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "parallel_store",
+    "parallel_store",
+    "parallel_store",
+    "parallel_store",
+    "parallel_store",
+    "scf.execute_region",
+    "scf.execute_region",
+]
+operations = fn.walk("deref")
+assert [str(op.results[0].type) for op in operations] == [
+    "ref<i224>",
+    "ref<i224>",
+    "ref<i112>",
+    "ref<i752>",
+    "ref<i864>",
+    "ref<i864>",
+    "ref<i752>",
+]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<i224>",
+    "ref<i224>",
+    "ref<i112>",
+    "ref<i752>",
+    "ref<i864>",
+    "ref<i864>",
+    "ref<i752>",
+]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"fcs", "fcw", "fdp", "fds", "fip", "fop", "fsw", "ftw", "rax"},
+    {"rax"},
+    {"rax"},
+    {
+        "fcs",
+        "fcw",
+        "fdp",
+        "fds",
+        "fip",
+        "fsw",
+        "ftw",
+        "rax",
+        "st0",
+        "st1",
+        "st2",
+        "st3",
+        "st4",
+        "st5",
+        "st6",
+        "st7",
+    },
+    {
+        "fcs",
+        "fcw",
+        "fdp",
+        "fds",
+        "fip",
+        "fop",
+        "fsw",
+        "ftw",
+        "rax",
+        "st0",
+        "st1",
+        "st2",
+        "st3",
+        "st4",
+        "st5",
+        "st6",
+        "st7",
+    },
+    {"rax"},
+    {"rax"},
+]

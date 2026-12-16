@@ -1,0 +1,128 @@
+//# file: enclave-supervisor.hex
+# Initial construction, launch, removal and debug access.
+
+# ELDB and ELDU restore either a blocked or an unblocked page.
+
+# Page changes need SGX2. Oversubscription uses conflict-reporting forms.
+0f 01 cf
+
+---
+fn = lift("enclave-supervisor.hex", arch="x86")
+fn.roundtrip()
+assert fn.instructions[0].name == "scf.if"
+kinds = (
+    "x86.cpuid",
+    "x86.msr",
+    "x86.create_enclave",
+    "x86.add_enclave_page",
+    "x86.initialize_enclave",
+    "x86.remove_enclave_page",
+    "x86.read_debug_page",
+    "x86.write_debug_page",
+    "x86.extend_measurement",
+    "x86.load_enclave_page",
+    "x86.block_enclave_page",
+    "x86.allocate_version_array",
+    "x86.evict_enclave_page",
+    "x86.track_enclave",
+    "x86.augment_enclave",
+    "x86.restrict_page",
+    "x86.change_page_type",
+    "x86.read_page_info",
+    "x86.update_security_version",
+)
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "x86.cpuid": 9,
+    "x86.msr": 1,
+    "x86.create_enclave": 1,
+    "x86.add_enclave_page": 1,
+    "x86.initialize_enclave": 1,
+    "x86.remove_enclave_page": 1,
+    "x86.read_debug_page": 1,
+    "x86.write_debug_page": 1,
+    "x86.extend_measurement": 1,
+    "x86.load_enclave_page": 4,
+    "x86.block_enclave_page": 1,
+    "x86.allocate_version_array": 1,
+    "x86.evict_enclave_page": 1,
+    "x86.track_enclave": 2,
+    "x86.augment_enclave": 1,
+    "x86.restrict_page": 1,
+    "x86.change_page_type": 1,
+    "x86.read_page_info": 1,
+    "x86.update_security_version": 1,
+}
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    (
+        "scf.index_switch",
+        "cases",
+        "array<i64: 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 24>",
+    )
+}
+
+fn = lift("enclave-supervisor.hex", arch="x86", mode="legacy32")
+fn.roundtrip()
+assert fn.instructions[0].name == "scf.if"
+kinds = (
+    "x86.cpuid",
+    "x86.msr",
+    "x86.create_enclave",
+    "x86.add_enclave_page",
+    "x86.initialize_enclave",
+    "x86.remove_enclave_page",
+    "x86.read_debug_page",
+    "x86.write_debug_page",
+    "x86.extend_measurement",
+    "x86.load_enclave_page",
+    "x86.block_enclave_page",
+    "x86.allocate_version_array",
+    "x86.evict_enclave_page",
+    "x86.track_enclave",
+    "x86.augment_enclave",
+    "x86.restrict_page",
+    "x86.change_page_type",
+    "x86.read_page_info",
+    "x86.update_security_version",
+)
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "x86.cpuid": 9,
+    "x86.msr": 1,
+    "x86.create_enclave": 1,
+    "x86.add_enclave_page": 1,
+    "x86.initialize_enclave": 1,
+    "x86.remove_enclave_page": 1,
+    "x86.read_debug_page": 1,
+    "x86.write_debug_page": 1,
+    "x86.extend_measurement": 1,
+    "x86.load_enclave_page": 4,
+    "x86.block_enclave_page": 1,
+    "x86.allocate_version_array": 1,
+    "x86.evict_enclave_page": 1,
+    "x86.track_enclave": 2,
+    "x86.augment_enclave": 1,
+    "x86.restrict_page": 1,
+    "x86.change_page_type": 1,
+    "x86.read_page_info": 1,
+    "x86.update_security_version": 1,
+}
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    (
+        "scf.index_switch",
+        "cases",
+        "array<i64: 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 24>",
+    )
+}

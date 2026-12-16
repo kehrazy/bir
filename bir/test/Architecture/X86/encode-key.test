@@ -1,0 +1,25 @@
+//# file: encode-key.hex
+# A short handle occupies XMM0 through XMM2. All outputs refer
+# to the same wrapping request, leaving XMM3 untouched.
+f3 0f 38 fa ca
+
+# The AES-256 type is bit 24 of the authenticated metadata.
+f3 0f 38 fb dc
+
+---
+fn = lift("encode-key.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 2
+assert all(statement.name == "scf.if" for statement in fn.instructions)
+operations = fn.walk("x86.wrap_key")
+assert len(operations) == 2
+assert [(len(op.operands), len(op.results)) for op in operations] == [(2, 3), (2, 3)]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [{"edx", "rflags", "xmm0"}, {"esp", "rflags", "xmm0", "xmm1"}]

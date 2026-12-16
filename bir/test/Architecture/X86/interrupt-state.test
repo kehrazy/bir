@@ -1,0 +1,46 @@
+//# file: interrupt-state.hex
+# CLGI/STGI and CLUI/STUI address separate flags.
+0f 01 dd
+0f 01 dc
+f3 0f 01 ee
+f3 0f 01 ef
+
+# TESTUI copies UIF to carry without modifying the other status bits.
+f3 0f 01 ed
+72 00
+
+---
+fn = lift("interrupt-state.hex", arch="x86")
+snapshot(fn.roundtrip())
+assert [statement.name for statement in fn.instructions] == [
+    "store",
+    "store",
+    "store",
+    "store",
+    "store",
+    "scf.if",
+]
+kinds = ("jump", "trunc")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    0,
+    0,
+    0,
+    0,
+    0,
+    2,
+]
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "trunc": 1,
+    "jump": 1,
+}
+assert [(len(op.operands), len(op.results)) for op in operations] == [(1, 1), (1, 0)]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [set(), set(), set(), set(), {"rflags", "uif"}, {"rflags", "uif"}]

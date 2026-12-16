@@ -1,0 +1,40 @@
+//# file: shadow-busy.hex
+# SETSSBSY reads the ring-zero stack from IA32_PL0_SSP. The token must
+# contain its own address. A failed compare raises #CP.
+f3 0f 01 e8
+
+# CLRSSBSY clears SSP even on a mismatch. A prior carry cannot reach JB.
+f9
+f3 0f ae 30
+72 00
+
+---
+fn = lift("shadow-busy.hex", arch="x86")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "scf.if",
+    "store",
+    "scf.if",
+    "scf.if",
+]
+assert [len(statement.walk("x86.msr")) for statement in fn.instructions] == [2, 0, 1, 0]
+operations = fn.walk("x86.msr")
+assert len(operations) == 3
+for op in operations:
+    assert [str(v.type) for v in op.operands] == ["i32"]
+assert all([str(v.type) for v in op.results] == ["ref<i64>"] for op in operations)
+constants = {op.literal for op in fn.walk("constant")}
+assert constants == {-1, -2262, 0, 1, 11, 13, 1698, 1700, 21, 23, 6}
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("scf.if", "x86.ordering", "#x86.locked"),
+    ("deref", "x86.access", "#x86.shadow_stack"),
+    ("parallel_store", "x86.ordering", "#x86.locked"),
+}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<i64>", "ref<i64>"]

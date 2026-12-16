@@ -1,0 +1,83 @@
+//# file: svm-entry.hex
+# The two physical pages are the VMCB and VM_HSAVE_PA. The host
+# continuation is the first byte after the instruction.
+0f 01 d8
+
+# VMGEXIT carries the GHCB protocol value. The ordinary intercept
+# has no such operand.
+0f 01 d9
+f3 0f 01 d9
+f2 0f 01 d9
+
+---
+fn = lift("svm-entry.hex", arch="x86")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "scf.if",
+    "x86.svm_call",
+    "x86.svm_call",
+    "x86.svm_call",
+]
+kinds = ("x86.msr", "x86.run_guest", "x86.svm_call")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [3, 1, 2, 2]
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "x86.msr": 4,
+    "x86.run_guest": 1,
+    "x86.svm_call": 3,
+}
+assert [(len(op.operands), len(op.results)) for op in operations] == [
+    (1, 1),
+    (3, 0),
+    (1, 1),
+    (0, 0),
+    (1, 0),
+    (1, 1),
+    (1, 0),
+    (1, 1),
+]
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {("deref", "x86.access", "#x86.physical")}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<i8>", "ref<i8>"]
+
+fn = lift("svm-entry.hex", arch="x86", mode="legacy32")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "scf.if",
+    "x86.svm_call",
+    "x86.svm_call",
+    "x86.svm_call",
+]
+kinds = ("x86.msr", "x86.run_guest", "x86.svm_call")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [3, 1, 2, 2]
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "x86.msr": 4,
+    "x86.run_guest": 1,
+    "x86.svm_call": 3,
+}
+assert [(len(op.operands), len(op.results)) for op in operations] == [
+    (1, 1),
+    (3, 0),
+    (1, 1),
+    (0, 0),
+    (1, 0),
+    (1, 1),
+    (1, 0),
+    (1, 1),
+]
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {("deref", "x86.access", "#x86.physical")}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<i8>", "ref<i8>"]

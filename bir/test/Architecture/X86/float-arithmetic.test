@@ -1,0 +1,71 @@
+//# file: float-arithmetic.hex
+# Encodings from Binary Ninja's X86 instruction class manifest.
+
+# Scalar arithmetic merges the low element into the original XMM value.
+f2 0f 58 00  # ADDSD
+f3 0f 58 00  # ADDSS
+f2 0f 5e 00  # DIVSD
+f3 0f 5e 00  # DIVSS
+f2 0f 59 00  # MULSD
+f3 0f 59 00  # MULSS
+f2 0f 51 00  # SQRTSD
+f3 0f 51 00  # SQRTSS
+f2 0f 5c 00  # SUBSD
+f3 0f 5c 00  # SUBSS
+
+# Packed lanes share the rounding mode.
+66 0f 58 00  # ADDPD
+0f 58 00  # ADDPS
+66 0f 5e 00  # DIVPD
+0f 5e 00  # DIVPS
+66 0f 59 00  # MULPD
+0f 59 00  # MULPS
+66 0f 51 00  # SQRTPD
+0f 51 00  # SQRTPS
+66 0f 5c 00  # SUBPD
+0f 5c 00  # SUBPS
+
+---
+fn = lift("float-arithmetic.hex", arch="x86")
+fn.roundtrip()
+kinds = ("add", "sub", "mul", "div", "sqrt")
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("add", "vector<1xf64>"),
+    ("add", "vector<1xf32>"),
+    ("div", "vector<1xf64>"),
+    ("div", "vector<1xf32>"),
+    ("mul", "vector<1xf64>"),
+    ("mul", "vector<1xf32>"),
+    ("sqrt", "vector<1xf64>"),
+    ("sqrt", "vector<1xf32>"),
+    ("sub", "vector<1xf64>"),
+    ("sub", "vector<1xf32>"),
+    ("add", "vector<2xf64>"),
+    ("add", "vector<4xf32>"),
+    ("div", "vector<2xf64>"),
+    ("div", "vector<4xf32>"),
+    ("mul", "vector<2xf64>"),
+    ("mul", "vector<4xf32>"),
+    ("sqrt", "vector<2xf64>"),
+    ("sqrt", "vector<4xf32>"),
+    ("sub", "vector<2xf64>"),
+    ("sub", "vector<4xf32>"),
+]
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("vector.shuffle", "mask", "array<i64: 0, 2>"),
+    ("vector.shuffle", "mask", "array<i64: 0, 2, 3, 4>"),
+}
+places = {str(n.results[0].type) for n in fn.walk("deref")}
+assert places == {
+    "ref<vector<1xf32>>",
+    "ref<vector<1xf64>>",
+    "ref<vector<2xf64>>",
+    "ref<vector<4xf32>>",
+}

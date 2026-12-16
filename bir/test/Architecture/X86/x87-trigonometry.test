@@ -1,0 +1,56 @@
+//# file: x87-trigonometry.hex
+# Finite inputs with magnitude at least 2^63 set C2 and preserve ST(0).
+d9 fe
+d9 ff
+
+# FSINCOS leaves the cosine above the sine. FPTAN pushes 1 above the
+# tangent. Neither instruction moves TOP on the out-of-range path.
+d9 fb
+d9 f2
+
+# FPATAN uses ST(1) as y and ST(0) as x, then pops x.
+d9 f3
+
+---
+fn = lift("x87-trigonometry.hex", arch="x86")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "scf.if",
+    "scf.if",
+    "scf.if",
+    "scf.if",
+    "parallel_store",
+]
+kinds = ("atan2", "cos", "sin", "tan")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [1, 1, 2, 1, 1]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("sin", "f80"),
+    ("cos", "f80"),
+    ("sin", "f80"),
+    ("cos", "f80"),
+    ("tan", "f80"),
+    ("atan2", "f80"),
+]
+constants = {op.literal for op in fn.walk("constant")}
+assert constants == {
+    -1,
+    -2,
+    "-9223372036854775808.0 : f80",
+    0,
+    1,
+    "1.0 : f80",
+    10,
+    "9223372036854775808.0 : f80",
+}
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("is_fpclass", "bit", "519 : i32"),
+    ("is_fpclass", "bit", "264 : i32"),
+    ("is_fpclass", "bit", "96 : i32"),
+}

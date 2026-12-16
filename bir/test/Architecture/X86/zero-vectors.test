@@ -1,0 +1,22 @@
+//# file: zero-vectors.hex
+# Only the registers addressable by VEX are cleared.
+c5 fc 77
+
+# Preserve the low 128 bits of each register.
+c5 f8 77
+
+---
+for mode, count in [("long64", 16), ("legacy32", 8)]:
+    fn = lift("zero-vectors.hex", arch="x86", mode=mode)
+    fn.roundtrip()
+    clear, upper = fn.instructions
+    for stmt in (clear, upper):
+        assignments = stmt.walk("store")
+        assert {s.operands[0].name for s in assignments} == {
+            f"zmm{i}" for i in range(count)
+        }
+    assert all(s.operands[1].owner.literal == 0 for s in clear.walk("store"))
+    for store in upper.walk("store"):
+        dst, value = store.operands
+        assert value.owner.name == "zext"
+        assert value.owner.operands[0].owner.operands[0].name == "xmm" + dst.name[3:]

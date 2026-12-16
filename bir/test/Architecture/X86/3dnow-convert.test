@@ -1,0 +1,39 @@
+//# file: 3dnow-convert.hex
+# PI2FW takes bits 15:0 and 47:32.
+0f 0f c1 0c
+
+# PI2FD uses round toward zero.
+0f 0f 10 0d
+
+# PF2IW clamps before sign extension. PF2ID clamps to the full doubleword.
+0f 0f e5 1c
+0f 0f 30 1d
+
+---
+fn = lift("3dnow-convert.hex", arch="x86")
+snapshot(fn.roundtrip())
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "mm0",
+    "mm2",
+    "mm4",
+    "mm6",
+]
+kinds = ("sitofp", "fptosi_sat")
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("sitofp", "vector<2xf32>"),
+    ("sitofp", "vector<2xf32>"),
+    ("fptosi_sat", "vector<2xi16>"),
+    ("fptosi_sat", "vector<2xi32>"),
+]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<vector<2xi32>>", "ref<vector<2xf32>>"]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [{"mm1"}, {"rax"}, {"mm5"}, {"rax"}]

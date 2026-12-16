@@ -1,0 +1,43 @@
+//# file: far-immediate.hex
+# Direct offsets are absolute, even when the high bit is set.
+ea 78 56 34 12 08 00
+66 9a 34 82 0f 00
+
+---
+fn = lift("far-immediate.hex", arch="x86", mode="legacy32")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "x86.far_jump",
+    "x86.far_call",
+]
+kinds = ("x86.far_jump", "x86.far_call")
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "x86.far_jump": 1,
+    "x86.far_call": 1,
+}
+assert [(len(op.operands), len(op.results)) for op in operations] == [(2, 0), (2, 0)]
+
+fn = lift("far-immediate.hex", arch="x86", mode="real32")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "x86.far_jump",
+    "x86.far_call",
+]
+kinds = ("x86.far_jump", "x86.far_call")
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "x86.far_jump": 1,
+    "x86.far_call": 1,
+}
+assert [(len(op.operands), len(op.results)) for op in operations] == [(2, 0), (2, 0)]
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("x86.far_jump", "realMode", "unit"),
+    ("x86.far_call", "realMode", "unit"),
+}

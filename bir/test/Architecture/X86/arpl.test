@@ -1,0 +1,39 @@
+//# file: arpl.hex
+# Compare only the two requested privilege bits. Preserve the table and index.
+63 c8
+74 00
+
+# Do not write an unchanged memory destination.
+63 18
+
+---
+fn = lift("arpl.hex", arch="x86", mode="legacy32")
+fn.roundtrip()
+assert len(fn.instructions) == 3
+assert all(statement.name == "scf.if" for statement in fn.instructions)
+kinds = ("ult", "jump")
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "ult": 2,
+    "jump": 1,
+}
+assert [(len(op.operands), len(op.results)) for op in operations] == [
+    (2, 1),
+    (1, 0),
+    (2, 1),
+]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<i16>"]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"ax", "cx", "rflags"},
+    {"rflags"},
+    {"bx", "dsbase", "eax", "rflags"},
+]

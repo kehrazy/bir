@@ -1,0 +1,63 @@
+//# file: quadword-field.hex
+# The two immediates encode length then index. Ignore bits 7:6.
+66 0f 78 c0 c8 90
+
+f2 0f 78 d3 10 08
+
+# A zero length means 64, so any nonzero start is out of bounds.
+66 0f 78 c1 00 01
+
+# EXTRQ reads the control bytes from the bottom of the second operand.
+66 0f 79 ca
+
+# INSERTQ takes control from the high half and data from the low half.
+f2 0f 79 d3
+
+---
+fn = lift("quadword-field.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "xmm0",
+    "xmm2",
+    "xmm1",
+    "xmm1",
+    "xmm2",
+]
+assert [statement.operands[1].owner.name for statement in fn.instructions] == [
+    "or",
+    "or",
+    "unknown",
+    "or",
+    "or",
+]
+kinds = ("shl", "lshr", "select", "unknown")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    3,
+    4,
+    1,
+    8,
+    10,
+]
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "shl": 10,
+    "unknown": 7,
+    "lshr": 5,
+    "select": 4,
+}
+assert {str(op.results[0].type) for op in operations} == {"i128", "i64"}
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"xmm0"},
+    {"xmm2", "xmm3"},
+    set(),
+    {"xmm1", "xmm2"},
+    {"xmm2", "xmm3"},
+]

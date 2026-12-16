@@ -1,0 +1,45 @@
+//# file: x87-logarithms.hex
+# F2XM1 updates the current top without a pop.
+d9 f0
+
+# FYL2X and FYL2XP1 both multiply by ST(1) and pop ST(0).
+d9 f1
+d9 f9
+
+---
+fn = lift("x87-logarithms.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 3
+assert all(statement.name == "parallel_store" for statement in fn.instructions)
+kinds = ("exp2m1", "log2", "log2p1")
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("exp2m1", "f80"),
+    ("log2", "f80"),
+    ("log2p1", "f80"),
+]
+constants = {op.literal for op in fn.walk("constant")}
+assert constants == {-1, -2, 0, 1, 10}
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("is_fpclass", "bit", "264 : i32"),
+    ("is_fpclass", "bit", "96 : i32"),
+}
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"fcw", "st0"},
+    {"fcw", "ftop", "st0", "st1"},
+    {"fcw", "ftop", "st0", "st1"},
+]

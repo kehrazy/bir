@@ -1,0 +1,96 @@
+//# file: enter.hex
+c8 20 00 00
+
+# Level 35 wraps to three. Copy the two outer frame pointers before
+# recording the new frame pointer in the last slot of the display.
+c8 10 00 23
+
+# Changing the transfer width leaves the stack address width alone.
+66 c8 04 00 01
+
+---
+fn = lift("enter.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 3
+assert all(statement.name == "scf.execute_region" for statement in fn.instructions)
+kinds = ("sub", "deref")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [3, 13, 5]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("deref", "ref<i64>"),
+    ("sub", "i64"),
+    ("sub", "i64"),
+    ("deref", "ref<i64>"),
+    ("sub", "i64"),
+    ("deref", "ref<i64>"),
+    ("sub", "i64"),
+    ("deref", "ref<i64>"),
+    ("sub", "i64"),
+    ("deref", "ref<i64>"),
+    ("sub", "i64"),
+    ("deref", "ref<i64>"),
+    ("sub", "i64"),
+    ("deref", "ref<i64>"),
+    ("sub", "i64"),
+    ("sub", "i64"),
+    ("deref", "ref<i16>"),
+    ("sub", "i64"),
+    ("deref", "ref<i16>"),
+    ("sub", "i64"),
+    ("sub", "i64"),
+]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<i64>",
+    "ref<i64>",
+    "ref<i64>",
+    "ref<i64>",
+    "ref<i64>",
+    "ref<i64>",
+    "ref<i64>",
+    "ref<i16>",
+    "ref<i16>",
+]
+
+fn = lift("enter.hex", arch="x86", mode="legacy16")
+fn.roundtrip()
+assert len(fn.instructions) == 3
+assert all(statement.name == "scf.execute_region" for statement in fn.instructions)
+kinds = ("sub", "deref")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [3, 13, 5]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("deref", "ref<i16>"),
+    ("sub", "i16"),
+    ("sub", "i16"),
+    ("deref", "ref<i16>"),
+    ("sub", "i16"),
+    ("deref", "ref<i16>"),
+    ("sub", "i16"),
+    ("deref", "ref<i16>"),
+    ("sub", "i16"),
+    ("deref", "ref<i16>"),
+    ("sub", "i16"),
+    ("deref", "ref<i16>"),
+    ("sub", "i16"),
+    ("deref", "ref<i16>"),
+    ("sub", "i16"),
+    ("sub", "i16"),
+    ("deref", "ref<i32>"),
+    ("sub", "i16"),
+    ("deref", "ref<i32>"),
+    ("sub", "i16"),
+    ("sub", "i16"),
+]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<i16>",
+    "ref<i16>",
+    "ref<i16>",
+    "ref<i16>",
+    "ref<i16>",
+    "ref<i16>",
+    "ref<i16>",
+    "ref<i32>",
+    "ref<i32>",
+]

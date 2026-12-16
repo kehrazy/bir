@@ -1,0 +1,95 @@
+//# file: string-compare.hex
+# CMPSW evaluates DS:SI - ES:DI using the old indices.
+66 a7
+
+# SCASD subtracts the memory value from the accumulator.
+af
+
+# REPE CMPSQ checks count before either load. The final comparison
+# advances the indices and count even when the elements differ.
+f3 48 a7
+
+# REPNE SCASB stops on equality. A subsequent JZ reads the flags at
+# loop exit, including when a zero count skipped the comparison.
+67 f2 ae
+74 02
+
+# Only the repeat prefix introduces a test of the comparison result.
+a6
+
+# REPE continues on equality, using the full counter at each element width.
+f3 a6
+f3 66 a7
+f3 a7
+
+# REPNE inverts only the equality test.
+f2 a6
+f2 66 a7
+f2 a7
+f2 48 a7
+
+---
+fn = lift("string-compare.hex", arch="x86")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "scf.execute_region",
+    "scf.execute_region",
+    "scf.if",
+    "scf.if",
+    "scf.if",
+    "scf.execute_region",
+    "scf.if",
+    "scf.if",
+    "scf.if",
+    "scf.if",
+    "scf.if",
+    "scf.if",
+    "scf.if",
+]
+kinds = ("scf.while", "scf.condition", "sub")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    1,
+    1,
+    5,
+    5,
+    0,
+    1,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+]
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "sub": 30,
+    "scf.while": 9,
+    "scf.condition": 9,
+}
+places = {str(n.results[0].type) for n in fn.walk("deref")}
+assert places == {"ref<i16>", "ref<i32>", "ref<i64>", "ref<i8>"}
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"rdi", "rflags", "rsi"},
+    {"eax", "rdi", "rflags"},
+    {"rcx", "rdi", "rflags", "rsi"},
+    {"al", "ecx", "edi", "rflags"},
+    {"rflags"},
+    {"rdi", "rflags", "rsi"},
+    {"rcx", "rdi", "rflags", "rsi"},
+    {"rcx", "rdi", "rflags", "rsi"},
+    {"rcx", "rdi", "rflags", "rsi"},
+    {"rcx", "rdi", "rflags", "rsi"},
+    {"rcx", "rdi", "rflags", "rsi"},
+    {"rcx", "rdi", "rflags", "rsi"},
+    {"rcx", "rdi", "rflags", "rsi"},
+]

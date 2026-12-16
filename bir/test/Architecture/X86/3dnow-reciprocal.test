@@ -1,0 +1,45 @@
+//# file: 3dnow-reciprocal.hex
+# PFRCP broadcasts the low input and saturates either signed infinity.
+0f 0f c1 96
+
+# PFRSQRT uses the magnitude, then restores the source sign.
+0f 0f 10 97
+
+# The Newton corrections are 2 - a*b and (3 - |a|*|b|)/2.
+# A flushed zero product keeps the exclusive-or of the input signs.
+0f 0f d1 a6
+0f 0f d9 a7
+
+# Both sequences finish with a packed multiply.
+0f 0f e2 b6
+
+---
+fn = lift("3dnow-reciprocal.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "mm0",
+    "mm2",
+    "mm2",
+    "mm3",
+    "mm4",
+]
+kinds = ("div", "rsqrt", "fma")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [1, 1, 1, 1, 0]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("div", "vector<2xf32>"),
+    ("rsqrt", "vector<2xf32>"),
+    ("fma", "vector<2xf32>"),
+    ("fma", "vector<2xf32>"),
+]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<vector<2xf32>>"]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [{"mm1"}, {"rax"}, {"mm1", "mm2"}, {"mm1", "mm3"}, {"mm2", "mm4"}]

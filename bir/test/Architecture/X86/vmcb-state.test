@@ -1,0 +1,50 @@
+//# file: vmcb-state.hex
+# Check EFER.SVME, CPL, alignment and the physical address width.
+# The transfer skips the GDTR and IDTR slots in the save area.
+0f 01 da
+
+# The address override selects EAX or AX. Slot widths stay fixed.
+67 0f 01 db
+
+---
+fn = lift("vmcb-state.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 2
+assert all(statement.name == "scf.if" for statement in fn.instructions)
+assert len(fn.instructions) == 2
+assert all(len(statement.walk("x86.msr")) == 9 for statement in fn.instructions)
+operations = fn.walk("x86.msr")
+assert len(operations) == 18
+for op in operations:
+    assert [str(v.type) for v in op.operands] == ["i32"]
+assert all([str(v.type) for v in op.results] == ["ref<i64>"] for op in operations)
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {("deref", "x86.access", "#x86.physical")}
+places = {str(n.results[0].type) for n in fn.walk("deref")}
+assert places == {"ref<i128>", "ref<i64>"}
+
+fn = lift("vmcb-state.hex", arch="x86", mode="legacy32")
+fn.roundtrip()
+assert len(fn.instructions) == 2
+assert all(statement.name == "scf.if" for statement in fn.instructions)
+assert len(fn.instructions) == 2
+assert all(len(statement.walk("x86.msr")) == 9 for statement in fn.instructions)
+operations = fn.walk("x86.msr")
+assert len(operations) == 18
+for op in operations:
+    assert [str(v.type) for v in op.operands] == ["i32"]
+assert all([str(v.type) for v in op.results] == ["ref<i64>"] for op in operations)
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {("deref", "x86.access", "#x86.physical")}
+places = {str(n.results[0].type) for n in fn.walk("deref")}
+assert places == {"ref<i128>", "ref<i64>"}

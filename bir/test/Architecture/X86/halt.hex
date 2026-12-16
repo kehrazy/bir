@@ -1,8 +1,0 @@
-# RUN: bir-lift --mode=long64 --hex %s | bir-opt --arch=x86 --mode=long64 --verify-roundtrip | FileCheck %s
-
-# Only ring zero can halt. At other privilege levels raise #GP.
-# CHECK: scf.if (trunc(load(cs)) : i2 == 0)
-# CHECK-NEXT: x86.halt
-# CHECK: else
-# CHECK-NEXT: trap 13 : i8
-f4

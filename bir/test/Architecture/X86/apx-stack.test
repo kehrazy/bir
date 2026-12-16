@@ -1,0 +1,64 @@
+//# file: apx-stack.hex
+# The requested push/pop hints preserve the data semantics.
+d5 08 50
+d5 08 59
+
+# PUSH2 and POP2 visit their operands in order and adjust RSP once.
+62 f4 7c 18 ff f1
+
+62 f4 7c 18 8f c1
+
+62 f4 fc 18 ff f2
+62 f4 fc 18 8f c2
+
+---
+fn = lift("apx-stack.hex", arch="x86")
+assert [statement.name for statement in fn.instructions] == [
+    "scf.execute_region",
+    "parallel_store",
+    "scf.execute_region",
+    "scf.execute_region",
+    "scf.execute_region",
+    "scf.execute_region",
+]
+kinds = ("parallel_store", "sub", "add")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    1,
+    2,
+    2,
+    2,
+    2,
+    2,
+]
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "sub": 5,
+    "parallel_store": 1,
+    "add": 5,
+}
+assert [(len(op.operands), len(op.results)) for op in operations] == [
+    (2, 1),
+    (4, 0),
+    (2, 1),
+    (2, 1),
+    (2, 1),
+    (2, 1),
+    (2, 1),
+    (2, 1),
+    (2, 1),
+    (2, 1),
+    (2, 1),
+]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<i64>",
+    "ref<i64>",
+    "ref<i64>",
+    "ref<i64>",
+    "ref<i64>",
+    "ref<i64>",
+    "ref<i64>",
+    "ref<i64>",
+    "ref<i64>",
+    "ref<i64>",
+]

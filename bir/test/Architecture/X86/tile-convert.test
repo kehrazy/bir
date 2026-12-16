@@ -1,0 +1,52 @@
+//# file: tile-convert.hex
+# Only complete dwords participate. Convert signed dwords with fixed RNE.
+62 e2 76 48 4a f5
+
+# Narrowing places the result in one half of each dword, zeroing the other.
+62 e3 7f 48 07 f5 7b
+62 e2 76 48 6d f5
+
+# FP16 retains denormal results.
+62 e3 7c 48 07 f5 7b
+62 e2 75 48 6d f5
+
+---
+fn = lift("tile-convert.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 5
+assert all(statement.name == "parallel_store" for statement in fn.instructions)
+kinds = ("sitofp", "truncf")
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("sitofp", "vector<16xf32>"),
+    ("truncf", "vector<16xbf16>"),
+    ("truncf", "vector<16xbf16>"),
+    ("truncf", "vector<16xf16>"),
+    ("truncf", "vector<16xf16>"),
+]
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("sitofp", "x86.sae", "unit"),
+    ("truncf", "x86.denormals", "#x86.preserve_sign"),
+    ("truncf", "x86.sae", "unit"),
+}
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"ecx", "tilecfg", "tmm5"},
+    {"tilecfg", "tmm5"},
+    {"ecx", "tilecfg", "tmm5"},
+    {"tilecfg", "tmm5"},
+    {"ecx", "tilecfg", "tmm5"},
+]

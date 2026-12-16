@@ -1,0 +1,67 @@
+//# file: immediate-permute.hex
+# PALIGNR shifts past the low half. The source memory access remains
+# observable, and the vacated high byte comes from the zero vector.
+66 0f 3a 0f 00 11
+
+# VPERMILPS uses two bits per dword. VPERMILPD uses one bit per qword.
+c4 e3 79 04 c1 1b
+c4 e3 79 05 c1 01
+
+# VPERMPD and VPERMQ can cross a 128-bit lane boundary.
+c4 e3 fd 01 00 1b
+c4 e3 fd 00 00 1b
+
+---
+fn = lift("immediate-permute.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "xmm0",
+    "xmm0",
+    "xmm0",
+    "ymm0",
+    "ymm0",
+]
+assert [len(statement.walk("vector.shuffle")) for statement in fn.instructions] == [
+    2,
+    1,
+    1,
+    1,
+    1,
+]
+operations = fn.walk("vector.shuffle")
+assert [str(op.results[0].type) for op in operations] == [
+    "vector<16xi8>",
+    "vector<16xi8>",
+    "vector<4xi32>",
+    "vector<2xi64>",
+    "vector<4xi64>",
+    "vector<4xi64>",
+]
+for op in operations:
+    assert all(v.type is op.results[0].type for v in op.operands)
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    (
+        "vector.shuffle",
+        "mask",
+        "array<i64: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16>",
+    ),
+    (
+        "vector.shuffle",
+        "mask",
+        "array<i64: 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31>",
+    ),
+    ("vector.shuffle", "mask", "array<i64: 3, 2, 1, 0>"),
+    ("vector.shuffle", "mask", "array<i64: 1, 0>"),
+}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<vector<16xi8>>",
+    "ref<vector<4xi64>>",
+    "ref<vector<4xi64>>",
+]

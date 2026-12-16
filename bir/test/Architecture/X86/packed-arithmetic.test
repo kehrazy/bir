@@ -1,0 +1,73 @@
+//# file: packed-arithmetic.hex
+# Encodings from Binary Ninja's X86 instruction class manifest.
+
+# Wrap each element at its own width.
+0f fc 00  # PADDB
+0f fe 00  # PADDD
+0f d4 00  # PADDQ
+0f fd 00  # PADDW
+0f f8 00  # PSUBB
+0f fa 00  # PSUBD
+0f fb 00  # PSUBQ
+0f f9 00  # PSUBW
+c5 f9 fc 00  # VPADDB
+c5 f9 fe 00  # VPADDD
+c5 f9 d4 00  # VPADDQ
+c5 f9 fd 00  # VPADDW
+c5 f9 f8 00  # VPSUBB
+c5 f9 fa 00  # VPSUBD
+c5 f9 fb 00  # VPSUBQ
+c5 f9 f9 00  # VPSUBW
+
+# Signed saturation clamps each lane to its signed range.
+0f ec 00  # PADDSB
+0f ed 00  # PADDSW
+0f e8 00  # PSUBSB
+0f e9 00  # PSUBSW
+c5 f9 ec 00  # VPADDSB
+c5 f9 ed 00  # VPADDSW
+c5 f9 e8 00  # VPSUBSB
+c5 f9 e9 00  # VPSUBSW
+
+# Unsigned addition saturates on carry. Subtraction clamps at zero on borrow.
+0f dc 00  # PADDUSB
+0f dd 00  # PADDUSW
+0f d8 00  # PSUBUSB
+0f d9 00  # PSUBUSW
+c5 f9 dc 00  # VPADDUSB
+c5 f9 dd 00  # VPADDUSW
+c5 f9 d8 00  # VPSUBUSB
+c5 f9 d9 00  # VPSUBUSW
+
+# A zero control clears the lane. A negative control negates it.
+0f 38 08 00  # PSIGNB
+0f 38 0a 00  # PSIGND
+0f 38 09 00  # PSIGNW
+c4 e2 79 08 00  # VPSIGNB
+c4 e2 79 0a 00  # VPSIGND
+c4 e2 79 09 00  # VPSIGNW
+
+---
+fn = lift("packed-arithmetic.hex", arch="x86")
+fn.roundtrip()
+
+width = {"B": 8, "W": 16, "D": 32, "Q": 64}
+assert len(fn.instructions) == 38
+for name, stmt in zip(fn.mnemonics, fn.instructions, strict=True):
+    bits = width[name[-1]]
+    if "SIGN" in name:
+        zero, negative = stmt.walk("select")
+        assert (
+            zero.operands[0].owner.name == "eq" and zero.operands[1].owner.literal == 0
+        )
+        assert zero.operands[2].owner is negative
+        assert negative.operands[0].owner.name == "slt"
+        assert negative.operands[1].owner.name == "sub"
+        continue
+    (op,) = stmt.walk("add", "sub")
+    assert op.name == ("add" if "ADD" in name else "sub")
+    lhs, rhs = op.operands
+    assert lhs.type is rhs.type is op.results[0].type
+    assert str(lhs.type).endswith(f"xi{bits}>")
+    expected = "usat" if "US" in name else "ssat" if name[-2] == "S" else None
+    assert set(op.attributes) == ({expected} if expected else set())

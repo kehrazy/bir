@@ -1,0 +1,114 @@
+//# file: vmcs-pointer.hex
+# The two results are the status and the new current pointer.
+# JC uses VMfailInvalid and JZ uses VMfailValid.
+f3 0f c7 30
+72 02
+
+0f c7 33
+74 03
+
+# Both forms of VMfail clear OF.
+66 0f c7 36
+70 00
+
+# VMPTRST also succeeds for the invalid pointer.
+0f c7 3f
+
+0f 01 c4
+
+---
+fn = lift("vmcs-pointer.hex", arch="x86")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "store",
+    "scf.if",
+    "store",
+    "scf.if",
+    "store",
+    "scf.if",
+    "parallel_store",
+    "store",
+]
+kinds = ("x86.enter_vmx", "x86.load_vmcs", "x86.clear_vmcs", "x86.leave_vmx")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    1,
+    1,
+    1,
+    1,
+    1,
+    0,
+    0,
+    1,
+]
+operations = [op for stmt in fn.instructions for op in stmt.walk(*kinds)]
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "x86.enter_vmx": 2,
+    "x86.load_vmcs": 2,
+    "x86.clear_vmcs": 1,
+    "x86.leave_vmx": 1,
+}
+assert [(len(op.operands), len(op.results)) for op in operations] == [
+    (2, 2),
+    (2, 2),
+    (2, 2),
+    (2, 2),
+    (2, 2),
+    (1, 2),
+]
+places = [n.results[0] for stmt in fn.instructions for n in stmt.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<i64>",
+    "ref<i64>",
+    "ref<i64>",
+    "ref<i64>",
+    "ref<i64>",
+    "ref<i64>",
+]
+
+fn = lift("vmcs-pointer.hex", arch="x86", mode="legacy32")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "store",
+    "scf.if",
+    "store",
+    "scf.if",
+    "store",
+    "scf.if",
+    "parallel_store",
+    "store",
+]
+kinds = ("x86.enter_vmx", "x86.load_vmcs", "x86.clear_vmcs", "x86.leave_vmx")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    1,
+    1,
+    1,
+    1,
+    1,
+    0,
+    0,
+    1,
+]
+operations = [op for stmt in fn.instructions for op in stmt.walk(*kinds)]
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "x86.enter_vmx": 2,
+    "x86.load_vmcs": 2,
+    "x86.clear_vmcs": 1,
+    "x86.leave_vmx": 1,
+}
+assert [(len(op.operands), len(op.results)) for op in operations] == [
+    (2, 2),
+    (2, 2),
+    (2, 2),
+    (2, 2),
+    (2, 2),
+    (1, 2),
+]
+places = [n.results[0] for stmt in fn.instructions for n in stmt.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<i64>",
+    "ref<i64>",
+    "ref<i64>",
+    "ref<i64>",
+    "ref<i64>",
+    "ref<i64>",
+]

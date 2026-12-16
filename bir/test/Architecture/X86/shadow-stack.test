@@ -1,0 +1,32 @@
+//# file: shadow-stack.hex
+# RDSSP leaves its destination untouched when shadow stacks are disabled.
+f3 0f 1e c8
+f3 48 0f 1e c9
+
+# INCSSP always probes the first slot. A nonzero count also probes the
+# last slot before the update. Only the low byte of the register counts.
+f3 0f ae e8
+
+f3 48 0f ae eb
+
+---
+fn = lift("shadow-stack.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 4
+assert all(statement.name == "scf.if" for statement in fn.instructions)
+operations = fn.walk("x86.msr")
+assert len(operations) == 4
+for op in operations:
+    assert [str(v.type) for v in op.operands] == ["i32"]
+assert all([str(v.type) for v in op.results] == ["ref<i64>"] for op in operations)
+constants = {op.literal for op in fn.walk("constant")}
+assert constants == {-1, 0, 1, 1696, 1698, 23, 4, 6, 8}
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {("deref", "x86.access", "#x86.shadow_stack")}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<i32>", "ref<i32>", "ref<i64>", "ref<i64>"]

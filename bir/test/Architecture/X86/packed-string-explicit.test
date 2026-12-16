@@ -1,0 +1,69 @@
+//# file: packed-string-explicit.hex
+# Equal any. Each valid input byte enables one row of comparisons.
+# Checking both signed directions avoids negating INT_MIN.
+66 0f 3a 61 08 00
+
+# Signed word ranges. Use both inclusive bounds of each complete pair.
+66 48 0f 3a 61 ca 07
+
+# Equal each, negative polarity, expanded word mask.
+66 0f 3a 60 ca 59
+
+# Equal ordered. Align mismatches by the pattern index, then invert
+# the bits of valid candidates for masked negative polarity.
+66 48 0f 3a 60 08 3c
+
+# VEX forms with most-significant index and compact mask selection.
+c4 e3 79 61 ca 40
+c4 e3 f9 61 ca 54
+c4 e3 79 60 08 22
+c4 e3 f9 60 ca 09
+
+---
+fn = lift("packed-string-explicit.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 8
+assert all(statement.name == "parallel_store" for statement in fn.instructions)
+kinds = ("ctlz", "cttz", "vector.reduction")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    2,
+    2,
+    0,
+    1,
+    2,
+    2,
+    1,
+    0,
+]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("cttz", "i16"),
+    ("vector.reduction", "i16"),
+    ("cttz", "i8"),
+    ("vector.reduction", "i8"),
+    ("vector.reduction", "i16"),
+    ("vector.reduction", "i16"),
+    ("ctlz", "i16"),
+    ("vector.reduction", "i16"),
+    ("ctlz", "i16"),
+    ("vector.reduction", "i16"),
+]
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("vector.reduction", "kind", "#vector.kind<or>"),
+    ("vector.shuffle", "mask", "array<i64: 0, 2, 4, 6>"),
+    ("vector.shuffle", "mask", "array<i64: 1, 3, 5, 7>"),
+    ("vector.shuffle", "mask", "array<i64: 0, 2, 4, 6, 8, 10, 12, 14>"),
+    ("vector.shuffle", "mask", "array<i64: 1, 3, 5, 7, 9, 11, 13, 15>"),
+}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<vector<16xi8>>",
+    "ref<vector<16xi8>>",
+    "ref<vector<16xi8>>",
+]

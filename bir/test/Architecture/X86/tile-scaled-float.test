@@ -1,0 +1,54 @@
+//# file: tile-scaled-float.hex
+# Each FP8 pair chooses its own element type. Include the four products
+# of one dword in the exact sum before applying both E8M0 scales.
+62 f3 64 48 8d ca 0a
+
+62 f3 67 48 8d ca 0a
+
+62 f3 66 48 8d ca 0a
+
+62 f3 65 48 8d ca 0a
+
+# Bit 6 selects the interpretation of both FP4 block scales.
+62 f3 66 48 8c ca 0a
+
+62 f3 66 48 8c ca 4a
+
+---
+fn = lift("tile-scaled-float.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 6
+assert all(statement.operands[0].name == "tmm1" for statement in fn.instructions)
+kinds = ("ldexp", "mul")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    4,
+    4,
+    4,
+    4,
+    2,
+    3,
+]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("ldexp", "vector<16x16xf32>"),
+    ("mul", "vector<16x16x4xf32>"),
+    ("ldexp", "vector<16x16xf32>"),
+    ("ldexp", "vector<16x16x4xf32>"),
+    ("ldexp", "vector<16x16xf32>"),
+    ("mul", "vector<16x16x4xf32>"),
+    ("ldexp", "vector<16x16xf32>"),
+    ("ldexp", "vector<16x16x4xf32>"),
+    ("ldexp", "vector<16x16xf32>"),
+    ("mul", "vector<16x16x4xf32>"),
+    ("ldexp", "vector<16x16xf32>"),
+    ("ldexp", "vector<16x16x4xf32>"),
+    ("ldexp", "vector<16x16xf32>"),
+    ("mul", "vector<16x16x4xf32>"),
+    ("ldexp", "vector<16x16xf32>"),
+    ("ldexp", "vector<16x16x4xf32>"),
+    ("ldexp", "vector<16x16xf32>"),
+    ("mul", "vector<16x16x8xf32>"),
+    ("mul", "vector<16x16xf32>"),
+    ("mul", "vector<16x16x8xf32>"),
+    ("mul", "vector<16x16xf32>"),
+]

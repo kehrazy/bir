@@ -1,0 +1,57 @@
+//# file: seam-ops.hex
+# Query the dispatch bitmap independently of the feature bitmap.
+
+# TDSTATE version zero is twelve qwords. Load canonicalizes addresses
+# according to the processor's supported linear address width.
+
+# Saving the state also resets the registers. DR6 has a nonzero reset value.
+66 0f 01 ce
+
+---
+fn = lift("seam-ops.hex", arch="x86")
+fn.roundtrip()
+assert fn.instructions[0].name == "scf.if"
+kinds = (
+    "x86.seam_capabilities",
+    "x86.seam_report",
+    "x86.clear_seam_database",
+    "x86.insert_seam_record",
+    "x86.seam_database_reference",
+    "x86.seam_database_report",
+    "x86.verify_seam_report",
+    "x86.msr",
+    "x86.cpuid",
+    "x86.update_report_key",
+    "x86.get_seam_key",
+    "x86.seam_features",
+)
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "x86.seam_capabilities": 13,
+    "x86.seam_report": 1,
+    "x86.clear_seam_database": 1,
+    "x86.insert_seam_record": 1,
+    "x86.seam_database_reference": 1,
+    "x86.seam_database_report": 1,
+    "x86.verify_seam_report": 1,
+    "x86.msr": 10,
+    "x86.cpuid": 1,
+    "x86.update_report_key": 1,
+    "x86.get_seam_key": 1,
+    "x86.seam_features": 1,
+}
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    (
+        "scf.index_switch",
+        "cases",
+        "array<i64: 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 15>",
+    )
+}
+places = {str(n.results[0].type) for n in fn.walk("deref")}
+assert places == {"ref<i2048>", "ref<i64>", "ref<i8>"}

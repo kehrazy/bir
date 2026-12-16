@@ -1,0 +1,36 @@
+//# file: segment-base.hex
+f3 0f ae c0
+f3 48 0f ae c8
+f3 0f ae d8
+f3 48 0f ae d0
+
+---
+fn = lift("segment-base.hex", arch="x86")
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "eax",
+    "rax",
+    "gsbase",
+    "fsbase",
+]
+assert [statement.operands[1].owner.name for statement in fn.instructions] == [
+    "trunc",
+    "load",
+    "zext",
+    "load",
+]
+kinds = ("trunc", "zext")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [1, 0, 1, 0]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("trunc", "i32"),
+    ("zext", "i64"),
+]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [{"fsbase"}, {"gsbase"}, {"eax"}, {"rax"}]

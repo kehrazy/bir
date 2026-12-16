@@ -1,0 +1,97 @@
+//# file: broadcast.hex
+# Encodings from Binary Ninja's X86 instruction class manifest.
+
+# Repeat each complete group before applying the destination mask.
+62 f2 7d 29 19 c0  # VBROADCASTF32X2
+c4 e2 7d 1a 00  # VBROADCASTF128
+c4 e2 7d 5a 00  # VBROADCASTI128
+62 f2 7d 49 1a 00  # VBROADCASTF32X4
+62 f2 7d 49 1b 00  # VBROADCASTF32X8
+62 f2 7d 49 5b 00  # VBROADCASTI32X8
+62 f2 fd 29 1a 00  # VBROADCASTF64X2
+62 f2 fd 29 5a 00  # VBROADCASTI64X2
+62 f2 fd 49 1b 00  # VBROADCASTF64X4
+62 f2 fd 49 5b 00  # VBROADCASTI64X4
+
+# Scalar data and mask broadcasts use one element.
+c4 e2 79 18 00  # VBROADCASTSS
+c4 e2 7d 19 00  # VBROADCASTSD
+62 f2 7e 48 3a c1  # VPBROADCASTMW2D
+
+# OR the four masks for the repeated group before reading the four elements.
+# Keep the original mask for merging with the old destination.
+62 62 7d 49 5a 31
+
+62 02 7d 08 59 f4
+
+---
+fn = lift("broadcast.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "ymm0",
+    "ymm0",
+    "ymm0",
+    "zmm0",
+    "zmm0",
+    "zmm0",
+    "ymm0",
+    "ymm0",
+    "zmm0",
+    "zmm0",
+    "xmm0",
+    "ymm0",
+    "zmm0",
+    "zmm30",
+    "xmm30",
+]
+kinds = ("vector.broadcast", "vector.maskedload")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    1,
+    1,
+    1,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    1,
+    1,
+    1,
+    2,
+    1,
+]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("vector.broadcast", "vector<4x2xi32>"),
+    ("vector.broadcast", "vector<2x4xi32>"),
+    ("vector.broadcast", "vector<2x4xi32>"),
+    ("vector.broadcast", "vector<4x4xi32>"),
+    ("vector.maskedload", "vector<4xi32>"),
+    ("vector.broadcast", "vector<2x8xi32>"),
+    ("vector.maskedload", "vector<8xi32>"),
+    ("vector.broadcast", "vector<2x8xi32>"),
+    ("vector.maskedload", "vector<8xi32>"),
+    ("vector.broadcast", "vector<2x2xi64>"),
+    ("vector.maskedload", "vector<2xi64>"),
+    ("vector.broadcast", "vector<2x2xi64>"),
+    ("vector.maskedload", "vector<2xi64>"),
+    ("vector.broadcast", "vector<2x4xi64>"),
+    ("vector.maskedload", "vector<4xi64>"),
+    ("vector.broadcast", "vector<2x4xi64>"),
+    ("vector.maskedload", "vector<4xi64>"),
+    ("vector.broadcast", "vector<4xi32>"),
+    ("vector.broadcast", "vector<4xi64>"),
+    ("vector.broadcast", "vector<16xi32>"),
+    ("vector.broadcast", "vector<4x4xi32>"),
+    ("vector.maskedload", "vector<4xi32>"),
+    ("vector.broadcast", "vector<2x2xi32>"),
+]
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {("vector.reduction", "kind", "#vector.kind<or>")}

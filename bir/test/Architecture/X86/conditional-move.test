@@ -1,0 +1,110 @@
+//# file: conditional-move.hex
+# A false condition suppresses memory access in both directions. The
+# two-operand register form writes zero instead of preserving the old value.
+39 c8
+62 f4 7c 08 44 02
+62 f4 7c 0c 44 02
+
+# The three-operand form provides an explicit false value.
+62 ec 2c 14 44 f2
+
+# Start each condition from architectural flags after a repeated scan.
+f3 ae
+
+62 f4 7c 08 40 c1  # CFCMOVO
+
+62 f4 7c 08 41 c1  # CFCMOVNO
+
+62 f4 7c 08 42 c1  # CFCMOVB
+
+62 f4 7c 08 43 c1  # CFCMOVNB
+
+62 f4 7c 08 44 c1  # CFCMOVZ
+
+62 f4 7c 08 45 c1  # CFCMOVNZ
+
+62 f4 7c 08 46 c1  # CFCMOVBE
+
+62 f4 7c 08 47 c1  # CFCMOVNBE
+
+62 f4 7c 08 48 c1  # CFCMOVS
+
+62 f4 7c 08 49 c1  # CFCMOVNS
+
+62 f4 7c 08 4a c1  # CFCMOVP
+
+62 f4 7c 08 4b c1  # CFCMOVNP
+
+62 f4 7c 08 4c c1  # CFCMOVL
+
+62 f4 7c 08 4d c1  # CFCMOVNL
+
+62 f4 7c 08 4e c1  # CFCMOVLE
+
+62 f4 7c 08 4f c1  # CFCMOVNLE
+
+---
+fn = lift("conditional-move.hex", arch="x86")
+fn.roundtrip()
+kinds = ("scf.if", "scf.condition")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    0,
+    1,
+    1,
+    1,
+    2,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+]
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "scf.if": 20,
+    "scf.condition": 1,
+}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<i32>", "ref<i32>", "ref<i8>"]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"eax", "ecx"},
+    {"eax", "ecx", "rdx"},
+    {"eax", "ecx", "rdx"},
+    {"eax", "ecx", "r18d", "r22d"},
+    {"al", "rcx", "rdi", "rflags"},
+    {"ecx", "rflags"},
+    {"ecx", "rflags"},
+    {"ecx", "rflags"},
+    {"ecx", "rflags"},
+    {"ecx", "rflags"},
+    {"ecx", "rflags"},
+    {"ecx", "rflags"},
+    {"ecx", "rflags"},
+    {"ecx", "rflags"},
+    {"ecx", "rflags"},
+    {"ecx", "rflags"},
+    {"ecx", "rflags"},
+    {"ecx", "rflags"},
+    {"ecx", "rflags"},
+    {"ecx", "rflags"},
+    {"ecx", "rflags"},
+]

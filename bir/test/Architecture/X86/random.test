@@ -1,0 +1,32 @@
+//# file: random.hex
+# A zero word is a valid sample. JC must inspect the second result.
+66 0f c7 f0
+72 00
+
+# ZF is always clear, even when no seed is available.
+0f c7 f9
+74 00
+
+# A retry loop uses the complement of the success bit.
+48 0f c7 fa
+73 fa
+
+---
+fn = lift("random.hex", arch="x86")
+snapshot(fn.roundtrip())
+
+sample, carry, seed, zero, retry, failed = fn.instructions
+for stmt, kind in [(sample, "x86.rdrand"), (seed, "x86.rdseed"), (retry, "x86.rdseed")]:
+    dst, value = stmt.operands
+    assert value.owner.name == kind
+    assert value is value.owner.results[0]
+    assert dst.type is value.type
+    assert str(value.owner.results[1].type) == "i1"
+
+# The same invocation supplies the sample and its success bit.
+assert carry.operands[0] is sample.operands[1].owner.results[1]
+assert zero.operands[0].owner.literal == 0
+invert = failed.operands[0].owner
+assert invert.name == "xor"
+assert invert.operands[0] is retry.operands[1].owner.results[1]
+assert invert.operands[1].owner.literal == -1

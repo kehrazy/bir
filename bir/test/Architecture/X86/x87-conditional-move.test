@@ -1,0 +1,29 @@
+//# file: x87-conditional-move.hex
+# Live-in CF, ZF and PF select both the extended value and its tag.
+da c1
+da ca
+da d3
+da dc
+
+# Check the complementary conditions.
+db c5
+db ce
+db d7
+db d9
+
+# A preceding CMP provides the condition directly.
+39 d8
+da c1
+
+---
+fn = lift("x87-conditional-move.hex", arch="x86")
+fn.roundtrip()
+
+for i, stmt in enumerate(fn.instructions[:4], 1):
+    value, tag = stmt.walk("select")
+    assert value.operands[0] is tag.operands[0]
+    for op, bank in [(value, "st"), (tag, "ftag")]:
+        assert [v.owner.operands[0].name for v in op.operands[1:]] == [
+            bank + str(i),
+            bank + "0",
+        ]

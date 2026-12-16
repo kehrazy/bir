@@ -1,0 +1,57 @@
+//# file: sha2-message.hex
+# The last output lane reads the first word of the following block.
+0f 38 cc c1
+c4 e2 7f cc c1
+
+# W16 and W17 supply both the low half and the input to the second sigma.
+0f 38 cd c1
+c4 e2 7f cd c1
+
+---
+fn = lift("sha2-message.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "xmm0",
+    "ymm0",
+    "xmm0",
+    "ymm0",
+]
+kinds = ("fshr", "lshr")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [3, 3, 6, 6]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("fshr", "vector<4xi32>"),
+    ("fshr", "vector<4xi32>"),
+    ("lshr", "vector<4xi32>"),
+    ("fshr", "vector<4xi64>"),
+    ("fshr", "vector<4xi64>"),
+    ("lshr", "vector<4xi64>"),
+    ("fshr", "vector<2xi32>"),
+    ("fshr", "vector<2xi32>"),
+    ("lshr", "vector<2xi32>"),
+    ("fshr", "vector<2xi32>"),
+    ("fshr", "vector<2xi32>"),
+    ("lshr", "vector<2xi32>"),
+    ("fshr", "vector<2xi64>"),
+    ("fshr", "vector<2xi64>"),
+    ("lshr", "vector<2xi64>"),
+    ("fshr", "vector<2xi64>"),
+    ("fshr", "vector<2xi64>"),
+    ("lshr", "vector<2xi64>"),
+]
+for op in operations:
+    assert all(v.type is op.results[0].type for v in op.operands)
+constants = {op.literal for op in fn.walk("constant")}
+assert constants == {0, 1, 10, 17, 18, 19, 3, 6, 61, 7, 8}
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("vector.shuffle", "mask", "array<i64: 1, 2, 3, 4>"),
+    ("vector.shuffle", "mask", "array<i64: 0, 1, 2, 3>"),
+    ("vector.shuffle", "mask", "array<i64: 0, 1>"),
+    ("vector.shuffle", "mask", "array<i64: 2, 3>"),
+}

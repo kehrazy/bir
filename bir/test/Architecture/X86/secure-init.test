@@ -1,0 +1,33 @@
+//# file: secure-init.hex
+# Round down the physical loader address to a 64 KiB boundary.
+0f 01 de
+
+---
+fn = lift("secure-init.hex", arch="x86")
+fn.roundtrip()
+assert fn.instructions[0].name == "scf.if"
+kinds = ("x86.prepare_loader", "x86.cpuid")
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "x86.prepare_loader": 1,
+    "x86.cpuid": 1,
+}
+assert [(len(op.operands), len(op.results)) for op in operations] == [(2, 0), (2, 4)]
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {("deref", "x86.access", "#x86.physical")}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<i8>", "ref<i16>", "ref<i16>"]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [{"cs", "eax"}]

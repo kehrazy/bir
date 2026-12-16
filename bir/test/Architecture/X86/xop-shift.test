@@ -1,0 +1,79 @@
+//# file: xop-shift.hex
+# A count of -1 rotates right by one in each lane.
+8f e8 78 c0 00 ff
+8f e8 78 c1 00 ff
+8f e8 78 c2 00 ff
+8f e8 78 c3 00 ff
+
+# Variable rotates mask the counts supplied by the third operand.
+8f e9 68 93 c1
+
+# XOP.W chooses which operand can reside in memory. Shift direction
+# depends only on the sign of the low byte of each count.
+8f e9 68 98 c1
+8f e9 e8 99 01
+8f e9 68 9a 01
+8f e9 68 9b c1
+
+# Logical variants zero-fill right shifts.
+8f e9 68 94 c1
+8f e9 68 95 c1
+8f e9 68 96 c1
+8f e9 68 97 c1
+
+---
+fn = lift("xop-shift.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 13
+assert all(statement.operands[0].name == "xmm0" for statement in fn.instructions)
+kinds = ("ashr", "fshl", "lshr", "shl")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    1,
+    1,
+    1,
+    1,
+    1,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("fshl", "vector<16xi8>"),
+    ("fshl", "vector<8xi16>"),
+    ("fshl", "vector<4xi32>"),
+    ("fshl", "vector<2xi64>"),
+    ("fshl", "vector<2xi64>"),
+    ("ashr", "vector<16xi8>"),
+    ("shl", "vector<16xi8>"),
+    ("ashr", "vector<8xi16>"),
+    ("shl", "vector<8xi16>"),
+    ("ashr", "vector<4xi32>"),
+    ("shl", "vector<4xi32>"),
+    ("ashr", "vector<2xi64>"),
+    ("shl", "vector<2xi64>"),
+    ("lshr", "vector<16xi8>"),
+    ("shl", "vector<16xi8>"),
+    ("lshr", "vector<8xi16>"),
+    ("shl", "vector<8xi16>"),
+    ("lshr", "vector<4xi32>"),
+    ("shl", "vector<4xi32>"),
+    ("lshr", "vector<2xi64>"),
+    ("shl", "vector<2xi64>"),
+]
+for op in operations:
+    assert all(v.type is op.results[0].type for v in op.operands)
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<vector<16xi8>>",
+    "ref<vector<8xi16>>",
+    "ref<vector<4xi32>>",
+    "ref<vector<2xi64>>",
+    "ref<vector<8xi16>>",
+    "ref<vector<4xi32>>",
+]

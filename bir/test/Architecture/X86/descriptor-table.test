@@ -1,0 +1,144 @@
+//# file: descriptor-table.hex
+# LGDT, LIDT, SGDT, SIDT transfer a limit followed by a linear base.
+0f 01 10
+0f 01 18
+0f 01 00
+0f 01 08
+
+# A 16-bit LGDT keeps only 24 base bits. Long mode ignores the prefix.
+66 0f 01 10
+
+# SLDT and STR store selectors, extending only register destinations.
+0f 00 00
+0f 00 08
+0f 00 c0
+0f 00 c9
+
+---
+fn = lift("descriptor-table.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[1].owner.name for statement in fn.instructions] == [
+    "load",
+    "load",
+    "load",
+    "load",
+    "load",
+    "load",
+    "load",
+    "zext",
+    "zext",
+]
+assert [len(statement.walk("deref")) for statement in fn.instructions] == [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    0,
+    0,
+]
+operations = fn.walk("deref")
+assert [str(op.results[0].type) for op in operations] == [
+    "ref<i80>",
+    "ref<i80>",
+    "ref<i80>",
+    "ref<i80>",
+    "ref<i80>",
+    "ref<i16>",
+    "ref<i16>",
+]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<i80>",
+    "ref<i80>",
+    "ref<i80>",
+    "ref<i80>",
+    "ref<i80>",
+    "ref<i16>",
+    "ref<i16>",
+]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"rax"},
+    {"rax"},
+    {"gdtr", "rax"},
+    {"idtr", "rax"},
+    {"rax"},
+    {"ldtr", "rax"},
+    {"rax", "tr"},
+    {"ldtr"},
+    {"tr"},
+]
+
+fn = lift("descriptor-table.hex", arch="x86", mode="legacy32")
+fn.roundtrip()
+assert [statement.operands[1].owner.name for statement in fn.instructions] == [
+    "load",
+    "load",
+    "load",
+    "load",
+    "and",
+    "load",
+    "load",
+    "zext",
+    "zext",
+]
+assert [len(statement.walk("deref")) for statement in fn.instructions] == [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    0,
+    0,
+]
+operations = fn.walk("deref")
+assert [str(op.results[0].type) for op in operations] == [
+    "ref<i48>",
+    "ref<i48>",
+    "ref<i48>",
+    "ref<i48>",
+    "ref<i48>",
+    "ref<i16>",
+    "ref<i16>",
+]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<i48>",
+    "ref<i48>",
+    "ref<i48>",
+    "ref<i48>",
+    "ref<i48>",
+    "ref<i16>",
+    "ref<i16>",
+]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"dsbase", "eax"},
+    {"dsbase", "eax"},
+    {"dsbase", "eax", "gdtr"},
+    {"dsbase", "eax", "idtr"},
+    {"dsbase", "eax"},
+    {"dsbase", "eax", "ldtr"},
+    {"dsbase", "eax", "tr"},
+    {"ldtr"},
+    {"tr"},
+]

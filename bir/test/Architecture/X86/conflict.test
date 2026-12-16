@@ -1,0 +1,40 @@
+//# file: conflict.hex
+# Each result row packs the matching columns strictly below the diagonal.
+62 f2 7d 49 c4 c1
+
+# Zero masking affects the destination only. Earlier elements are still read.
+62 f2 fd 89 c4 00
+
+62 f2 fd 38 c4 00
+
+---
+fn = lift("conflict.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "zmm0",
+    "xmm0",
+    "ymm0",
+]
+kinds = ("vector.step", "eq")
+assert len(fn.instructions) == 3
+assert all(len(statement.walk(*kinds)) == 2 for statement in fn.instructions)
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("eq", "vector<16x16xi1>"),
+    ("vector.step", "vector<16xi32>"),
+    ("eq", "vector<2x2xi1>"),
+    ("vector.step", "vector<2xi64>"),
+    ("eq", "vector<4x4xi1>"),
+    ("vector.step", "vector<4xi64>"),
+]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<vector<2xi64>>", "ref<i64>"]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [{"k1", "zmm0", "zmm1"}, {"k1", "rax"}, {"rax"}]

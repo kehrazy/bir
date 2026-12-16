@@ -1,0 +1,70 @@
+//# file: profile-control.hex
+# LLWPCB reads its register. SLWPCB publishes counters to memory
+# and returns the offset relative to the current DS base.
+8f e9 78 12 c1
+8f e9 78 12 cb
+
+# The XOP.W bit selects a full-width offset only in 64-bit mode.
+8f e9 f8 12 c6
+8f e9 f8 12 cf
+
+---
+fn = lift("profile-control.hex", arch="x86")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "x86.configure_profile",
+    "store",
+    "x86.configure_profile",
+    "store",
+]
+kinds = ("x86.configure_profile", "x86.flush_profile")
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "x86.configure_profile": 2,
+    "x86.flush_profile": 2,
+}
+assert [(len(op.operands), len(op.results)) for op in operations] == [
+    (2, 0),
+    (1, 1),
+    (2, 0),
+    (1, 1),
+]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [{"ecx"}, set(), {"rsi"}, set()]
+
+fn = lift("profile-control.hex", arch="x86", mode="legacy32")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "x86.configure_profile",
+    "store",
+    "x86.configure_profile",
+    "store",
+]
+kinds = ("x86.configure_profile", "x86.flush_profile")
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "x86.configure_profile": 2,
+    "x86.flush_profile": 2,
+}
+assert [(len(op.operands), len(op.results)) for op in operations] == [
+    (2, 0),
+    (1, 1),
+    (2, 0),
+    (1, 1),
+]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [{"dsbase", "ecx"}, {"dsbase"}, {"dsbase", "esi"}, {"dsbase"}]

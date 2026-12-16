@@ -1,0 +1,67 @@
+//# file: page-assignment.hex
+# PSMASH selects a 2 MiB page. The second result supplies the
+# status flags for the same operation that wrote EAX.
+f3 0f 01 ff
+74 00
+
+# RMPUPDATE takes a physical page number and a new 16-byte entry
+# at a linear address. CF keeps its incoming value.
+f2 0f 01 fe
+78 01
+72 02
+
+# RMPADJUST addresses a guest page. Unpack VMPL, permissions and
+# the VMSA bit independently from the low 17 bits.
+f3 0f 01 fe
+
+---
+fn = lift("page-assignment.hex", arch="x86")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "store",
+    "scf.if",
+    "store",
+    "scf.if",
+    "scf.if",
+    "store",
+]
+kinds = ("x86.split_page", "x86.update_page", "x86.adjust_page")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    1,
+    1,
+    1,
+    1,
+    0,
+    1,
+]
+operations = [op for stmt in fn.instructions for op in stmt.walk(*kinds)]
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "x86.split_page": 2,
+    "x86.update_page": 2,
+    "x86.adjust_page": 1,
+}
+assert [(len(op.operands), len(op.results)) for op in operations] == [
+    (1, 2),
+    (1, 2),
+    (2, 2),
+    (2, 2),
+    (5, 2),
+]
+places = [n.results[0] for stmt in fn.instructions for n in stmt.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<i128>", "ref<i128>"]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"rax"},
+    {"rax"},
+    {"rax", "rcx"},
+    {"rax", "rcx"},
+    {"rflags"},
+    {"rax", "rcx", "rdx"},
+]

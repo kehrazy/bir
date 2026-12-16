@@ -1,0 +1,65 @@
+//# file: xlat.hex
+# Zero-extend AL to the effective address width. Address-size wrapping
+# happens before any segment base is added.
+d7
+67 d7
+64 d7
+
+---
+fn = lift("xlat.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 3
+assert all(statement.operands[0].name == "al" for statement in fn.instructions)
+kinds = ("add", "zext", "deref")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [3, 4, 4]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("deref", "ref<i8>"),
+    ("add", "i64"),
+    ("zext", "i64"),
+    ("deref", "ref<i8>"),
+    ("zext", "i64"),
+    ("add", "i32"),
+    ("zext", "i32"),
+    ("deref", "ref<i8>"),
+    ("add", "i64"),
+    ("add", "i64"),
+    ("zext", "i64"),
+]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<i8>", "ref<i8>", "ref<i8>"]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [{"al", "rbx"}, {"al", "ebx"}, {"al", "fsbase", "rbx"}]
+
+fn = lift("xlat.hex", arch="x86", mode="legacy16")
+fn.roundtrip()
+assert len(fn.instructions) == 3
+assert all(statement.operands[0].name == "al" for statement in fn.instructions)
+kinds = ("add", "zext", "deref")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [5, 4, 5]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("deref", "ref<i8>"),
+    ("add", "i32"),
+    ("zext", "i32"),
+    ("add", "i16"),
+    ("zext", "i16"),
+    ("deref", "ref<i8>"),
+    ("add", "i32"),
+    ("add", "i32"),
+    ("zext", "i32"),
+    ("deref", "ref<i8>"),
+    ("add", "i32"),
+    ("zext", "i32"),
+    ("add", "i16"),
+    ("zext", "i16"),
+]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<i8>", "ref<i8>", "ref<i8>"]

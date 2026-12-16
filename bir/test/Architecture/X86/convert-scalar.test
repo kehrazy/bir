@@ -1,0 +1,78 @@
+//# file: convert-scalar.hex
+# Encodings from Binary Ninja's X86 instruction class manifest.
+
+# Floating-point to integer conversions read MXCSR.
+f2 0f 2d 00  # CVTSD2SI
+f3 0f 2d 00  # CVTSS2SI
+c5 fb 2d 00  # VCVTSD2SI
+62 f1 7f 08 79 c0  # VCVTSD2USI
+62 f5 7e 08 2d c0  # VCVTSH2SI
+62 f5 7e 08 79 c0  # VCVTSH2USI
+c5 fa 2d 00  # VCVTSS2SI
+62 f1 7e 08 79 c0  # VCVTSS2USI
+
+# Floating-point widening is exact. Narrowing uses the selected rounding mode.
+f2 0f 5a 00  # CVTSD2SS
+f3 0f 5a 00  # CVTSS2SD
+62 f5 ff 09 5a c0  # VCVTSD2SH
+c5 fb 5a 00  # VCVTSD2SS
+62 f5 7e 09 5a c0  # VCVTSH2SD
+62 f6 7c 09 13 c0  # VCVTSH2SS
+c5 fa 5a 00  # VCVTSS2SD
+62 f5 7c 09 1d c0  # VCVTSS2SH
+
+# Integer widening is exact. Other integer conversions read MXCSR.
+f2 0f 2a 00  # CVTSI2SD
+f3 0f 2a 00  # CVTSI2SS
+c5 fb 2a 00  # VCVTSI2SD
+62 f5 7e 08 2a c0  # VCVTSI2SH
+c5 fa 2a 00  # VCVTSI2SS
+62 f1 7f 08 7b c0  # VCVTUSI2SD
+62 f5 7e 08 7b c0  # VCVTUSI2SH
+62 f1 7e 08 7b c0  # VCVTUSI2SS
+
+# Truncating conversions have no rounding operand.
+f2 0f 2c 00  # CVTTSD2SI
+f3 0f 2c 00  # CVTTSS2SI
+c5 fb 2c 00  # VCVTTSD2SI
+62 f1 7f 08 78 c0  # VCVTTSD2USI
+62 f5 7e 08 2c c0  # VCVTTSH2SI
+62 f5 7e 08 78 c0  # VCVTTSH2USI
+c5 fa 2c 00  # VCVTTSS2SI
+62 f1 7e 08 78 c0  # VCVTTSS2USI
+
+---
+fn = lift("convert-scalar.hex", arch="x86")
+fn.roundtrip()
+kinds = ("extf", "fptosi", "fptoui", "sitofp", "truncf", "uitofp")
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "fptosi": 10,
+    "fptoui": 6,
+    "truncf": 4,
+    "extf": 4,
+    "sitofp": 5,
+    "uitofp": 3,
+}
+assert {str(op.results[0].type) for op in operations} == {
+    "f16",
+    "f32",
+    "f64",
+    "i32",
+    "vector<1xf16>",
+    "vector<1xf32>",
+    "vector<1xf64>",
+}
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("vector.shuffle", "mask", "array<i64: 0, 2, 3, 4>"),
+    ("vector.shuffle", "mask", "array<i64: 0, 2>"),
+    ("vector.shuffle", "mask", "array<i64: 0, 2, 3, 4, 5, 6, 7, 8>"),
+}
+places = {str(n.results[0].type) for n in fn.walk("deref")}
+assert places == {"ref<i32>", "ref<vector<1xf32>>", "ref<vector<1xf64>>"}

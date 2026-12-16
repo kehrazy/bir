@@ -1,0 +1,34 @@
+//# file: machine-modes.hex
+# E3 tests the counter selected by the address size. The same ModRM
+# encoding addresses BX+SI in 16-bit modes and (R)AX otherwise.
+
+# In long mode only GS contributes a base here.
+e3 02
+2e 8b 00
+65 8b 08
+
+---
+for mode in (
+    "real16",
+    "legacy16",
+    "compat16",
+    "real32",
+    "legacy32",
+    "compat32",
+    "long64",
+):
+    fn = lift("machine-modes.hex", arch="x86", mode=mode)
+    fn.roundtrip()
+    test, cs, gs = fn.instructions
+    width = int(mode[-2:])
+    counter = {16: "cx", 32: "ecx", 64: "rcx"}[width]
+    assert test.ssa.read(counter).is_live_in
+    (jump,) = test.walk("jump")
+    assert jump.operands[0].owner.literal == 4
+    assert str(jump.operands[0].type) == f"i{width}"
+    base = {"bx", "si"} if width == 16 else {"eax"} if width == 32 else {"rax"}
+    for op, segment in [(cs, "csbase"), (gs, "gsbase")]:
+        expected = base if width == 64 and op is cs else base | {segment}
+        assert {
+            v.operands[0].name for v in op.walk("load") if v.operands[0].owner is None
+        } == expected

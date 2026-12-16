@@ -1,0 +1,45 @@
+//# file: timed-wait.hex
+# UMWAIT faults on reserved control bits. Its deadline comes from EDX:EAX.
+f2 0f ae f1
+
+# Test the saved carry after the wait without waiting a second time.
+72 04
+
+# TPAUSE ignores the user monitor.
+66 0f ae f3
+
+---
+fn = lift("timed-wait.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 3
+assert all(statement.name == "scf.if" for statement in fn.instructions)
+assert [len(statement.walk("x86.timed_wait")) for statement in fn.instructions] == [
+    1,
+    0,
+    1,
+]
+operations = fn.walk("x86.timed_wait")
+assert len(operations) == 2
+for op in operations:
+    assert [str(v.type) for v in op.operands] == ["i1", "i64"]
+assert all([str(v.type) for v in op.results] == ["i1"] for op in operations)
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {("x86.timed_wait", "monitored", "unit")}
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"eax", "ecx", "edx", "rflags"},
+    {"rflags"},
+    {"eax", "ebx", "edx", "rflags"},
+]

@@ -1,0 +1,62 @@
+//# file: shuffle-words.hex
+# The 128-bit VEX encodings use the same word indices as the SSE forms.
+f2 0f 70 00 01  # PSHUFLW
+c5 fb 70 00 01  # VPSHUFLW
+
+f3 0f 70 00 01  # PSHUFHW
+c5 fa 70 00 01  # VPSHUFHW
+
+# Each 128-bit lane has its own high and low halves.
+c5 ff 70 c1 1b
+c5 fe 70 c1 1b
+
+62 f1 7e 49 70 c1 1b
+
+---
+fn = lift("shuffle-words.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "xmm0",
+    "xmm0",
+    "xmm0",
+    "xmm0",
+    "ymm0",
+    "ymm0",
+    "zmm0",
+]
+operations = fn.walk("vector.shuffle")
+assert [str(op.results[0].type) for op in operations] == [
+    "vector<8xi16>",
+    "vector<8xi16>",
+    "vector<8xi16>",
+    "vector<8xi16>",
+    "vector<16xi16>",
+    "vector<16xi16>",
+    "vector<32xi16>",
+]
+for op in operations:
+    assert all(v.type is op.results[0].type for v in op.operands)
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<vector<8xi16>>",
+    "ref<vector<8xi16>>",
+    "ref<vector<8xi16>>",
+    "ref<vector<8xi16>>",
+]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"rax"},
+    {"rax"},
+    {"rax"},
+    {"rax"},
+    {"ymm1"},
+    {"ymm1"},
+    {"k1", "zmm0", "zmm1"},
+]

@@ -1,7 +1,0 @@
-# RUN: bir-lift --mode=legacy32 --hex %s | bir-opt --arch=x86 --mode=legacy32 --verify-roundtrip | FileCheck %s
-
-# SALC sign-extends live-in carry, or the bit from the latest producer.
-# CHECK: al = sext(trunc(load(rflags)) : i1) : i8
-d6
-# CHECK: al = sext(trunc((load(rflags) | 1 {flags = #x86.carry_bit})) : i1) : i8
-f9 d6

@@ -1,0 +1,36 @@
+//# file: x87-examine.hex
+# Empty sets C3:C2:C0 to 101. C1 reads the sign even for an empty slot.
+d9 e5
+
+---
+fn = lift("x87-examine.hex", arch="x86")
+fn.roundtrip()
+assert fn.instructions[0].name == "parallel_store"
+operations = fn.walk("is_fpclass")
+assert len(operations) == 4
+for op in operations:
+    assert [str(v.type) for v in op.operands] == ["f80"]
+assert all([str(v.type) for v in op.results] == ["i1"] for op in operations)
+constants = {op.literal for op in fn.walk("constant")}
+assert constants == {-1, 0, 63, 79}
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("is_fpclass", "bit", "519 : i32"),
+    ("is_fpclass", "bit", "144 : i32"),
+    ("is_fpclass", "bit", "780 : i32"),
+    ("is_fpclass", "bit", "240 : i32"),
+}
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [{"ftag0", "st0"}]

@@ -1,0 +1,70 @@
+//# file: bit-extract.hex
+# BMI1 reads the start and length from separate bytes. SETB sees the
+# cleared carry, while SETZ tests the extracted bits.
+c4 e2 70 f7 c2
+0f 92 c0
+0f 94 c3
+
+# XOP takes an immediate. A full-width length retains all remaining bits.
+8f ea f8 10 08 08 40 00 00
+0f 90 c1
+
+# APX NF leaves flags alone.
+62 72 74 0c f7 d2
+
+---
+fn = lift("bit-extract.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "eax",
+    "al",
+    "bl",
+    "rcx",
+    "cl",
+    "r10d",
+]
+assert [statement.operands[1].owner.name for statement in fn.instructions] == [
+    "and",
+    "zext",
+    "zext",
+    "and",
+    "zext",
+    "and",
+]
+kinds = ("lshr", "shl", "and")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    6,
+    0,
+    6,
+    3,
+    0,
+    6,
+]
+operations = [op for stmt in fn.instructions for op in stmt.walk(*kinds)]
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("and", "i32"),
+    ("lshr", "i32"),
+    ("and", "i32"),
+    ("shl", "i32"),
+    ("and", "i32"),
+    ("lshr", "i32"),
+    ("and", "i32"),
+    ("lshr", "i32"),
+    ("and", "i32"),
+    ("shl", "i32"),
+    ("and", "i32"),
+    ("lshr", "i32"),
+    ("and", "i64"),
+    ("lshr", "i64"),
+    ("shl", "i64"),
+    ("and", "i32"),
+    ("lshr", "i32"),
+    ("and", "i32"),
+    ("shl", "i32"),
+    ("and", "i32"),
+    ("lshr", "i32"),
+]
+for op in operations:
+    assert all(v.type is op.results[0].type for v in op.operands)
+places = [n.results[0] for stmt in fn.instructions for n in stmt.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<i64>"]

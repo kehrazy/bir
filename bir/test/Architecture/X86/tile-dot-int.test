@@ -1,0 +1,41 @@
+//# file: tile-dot-int.hex
+# A is M x K and B is K x N. Check K in bytes before updating C.
+c4 e2 5b 5e f5
+
+c4 e2 5a 5e f5
+c4 e2 59 5e f5
+c4 e2 58 5e f5
+
+---
+fn = lift("tile-dot-int.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 4
+assert all(statement.name == "scf.if" for statement in fn.instructions)
+kinds = ("mul", "vector.multi_reduction")
+assert len(fn.instructions) == 4
+assert all(len(statement.walk(*kinds)) == 3 for statement in fn.instructions)
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("mul", "i16"),
+    ("vector.multi_reduction", "vector<16x16xi32>"),
+    ("mul", "vector<16x16x16x4xi32>"),
+    ("mul", "i16"),
+    ("vector.multi_reduction", "vector<16x16xi32>"),
+    ("mul", "vector<16x16x16x4xi32>"),
+    ("mul", "i16"),
+    ("vector.multi_reduction", "vector<16x16xi32>"),
+    ("mul", "vector<16x16x16x4xi32>"),
+    ("mul", "i16"),
+    ("vector.multi_reduction", "vector<16x16xi32>"),
+    ("mul", "vector<16x16x16x4xi32>"),
+]
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("vector.multi_reduction", "kind", "#vector.kind<add>"),
+    ("vector.multi_reduction", "reduction_dims", "array<i64: 1, 3>"),
+}

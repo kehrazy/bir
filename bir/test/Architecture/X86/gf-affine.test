@@ -1,0 +1,44 @@
+//# file: gf-affine.hex
+# Each qword supplies eight rows for each of eight successive bytes.
+# Row 7 contributes bit 0, so reverse the packed parity bits.
+66 0f 3a ce c1 63
+
+c4 e3 f5 ce c2 41
+
+# Invert each source byte before the affine map.
+66 0f 3a cf c3 11
+
+62 f3 ed 59 cf 08 63
+
+---
+fn = lift("gf-affine.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "xmm0",
+    "ymm0",
+    "xmm0",
+    "zmm1",
+]
+operations = fn.walk("ctpop")
+assert [str(op.results[0].type) for op in operations] == [
+    "vector<128xi8>",
+    "vector<256xi8>",
+    "vector<128xi8>",
+    "vector<512xi8>",
+]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<i64>"]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"xmm0", "xmm1"},
+    {"ymm1", "ymm2"},
+    {"xmm0", "xmm3"},
+    {"k1", "rax", "zmm1", "zmm2"},
+]

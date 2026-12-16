@@ -1,0 +1,57 @@
+//# file: zero-high-bits.hex
+# BZHI uses the whole low byte. Shifting by the word width gives zero,
+# so the mask calculation borrows for every out-of-range index.
+c4 e2 70 f5 c2
+0f 92 c0
+
+# SETZ tests the masked value.
+c4 e2 e0 f5 10
+0f 94 c2
+
+62 72 74 0c f5 d2
+
+---
+fn = lift("zero-high-bits.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "eax",
+    "al",
+    "rdx",
+    "dl",
+    "r10d",
+]
+assert [statement.operands[1].owner.name for statement in fn.instructions] == [
+    "and",
+    "zext",
+    "and",
+    "zext",
+    "and",
+]
+kinds = ("shl", "ult")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [1, 2, 1, 1, 1]
+operations = [op for stmt in fn.instructions for op in stmt.walk(*kinds)]
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("shl", "i32"),
+    ("ult", "i1"),
+    ("shl", "i32"),
+    ("shl", "i64"),
+    ("shl", "i64"),
+    ("shl", "i32"),
+]
+places = [n.results[0] for stmt in fn.instructions for n in stmt.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<i64>", "ref<i64>"]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"ecx", "edx"},
+    {"ecx"},
+    {"rax", "rbx"},
+    {"rax", "rbx"},
+    {"ecx", "edx"},
+]

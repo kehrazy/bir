@@ -1,0 +1,103 @@
+//# file: packed-extend.hex
+# Encodings from Binary Ninja's X86 instruction class manifest.
+
+# Extend only the low source elements needed to fill the destination.
+66 0f 38 21 00  # PMOVSXBD
+66 0f 38 22 00  # PMOVSXBQ
+66 0f 38 20 00  # PMOVSXBW
+66 0f 38 25 00  # PMOVSXDQ
+66 0f 38 23 00  # PMOVSXWD
+66 0f 38 24 00  # PMOVSXWQ
+66 0f 38 31 00  # PMOVZXBD
+66 0f 38 32 00  # PMOVZXBQ
+66 0f 38 30 00  # PMOVZXBW
+66 0f 38 35 00  # PMOVZXDQ
+66 0f 38 33 00  # PMOVZXWD
+66 0f 38 34 00  # PMOVZXWQ
+c4 e2 79 21 c0  # VPMOVSXBD
+c4 e2 79 22 c0  # VPMOVSXBQ
+c4 e2 79 20 c0  # VPMOVSXBW
+c4 e2 79 25 c0  # VPMOVSXDQ
+c4 e2 79 23 c0  # VPMOVSXWD
+c4 e2 79 24 c0  # VPMOVSXWQ
+c4 e2 79 31 c0  # VPMOVZXBD
+c4 e2 79 32 c0  # VPMOVZXBQ
+c4 e2 79 30 c0  # VPMOVZXBW
+c4 e2 79 35 c0  # VPMOVZXDQ
+c4 e2 79 33 c0  # VPMOVZXWD
+c4 e2 79 34 c0  # VPMOVZXWQ
+
+# Set every bit of a lane when its mask bit is set.
+62 f2 7e 08 28 c1  # VPMOVM2B
+62 f2 7e 08 38 c1  # VPMOVM2D
+62 f2 fe 08 38 c1  # VPMOVM2Q
+62 f2 fe 08 28 c1  # VPMOVM2W
+
+---
+fn = lift("packed-extend.hex", arch="x86")
+fn.roundtrip()
+kinds = ("sext", "zext")
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "sext": 16,
+    "zext": 12,
+}
+assert {str(op.results[0].type) for op in operations} == {
+    "vector<16xi8>",
+    "vector<2xi64>",
+    "vector<4xi32>",
+    "vector<8xi16>",
+}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<vector<4xi8>>",
+    "ref<vector<2xi8>>",
+    "ref<vector<8xi8>>",
+    "ref<vector<2xi32>>",
+    "ref<vector<4xi16>>",
+    "ref<vector<2xi16>>",
+    "ref<vector<4xi8>>",
+    "ref<vector<2xi8>>",
+    "ref<vector<8xi8>>",
+    "ref<vector<2xi32>>",
+    "ref<vector<4xi16>>",
+    "ref<vector<2xi16>>",
+]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"rax"},
+    {"rax"},
+    {"rax"},
+    {"rax"},
+    {"rax"},
+    {"rax"},
+    {"rax"},
+    {"rax"},
+    {"rax"},
+    {"rax"},
+    {"rax"},
+    {"rax"},
+    {"xmm0"},
+    {"xmm0"},
+    {"xmm0"},
+    {"xmm0"},
+    {"xmm0"},
+    {"xmm0"},
+    {"xmm0"},
+    {"xmm0"},
+    {"xmm0"},
+    {"xmm0"},
+    {"xmm0"},
+    {"xmm0"},
+    {"k1"},
+    {"k1"},
+    {"k1"},
+    {"k1"},
+]

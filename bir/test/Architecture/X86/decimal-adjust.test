@@ -1,0 +1,62 @@
+//# file: decimal-adjust.hex
+# Both digit corrections test the original byte. CF is the high-digit
+# adjustment, but ZF tests the corrected byte.
+27 72 04 74 02
+
+# DAS also sets CF on a borrow out of the low adjustment. SF and PF
+# remain functions of the result, and AAA takes AF from the correction.
+2c 07 2f 72 00 78 00 7a 00 37
+
+---
+fn = lift("decimal-adjust.hex", arch="x86", mode="legacy32")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "store",
+    "scf.if",
+    "scf.if",
+    "store",
+    "store",
+    "scf.if",
+    "scf.if",
+    "scf.if",
+    "store",
+]
+kinds = ("add", "sub", "select", "ctpop")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    3,
+    2,
+    3,
+    1,
+    4,
+    3,
+    4,
+    5,
+    5,
+]
+operations = [op for stmt in fn.instructions for op in stmt.walk(*kinds)]
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "add": 3,
+    "select": 17,
+    "sub": 9,
+    "ctpop": 1,
+}
+assert {str(op.results[0].type) for op in operations} == {"i16", "i8"}
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"al", "rflags"},
+    {"al", "rflags"},
+    {"al", "rflags"},
+    {"al"},
+    {"al"},
+    {"al"},
+    {"al"},
+    {"al"},
+    {"al", "ax"},
+]

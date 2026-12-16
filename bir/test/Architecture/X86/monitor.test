@@ -1,0 +1,64 @@
+//# file: monitor.hex
+# MWAITX takes the optional timer count in EBX.
+0f 01 c8
+0f 01 c9
+0f 01 fa
+0f 01 fb
+
+# Address-size overrides apply before adding a segment base.
+64 67 0f 01 c8
+f3 48 0f ae f1
+65 f3 0f ae f2
+
+---
+fn = lift("monitor.hex", arch="x86")
+snapshot(fn.roundtrip())
+assert [statement.name for statement in fn.instructions] == [
+    "x86.monitor",
+    "x86.mwait",
+    "x86.monitor",
+    "x86.mwait",
+    "x86.monitor",
+    "x86.umonitor",
+    "x86.umonitor",
+]
+kinds = ("x86.monitor", "x86.mwait", "x86.umonitor")
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "x86.monitor": 3,
+    "x86.mwait": 2,
+    "x86.umonitor": 2,
+}
+assert [(len(op.operands), len(op.results)) for op in operations] == [
+    (3, 0),
+    (2, 0),
+    (3, 0),
+    (3, 0),
+    (3, 0),
+    (1, 0),
+    (1, 0),
+]
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {("x86.monitor", "extended", "unit")}
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"ecx", "edx", "rax"},
+    {"eax", "ecx"},
+    {"ecx", "edx", "rax"},
+    {"eax", "ebx", "ecx"},
+    {"eax", "ecx", "edx", "fsbase"},
+    {"rcx"},
+    {"gsbase", "rdx"},
+]

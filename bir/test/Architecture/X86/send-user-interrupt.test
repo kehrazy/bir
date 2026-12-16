@@ -1,0 +1,44 @@
+//# file: send-user-interrupt.hex
+# SENDUIPI checks both enable bits before indexing the supervisor table.
+
+# Publish the pending bit in the high qword. Only send an IPI if
+# neither the outstanding nor the suppression bit was set.
+f3 0f c7 f1
+
+---
+fn = lift("send-user-interrupt.hex", arch="x86")
+fn.roundtrip()
+assert fn.instructions[0].name == "scf.if"
+kinds = ("x86.msr", "x86.notify_processor")
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "x86.msr": 3,
+    "x86.notify_processor": 1,
+}
+assert [(len(op.operands), len(op.results)) for op in operations] == [
+    (1, 1),
+    (1, 1),
+    (2, 0),
+    (1, 1),
+]
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("deref", "x86.access", "#x86.supervisor"),
+    ("scf.if", "x86.ordering", "#x86.locked"),
+}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<i128>", "ref<i128>"]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [{"cr4", "rcx"}]

@@ -1,0 +1,93 @@
+//# file: float-compare.hex
+# COMISS reports equality or unordered in ZF. PF reports unordered
+# alone. CF includes both less-than and unordered.
+0f 2f 08
+0f 94 c1
+0f 9a c3
+0f 92 c2
+
+# UCOMISD preserves the quiet comparison mode and clears overflow.
+66 0f 2e c1
+0f 90 c1
+
+# VCOMXSD with SAE supplies ordered equality and signed less-than.
+# OF means the first operand is not greater, SF includes unordered.
+62 a1 ff 18 2f f7
+0f 94 c0
+0f 9c c1
+0f 90 c2
+0f 98 c3
+
+# VUCOMXSH and SETG compare the low half-precision elements.
+62 a5 7e 08 2e f7
+0f 9f c0
+
+# VEX and EVEX inputs select their own scalar widths.
+c5 f9 2f 00
+c5 f8 2e 00
+62 f5 7c 08 2f c1
+62 f5 7c 08 2e c1
+62 a1 7e 08 2f f7
+62 a1 7e 08 2e f7
+
+# Legacy memory comparisons preserve the scalar access width.
+66 0f 2f 00
+0f 2e 00
+
+# Quiet comparison and exception suppression are independent.
+62 a5 7e 08 2f f7
+62 a1 ff 18 2e f7
+
+---
+fn = lift("float-compare.hex", arch="x86")
+fn.roundtrip()
+kinds = ("eq", "lt")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    1,
+    3,
+    2,
+    3,
+    1,
+    0,
+    1,
+    1,
+    1,
+    1,
+    3,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+]
+operations = [op for stmt in fn.instructions for op in stmt.walk(*kinds)]
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "lt": 18,
+    "eq": 11,
+}
+assert {str(op.results[0].type) for op in operations} == {"i1"}
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {("lt", "x86.quiet", "unit"), ("lt", "x86.sae", "unit")}
+places = [n.results[0] for stmt in fn.instructions for n in stmt.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<f32>",
+    "ref<f32>",
+    "ref<f32>",
+    "ref<f32>",
+    "ref<f64>",
+    "ref<f32>",
+    "ref<f64>",
+    "ref<f32>",
+]

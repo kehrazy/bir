@@ -1,0 +1,65 @@
+//# file: packed-shift.hex
+# Encodings from Binary Ninja's X86 instruction class manifest.
+
+# A scalar count applies to all lanes. Memory counts use the low 64 bits.
+0f 72 f0 01  # PSLLD
+0f 73 f0 01  # PSLLQ
+0f 71 f0 01  # PSLLW
+0f 72 e0 01  # PSRAD
+0f 71 e0 01  # PSRAW
+0f 72 d0 01  # PSRLD
+0f 73 d0 01  # PSRLQ
+0f 71 d0 01  # PSRLW
+c5 f9 f2 00  # VPSLLD
+c5 f9 f3 00  # VPSLLQ
+c5 f9 f1 00  # VPSLLW
+c5 f9 e2 00  # VPSRAD
+62 f1 fd 49 e2 c0  # VPSRAQ
+c5 f9 e1 00  # VPSRAW
+c5 f9 d2 00  # VPSRLD
+c5 f9 d3 00  # VPSRLQ
+c5 f9 d1 00  # VPSRLW
+
+# Variable shifts read one count per lane.
+c4 e2 79 47 00  # VPSLLVD
+c4 e2 f9 47 00  # VPSLLVQ
+62 f2 fd 09 12 c0  # VPSLLVW
+c4 e2 79 46 00  # VPSRAVD
+62 f2 fd 49 46 c0  # VPSRAVQ
+62 f2 fd 09 11 c0  # VPSRAVW
+c4 e2 79 45 00  # VPSRLVD
+c4 e2 f9 45 00  # VPSRLVQ
+62 f2 fd 09 10 c0  # VPSRLVW
+
+# Mask shifts truncate their inputs to the mask width.
+c4 e3 79 32 c9 01  # KSHIFTLB
+c4 e3 79 33 c9 01  # KSHIFTLD
+c4 e3 f9 33 c9 01  # KSHIFTLQ
+c4 e3 f9 32 c9 01  # KSHIFTLW
+c4 e3 79 30 c9 01  # KSHIFTRB
+c4 e3 79 31 c9 01  # KSHIFTRD
+c4 e3 f9 31 c9 01  # KSHIFTRQ
+c4 e3 f9 30 c9 01  # KSHIFTRW
+
+---
+fn = lift("packed-shift.hex", arch="x86")
+fn.roundtrip()
+
+width = {"B": 8, "W": 16, "D": 32, "Q": 64}
+assert len(fn.instructions) == 34
+for mnemonic, stmt in zip(fn.mnemonics, fn.instructions, strict=True):
+    (shift,) = stmt.walk("shl", "lshr", "ashr")
+    left = "SLL" in mnemonic or "SHIFTL" in mnemonic
+    expected = "shl" if left else "ashr" if "SRA" in mnemonic else "lshr"
+    assert shift.name == expected
+    value, count = shift.operands
+    bits = width[mnemonic[-1]]
+    assert value.type is count.type is shift.results[0].type
+    if mnemonic.startswith("K"):
+        assert str(value.type) == f"i{bits}"
+    else:
+        assert str(value.type).endswith(f"xi{bits}>")
+    if not mnemonic.startswith("V"):
+        assert count.owner.literal == 1
+    elif mnemonic[-2] != "V":
+        assert count.owner.name == "vector.broadcast"

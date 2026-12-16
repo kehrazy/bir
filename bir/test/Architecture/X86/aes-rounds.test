@@ -1,0 +1,58 @@
+//# file: aes-rounds.hex
+# ShiftRows and SubBytes feed MixColumns, then AddRoundKey.
+66 0f 38 dc c1
+
+# Decryption rotates the rows in the opposite direction. AESDEC uses
+# the transformed round key, so XOR still follows the matrix product.
+66 0f 38 de c2
+
+# Final rounds omit MixColumns.
+66 0f 38 dd c3
+66 0f 38 df c4
+
+# Each wide state starts the permutation again at a 16-byte boundary.
+c4 e2 75 dc c2
+62 f2 6d 48 de 19
+c4 e2 69 dd cb
+c4 e2 55 df e6
+
+---
+fn = lift("aes-rounds.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "xmm0",
+    "xmm0",
+    "xmm0",
+    "xmm0",
+    "ymm0",
+    "zmm3",
+    "xmm1",
+    "ymm4",
+]
+kinds = ("ctpop", "xor", "vector.shuffle")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    4,
+    4,
+    3,
+    3,
+    4,
+    4,
+    3,
+    3,
+]
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "xor": 8,
+    "ctpop": 4,
+    "vector.shuffle": 16,
+}
+assert {str(op.results[0].type) for op in operations} == {
+    "vector<16x32xi32>",
+    "vector<16xi8>",
+    "vector<32xi8>",
+    "vector<4x32xi32>",
+    "vector<64xi8>",
+    "vector<8x32xi32>",
+}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<vector<64xi8>>"]

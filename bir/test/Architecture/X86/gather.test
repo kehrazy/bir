@@ -1,0 +1,30 @@
+//# file: gather.hex
+# An AVX2 gather selects lanes by the sign bits of the mask vector.
+c4 02 39 92 14 4f
+
+# Two qword indices only produce two dwords. Zero the high half.
+c4 02 39 93 14 4f
+
+c4 e2 fd 92 14 4f
+c4 e2 fd 93 14 4f
+
+c4 02 3d 90 14 4f
+c4 02 3d 91 14 4f
+c4 e2 fd 90 14 4f
+c4 e2 fd 91 14 4f
+
+62 52 7d 41 92 8c de 7b 00 00 00
+
+---
+fn = lift("gather.hex", arch="x86")
+fn.roundtrip()
+
+assert len(fn.instructions) == 9
+for stmt in fn.instructions:
+    (gather,) = stmt.walk("vector.gather")
+    assert stmt.name == "parallel_store"
+    base, index, mask, passthrough = gather.operands
+    assert base.owner.name == "deref" and index.owner.name == "mul"
+    assert passthrough.type is gather.results[0].type
+    assert str(mask.type).endswith("xi1>")
+    assert any(op.literal == 0 for op in stmt.walk("constant"))

@@ -1,0 +1,119 @@
+//# file: trailing-bits.hex
+# BLSI takes carry from negation. BLSR takes it from decrement.
+c4 e2 78 f3 db
+0f 92 c1
+
+# SETBE needs both CF from the decrement and ZF from the intersection.
+c4 e2 f0 f3 ca
+0f 96 c1
+
+c4 e2 68 f3 10
+
+# TBM operations on trailing ones use the carry from incrementing the input.
+8f e9 78 01 c8
+0f 92 c1
+
+# BLCI complements the increment. BLSIC complements the source.
+8f e9 78 02 f0
+8f e9 78 01 f0
+
+# BLCIC, BLCMSK, BLCS and T1MSKC operate on the lowest clear bit.
+8f e9 78 01 e9
+8f e9 78 02 c9
+8f e9 78 01 d9
+8f e9 78 01 f9
+
+# BLSFILL and TZMSK fill or isolate the trailing zeros.
+8f e9 78 01 d1
+8f e9 78 01 e1
+
+# APX NF suppresses both writes.
+62 f2 6c 0c f3 d9
+
+---
+fn = lift("trailing-bits.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "eax",
+    "cl",
+    "rcx",
+    "cl",
+    "edx",
+    "eax",
+    "cl",
+    "eax",
+    "eax",
+    "eax",
+    "eax",
+    "eax",
+    "eax",
+    "eax",
+    "eax",
+    "edx",
+]
+assert [statement.operands[1].owner.name for statement in fn.instructions] == [
+    "and",
+    "zext",
+    "and",
+    "zext",
+    "xor",
+    "and",
+    "zext",
+    "or",
+    "or",
+    "and",
+    "xor",
+    "or",
+    "or",
+    "or",
+    "and",
+    "and",
+]
+kinds = ("sub", "add", "xor")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    1,
+    0,
+    1,
+    1,
+    2,
+    1,
+    1,
+    2,
+    2,
+    2,
+    2,
+    1,
+    2,
+    1,
+    2,
+    1,
+]
+operations = [op for stmt in fn.instructions for op in stmt.walk(*kinds)]
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("sub", "i32"),
+    ("sub", "i64"),
+    ("sub", "i64"),
+    ("xor", "i32"),
+    ("sub", "i32"),
+    ("add", "i32"),
+    ("add", "i32"),
+    ("xor", "i32"),
+    ("add", "i32"),
+    ("xor", "i32"),
+    ("sub", "i32"),
+    ("xor", "i32"),
+    ("add", "i32"),
+    ("xor", "i32"),
+    ("add", "i32"),
+    ("add", "i32"),
+    ("xor", "i32"),
+    ("add", "i32"),
+    ("sub", "i32"),
+    ("xor", "i32"),
+    ("sub", "i32"),
+    ("sub", "i32"),
+]
+for op in operations:
+    assert all(v.type is op.results[0].type for v in op.operands)
+places = [n.results[0] for stmt in fn.instructions for n in stmt.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<i32>"]

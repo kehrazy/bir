@@ -1,0 +1,47 @@
+//# file: sha1-message.hex
+# The most significant word comes first in SHA-1.
+0f 38 c9 c1
+
+# W19 also uses W16 after the one-bit rotation.
+0f 38 ca c1
+
+# SHA1NEXTE adds only the rotated A word to the message.
+0f 38 c8 10
+
+---
+fn = lift("sha1-message.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "xmm0",
+    "xmm0",
+    "xmm2",
+]
+kinds = ("xor", "fshl")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [1, 4, 1]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("xor", "vector<4xi32>"),
+    ("xor", "vector<4xi32>"),
+    ("fshl", "vector<4xi32>"),
+    ("xor", "vector<4xi32>"),
+    ("fshl", "vector<4xi32>"),
+    ("fshl", "vector<4xi32>"),
+]
+for op in operations:
+    assert all(v.type is op.results[0].type for v in op.operands)
+constants = {op.literal for op in fn.walk("constant")}
+assert constants == {0, 1, 30}
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("vector.shuffle", "mask", "array<i64: 6, 7, 0, 1>"),
+    ("vector.shuffle", "mask", "array<i64: 4, 0, 1, 2>"),
+    ("vector.shuffle", "mask", "array<i64: 3, 4, 4, 4>"),
+    ("vector.shuffle", "mask", "array<i64: 4, 4, 4, 3>"),
+}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<vector<4xi32>>"]

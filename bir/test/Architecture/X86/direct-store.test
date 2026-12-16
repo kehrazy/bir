@@ -1,0 +1,61 @@
+//# file: direct-store.hex
+# MOVDIR64B takes its destination address from the register. Only the
+# source uses the displacement. The destination segment is ES.
+66 0f 38 f8 4b 10
+
+0f 38 f9 00
+
+---
+fn = lift("direct-store.hex", arch="x86")
+assert [len(statement.walk("deref")) for statement in fn.instructions] == [2, 1]
+operations = fn.walk("deref")
+assert [str(op.results[0].type) for op in operations] == [
+    "ref<i512>",
+    "ref<i512>",
+    "ref<i32>",
+]
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {("store", "x86.cache", "#x86.direct_store")}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<i512>", "ref<i512>", "ref<i32>"]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [{"rbx", "rcx"}, {"eax", "rax"}]
+
+fn = lift("direct-store.hex", arch="x86", mode="legacy32")
+assert [len(statement.walk("deref")) for statement in fn.instructions] == [2, 1]
+operations = fn.walk("deref")
+assert [str(op.results[0].type) for op in operations] == [
+    "ref<i512>",
+    "ref<i512>",
+    "ref<i32>",
+]
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {("store", "x86.cache", "#x86.direct_store")}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<i512>", "ref<i512>", "ref<i32>"]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [{"dsbase", "ebx", "ecx", "esbase"}, {"dsbase", "eax"}]

@@ -1,0 +1,25 @@
+//# file: sha2-rounds.hex
+# SHA256RNDS2 consumes W+K in the low two words of the implicit XMM0.
+# Check the rotate counts for both capital sigmas.
+0f 38 cb ca
+
+# VSHA512RNDS2 reads both words of an explicit XMM operand.
+c4 e2 6f cb cb
+
+---
+fn = lift("sha2-rounds.hex", arch="x86")
+fn.roundtrip()
+
+sha256, sha512 = fn.instructions
+for stmt, width, counts in [
+    (sha256, 32, {2, 6, 11, 13, 22, 25}),
+    (sha512, 64, {14, 18, 28, 34, 39, 41}),
+]:
+    rotates = stmt.walk("fshr")
+    assert len(rotates) == 12
+    assert {op.operands[2].owner.literal for op in rotates} == counts
+    for op in rotates:
+        assert op.operands[0] is op.operands[1]
+        assert str(op.results[0].type) == f"vector<1xi{width}>"
+assert sha256.ssa.read("xmm0").is_live_in
+assert sha512.ssa.read("xmm3").is_live_in

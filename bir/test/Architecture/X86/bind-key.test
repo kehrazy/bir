@@ -1,0 +1,30 @@
+//# file: bind-key.hex
+# The two 256-byte buffers must be distinct and aligned. Reserved
+# fields in the request fault before the platform consumes entropy.
+0f 01 c7
+
+---
+fn = lift("bind-key.hex", arch="x86")
+fn.roundtrip()
+assert fn.instructions[0].name == "scf.if"
+(operation,) = fn.walk("x86.bind_key")
+assert [str(v.type) for v in operation.operands] == ["i512", "i256", "i1", "ref<i2048>"]
+assert [str(v.type) for v in operation.results] == ["i64"]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<i64>",
+    "ref<i224>",
+    "ref<i768>",
+    "ref<i512>",
+    "ref<i256>",
+    "ref<i2048>",
+]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [{"cr4", "cs", "rax", "rbx", "rcx", "rflags"}]

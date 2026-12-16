@@ -1,0 +1,41 @@
+//# file: invalidate-pcid.hex
+# Scope and reserved bits are checked before narrowing. A nonzero
+# PCID for an individual address or context requires CR4.PCIDE.
+
+# Legacy mode still uses the entire high qword of the descriptor.
+66 0f 38 82 0b
+
+---
+fn = lift("invalidate-pcid.hex", arch="x86")
+fn.roundtrip()
+assert fn.instructions[0].name == "scf.if"
+(operation,) = fn.walk("x86.invalidate_pcid")
+assert [str(v.type) for v in operation.operands] == ["i2", "i12", "i64"]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<i128>"]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [{"cr4", "cs", "rbx", "rcx"}]
+
+fn = lift("invalidate-pcid.hex", arch="x86", mode="legacy32")
+fn.roundtrip()
+assert fn.instructions[0].name == "scf.if"
+(operation,) = fn.walk("x86.invalidate_pcid")
+assert [str(v.type) for v in operation.operands] == ["i2", "i12", "i64"]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<i128>"]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [{"cr4", "cs", "dsbase", "ebx", "ecx"}]

@@ -1,0 +1,40 @@
+//# file: flag-transfer.hex
+# The new carry comes from bit zero of the result, independently of
+# the ordinary arithmetic flags of the logical operation.
+f8
+72 02
+
+f9
+73 02
+
+f5
+72 02
+
+# LAHF sets the reserved bit in AH. SAHF preserves reserved bits in RFLAGS.
+9f
+9e
+74 02
+
+---
+fn = lift("flag-transfer.hex", arch="x86")
+snapshot(fn.roundtrip())
+clear, jc, set_cf, jnc, complement, changed, lahf, sahf, jz = fn.instructions
+for stmt, branch, kind, mask in [
+    (clear, jc, "and", -2),
+    (set_cf, jnc, "or", 1),
+    (complement, changed, "xor", 1),
+]:
+    dst, result = stmt.operands
+    assert dst.name == "rflags"
+    assert result.owner.name == kind
+    assert result.owner.operands[1].owner.literal == mask
+    assert result.owner.written_flags == {"#x86.cf"}
+    (carry,) = branch.walk("trunc")
+    assert carry.operands[0] is result
+    assert str(carry.results[0].type) == "i1"
+
+status = {"#x86." + flag for flag in ("cf", "pf", "af", "zf", "sf")}
+assert lahf.walk("and")[0].read_flags == status
+assert lahf.operands[1].owner.operands[1].owner.literal == 2
+assert sahf.operands[1].owner.written_flags == status
+assert jz.walk("lshr")[0].operands[0] is sahf.operands[1]

@@ -1,0 +1,52 @@
+//# file: packed-min-max.hex
+# Encodings from Binary Ninja's X86 instruction class manifest.
+
+# MIN compares lanes with the signedness of the instruction.
+66 0f 38 38 00  # PMINSB
+66 0f 38 39 00  # PMINSD
+0f ea 00  # PMINSW
+0f da 00  # PMINUB
+66 0f 38 3b 00  # PMINUD
+66 0f 38 3a 00  # PMINUW
+c4 e2 79 38 00  # VPMINSB
+c4 e2 79 39 00  # VPMINSD
+62 f2 fd 49 39 c0  # VPMINSQ
+c5 f9 ea 00  # VPMINSW
+c5 f9 da 00  # VPMINUB
+c4 e2 79 3b 00  # VPMINUD
+62 f2 fd 49 3b c0  # VPMINUQ
+c4 e2 79 3a 00  # VPMINUW
+
+# MAX compares lanes with the signedness of the instruction.
+66 0f 38 3c 00  # PMAXSB
+66 0f 38 3d 00  # PMAXSD
+0f ee 00  # PMAXSW
+0f de 00  # PMAXUB
+66 0f 38 3f 00  # PMAXUD
+66 0f 38 3e 00  # PMAXUW
+c4 e2 79 3c 00  # VPMAXSB
+c4 e2 79 3d 00  # VPMAXSD
+62 f2 fd 49 3d c0  # VPMAXSQ
+c5 f9 ee 00  # VPMAXSW
+c5 f9 de 00  # VPMAXUB
+c4 e2 79 3f 00  # VPMAXUD
+62 f2 fd 49 3f c0  # VPMAXUQ
+c4 e2 79 3e 00  # VPMAXUW
+
+---
+fn = lift("packed-min-max.hex", arch="x86")
+fn.roundtrip()
+
+assert len(fn.instructions) == 28
+for name, stmt in zip(fn.mnemonics, fn.instructions, strict=True):
+    # A masked form also selects between the result and the old destination.
+    (select,) = (op for op in stmt.walk("select")
+                 if op.operands[0].owner.name in ("slt", "ult"))
+    predicate, when_true, when_false = select.operands
+    compare = predicate.owner
+    assert compare.name == ("slt" if name[-2] == "S" else "ult")
+    lhs, rhs = compare.operands
+    assert (when_true, when_false) == ((lhs, rhs) if "MIN" in name else (rhs, lhs))
+    assert lhs.type is rhs.type is select.results[0].type
+    bits = {"B": 8, "W": 16, "D": 32, "Q": 64}[name[-1]]
+    assert str(lhs.type).endswith(f"xi{bits}>")

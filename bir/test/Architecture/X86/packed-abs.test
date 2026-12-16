@@ -1,0 +1,30 @@
+//# file: packed-abs.hex
+# Legacy PABSD processes all dwords, including the upper half of MM0.
+0f 38 1e 00
+
+66 0f 38 1e c1
+
+---
+fn = lift("packed-abs.hex", arch="x86")
+assert [statement.operands[0].name for statement in fn.instructions] == ["mm0", "xmm0"]
+kinds = ("select", "sub")
+assert len(fn.instructions) == 2
+assert all(len(statement.walk(*kinds)) == 2 for statement in fn.instructions)
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("select", "vector<2xi32>"),
+    ("sub", "vector<2xi32>"),
+    ("select", "vector<4xi32>"),
+    ("sub", "vector<4xi32>"),
+]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<vector<2xi32>>"]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [{"rax"}, {"xmm1"}]

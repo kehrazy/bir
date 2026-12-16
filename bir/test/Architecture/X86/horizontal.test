@@ -1,0 +1,113 @@
+//# file: horizontal.hex
+# Encodings from Binary Ninja's X86 instruction class manifest.
+
+# Widen before reducing adjacent groups of signed or unsigned elements.
+8f e9 78 c2 00  # VPHADDBD
+8f e9 78 c3 00  # VPHADDBQ
+8f e9 78 c1 00  # VPHADDBW
+8f e9 78 cb 00  # VPHADDDQ
+8f e9 78 d2 00  # VPHADDUBD
+8f e9 78 d3 00  # VPHADDUBQ
+8f e9 78 d1 00  # VPHADDUBW
+8f e9 78 db 00  # VPHADDUDQ
+8f e9 78 d6 00  # VPHADDUWD
+8f e9 78 d7 00  # VPHADDUWQ
+8f e9 78 c6 00  # VPHADDWD
+8f e9 78 c7 00  # VPHADDWQ
+8f e9 78 e1 00  # VPHSUBBW
+8f e9 78 e3 00  # VPHSUBDQ
+8f e9 78 e2 00  # VPHSUBWD
+
+# Combine even and odd lanes within each input.
+0f 38 02 00  # PHADDD
+0f 38 03 00  # PHADDSW
+0f 38 01 00  # PHADDW
+0f 38 06 00  # PHSUBD
+0f 38 07 00  # PHSUBSW
+0f 38 05 00  # PHSUBW
+c4 e2 79 02 00  # VPHADDD
+c4 e2 79 03 00  # VPHADDSW
+c4 e2 79 01 00  # VPHADDW
+c4 e2 79 06 00  # VPHSUBD
+c4 e2 79 07 00  # VPHSUBSW
+c4 e2 79 05 00  # VPHSUBW
+
+# Floating-point reductions use the current MXCSR rounding mode.
+66 0f 7c 00  # HADDPD
+f2 0f 7c 00  # HADDPS
+66 0f 7d 00  # HSUBPD
+f2 0f 7d 00  # HSUBPS
+c5 f9 7c 00  # VHADDPD
+c5 fb 7c 00  # VHADDPS
+c5 f9 7d 00  # VHSUBPD
+c5 fb 7d 00  # VHSUBPS
+
+---
+fn = lift("horizontal.hex", arch="x86")
+fn.roundtrip()
+kinds = ("sub", "add", "vector.shuffle")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    6,
+    9,
+    3,
+    3,
+    6,
+    9,
+    3,
+    3,
+    3,
+    6,
+    3,
+    6,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+]
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "add": 30,
+    "vector.shuffle": 86,
+    "sub": 13,
+}
+assert {str(op.results[0].type) for op in operations} == {
+    "vector<2xf64>",
+    "vector<2xi32>",
+    "vector<2xi64>",
+    "vector<4xf32>",
+    "vector<4xi16>",
+    "vector<4xi32>",
+    "vector<4xi64>",
+    "vector<8xi16>",
+    "vector<8xi32>",
+    "vector<8xi64>",
+}
+places = {str(n.results[0].type) for n in fn.walk("deref")}
+assert places == {
+    "ref<vector<16xi8>>",
+    "ref<vector<2xf64>>",
+    "ref<vector<2xi32>>",
+    "ref<vector<4xf32>>",
+    "ref<vector<4xi16>>",
+    "ref<vector<4xi32>>",
+    "ref<vector<8xi16>>",
+}

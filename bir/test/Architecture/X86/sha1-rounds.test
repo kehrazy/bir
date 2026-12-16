@@ -1,0 +1,46 @@
+//# file: sha1-rounds.hex
+# Each group rotates A by 5 and B by 30. The first message word
+# already includes E. Check the choice, parity and majority groups.
+0f 3a cc c1 00
+0f 3a cc ca 01
+0f 3a cc d3 02
+
+# Only the low two bits select the group.
+0f 3a cc d8 ff
+
+---
+fn = lift("sha1-rounds.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "xmm0",
+    "xmm1",
+    "xmm2",
+    "xmm3",
+]
+kinds = ("fshl", "add")
+assert len(fn.instructions) == 4
+assert all(len(statement.walk(*kinds)) == 23 for statement in fn.instructions)
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "fshl": 32,
+    "add": 60,
+}
+assert {str(op.results[0].type) for op in operations} == {"vector<1xi32>"}
+for op in operations:
+    assert all(v.type is op.results[0].type for v in op.operands)
+constants = {op.literal for op in fn.walk("constant")}
+assert constants == {-0x70E44324, -0x359D3E2A, 0, 0x5A827999, 0x6ED9EBA1, 30, 5}
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("vector.shuffle", "mask", "array<i64: 0, 1, 2, 3>"),
+    ("vector.shuffle", "mask", "array<i64: 0, 1>"),
+    ("vector.shuffle", "mask", "array<i64: 3>"),
+    ("vector.shuffle", "mask", "array<i64: 0>"),
+    ("vector.shuffle", "mask", "array<i64: 2>"),
+    ("vector.shuffle", "mask", "array<i64: 1>"),
+}

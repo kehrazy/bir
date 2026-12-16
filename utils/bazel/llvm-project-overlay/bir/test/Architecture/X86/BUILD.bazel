@@ -10,14 +10,26 @@ licenses(["notice"])
 
 [
     lit_test(
-        name = "%s.test" % src,
+        name = src.removesuffix(".test"),
+        size = "small",
+        srcs = [src],
+        data = ["//bir/test:python_data"] + glob(
+            [src.removesuffix(".test") + ".il"],
+            allow_empty = True,
+        ),
+    )
+    for src in glob(["*.test"])
+]
+
+[
+    lit_test(
+        name = src.removesuffix(".hex"),
         size = "small",
         srcs = [src],
         data = [
             "//bir:bir-lift",
-            "//bir:bir-opt",
             "//bir/test:lit_data",
-        ],
+        ] + (["//bir:bir-opt"] if src in ["feature-parameters.hex", "show-inst.hex"] else []),
     )
     for src in glob(["*.hex"])
 ]

@@ -1,0 +1,63 @@
+//# file: xsave.hex
+# XSAVE updates only requested header bits, even for an initial component.
+0f ae 20
+
+48 0f ae 20
+
+# XSAVEOPT can skip both initial and unmodified components.
+0f ae 30
+48 0f ae 30
+
+# XSAVEC packs the requested layout, including omitted components.
+0f c7 20
+48 0f c7 20
+
+# XSAVES is privileged and includes IA32_XSS in the enabled mask.
+0f c7 28
+48 0f c7 28
+
+---
+fn = lift("xsave.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 8
+assert all(statement.name == "scf.if" for statement in fn.instructions)
+kinds = ("x86.save_components", "x86.msr")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    2,
+    2,
+]
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "x86.save_components": 8,
+    "x86.msr": 2,
+}
+assert [(len(op.operands), len(op.results)) for op in operations] == [
+    (3, 0),
+    (3, 0),
+    (3, 0),
+    (3, 0),
+    (3, 0),
+    (3, 0),
+    (3, 0),
+    (1, 1),
+    (3, 0),
+    (1, 1),
+]
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("x86.save_components", "widePointers", "unit"),
+    ("x86.save_components", "modified", "unit"),
+}
+places = {str(n.results[0].type) for n in fn.walk("deref")}
+assert places == {"ref<i32>", "ref<i64>", "ref<i8>"}

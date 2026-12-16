@@ -1,0 +1,41 @@
+//# file: conditional-traps.hex
+# BOUND compares against both signed endpoints, low address first.
+66 62 08
+62 53 04
+
+# INTO consults incoming OF until the addition supplies a new one.
+ce
+01 c8 ce
+
+---
+fn = lift("conditional-traps.hex", arch="x86", mode="legacy32")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "scf.if",
+    "scf.if",
+    "scf.if",
+    "store",
+    "scf.if",
+]
+assert [len(statement.walk("trap")) for statement in fn.instructions] == [1, 1, 1, 0, 1]
+operations = fn.walk("trap")
+assert len(operations) == 4
+for op in operations:
+    assert [str(v.type) for v in op.operands] == ["i8"]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<i32>", "ref<i64>"]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"cx", "dsbase", "eax"},
+    {"dsbase", "ebx", "edx"},
+    {"rflags"},
+    {"eax", "ecx"},
+    {"eax", "ecx"},
+]

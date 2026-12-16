@@ -1,0 +1,91 @@
+//# file: compact.hex
+# VCOMPRESSPS and VEXPANDPD advance memory only for active lanes.
+62 f2 7d 49 8a 10
+
+62 f2 fd 49 88 08
+
+# VPCOMPRESSB merges the high lanes from the old destination. VPEXPANDW
+# with zeroing takes a zero pass-through vector.
+62 f2 7d 09 63 d3
+62 f2 fd 8a 62 e5
+
+# Without a mask, all lanes transfer in order.
+62 f2 7d 48 8b 18
+62 f2 fd 48 89 da
+
+# The remaining packed element widths use the same memory semantics.
+62 f2 fd 49 8a 00
+62 f2 fd 09 63 00
+62 f2 fd 49 8b 00
+62 f2 7d 49 88 00
+62 f2 7d 09 62 00
+62 f2 7d 49 89 00
+
+---
+fn = lift("compact.hex", arch="x86")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "vector.compressstore",
+    "store",
+    "store",
+    "store",
+    "store",
+    "store",
+    "vector.compressstore",
+    "vector.compressstore",
+    "vector.compressstore",
+    "store",
+    "store",
+    "store",
+]
+kinds = (
+    "vector.compress",
+    "vector.compressstore",
+    "vector.expand",
+    "vector.expandload",
+)
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    1,
+    1,
+    1,
+    1,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+]
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "vector.compressstore": 4,
+    "vector.expandload": 4,
+    "vector.compress": 1,
+    "vector.expand": 1,
+}
+assert [(len(op.operands), len(op.results)) for op in operations] == [
+    (3, 0),
+    (3, 1),
+    (3, 1),
+    (3, 1),
+    (3, 0),
+    (3, 0),
+    (3, 0),
+    (3, 1),
+    (3, 1),
+    (3, 1),
+]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<vector<16xi32>>",
+    "ref<vector<8xi64>>",
+    "ref<vector<16xi32>>",
+    "ref<vector<8xi64>>",
+    "ref<vector<8xi16>>",
+    "ref<vector<8xi64>>",
+    "ref<vector<16xi32>>",
+    "ref<vector<16xi8>>",
+    "ref<vector<16xi32>>",
+]

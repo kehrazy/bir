@@ -1,0 +1,110 @@
+//# file: conditional-compare.hex
+# A false CCMP still reads the memory operand. DFV sets OF, SF, ZF and
+# CF here. PF mirrors CF, AF clears and all other bits keep their values.
+39 c8
+62 f4 fc 04 39 08
+74 00
+
+# Only the true arm leaves AF undefined. DFV.CF also sets PF.
+62 f4 0c 05 85 c1
+
+# PF and !PF encodings instead mean always and never.
+62 f4 04 0a 38 c1
+62 f4 04 0a 84 c1
+62 d4 44 0b 80 7c 80 7b 7b
+62 f4 04 0b 84 c1
+
+# Compare and test share the same source-condition encoding.
+62 f4 04 00 38 c1  # CCMPO
+62 f4 04 00 84 c1  # CTESTO
+
+62 f4 04 01 38 c1  # CCMPNO
+62 f4 04 01 84 c1  # CTESTNO
+
+62 f4 04 02 38 c1  # CCMPB
+62 f4 04 02 84 c1  # CTESTB
+
+62 f4 04 03 38 c1  # CCMPNB
+62 f4 04 03 84 c1  # CTESTNB
+
+62 f4 04 04 38 c1  # CCMPZ
+62 f4 04 04 84 c1  # CTESTZ
+
+62 f4 04 05 38 c1  # CCMPNZ
+62 f4 04 05 84 c1  # CTESTNZ
+
+62 f4 04 06 38 c1  # CCMPBE
+62 f4 04 06 84 c1  # CTESTBE
+
+62 f4 04 07 38 c1  # CCMPNBE
+62 f4 04 07 84 c1  # CTESTNBE
+
+62 f4 04 08 38 c1  # CCMPS
+62 f4 04 08 84 c1  # CTESTS
+
+62 f4 04 09 38 c1  # CCMPNS
+62 f4 04 09 84 c1  # CTESTNS
+
+62 f4 04 0c 38 c1  # CCMPL
+62 f4 04 0c 84 c1  # CTESTL
+
+62 f4 04 0d 38 c1  # CCMPNL
+62 f4 04 0d 84 c1  # CTESTNL
+
+62 f4 04 0e 38 c1  # CCMPLE
+62 f4 04 0e 84 c1  # CTESTLE
+
+62 f4 04 0f 38 c1  # CCMPNLE
+62 f4 04 0f 84 c1  # CTESTNLE
+
+---
+fn = lift("conditional-compare.hex", arch="x86")
+fn.roundtrip()
+kinds = ("scf.if", "sub", "and", "scf.execute_region")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    1,
+    3,
+    1,
+    3,
+    1,
+    1,
+    2,
+    2,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+]
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "sub": 17,
+    "scf.if": 31,
+    "and": 48,
+    "scf.execute_region": 2,
+}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<i64>", "ref<i8>"]

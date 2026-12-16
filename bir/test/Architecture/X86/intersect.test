@@ -1,0 +1,38 @@
+//# file: intersect.hex
+# Encoding k1 selects the k0/k1 pair. The even mask records nonempty
+# rows, and the odd mask is the union of columns with a match.
+62 f2 7f 08 68 c9
+
+62 f2 ff 48 68 20
+
+62 f2 7f 38 68 38
+
+---
+fn = lift("intersect.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 3
+assert all(statement.name == "parallel_store" for statement in fn.instructions)
+operations = fn.walk("eq")
+assert [str(op.results[0].type) for op in operations] == [
+    "vector<4x4xi1>",
+    "vector<8x8xi1>",
+    "vector<8x8xi1>",
+]
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {("vector.reduction", "kind", "#vector.kind<or>")}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<vector<8xi64>>", "ref<i32>"]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [{"xmm0", "xmm1"}, {"rax", "zmm0"}, {"rax", "ymm0"}]

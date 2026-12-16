@@ -1,0 +1,60 @@
+//# file: getsec.hex
+# Gate GETSEC on SMXE and dispatch once on the incoming EAX.
+
+# PARAMETERS is available at every privilege level.
+0f 37
+
+---
+fn = lift("getsec.hex", arch="x86")
+fn.roundtrip()
+assert fn.instructions[0].name == "scf.if"
+kinds = (
+    "x86.smx_capabilities",
+    "x86.enter_ac",
+    "x86.exit_ac",
+    "x86.measured_launch",
+    "x86.measured_exit",
+    "x86.smx_parameters",
+    "x86.unmask_smi",
+    "x86.wake_processors",
+)
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "x86.smx_capabilities": 8,
+    "x86.enter_ac": 1,
+    "x86.exit_ac": 1,
+    "x86.measured_launch": 1,
+    "x86.measured_exit": 1,
+    "x86.smx_parameters": 1,
+    "x86.unmask_smi": 1,
+    "x86.wake_processors": 1,
+}
+assert [(len(op.operands), len(op.results)) for op in operations] == [
+    (1, 1),
+    (1, 1),
+    (3, 0),
+    (1, 1),
+    (0, 0),
+    (1, 1),
+    (3, 0),
+    (1, 1),
+    (0, 0),
+    (1, 1),
+    (1, 3),
+    (1, 1),
+    (0, 0),
+    (1, 1),
+    (0, 0),
+]
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("scf.index_switch", "cases", "array<i64: 0, 2, 3, 4, 5, 6, 7, 8>"),
+    ("deref", "x86.access", "#x86.physical"),
+}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<i8>", "ref<i8>"]

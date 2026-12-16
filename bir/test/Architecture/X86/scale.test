@@ -1,0 +1,47 @@
+//# file: scale.hex
+# Floor the exponent toward negative infinity. Only the final scaling
+# uses the rounding mode from MXCSR.
+62 f2 75 48 2c c2
+
+62 f2 fd 49 2c c0
+62 f6 7d 09 2c c0
+
+# BF16 has fixed denormal and exception behavior.
+62 86 44 20 2c f0
+
+62 f2 75 09 2d c2
+62 f2 fd 09 2d c0
+62 f6 7d 09 2d c0
+
+---
+fn = lift("scale.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "zmm0",
+    "zmm0",
+    "xmm0",
+    "ymm22",
+    "xmm0",
+    "xmm0",
+    "xmm0",
+]
+kinds = ("ldexp", "fptosi_sat")
+assert len(fn.instructions) == 7
+assert all(len(statement.walk(*kinds)) == 2 for statement in fn.instructions)
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("ldexp", "vector<16xf32>"),
+    ("fptosi_sat", "vector<16xi32>"),
+    ("ldexp", "vector<8xf64>"),
+    ("fptosi_sat", "vector<8xi64>"),
+    ("ldexp", "vector<8xf16>"),
+    ("fptosi_sat", "vector<8xi16>"),
+    ("ldexp", "vector<16xbf16>"),
+    ("fptosi_sat", "vector<16xi16>"),
+    ("ldexp", "vector<1xf32>"),
+    ("fptosi_sat", "vector<1xi32>"),
+    ("ldexp", "vector<1xf64>"),
+    ("fptosi_sat", "vector<1xi64>"),
+    ("ldexp", "vector<1xf16>"),
+    ("fptosi_sat", "vector<1xi16>"),
+]

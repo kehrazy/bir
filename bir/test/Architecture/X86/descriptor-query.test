@@ -1,0 +1,31 @@
+//# file: descriptor-query.hex
+# VERR permits data and readable code. VERW requires writable data.
+0f 00 e0
+74 00
+0f 00 28
+
+# LAR reads just the low word of the source register. Its accepted
+# system types include call gates. LSL excludes gates.
+48 0f 02 d3
+
+# Convert a page limit to the last byte in that page before narrowing.
+66 0f 03 08
+
+---
+fn = lift("descriptor-query.hex", arch="x86")
+fn.roundtrip()
+read, branch, write, rights, limit = fn.instructions
+assert read.walk("x86.query_descriptor") == branch.walk("x86.query_descriptor")
+assert len(fn.walk("x86.query_descriptor")) == 4
+for stmt in (read, write, rights, limit):
+    (query,) = stmt.walk("x86.query_descriptor")
+    selector, privilege = query.operands
+    assert str(selector.type) == "i16"
+    assert str(privilege.type) == "i2"
+    assert privilege.owner.operands[0].owner.operands[0].name == "cs"
+    assert "ia32e" in query.attributes
+    assert [str(v.type) for v in query.results] == ["i64", "i1"]
+
+assert [str(op.results[0].type) for op in fn.walk("deref")] == ["ref<i16>"] * 2
+assert rights.walk("parallel_store")[0].operands[0].name == "rdx"
+assert limit.walk("parallel_store")[0].operands[0].name == "cx"

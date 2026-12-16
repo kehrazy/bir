@@ -1,0 +1,11 @@
+bsr0 = bitcast(127 : vector<128xi8>) : i1024
+bsr0 = zext(load(zmm1)) : i1024 << 512 | zext(load(zmm2)) : i1024
+bsr0 = zext(load(zmm1)) : i1024 << 512 | zext(load([load(rax)] : i512)) : i1024
+bsr0 = zext(load(zmm1)) : i1024 << 512 | zext(trunc(load(bsr0)) : i512) : i1024
+bsr0 = zext(load([load(rbx)] : i512)) : i1024 << 512 | zext(trunc(load(bsr0)) : i512) : i1024
+zmm1 = trunc(load(bsr0) u>> 512) : i512
+[load(rcx)] : i512 = trunc(load(bsr0) u>> 512) : i512
+bsr0 = zext(trunc(load(bsr0) u>> 512) : i512) : i1024 << 512 | zext(load(zmm2)) : i1024
+bsr0 = zext(trunc(load(bsr0) u>> 512) : i512) : i1024 << 512 | zext(load([load(rdx)] : i512)) : i1024
+zmm3 = trunc(load(bsr0)) : i512
+[load(rsi)] : i512 = trunc(load(bsr0)) : i512

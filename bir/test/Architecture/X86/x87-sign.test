@@ -1,0 +1,18 @@
+//# file: x87-sign.hex
+# Change only bit 79, preserving the tag and any NaN payload.
+d9 e0
+d9 e1
+
+---
+fn = lift("x87-sign.hex", arch="x86")
+snapshot(fn.roundtrip())
+
+change, absolute = fn.instructions
+(neg,) = change.walk("neg")
+assert str(neg.results[0].type) == "f80"
+(mask,) = absolute.walk("and")
+assert str(mask.results[0].type) == "i80"
+assert mask.operands[1].owner.literal == (1 << 79) - 1
+for op in (change, absolute):
+    assert op.operands[0].name == "st0"
+    assert op.operands[1].name == "fc1" and op.operands[-1].owner.literal == 0

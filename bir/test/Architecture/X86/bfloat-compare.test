@@ -1,0 +1,47 @@
+//# file: bfloat-compare.hex
+# A zero exponent selects the original sign with a cleared significand.
+# VCOMISBF16 sets ordinary COMI flags and suppresses exceptions.
+62 a5 7d 08 2f f7
+0f 90 c0
+
+# Predicate 1 compares sixteen lanes and packs their results into k5.
+62 93 47 20 c2 e8 01
+
+# MIN and MAX reverse the comparison, keeping the second operand on a tie.
+62 85 45 20 5d f0
+62 85 45 20 5f f0
+
+---
+fn = lift("bfloat-compare.hex", arch="x86")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "lt",
+    "store",
+    "store",
+    "store",
+    "store",
+]
+kinds = ("lt", "eq")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [3, 0, 3, 3, 3]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("lt", "i1"),
+    ("eq", "i1"),
+    ("eq", "i1"),
+    ("lt", "vector<16xi1>"),
+    ("eq", "vector<16xi1>"),
+    ("eq", "vector<16xi1>"),
+    ("lt", "vector<16xi1>"),
+    ("eq", "vector<16xi1>"),
+    ("eq", "vector<16xi1>"),
+    ("lt", "vector<16xi1>"),
+    ("eq", "vector<16xi1>"),
+    ("eq", "vector<16xi1>"),
+]
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {("lt", "x86.sae", "unit")}

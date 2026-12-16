@@ -1,0 +1,30 @@
+//# file: parallel-bits.hex
+# PEXT packs the selected source bits into low positions.
+c4 e2 72 f5 c2
+
+# PDEP reads a memory mask and zeros the unselected positions.
+c4 e2 e3 f5 30
+
+---
+fn = lift("parallel-bits.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == ["eax", "rsi"]
+kinds = ("vector.compress", "vector.expand")
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("vector.compress", "vector<32xi1>"),
+    ("vector.expand", "vector<64xi1>"),
+]
+for op in operations:
+    assert all(v.type is op.results[0].type for v in op.operands)
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<i64>"]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [{"ecx", "edx"}, {"rax", "rbx"}]

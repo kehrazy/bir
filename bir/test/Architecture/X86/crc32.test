@@ -1,0 +1,81 @@
+//# file: crc32.hex
+# A byte consumes just the low eight bits of the seed. Capture the eight
+# CRC-32C basis columns to check the reflected polynomial and lane order.
+f2 0f 38 f0 00
+66 f2 0f 38 f1 c1
+
+# Dword and qword updates consume the entire seed. A qword destination
+# receives a zero-extended 32-bit result.
+f2 0f 38 f1 ca
+f2 48 0f 38 f1 1f
+
+# APX encodings from llvm/test/MC/X86/apx/crc32-intel.s.
+62 f4 fc 08 f0 d8
+62 f4 7d 08 f1 d8
+62 f4 7c 08 f1 d8
+62 f4 fc 08 f1 d8
+
+---
+fn = lift("crc32.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "eax",
+    "eax",
+    "ecx",
+    "rbx",
+    "rbx",
+    "ebx",
+    "ebx",
+    "rbx",
+]
+assert [statement.operands[1].owner.name for statement in fn.instructions] == [
+    "xor",
+    "xor",
+    "vector.reduction",
+    "zext",
+    "zext",
+    "xor",
+    "vector.reduction",
+    "zext",
+]
+kinds = ("vector.reduction", "xor")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    3,
+    3,
+    2,
+    2,
+    3,
+    3,
+    2,
+    2,
+]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("xor", "i32"),
+    ("vector.reduction", "i32"),
+    ("xor", "i8"),
+    ("xor", "i32"),
+    ("vector.reduction", "i32"),
+    ("xor", "i16"),
+    ("vector.reduction", "i32"),
+    ("xor", "i32"),
+    ("vector.reduction", "i32"),
+    ("xor", "i64"),
+    ("xor", "i32"),
+    ("vector.reduction", "i32"),
+    ("xor", "i8"),
+    ("xor", "i32"),
+    ("vector.reduction", "i32"),
+    ("xor", "i16"),
+    ("vector.reduction", "i32"),
+    ("xor", "i32"),
+    ("vector.reduction", "i32"),
+    ("xor", "i64"),
+]
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {("vector.reduction", "kind", "#vector.kind<xor>")}

@@ -1,0 +1,58 @@
+//# file: four-fma.hex
+# Register 5 selects the aligned group 4..7. The innermost FMA uses
+# the first register and the first word of the tuple.
+62 f2 57 48 9a 00
+
+# Scalar masking tests only bit zero, then fetches all four elements.
+62 f2 57 09 9b 00
+
+# Negate each product before accumulating. Zero inactive destination lanes.
+62 f2 57 c9 aa 00
+
+62 f2 57 08 ab 00
+
+---
+fn = lift("four-fma.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "zmm0",
+    "xmm0",
+    "zmm0",
+    "xmm0",
+]
+kinds = ("fma", "neg")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [4, 4, 8, 8]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("fma", "vector<16xf32>"),
+    ("fma", "vector<16xf32>"),
+    ("fma", "vector<16xf32>"),
+    ("fma", "vector<16xf32>"),
+    ("fma", "vector<1xf32>"),
+    ("fma", "vector<1xf32>"),
+    ("fma", "vector<1xf32>"),
+    ("fma", "vector<1xf32>"),
+    ("fma", "vector<16xf32>"),
+    ("neg", "vector<16xf32>"),
+    ("fma", "vector<16xf32>"),
+    ("neg", "vector<16xf32>"),
+    ("fma", "vector<16xf32>"),
+    ("neg", "vector<16xf32>"),
+    ("fma", "vector<16xf32>"),
+    ("neg", "vector<16xf32>"),
+    ("fma", "vector<1xf32>"),
+    ("neg", "vector<1xf32>"),
+    ("fma", "vector<1xf32>"),
+    ("neg", "vector<1xf32>"),
+    ("fma", "vector<1xf32>"),
+    ("neg", "vector<1xf32>"),
+    ("fma", "vector<1xf32>"),
+    ("neg", "vector<1xf32>"),
+]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<vector<4xf32>>",
+    "ref<vector<4xf32>>",
+    "ref<vector<4xf32>>",
+    "ref<vector<4xf32>>",
+]

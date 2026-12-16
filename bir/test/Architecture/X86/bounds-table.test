@@ -1,0 +1,67 @@
+//# file: bounds-table.hex
+# The scaled index carries the pointer tag. Only the base and
+# displacement take part in the two-level lookup.
+0f 1a 44 c8 08
+
+# A missing index records a null pointer alongside the bounds.
+0f 1b 10
+
+---
+fn = lift("bounds-table.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 2
+assert all(statement.name == "scf.if" for statement in fn.instructions)
+operations = fn.walk("x86.msr")
+assert len(operations) == 2
+for op in operations:
+    assert [str(v.type) for v in op.operands] == ["i32"]
+assert all([str(v.type) for v in op.results] == ["ref<i64>"] for op in operations)
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<i64>",
+    "ref<i64>",
+    "ref<i128>",
+    "ref<i64>",
+    "ref<i64>",
+    "ref<i128>",
+]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [{"bndcfgu", "cs", "rax", "rcx"}, {"bnd2", "bndcfgu", "cs", "rax"}]
+
+fn = lift("bounds-table.hex", arch="x86", mode="legacy32")
+fn.roundtrip()
+assert len(fn.instructions) == 2
+assert all(statement.name == "scf.if" for statement in fn.instructions)
+operations = fn.walk("x86.msr")
+assert len(operations) == 2
+for op in operations:
+    assert [str(v.type) for v in op.operands] == ["i32"]
+assert all([str(v.type) for v in op.results] == ["ref<i64>"] for op in operations)
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<i32>",
+    "ref<i32>",
+    "ref<i64>",
+    "ref<i32>",
+    "ref<i32>",
+    "ref<i64>",
+]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"bndcfgu", "cs", "dsbase", "eax", "ecx"},
+    {"bnd2", "bndcfgu", "cs", "dsbase", "eax"},
+]

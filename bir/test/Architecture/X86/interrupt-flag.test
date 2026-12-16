@@ -1,0 +1,21 @@
+//# file: interrupt-flag.hex
+# CLI may change VIF at CPL 3 when CR4.PVI is set.
+fa
+
+# A pending virtual interrupt prevents STI from setting VIF. Only the
+# architectural IF transition can create an interrupt shadow.
+fb
+
+---
+for mode in ("real16", "long64"):
+    fn = lift("interrupt-flag.hex", arch="x86", mode=mode)
+    fn.roundtrip()
+    for stmt in fn.instructions:
+        updates = [op for op in stmt.walk() if op.written_flags]
+        (ordinary,) = [op for op in updates if "#x86.if" in op.written_flags]
+        if mode == "real16":
+            assert not ordinary.read_flags and not stmt.walk("trap")
+        else:
+            assert "#x86.iopl" in ordinary.read_flags
+            assert any("#x86.vif" in op.written_flags for op in updates)
+            assert any(op.operands[0].owner.literal == 13 for op in stmt.walk("trap"))

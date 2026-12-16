@@ -1,0 +1,35 @@
+//# file: exchange-add.hex
+# XADD puts the old destination into the source. The sum provides CF.
+0f c1 ca
+72 00
+
+# When the operands coincide, the sum is the last write.
+0f c0 c0
+
+# LOCK covers the whole exchange. A later branch uses the sum for ZF.
+f0 48 0f c1 08
+74 00
+
+# Updating AL must leave the address based on the incoming RAX.
+f0 0f c0 00
+
+---
+fn = lift("exchange-add.hex", arch="x86")
+fn.roundtrip()
+exchange, carry, alias, locked, zero, byte = fn.instructions
+for stmt in (exchange, alias, locked, byte):
+    assert stmt.name == "parallel_store"
+    source, dest, old, updated = stmt.operands
+    assert old.owner.operands[0] is dest
+    assert updated.owner.name == "add"
+    assert updated.owner.operands[0] is old
+    assert updated.owner.operands[1].owner.operands[0] is source
+    assert ("x86.ordering" in stmt.attributes) == (stmt in (locked, byte))
+
+assert alias.operands[0] is alias.operands[1]
+assert carry.walk("add") == [exchange.operands[3].owner]
+assert zero.walk("add") == [locked.operands[3].owner]
+for stmt, width in [(locked, 64), (byte, 8)]:
+    assert stmt.attributes["x86.ordering"] == "#x86.locked"
+    assert str(stmt.operands[1].type) == f"ref<i{width}>"
+    assert stmt.operands[1].owner.operands[0].owner.operands[0].name == "rax"

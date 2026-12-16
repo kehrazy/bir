@@ -1,0 +1,53 @@
+//# file: x87-remainder.hex
+# FPREM handles nonzero finite operands by their exponent difference.
+
+# Incomplete reduction scales the divisor, sets C2 and clears C0:C1:C3.
+d9 f8
+
+# FPREM1 compares the distances to the two multiples. At a tie, the
+# low quotient bit determines whether to increment.
+d9 f5
+
+---
+fn = lift("x87-remainder.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 2
+assert all(statement.name == "scf.if" for statement in fn.instructions)
+kinds = ("fma", "frexp", "div")
+assert len(fn.instructions) == 2
+assert all(len(statement.walk(*kinds)) == 6 for statement in fn.instructions)
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "frexp": 4,
+    "fma": 4,
+    "div": 4,
+}
+assert [(len(op.operands), len(op.results)) for op in operations] == [
+    (1, 2),
+    (1, 2),
+    (3, 1),
+    (3, 1),
+    (3, 1),
+    (3, 1),
+    (1, 2),
+    (1, 2),
+    (3, 1),
+    (3, 1),
+    (3, 1),
+    (3, 1),
+]
+constants = {op.literal for op in fn.walk("constant")}
+assert constants == {
+    -1,
+    -2,
+    -32,
+    -0x80000000000000000000,
+    0,
+    "0.0 : f80",
+    "0xFFFFC000000000000000 : f80",
+    1,
+    2,
+    32,
+    0x7FFFFFFFFFFFFFFFFFFF,
+    64,
+}

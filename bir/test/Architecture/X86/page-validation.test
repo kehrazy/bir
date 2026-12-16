@@ -1,0 +1,18 @@
+//# file: page-validation.hex
+# PVALIDATE takes the low bit of each control input. The carry
+# result reports whether validation was already in the requested state.
+f2 0f 01 ff
+72 01
+
+---
+for mode, address in [("long64", "rax"), ("legacy32", "eax")]:
+    fn = lift("page-validation.hex", arch="x86", mode=mode)
+    fn.roundtrip()
+    store, branch = fn.instructions
+    (validate,) = fn.walk("x86.validate_page")
+    assert [str(v.type) for v in validate.operands] == ["i64", "i1", "i1"]
+    assert {op.operands[0].name for op in validate.walk("load")} == {address, "ecx", "edx"}
+    result, status = validate.results
+    assert store.operands[1] is result
+    assert str(result.type) == "i32" and str(status.type) == "i64"
+    assert any(status in op.operands for op in branch.walk())

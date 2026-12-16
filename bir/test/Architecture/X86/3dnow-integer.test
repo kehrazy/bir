@@ -1,0 +1,38 @@
+//# file: 3dnow-integer.hex
+# PAVGUSB mm0, mm1
+0f 0f c1 bf
+
+# PMULHRW mm0, [rax] rounds the high half, one bit above PMULHRSW.
+0f 0f 00 b7
+
+# PSWAPD mm2, mm3
+0f 0f d3 bb
+
+---
+fn = lift("3dnow-integer.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "mm0",
+    "mm0",
+    "mm2",
+]
+kinds = ("mul", "vector.shuffle", "lshr")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [1, 2, 1]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("lshr", "vector<8xi8>"),
+    ("lshr", "vector<4xi32>"),
+    ("mul", "vector<4xi32>"),
+    ("vector.shuffle", "vector<2xi32>"),
+]
+for op in operations:
+    assert all(v.type is op.results[0].type for v in op.operands)
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {("vector.shuffle", "mask", "array<i64: 1, 0>")}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<vector<4xi16>>"]

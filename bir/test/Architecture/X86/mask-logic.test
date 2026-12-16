@@ -1,0 +1,124 @@
+//# file: mask-logic.hex
+# Encodings from Binary Ninja's X86 instruction class manifest.
+
+# AND at byte, word, doubleword and quadword widths.
+c5 f5 41 c9  # KANDB
+c5 f4 41 c9  # KANDW
+c4 e1 f5 41 c9  # KANDD
+c4 e1 f4 41 c9  # KANDQ
+
+# ANDN at byte, word, doubleword and quadword widths.
+c5 f5 42 c9  # KANDNB
+c5 f4 42 c9  # KANDNW
+c4 e1 f5 42 c9  # KANDND
+c4 e1 f4 42 c9  # KANDNQ
+
+# OR at byte, word, doubleword and quadword widths.
+c5 f5 45 c9  # KORB
+c5 f4 45 c9  # KORW
+c4 e1 f5 45 c9  # KORD
+c4 e1 f4 45 c9  # KORQ
+
+# XOR at byte, word, doubleword and quadword widths.
+c5 f5 47 c9  # KXORB
+c5 f4 47 c9  # KXORW
+c4 e1 f5 47 c9  # KXORD
+c4 e1 f4 47 c9  # KXORQ
+
+# XNOR at byte, word, doubleword and quadword widths.
+c5 f5 46 c9  # KXNORB
+c5 f4 46 c9  # KXNORW
+c4 e1 f5 46 c9  # KXNORD
+c4 e1 f4 46 c9  # KXNORQ
+
+# NOT at byte, word, doubleword and quadword widths.
+c5 f9 44 c9  # KNOTB
+c5 f8 44 c9  # KNOTW
+c4 e1 f9 44 c9  # KNOTD
+c4 e1 f8 44 c9  # KNOTQ
+
+# Arithmetic wraps at the selected mask width before zero extension.
+c5 f5 4a ca
+c4 e1 f5 4a ca
+c4 e1 f4 4a ca
+
+---
+fn = lift("mask-logic.hex", arch="x86")
+snapshot(fn.roundtrip())
+kinds = ("and", "or", "xor", "add")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    1,
+    1,
+    1,
+    1,
+    2,
+    2,
+    2,
+    2,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    2,
+    2,
+    2,
+    2,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+]
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "and": 8,
+    "xor": 20,
+    "or": 4,
+    "add": 3,
+}
+assert {str(op.results[0].type) for op in operations} == {"i16", "i32", "i64", "i8"}
+for op in operations:
+    assert all(v.type is op.results[0].type for v in op.operands)
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"k1"},
+    {"k1"},
+    {"k1"},
+    {"k1"},
+    {"k1"},
+    {"k1"},
+    {"k1"},
+    {"k1"},
+    {"k1"},
+    {"k1"},
+    {"k1"},
+    {"k1"},
+    {"k1"},
+    {"k1"},
+    {"k1"},
+    {"k1"},
+    {"k1"},
+    {"k1"},
+    {"k1"},
+    {"k1"},
+    {"k1"},
+    {"k1"},
+    {"k1"},
+    {"k1"},
+    {"k1", "k2"},
+    {"k1", "k2"},
+    {"k1", "k2"},
+]

@@ -1,0 +1,31 @@
+//# file: system-return.hex
+# REX.W selects 64-bit user code for both kinds of fast return.
+48 0f 07
+48 0f 35
+
+# FRED returns distinguish supervisor and user frames. RSM instead
+# restores its continuation from the system management save area.
+f2 0f 01 ca
+f3 0f 01 ca
+0f aa
+
+---
+fn = lift("system-return.hex", arch="x86")
+snapshot(fn.roundtrip())
+assert len(fn.instructions) == 5
+assert all(statement.name == "return" for statement in fn.instructions)
+operations = fn.walk("return")
+assert len(operations) == 5
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("return", "x86.linkage", "#x86.sysret<64>"),
+    ("return", "x86.linkage", "#x86.sysexit<64>"),
+    ("return", "x86.linkage", "#x86.erets"),
+    ("return", "x86.linkage", "#x86.eretu"),
+    ("return", "x86.linkage", "#x86.rsm"),
+}

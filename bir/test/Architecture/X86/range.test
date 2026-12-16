@@ -1,0 +1,48 @@
+//# file: range.hex
+# Minimum magnitude. A signaling NaN bypasses sign selection. Equal
+# magnitudes use the signed minimum, then copy the first operand's sign.
+62 f3 75 08 50 c2 02
+
+# Maximum, preserving the selected sign and inactive lanes.
+62 f3 f5 09 50 c2 05
+
+# Scalar forms clear or force the selected sign, then copy the upper lanes.
+62 f3 f5 08 51 c2 0a
+62 f3 75 89 51 c2 0f
+
+---
+fn = lift("range.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 4
+assert all(statement.operands[0].name == "xmm0" for statement in fn.instructions)
+kinds = ("maximumf", "minimumf", "is_fpclass")
+assert len(fn.instructions) == 4
+assert all(len(statement.walk(*kinds)) == 7 for statement in fn.instructions)
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "is_fpclass": 24,
+    "minimumf": 2,
+    "maximumf": 2,
+}
+assert {str(op.results[0].type) for op in operations} == {
+    "vector<1xf32>",
+    "vector<1xf64>",
+    "vector<1xi1>",
+    "vector<2xf64>",
+    "vector<2xi1>",
+    "vector<4xf32>",
+    "vector<4xi1>",
+}
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("is_fpclass", "bit", "1 : i32"),
+    ("is_fpclass", "bit", "3 : i32"),
+    ("is_fpclass", "bit", "144 : i32"),
+    ("vector.shuffle", "mask", "array<i64: 0, 2>"),
+    ("vector.shuffle", "mask", "array<i64: 0, 2, 3, 4>"),
+}

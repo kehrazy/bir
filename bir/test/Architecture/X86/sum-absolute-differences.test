@@ -1,0 +1,58 @@
+//# file: sum-absolute-differences.hex
+# PSADBW sums unsigned byte distances in independent groups of eight.
+# Each sum occupies the low word of an otherwise zero quadword.
+0f f6 ca
+66 0f f6 08
+c5 ed f6 cb
+
+# MPSADBW slides the first source by one byte per window and keeps
+# the second source fixed at bytes 4 through 7.
+66 0f 3a 42 cb 05
+
+# The upper lane uses immediate bits 5:3 for its own pair of offsets.
+c4 e3 6d 42 08 1c
+
+# VDBPSADBW reverses the second input's dwords with control 0x1b.
+# Two output words share a stationary first input.
+62 f3 6d 09 42 cb 1b
+
+---
+fn = lift("sum-absolute-differences.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "mm1",
+    "xmm1",
+    "ymm1",
+    "xmm1",
+    "ymm1",
+    "xmm1",
+]
+kinds = ("select", "sub", "add")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    6,
+    6,
+    6,
+    5,
+    5,
+    6,
+]
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "add": 15,
+    "select": 7,
+    "sub": 12,
+}
+assert {str(op.results[0].type) for op in operations} == {
+    "vector<16xi16>",
+    "vector<16xi8>",
+    "vector<1xi16>",
+    "vector<2xi16>",
+    "vector<32xi16>",
+    "vector<32xi8>",
+    "vector<4xi16>",
+    "vector<64xi8>",
+    "vector<8xi16>",
+    "vector<8xi8>",
+}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<vector<16xi8>>", "ref<vector<32xi8>>"]

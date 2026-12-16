@@ -1,0 +1,52 @@
+//# file: bit-shuffle.hex
+# VPMULTISHIFTQB xmm30, xmm29, [rcx]{1to2}
+62 62 95 10 83 31
+
+# VPMULTISHIFTQB xmm0 {k1} {z}, xmm0, xmm2
+62 f2 fd 89 83 c2
+
+# VPSHUFBITQMB k1 {k2}, zmm23, [rcx]
+62 f2 45 42 8f 09
+
+# VPSHUFBITQMB k1 {k1}, xmm0, xmm2
+62 f2 7d 09 8f ca
+
+---
+fn = lift("bit-shuffle.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "xmm30",
+    "xmm0",
+    "k1",
+    "k1",
+]
+assert [statement.operands[1].owner.name for statement in fn.instructions] == [
+    "bitcast",
+    "bitcast",
+    "bitcast",
+    "zext",
+]
+kinds = ("fshr", "vector.maskedload")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [1, 1, 1, 0]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("fshr", "vector<16xi64>"),
+    ("fshr", "vector<16xi64>"),
+    ("vector.maskedload", "vector<64xi8>"),
+]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<i64>", "ref<vector<64xi8>>"]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"rcx", "xmm29"},
+    {"k1", "xmm0", "xmm2"},
+    {"k2", "rcx", "zmm23"},
+    {"k1", "xmm0", "xmm2"},
+]

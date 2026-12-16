@@ -1,0 +1,81 @@
+//# file: segment-legacy.hex
+# Load both halves through the original segment before installing the pair.
+c5 00
+c4 18
+
+# Real mode obtains the base directly from the selector.
+8e d2
+
+1e
+1f
+
+---
+fn = lift("segment-legacy.hex", arch="x86", mode="legacy32")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "parallel_store",
+    "parallel_store",
+    "parallel_store",
+    "scf.execute_region",
+    "parallel_store",
+]
+assert [
+    len(statement.walk("x86.resolve_segment")) for statement in fn.instructions
+] == [1, 1, 1, 0, 1]
+operations = fn.walk("x86.resolve_segment")
+assert len(operations) == 4
+for op in operations:
+    assert [str(v.type) for v in op.operands] == ["i16", "i2"]
+assert all([str(v.type) for v in op.results] == ["i16", "i32"] for op in operations)
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("parallel_store", "x86.interrupt_shadow", "#x86.stack_shadow"),
+    ("x86.resolve_segment", "stack", "unit"),
+}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<i48>", "ref<i48>", "ref<i32>", "ref<i32>"]
+
+fn = lift("segment-legacy.hex", arch="x86", mode="real16")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "parallel_store",
+    "parallel_store",
+    "parallel_store",
+    "scf.execute_region",
+    "parallel_store",
+]
+kinds = ("add", "lshr", "shl", "sub")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [4, 4, 1, 2, 3]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("add", "i32"),
+    ("add", "i16"),
+    ("lshr", "i32"),
+    ("shl", "i32"),
+    ("add", "i32"),
+    ("add", "i16"),
+    ("lshr", "i32"),
+    ("shl", "i32"),
+    ("shl", "i32"),
+    ("add", "i32"),
+    ("sub", "i16"),
+    ("add", "i16"),
+    ("add", "i32"),
+    ("shl", "i32"),
+]
+for op in operations:
+    assert all(v.type is op.results[0].type for v in op.operands)
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {("parallel_store", "x86.interrupt_shadow", "#x86.stack_shadow")}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<i32>", "ref<i32>", "ref<i16>", "ref<i16>"]

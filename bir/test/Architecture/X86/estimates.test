@@ -1,0 +1,76 @@
+//# file: estimates.hex
+# SSE flushes subnormals independently of MXCSR. Scalar VEX forms copy
+# the unmodified lanes from the first source, not the destination.
+0f 53 00
+f3 0f 53 00
+c5 f8 53 00
+c5 ea 53 cb
+
+0f 52 00
+f3 0f 52 00
+c5 f8 52 00
+c5 fa 52 00
+
+62 f2 7d 49 4c c0
+62 f2 fd 49 4c c0
+62 f2 7d 09 4d c0
+62 f2 fd 09 4d c0
+62 f6 7d 09 4c c0
+62 f6 7d 09 4d c0
+62 a6 7c 0f 4c f7
+
+62 f2 7d 49 ca c0
+62 f2 fd 49 ca c0
+62 f2 7d 09 cb c0
+62 f2 fd 09 cb c0
+
+62 f2 7d 49 4e c0
+62 f2 fd 49 4e c0
+62 f2 7d 09 4f c0
+62 f2 fd 09 4f c0
+62 f6 7d 09 4e c0
+62 f6 7d 09 4f c0
+62 a6 7c 0f 4e f7
+
+62 f2 7d 49 cc c0
+62 f2 fd 49 cc c0
+62 f2 7d 09 cd c0
+62 f2 fd 09 cd c0
+
+62 f2 fd 49 c8 c0
+62 f2 7d 49 c8 c0
+
+# A broadcast still needs a single fault-suppressing load.
+62 66 7d 9f 4c 72 80
+
+---
+fn = lift("estimates.hex", arch="x86")
+fn.roundtrip()
+kinds = ("div", "exp2", "rsqrt")
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "div": 16,
+    "rsqrt": 15,
+    "exp2": 2,
+}
+assert {str(op.results[0].type) for op in operations} == {
+    "vector<16xf32>",
+    "vector<1xf16>",
+    "vector<1xf32>",
+    "vector<1xf64>",
+    "vector<4xf32>",
+    "vector<8xbf16>",
+    "vector<8xf16>",
+    "vector<8xf64>",
+}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<vector<4xf32>>",
+    "ref<vector<1xf32>>",
+    "ref<vector<4xf32>>",
+    "ref<vector<4xf32>>",
+    "ref<vector<1xf32>>",
+    "ref<vector<4xf32>>",
+    "ref<vector<1xf32>>",
+    "ref<vector<1xf16>>",
+]

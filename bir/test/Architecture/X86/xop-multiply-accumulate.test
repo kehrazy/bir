@@ -1,0 +1,83 @@
+//# file: xop-multiply-accumulate.hex
+# Same-width products wrap or saturate after adding the fourth operand.
+8f e8 70 95 00 30
+8f e8 70 85 00 30
+8f e8 70 9e 00 30
+8f e8 70 8e 00 30
+
+# VPMACSWD selects the odd word of each pair.
+8f e8 70 96 00 30
+8f e8 70 86 00 30
+
+# The low and high doubleword forms choose opposite halves. Both saturation
+# bounds must be sign extended to the full 65-bit accumulator.
+8f e8 70 97 00 30
+8f e8 70 87 00 30
+8f e8 70 9f 00 30
+8f e8 70 8f 00 30
+
+# VPMADCSWD accumulates both adjacent products per doubleword.
+8f e8 70 b6 00 30
+8f e8 70 a6 00 30
+
+---
+fn = lift("xop-multiply-accumulate.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 12
+assert all(statement.operands[0].name == "xmm0" for statement in fn.instructions)
+kinds = ("mul", "maxsi", "minsi")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    1,
+    3,
+    1,
+    3,
+    1,
+    3,
+    1,
+    3,
+    1,
+    3,
+    1,
+    3,
+]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("mul", "vector<8xi16>"),
+    ("minsi", "vector<8xi32>"),
+    ("maxsi", "vector<8xi32>"),
+    ("mul", "vector<8xi32>"),
+    ("mul", "vector<4xi32>"),
+    ("minsi", "vector<4xi64>"),
+    ("maxsi", "vector<4xi64>"),
+    ("mul", "vector<4xi64>"),
+    ("mul", "vector<4xi32>"),
+    ("minsi", "vector<4xi33>"),
+    ("maxsi", "vector<4xi33>"),
+    ("mul", "vector<4xi33>"),
+    ("mul", "vector<2xi64>"),
+    ("minsi", "vector<2xi65>"),
+    ("maxsi", "vector<2xi65>"),
+    ("mul", "vector<2xi65>"),
+    ("mul", "vector<2xi64>"),
+    ("minsi", "vector<2xi65>"),
+    ("maxsi", "vector<2xi65>"),
+    ("mul", "vector<2xi65>"),
+    ("mul", "vector<8xi32>"),
+    ("minsi", "vector<4xi33>"),
+    ("maxsi", "vector<4xi33>"),
+    ("mul", "vector<8xi33>"),
+]
+for op in operations:
+    assert all(v.type is op.results[0].type for v in op.operands)
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("vector.shuffle", "mask", "array<i64: 1, 3, 5, 7>"),
+    ("vector.shuffle", "mask", "array<i64: 0, 2>"),
+    ("vector.shuffle", "mask", "array<i64: 1, 3>"),
+    ("vector.shuffle", "mask", "array<i64: 0, 2, 4, 6>"),
+}

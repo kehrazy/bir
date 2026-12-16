@@ -1,0 +1,74 @@
+//# file: read-shared.hex
+0f 38 8b 00
+0f 38 8a 11
+
+# A merging masked read keeps the previous value for each inactive byte.
+62 f5 7f 0b 6f 10
+
+# Zeroing applies at word granularity.
+62 f5 ff ab 6f 21
+
+# Without a mask, attach the hint directly to the shared load.
+62 f5 7e 48 6f 32
+
+62 f5 fe 49 6f 1e
+
+---
+fn = lift("read-shared.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "eax",
+    "dl",
+    "xmm2",
+    "ymm4",
+    "zmm6",
+    "zmm3",
+]
+assert [statement.operands[1].owner.name for statement in fn.instructions] == [
+    "load",
+    "load",
+    "bitcast",
+    "bitcast",
+    "bitcast",
+    "bitcast",
+]
+kinds = ("vector.maskedload", "deref")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    1,
+    1,
+    2,
+    2,
+    1,
+    2,
+]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("deref", "ref<i32>"),
+    ("deref", "ref<i8>"),
+    ("vector.maskedload", "vector<16xi8>"),
+    ("deref", "ref<vector<16xi8>>"),
+    ("vector.maskedload", "vector<16xi16>"),
+    ("deref", "ref<vector<16xi16>>"),
+    ("deref", "ref<vector<16xi32>>"),
+    ("vector.maskedload", "vector<8xi64>"),
+    ("deref", "ref<vector<8xi64>>"),
+]
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("load", "x86.cache", "#x86.read_shared"),
+    ("vector.maskedload", "x86.cache", "#x86.read_shared"),
+}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<i32>",
+    "ref<i8>",
+    "ref<vector<16xi8>>",
+    "ref<vector<16xi16>>",
+    "ref<vector<16xi32>>",
+    "ref<vector<8xi64>>",
+]

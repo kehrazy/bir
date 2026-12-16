@@ -1,0 +1,44 @@
+//# file: bit-reverse.hex
+# VBITREVB reverses each byte independently.
+62 f6 7c 08 81 f5
+
+62 f6 7c cf 81 f5
+
+# VPPERM xmm4, xmm3, xmm2, xmm1
+8f e8 60 a3 e2 10
+
+# VPPERM xmm4, xmm3, xmm2, [rax]
+8f e8 e0 a3 20 20
+
+---
+fn = lift("bit-reverse.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "xmm6",
+    "zmm6",
+    "xmm4",
+    "xmm4",
+]
+operations = fn.walk("bitreverse")
+assert [str(op.results[0].type) for op in operations] == [
+    "vector<16xi8>",
+    "vector<64xi8>",
+    "vector<16xi8>",
+    "vector<16xi8>",
+]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<vector<16xi8>>"]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"xmm5"},
+    {"k7", "zmm5"},
+    {"xmm1", "xmm2", "xmm3"},
+    {"rax", "xmm2", "xmm3"},
+]

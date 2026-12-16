@@ -1,0 +1,46 @@
+//# file: tile-outer-float.hex
+62 f2 64 48 48 ca
+
+# The FP64 left operand is the pair zmm2:zmm3.
+62 f2 d7 48 48 ca
+
+# Embedded rounding overrides MXCSR.
+62 f2 64 78 48 ca
+
+# Add the two products before accumulating them in the tile.
+62 f2 66 48 5c ca
+
+62 f2 67 48 5c ca
+
+---
+fn = lift("tile-outer-float.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 5
+assert all(statement.operands[0].name == "tmm1" for statement in fn.instructions)
+kinds = ("mul", "fma", "vector.multi_reduction")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [1, 1, 1, 2, 2]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("fma", "vector<16x16xf32>"),
+    ("fma", "vector<16x8xf64>"),
+    ("fma", "vector<16x16xf32>"),
+    ("vector.multi_reduction", "vector<16x16xf32>"),
+    ("mul", "vector<16x16x2xf32>"),
+    ("vector.multi_reduction", "vector<16x16xf32>"),
+    ("mul", "vector<16x16x2xf32>"),
+]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"mxcsr", "tmm1", "zmm2", "zmm3"},
+    {"mxcsr", "tmm1", "zmm2", "zmm3", "zmm5"},
+    {"tmm1", "zmm2", "zmm3"},
+    {"tmm1", "zmm2", "zmm3"},
+    {"tmm1", "zmm2", "zmm3"},
+]

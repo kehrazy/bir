@@ -1,0 +1,73 @@
+//# file: bfloat-arithmetic.hex
+# AVX10.2 uses a fixed rounding and denormal mode. Preserve the format
+# of the source lanes for both register and broadcast memory operands.
+62 85 45 20 58 f0
+
+62 e5 45 50 5c 35 00 00 00 00
+
+62 85 45 00 59 f0
+62 85 45 40 5e f0
+
+# Apply the mask after the arithmetic and leave inactive elements alone.
+62 a5 7d cf 51 f7
+
+# Fused forms retain operand order. Negation toggles the sign bit on the
+# first multiplicand, the addend, or both.
+62 86 44 20 98 f0  # vfmadd132bf16
+62 86 44 20 a8 f0  # vfmadd213bf16
+62 86 44 20 b8 f0  # vfmadd231bf16
+62 86 44 20 9a f0  # vfmsub132bf16
+62 86 44 20 aa f0  # vfmsub213bf16
+62 86 44 20 ba f0  # vfmsub231bf16
+62 86 44 20 9c f0  # vfnmadd132bf16
+62 86 44 20 ac f0  # vfnmadd213bf16
+62 86 44 20 bc f0  # vfnmadd231bf16
+62 86 44 20 9e f0  # vfnmsub132bf16
+62 86 44 20 ae f0  # vfnmsub213bf16
+62 86 44 20 be f0  # vfnmsub231bf16
+
+---
+fn = lift("bfloat-arithmetic.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "ymm22",
+    "zmm22",
+    "xmm22",
+    "zmm22",
+    "zmm22",
+    "ymm22",
+    "ymm22",
+    "ymm22",
+    "ymm22",
+    "ymm22",
+    "ymm22",
+    "ymm22",
+    "ymm22",
+    "ymm22",
+    "ymm22",
+    "ymm22",
+    "ymm22",
+]
+kinds = ("add", "sub", "mul", "div", "fma", "sqrt")
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("add", "vector<16xbf16>"),
+    ("sub", "vector<32xbf16>"),
+    ("mul", "vector<8xbf16>"),
+    ("div", "vector<32xbf16>"),
+    ("sqrt", "vector<32xbf16>"),
+    ("fma", "vector<16xbf16>"),
+    ("fma", "vector<16xbf16>"),
+    ("fma", "vector<16xbf16>"),
+    ("fma", "vector<16xbf16>"),
+    ("fma", "vector<16xbf16>"),
+    ("fma", "vector<16xbf16>"),
+    ("fma", "vector<16xbf16>"),
+    ("fma", "vector<16xbf16>"),
+    ("fma", "vector<16xbf16>"),
+    ("fma", "vector<16xbf16>"),
+    ("fma", "vector<16xbf16>"),
+    ("fma", "vector<16xbf16>"),
+]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<bf16>"]

@@ -1,0 +1,77 @@
+//# file: packed-compare.hex
+# Encodings from Binary Ninja's X86 instruction class manifest.
+
+# SSE and AVX comparisons expand true to all ones in the lane.
+0f 74 00  # PCMPEQB
+0f 76 00  # PCMPEQD
+66 0f 38 29 00  # PCMPEQQ
+0f 75 00  # PCMPEQW
+0f 64 00  # PCMPGTB
+0f 66 00  # PCMPGTD
+66 0f 38 37 00  # PCMPGTQ
+0f 65 00  # PCMPGTW
+c5 f9 74 00  # VPCMPEQB
+c5 f9 76 00  # VPCMPEQD
+c4 e2 79 29 00  # VPCMPEQQ
+c5 f9 75 00  # VPCMPEQW
+c5 f9 64 00  # VPCMPGTB
+c5 f9 66 00  # VPCMPGTD
+c4 e2 79 37 00  # VPCMPGTQ
+c5 f9 65 00  # VPCMPGTW
+
+# XOP predicate 1 computes less than or equal.
+8f e8 78 cc 00 01  # VPCOMB
+8f e8 78 ce 00 01  # VPCOMD
+8f e8 78 cf 00 01  # VPCOMQ
+8f e8 78 ec 00 01  # VPCOMUB
+8f e8 78 ee 00 01  # VPCOMUD
+8f e8 78 ef 00 01  # VPCOMUQ
+8f e8 78 ed 00 01  # VPCOMUW
+8f e8 78 cd 00 01  # VPCOMW
+
+# AVX-512 predicate 1 computes less than and masks the result.
+62 f3 7d 09 3f c8 01  # VPCMPB
+62 f3 7d 49 1f c8 01  # VPCMPD
+62 f3 fd 49 1f c8 01  # VPCMPQ
+62 f3 7d 09 3e c8 01  # VPCMPUB
+62 f3 7d 49 1e c8 01  # VPCMPUD
+62 f3 fd 49 1e c8 01  # VPCMPUQ
+62 f3 fd 09 3e c8 01  # VPCMPUW
+62 f3 fd 09 3f c8 01  # VPCMPW
+
+# Test a lane for any common bit or for no common bits.
+62 f2 7d 09 26 c8  # VPTESTMB
+62 f2 7d 49 27 c8  # VPTESTMD
+62 f2 fd 49 27 c8  # VPTESTMQ
+62 f2 fd 09 26 c8  # VPTESTMW
+62 f2 7e 09 26 c8  # VPTESTNMB
+62 f2 7e 49 27 c8  # VPTESTNMD
+62 f2 fe 49 27 c8  # VPTESTNMQ
+62 f2 fe 09 26 c8  # VPTESTNMW
+
+---
+fn = lift("packed-compare.hex", arch="x86")
+fn.roundtrip()
+kinds = ("eq", "slt", "ult")
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "eq": 12,
+    "slt": 16,
+    "ult": 12,
+}
+assert {str(op.results[0].type) for op in operations} == {
+    "vector<16xi1>",
+    "vector<2xi1>",
+    "vector<4xi1>",
+    "vector<8xi1>",
+}
+places = {str(n.results[0].type) for n in fn.walk("deref")}
+assert places == {
+    "ref<vector<16xi8>>",
+    "ref<vector<2xi32>>",
+    "ref<vector<2xi64>>",
+    "ref<vector<4xi16>>",
+    "ref<vector<4xi32>>",
+    "ref<vector<8xi16>>",
+    "ref<vector<8xi8>>",
+}

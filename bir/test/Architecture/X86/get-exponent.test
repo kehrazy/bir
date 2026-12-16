@@ -1,0 +1,56 @@
+//# file: get-exponent.hex
+# Infinity maps to positive infinity. Zero maps to negative infinity.
+# The MXCSR DAZ bit controls whether subnormals take the zero path.
+62 f2 7d 48 42 c1
+
+62 f2 fd 48 42 c1
+
+# FP16 retains subnormals. BF16 always flushes them.
+62 f6 7d 08 42 c1
+62 a6 7c 08 42 f7
+
+# Scalar forms take only the low element of src2.
+62 f2 7d 09 43 c1
+62 f2 fd 09 43 c1
+62 f6 7d 09 43 c1
+
+---
+fn = lift("get-exponent.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "zmm0",
+    "zmm0",
+    "xmm0",
+    "xmm22",
+    "xmm0",
+    "xmm0",
+    "xmm0",
+]
+operations = fn.walk("frexp")
+assert len(operations) == 7
+assert [(len(op.operands), len(op.results)) for op in operations] == [
+    (1, 2),
+    (1, 2),
+    (1, 2),
+    (1, 2),
+    (1, 2),
+    (1, 2),
+    (1, 2),
+]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"mxcsr", "zmm1"},
+    {"mxcsr", "zmm1"},
+    {"xmm1"},
+    {"xmm23"},
+    {"k1", "mxcsr", "xmm0", "xmm1"},
+    {"k1", "mxcsr", "xmm0", "xmm1"},
+    {"k1", "xmm0", "xmm1"},
+]

@@ -1,0 +1,84 @@
+//# file: x87-environment.hex
+# FNINIT empties the register file. FNCLEX preserves TOP and C0..C3.
+db e3
+db e2
+
+# The status word can also be transferred directly to AX.
+d9 28
+d9 38
+df e0
+dd 38
+
+# EMMS and FEMMS mark every slot empty without resetting the control word.
+0f 77
+0f 0e
+
+# FNOP and obsolete 8087 and 287 control instructions.
+d9 d0
+db e0
+db e1
+db e4
+
+# Rotating TOP leaves the tag word alone in both directions.
+d9 f6
+d9 f7
+
+# WAIT checks the exception summary before FNSTCW reads the control word.
+9b d9 38
+
+---
+fn = lift("x87-environment.hex", arch="x86")
+snapshot(fn.roundtrip())
+assert [statement.name for statement in fn.instructions] == [
+    "parallel_store",
+    "store",
+    "store",
+    "store",
+    "store",
+    "store",
+    "store",
+    "store",
+    "nop",
+    "nop",
+    "nop",
+    "nop",
+    "parallel_store",
+    "parallel_store",
+    "scf.if",
+    "store",
+]
+kinds = ("deref", "trap")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    0,
+    0,
+    1,
+    1,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+]
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "deref": 4,
+    "trap": 1,
+}
+assert [(len(op.operands), len(op.results)) for op in operations] == [
+    (1, 1),
+    (1, 1),
+    (1, 1),
+    (1, 0),
+    (1, 1),
+]
+constants = {op.literal for op in fn.walk("constant")}
+assert constants == {-1, 0, 1, 16, 0x7F00, 7, 895}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<i16>", "ref<i16>", "ref<i16>", "ref<i16>"]

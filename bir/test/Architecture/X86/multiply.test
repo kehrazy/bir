@@ -1,0 +1,45 @@
+//# file: multiply.hex
+# A byte product fills AX. CF tests its high byte.
+f6 e1
+0f 92 c2
+
+# The one-operand signed form writes the low and high halves separately.
+# OF tests whether sign extension of the low half reproduces the high half.
+48 f7 eb
+0f 90 c1
+
+# Two- and three-operand IMUL truncate the product.
+0f af c3
+6b c1 fe
+
+# MULX takes its implicit multiplicand from EDX and preserves flags.
+c4 e2 73 f6 db
+
+48 f7 23
+
+---
+fn = lift("multiply.hex", arch="x86")
+fn.roundtrip()
+byte, carry, wide, overflow, two, three, mulx, memory = fn.instructions
+assert len(fn.walk("mului_extended", "mulsi_extended")) == 6
+
+# The flag consumers refer to the product that was already computed.
+for stmt, flag, kind in [(byte, carry, "mului_extended"), (wide, overflow, "mulsi_extended")]:
+    (product,) = stmt.walk(kind)
+    assert flag.walk(kind) == [product]
+    low, high = product.results
+    assert low.type is high.type is product.operands[0].type
+    assert any(high in op.operands for op in flag.walk())
+
+for stmt in (wide, mulx, memory):
+    (product,) = stmt.walk("mului_extended", "mulsi_extended")
+    writes = stmt.walk("store")
+    assert {write.operands[1] for write in writes} == set(product.results)
+
+for stmt in (two, three):
+    (product,) = stmt.walk("mulsi_extended")
+    assert stmt.operands[1] is product.results[0]
+assert three.operands[1].owner.operands[1].owner.literal == -2
+assert {op.operands[0].name for op in mulx.walk("load")} == {"ebx", "edx"}
+assert not mulx.walk("mului_extended")[0].written_flags
+assert str(memory.walk("deref")[0].results[0].type) == "ref<i64>"

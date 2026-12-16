@@ -1,0 +1,36 @@
+//# file: salc.hex
+# SALC sign-extends live-in carry, or the bit from the latest producer.
+d6
+f9 d6
+
+---
+fn = lift("salc.hex", arch="x86", mode="legacy32")
+snapshot(fn.roundtrip())
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "al",
+    "rflags",
+    "al",
+]
+assert [statement.operands[1].owner.name for statement in fn.instructions] == [
+    "sext",
+    "or",
+    "sext",
+]
+kinds = ("sext", "trunc")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [2, 0, 2]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("sext", "i8"),
+    ("trunc", "i1"),
+    ("sext", "i8"),
+    ("trunc", "i1"),
+]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [{"rflags"}, {"rflags"}, {"rflags"}]

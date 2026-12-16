@@ -1,0 +1,51 @@
+//# file: sm3-rounds.hex
+# An odd immediate still starts at the preceding even round.
+c4 e3 71 de c2 01
+
+# Round 16 switches to choice/majority and rotates the new constant.
+# Bits 7:6 of the immediate are ignored.
+c4 e3 71 de c2 d1
+
+---
+fn = lift("sm3-rounds.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 2
+assert all(statement.operands[0].name == "xmm0" for statement in fn.instructions)
+kinds = ("fshl", "add")
+assert len(fn.instructions) == 2
+assert all(len(statement.walk(*kinds)) == 30 for statement in fn.instructions)
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "add": 32,
+    "fshl": 28,
+}
+assert {str(op.results[0].type) for op in operations} == {"vector<1xi32>"}
+for op in operations:
+    assert all(v.type is op.results[0].type for v in op.operands)
+constants = {op.literal for op in fn.walk("constant")}
+assert constants == {
+    -0x62758579,
+    -0xC6775CE,
+    0,
+    12,
+    17,
+    19,
+    0x79CC4519,
+    7,
+    9,
+    0x3B14F50F,
+}
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("vector.shuffle", "mask", "array<i64: 0, 1, 2, 3>"),
+    ("vector.shuffle", "mask", "array<i64: 0, 1>"),
+    ("vector.shuffle", "mask", "array<i64: 1>"),
+    ("vector.shuffle", "mask", "array<i64: 0>"),
+    ("vector.shuffle", "mask", "array<i64: 3>"),
+    ("vector.shuffle", "mask", "array<i64: 2>"),
+}

@@ -1,0 +1,82 @@
+//# file: mmx-pack.hex
+# Encodings from Binary Ninja's X86 instruction class manifest.
+
+# Compute the wrapping absolute value of each signed element.
+0f 38 1c 00  # PABSB
+0f 38 1d 00  # PABSW
+
+# Multiply unsigned by signed bytes before summing adjacent products.
+0f 38 04 00  # PMADDUBSW
+
+# Clamp signed inputs to the destination range before narrowing and packing.
+0f 63 00  # PACKSSWB
+c5 f9 63 00  # VPACKSSWB
+0f 6b 00  # PACKSSDW
+66 0f 38 2b 00  # PACKUSDW
+c4 e2 79 2b 00  # VPACKUSDW
+
+---
+fn = lift("mmx-pack.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "mm0",
+    "mm0",
+    "mm0",
+    "mm0",
+    "xmm0",
+    "mm0",
+    "xmm0",
+    "xmm0",
+]
+assert [len(statement.walk("trunc")) for statement in fn.instructions] == [
+    0,
+    0,
+    0,
+    2,
+    2,
+    2,
+    2,
+    2,
+]
+operations = fn.walk("trunc")
+assert [str(op.results[0].type) for op in operations] == [
+    "vector<4xi8>",
+    "vector<4xi8>",
+    "vector<8xi8>",
+    "vector<8xi8>",
+    "vector<2xi16>",
+    "vector<2xi16>",
+    "vector<4xi16>",
+    "vector<4xi16>",
+    "vector<4xi16>",
+    "vector<4xi16>",
+]
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("add", "ssat", "unit"),
+    ("vector.shuffle", "mask", "array<i64: 0, 2, 4, 6>"),
+    ("vector.shuffle", "mask", "array<i64: 1, 3, 5, 7>"),
+    ("vector.shuffle", "mask", "array<i64: 0, 1, 2, 3, 4, 5, 6, 7>"),
+    (
+        "vector.shuffle",
+        "mask",
+        "array<i64: 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15>",
+    ),
+    ("vector.shuffle", "mask", "array<i64: 0, 1, 2, 3>"),
+}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<vector<8xi8>>",
+    "ref<vector<4xi16>>",
+    "ref<vector<4xi16>>",
+    "ref<vector<4xi16>>",
+    "ref<vector<8xi16>>",
+    "ref<vector<2xi32>>",
+    "ref<vector<4xi32>>",
+    "ref<vector<4xi32>>",
+]

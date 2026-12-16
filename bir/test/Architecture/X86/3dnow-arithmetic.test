@@ -1,0 +1,67 @@
+//# file: 3dnow-arithmetic.hex
+# PFADD saturates an overflow of either sign, independently of MXCSR.
+0f 0f c1 9e
+
+# PFSUB and PFSUBR reverse the order of the two sources.
+0f 0f 10 9a
+0f 0f 18 aa
+
+# PFMUL
+0f 0f e5 b4
+
+# PFACC and PFNACC place the destination pair's reduction in the low lane.
+0f 0f ee ae
+0f 0f f7 8a
+
+# PFPNACC negates just the second element of the destination before addition.
+0f 0f f8 8e
+
+---
+fn = lift("3dnow-arithmetic.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "mm0",
+    "mm2",
+    "mm3",
+    "mm4",
+    "mm5",
+    "mm6",
+    "mm7",
+]
+kinds = ("add", "sub", "mul", "neg", "is_fpclass")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    4,
+]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("sub", "vector<2xi32>"),
+    ("add", "vector<2xf32>"),
+    ("is_fpclass", "vector<2xi1>"),
+    ("sub", "vector<2xi32>"),
+    ("sub", "vector<2xf32>"),
+    ("is_fpclass", "vector<2xi1>"),
+    ("sub", "vector<2xi32>"),
+    ("sub", "vector<2xf32>"),
+    ("is_fpclass", "vector<2xi1>"),
+    ("sub", "vector<2xi32>"),
+    ("mul", "vector<2xf32>"),
+    ("is_fpclass", "vector<2xi1>"),
+    ("sub", "vector<2xi32>"),
+    ("add", "vector<2xf32>"),
+    ("is_fpclass", "vector<2xi1>"),
+    ("sub", "vector<2xi32>"),
+    ("sub", "vector<2xf32>"),
+    ("is_fpclass", "vector<2xi1>"),
+    ("sub", "vector<2xi32>"),
+    ("add", "vector<2xf32>"),
+    ("neg", "vector<2xf32>"),
+    ("is_fpclass", "vector<2xi1>"),
+]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<vector<2xf32>>", "ref<vector<2xf32>>"]

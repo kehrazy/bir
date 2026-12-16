@@ -1,0 +1,33 @@
+//# file: fp4-bias.hex
+# VCVTBIASPH2BF4S uses the negative-zero sentinel for NaNs.
+62 f5 74 08 76 c2
+
+# VCVTBIASBF162BF4S first rounds the broadcast BF16 to half precision.
+62 f5 f4 58 76 00
+
+---
+fn = lift("fp4-bias.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 2
+assert all(statement.operands[0].name == "xmm0" for statement in fn.instructions)
+assert [statement.operands[1].owner.name for statement in fn.instructions] == [
+    "zext",
+    "bitcast",
+]
+kinds = ("extf", "is_fpclass")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [1, 2]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("is_fpclass", "vector<8xi1>"),
+    ("is_fpclass", "vector<32xi1>"),
+    ("extf", "vector<32xf32>"),
+]
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {("is_fpclass", "bit", "3 : i32"), ("truncf", "x86.sae", "unit")}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<bf16>"]

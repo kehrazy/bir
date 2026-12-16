@@ -1,0 +1,17 @@
+//# file: processor-counter.hex
+# The two instructions use distinct index spaces, but read ECX and
+# split the selected value into EDX:EAX in the same way.
+0f 33
+0f 01 fd
+
+---
+fn = lift("processor-counter.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 2
+assert all(statement.name == "parallel_store" for statement in fn.instructions)
+kinds = ("x86.pmc", "x86.processor_register")
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("x86.pmc", "ref<i64>"),
+    ("x86.processor_register", "ref<i64>"),
+]

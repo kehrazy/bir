@@ -1,0 +1,75 @@
+//# file: round.hex
+# ROUNDSS ignores the high nibble and suppresses only the inexact exception.
+66 0f 3a 0a c1 f9
+
+# Bit two takes the direction from MXCSR. Upper lanes come from src1.
+c4 e3 71 0b c2 0c
+
+# VRNDSCALEPS rounds to quarters. Avoid overflow when scaling large inputs.
+62 f3 7d 49 08 c0 21
+
+# AVX10.2 BF16 always rounds to nearest even and suppresses exceptions.
+62 a3 7f 48 08 f7 7b
+
+# The largest FP16 scale still fits in the source precision.
+62 f3 7c 09 08 c0 f1
+
+66 0f 3a 08 00 01  # ROUNDPS
+66 0f 3a 09 00 01  # ROUNDPD
+66 0f 3a 0b 00 01  # ROUNDSD
+c4 e3 79 08 00 01  # VROUNDPS
+c4 e3 79 09 00 01  # VROUNDPD
+c4 e3 79 0a 00 01  # VROUNDSS
+62 f3 7d 09 0a c0 01  # VRNDSCALESS
+62 f3 fd 09 0b c0 01  # VRNDSCALESD
+62 f3 7c 09 0a c0 01  # VRNDSCALESH
+62 f3 fd 49 09 c0 01  # VRNDSCALEPD
+
+---
+fn = lift("round.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "xmm0",
+    "xmm0",
+    "zmm0",
+    "zmm22",
+    "xmm0",
+    "xmm0",
+    "xmm0",
+    "xmm0",
+    "xmm0",
+    "xmm0",
+    "xmm0",
+    "xmm0",
+    "xmm0",
+    "xmm0",
+    "zmm0",
+]
+kinds = ("nearbyint", "rint")
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("nearbyint", "vector<1xf32>"),
+    ("nearbyint", "vector<1xf64>"),
+    ("rint", "vector<16xf32>"),
+    ("rint", "vector<32xbf16>"),
+    ("rint", "vector<8xf16>"),
+    ("rint", "vector<4xf32>"),
+    ("rint", "vector<2xf64>"),
+    ("rint", "vector<1xf64>"),
+    ("rint", "vector<4xf32>"),
+    ("rint", "vector<2xf64>"),
+    ("rint", "vector<1xf32>"),
+    ("rint", "vector<1xf32>"),
+    ("rint", "vector<1xf64>"),
+    ("rint", "vector<1xf16>"),
+    ("rint", "vector<8xf64>"),
+]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<vector<4xf32>>",
+    "ref<vector<2xf64>>",
+    "ref<vector<1xf64>>",
+    "ref<vector<4xf32>>",
+    "ref<vector<2xf64>>",
+    "ref<vector<1xf32>>",
+]

@@ -1,0 +1,61 @@
+//# file: msr.hex
+# ECX selects the register. EDX holds its high half in both directions.
+0f 32
+0f 30
+0f 01 c6
+
+# The APX immediate forms transfer a single extended GPR.
+62 ff 7f 08 f6 c3 7b 00 00 00
+62 ff 7e 08 f6 c3 7b 00 00 00
+
+# User access retains the full register index or zero-extends the immediate.
+f2 0f 38 f8 cb
+f3 0f 38 f8 cb
+62 ec 7f 08 f8 fb
+62 ec 7e 08 f8 fb
+62 d7 7f 08 f8 c1 7b 00 00 00
+62 d7 7e 08 f8 c1 7b 00 00 00
+
+# SWAPGS exchanges the active GS base with IA32_KERNEL_GS_BASE.
+0f 01 f8
+
+---
+fn = lift("msr.hex", arch="x86")
+snapshot(fn.roundtrip())
+assert [statement.name for statement in fn.instructions] == [
+    "parallel_store",
+    "store",
+    "store",
+    "store",
+    "store",
+    "store",
+    "store",
+    "store",
+    "store",
+    "store",
+    "store",
+    "exchange",
+]
+kinds = ("x86.msr", "x86.user_msr")
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("x86.msr", "ref<i64>"),
+    ("x86.msr", "ref<i64>"),
+    ("x86.msr", "ref<i64>"),
+    ("x86.msr", "ref<i64>"),
+    ("x86.msr", "ref<i64>"),
+    ("x86.user_msr", "ref<i64>"),
+    ("x86.user_msr", "ref<i64>"),
+    ("x86.user_msr", "ref<i64>"),
+    ("x86.user_msr", "ref<i64>"),
+    ("x86.user_msr", "ref<i64>"),
+    ("x86.user_msr", "ref<i64>"),
+    ("x86.msr", "ref<i64>"),
+]
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {("store", "x86.ordering", "#x86.non_serializing")}

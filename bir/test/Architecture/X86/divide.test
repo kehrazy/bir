@@ -1,0 +1,28 @@
+//# file: divide.hex
+# DIV CL. Guard the division before evaluating the quotient. Both
+# exceptional paths must leave the dividend unchanged.
+f6 f1
+
+# IDIV qword ptr [rbx]. An extra sign bit keeps MIN / -1 defined until
+# the quotient is tested for representability in the destination.
+48 f7 3b
+
+66 f7 f1
+
+f7 f1
+
+f6 fb
+
+---
+fn = lift("divide.hex", arch="x86")
+fn.roundtrip()
+
+for stmt in fn.instructions:
+    (quotient,) = stmt.walk("divsi", "divui")
+    (remainder,) = stmt.walk("remsi", "remui")
+    assert quotient.operands == remainder.operands
+    assert quotient.results[0].type is remainder.results[0].type
+    assert (quotient.name == "divsi") == (remainder.name == "remsi")
+    # Zero divisors and unrepresentable quotients take the divide-error path.
+    traps = stmt.walk("trap")
+    assert len(traps) >= 2 and all(t.operands[0].owner.literal == 0 for t in traps)

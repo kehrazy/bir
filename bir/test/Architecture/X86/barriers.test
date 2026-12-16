@@ -1,0 +1,40 @@
+//# file: barriers.hex
+
+# The load, store and full fences impose different orderings.
+0f ae e8
+0f ae f8
+0f ae f0
+0f 01 e8
+f3 0f 01 fa
+
+# PAUSE uses the F3 prefix on NOP.
+f3 90
+90
+
+# The history fence occupies a reserved NOP encoding.
+f3 48 0f 1e f8
+
+---
+fn = lift("barriers.hex", arch="x86")
+fn.roundtrip()
+
+fn.check_data_flow()
+fences = fn.instructions[:5]
+assert [set(op.attributes) for op in fences] == [
+    {"execution", "loads"},
+    {"stores"},
+    {"loads", "stores"},
+    {"execution", "fetch", "loads", "stores"},
+    {"persistence"},
+]
+last = None
+for fence in fences:
+    assert fence.name == "barrier"
+    effects = [a for a in fence.ssa.accesses if a.input and a.input.is_memory]
+    if last:
+        assert all(a.input is last for a in effects)
+    (last,) = [a.output for a in effects if a.output]
+spin, nop, history = fn.instructions[5:]
+assert spin.name == nop.name == "nop" and "spin" in spin.attributes
+assert not spin.ssa.accesses and not nop.ssa.accesses
+assert history.name == "x86.ibhf"

@@ -1,0 +1,33 @@
+//# file: prefetch.hex
+0f 18 00
+0f 18 08
+0f 18 10
+0f 18 18
+
+0f 0d 08
+0f 0d 10
+0f 0d 00
+0f 18 20
+
+# Instruction fetch hints only apply to RIP-relative addresses.
+0f 18 38
+0f 18 3d 20 00 00 00
+0f 18 35 20 00 00 00
+
+# Reserved PREFETCH hints have no architecturally visible access.
+0f 0d 20
+
+---
+fn = lift("prefetch.hex", arch="x86")
+snapshot(fn.roundtrip())
+
+data = fn.instructions[:8]
+assert all(op.name == "prefetch" and "isDataCache" in op.attributes for op in data)
+assert [i for i, op in enumerate(data) if "isWrite" in op.attributes] == [4, 5]
+assert [op.attributes["localityHint"] for op in data] == [
+    f"{i} : i32" for i in [0, 3, 2, 1, 3, 2, 3, 1]
+]
+assert data[-1].attributes["x86.cache"] == "#x86.read_shared"
+first, near, far, last = fn.instructions[8:]
+assert first.name == last.name == "nop"
+assert "isDataCache" not in near.attributes and "isDataCache" not in far.attributes

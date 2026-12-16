@@ -1,0 +1,7 @@
+parallel_store(rsp, rax) = (load(rsp) + 8, load([load(rsp)] : i64))
+rsp = load([load(rsp)] : i64)
+parallel_store(rsp, [load(rsp) + 8] : i64) = (load(rsp) + 8, load([load(rsp)] : i64))
+parallel_store(rsp, [load(rsp) + 10] : i16) = (load(rsp) + 2, load([load(rsp)] : i16))
+parallel_store(rsp, [zext(load(esp) + 16) : i64] : i64) = (load(rsp) + 8, load([load(rsp)] : i64))
+parallel_store(rsp, rbp) = (load(rbp) + 8, load([load(rbp)] : i64))
+parallel_store(rsp, bp) = (load(rbp) + 2, load([load(rbp)] : i16))

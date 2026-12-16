@@ -1,0 +1,43 @@
+//# file: ml-dsa-butterfly.hex
+# Forward transform. The low dwords of both inputs share one twiddle.
+62 f3 ed 08 dc cb 00
+
+# Inverse transform. Sum the high dwords before multiplying the difference.
+62 f3 ed 28 dc 08 15
+
+# Interleave halves of each 128-bit lane. Each pair gets its own twiddle.
+62 f3 ed 48 dc cb 0a
+
+# Adjacent dwords of the second input with the low twiddle.
+62 f3 ed 08 dc cb 1f
+
+---
+fn = lift("ml-dsa-butterfly.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "xmm1",
+    "ymm1",
+    "zmm1",
+    "xmm1",
+]
+kinds = ("add", "and", "vector.shuffle", "ashr")
+assert len(fn.instructions) == 4
+assert all(len(statement.walk(*kinds)) == 9 for statement in fn.instructions)
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "add": 8,
+    "and": 4,
+    "vector.shuffle": 16,
+    "ashr": 8,
+}
+assert {str(op.results[0].type) for op in operations} == {
+    "vector<16xi32>",
+    "vector<2xi32>",
+    "vector<2xi64>",
+    "vector<4xi32>",
+    "vector<4xi64>",
+    "vector<8xi32>",
+    "vector<8xi64>",
+}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<vector<8xi32>>"]

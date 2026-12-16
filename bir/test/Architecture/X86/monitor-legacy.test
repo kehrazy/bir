@@ -1,0 +1,44 @@
+//# file: monitor-legacy.hex
+67 0f 01 c8
+0f 01 fa
+67 f3 0f ae f1
+
+---
+fn = lift("monitor-legacy.hex", arch="x86", mode="legacy32")
+snapshot(fn.roundtrip())
+assert [statement.name for statement in fn.instructions] == [
+    "x86.monitor",
+    "x86.monitor",
+    "x86.umonitor",
+]
+kinds = ("x86.monitor", "x86.umonitor")
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "x86.monitor": 2,
+    "x86.umonitor": 1,
+}
+assert [(len(op.operands), len(op.results)) for op in operations] == [
+    (3, 0),
+    (3, 0),
+    (1, 0),
+]
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {("x86.monitor", "extended", "unit")}
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"ax", "dsbase", "ecx", "edx"},
+    {"dsbase", "eax", "ecx", "edx"},
+    {"cx", "dsbase"},
+]

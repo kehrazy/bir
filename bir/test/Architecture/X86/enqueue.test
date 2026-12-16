@@ -1,0 +1,70 @@
+//# file: enqueue.hex
+# A user command has an empty low dword. Insert the 20-bit PASID
+# from IA32_PASID only when its valid bit is set.
+f2 0f 38 f8 13
+
+# ENQCMDS keeps the source PASID and privilege bit. Bits 30:20
+# must be clear before any attempt to enqueue.
+f3 0f 38 f8 11
+
+---
+fn = lift("enqueue.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 2
+assert all(statement.name == "scf.if" for statement in fn.instructions)
+kinds = ("x86.msr", "x86.enqueue")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [2, 1]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("x86.msr", "ref<i64>"),
+    ("x86.enqueue", "i1"),
+    ("x86.enqueue", "i1"),
+]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<i512>",
+    "ref<i512>",
+    "ref<i512>",
+    "ref<i512>",
+]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [{"rbx", "rdx", "rflags"}, {"cs", "rcx", "rdx", "rflags"}]
+
+fn = lift("enqueue.hex", arch="x86", mode="legacy32")
+fn.roundtrip()
+assert len(fn.instructions) == 2
+assert all(statement.name == "scf.if" for statement in fn.instructions)
+kinds = ("x86.msr", "x86.enqueue")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [2, 1]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("x86.msr", "ref<i64>"),
+    ("x86.enqueue", "i1"),
+    ("x86.enqueue", "i1"),
+]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<i512>",
+    "ref<i512>",
+    "ref<i512>",
+    "ref<i512>",
+]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"dsbase", "ebx", "edx", "esbase", "rflags"},
+    {"cs", "dsbase", "ecx", "edx", "esbase", "rflags"},
+]

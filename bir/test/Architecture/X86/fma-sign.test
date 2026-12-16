@@ -1,0 +1,60 @@
+//# file: fma-sign.hex
+# Encodings from Binary Ninja's X86 instruction class manifest.
+
+# FMA4 toggles the sign of the first factor, the addend, or both.
+c4 e3 79 69 00 00  # VFMADDPD
+c4 e3 79 68 00 00  # VFMADDPS
+c4 e3 79 6b 00 00  # VFMADDSD
+c4 e3 79 6a 00 00  # VFMADDSS
+c4 e3 79 6d 00 00  # VFMSUBPD
+c4 e3 79 6c 00 00  # VFMSUBPS
+c4 e3 79 6f 00 00  # VFMSUBSD
+c4 e3 79 6e 00 00  # VFMSUBSS
+c4 e3 79 79 00 00  # VFNMADDPD
+c4 e3 79 78 00 00  # VFNMADDPS
+c4 e3 79 7b 00 00  # VFNMADDSD
+c4 e3 79 7a 00 00  # VFNMADDSS
+c4 e3 79 7d 00 00  # VFNMSUBPD
+c4 e3 79 7c 00 00  # VFNMSUBPS
+c4 e3 79 7f 00 00  # VFNMSUBSD
+c4 e3 79 7e 00 00  # VFNMSUBSS
+
+# Alternating signs are applied to the addend before fusion.
+c4 e2 f9 96 00  # VFMADDSUB132PD
+62 f6 7d 09 96 c0  # VFMADDSUB132PH
+c4 e2 79 96 00  # VFMADDSUB132PS
+c4 e2 f9 a6 00  # VFMADDSUB213PD
+62 f6 7d 09 a6 c0  # VFMADDSUB213PH
+c4 e2 79 a6 00  # VFMADDSUB213PS
+c4 e2 f9 b6 00  # VFMADDSUB231PD
+62 f6 7d 09 b6 c0  # VFMADDSUB231PH
+c4 e2 79 b6 00  # VFMADDSUB231PS
+c4 e3 79 5d 00 00  # VFMADDSUBPD
+c4 e3 79 5c 00 00  # VFMADDSUBPS
+c4 e2 f9 97 00  # VFMSUBADD132PD
+62 f6 7d 09 97 c0  # VFMSUBADD132PH
+c4 e2 79 97 00  # VFMSUBADD132PS
+c4 e2 f9 a7 00  # VFMSUBADD213PD
+62 f6 7d 09 a7 c0  # VFMSUBADD213PH
+c4 e2 79 a7 00  # VFMSUBADD213PS
+c4 e2 f9 b7 00  # VFMSUBADD231PD
+62 f6 7d 09 b7 c0  # VFMSUBADD231PH
+c4 e2 79 b7 00  # VFMSUBADD231PS
+c4 e3 79 5f 00 00  # VFMSUBADDPD
+c4 e3 79 5e 00 00  # VFMSUBADDPS
+
+---
+fn = lift("fma-sign.hex", arch="x86")
+fn.roundtrip()
+
+for name, stmt in zip(fn.mnemonics, fn.instructions, strict=True):
+    (fma,) = stmt.walk("fma")
+    lhs, rhs, addend, rounding = fma.operands
+    assert str(rounding.type) == "i2"
+    assert lhs.type is rhs.type is addend.type is fma.results[0].type
+    assert (lhs.owner.name == "neg") == name.startswith("VFNM")
+    if "ADDSUB" in name or "SUBADD" in name:
+        assert addend.owner.name == "vector.shuffle"
+        assert any(v.owner.name == "neg" for v in addend.owner.operands)
+    else:
+        assert (addend.owner.name == "neg") == ("SUB" in name)

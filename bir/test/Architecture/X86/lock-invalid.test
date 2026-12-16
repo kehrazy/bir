@@ -1,0 +1,11 @@
+//# file: lock-invalid.hex
+# A register destination cannot take the LOCK prefix.
+90 f0 01 d8
+
+---
+try:
+    lift("lock-invalid.hex", arch="x86")
+except bir.LiftError as error:
+    assert (error.offset, error.length) == (0x1, 3)
+else:
+    raise AssertionError("unexpectedly accepted lock-invalid.hex")

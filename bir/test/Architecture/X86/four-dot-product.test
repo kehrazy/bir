@@ -1,0 +1,39 @@
+//# file: four-dot-product.hex
+# VP4DPWSSD broadcasts one pair of signed words per source register.
+# Any active output requires the entire tuple. Inactive lanes keep zmm0.
+62 f2 57 49 52 00
+
+# VP4DPWSSDS saturates all four updates, even when later products have
+# the opposite sign. Zero masking applies only to the final write.
+62 f2 57 c9 53 00
+
+---
+fn = lift("four-dot-product.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 2
+assert all(statement.operands[0].name == "zmm0" for statement in fn.instructions)
+kinds = ("mul", "minsi", "maxsi")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [4, 12]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("mul", "vector<32xi32>"),
+    ("mul", "vector<32xi32>"),
+    ("mul", "vector<32xi32>"),
+    ("mul", "vector<32xi32>"),
+    ("minsi", "vector<16xi64>"),
+    ("maxsi", "vector<16xi64>"),
+    ("minsi", "vector<16xi64>"),
+    ("maxsi", "vector<16xi64>"),
+    ("minsi", "vector<16xi64>"),
+    ("maxsi", "vector<16xi64>"),
+    ("minsi", "vector<16xi64>"),
+    ("maxsi", "vector<16xi64>"),
+    ("mul", "vector<32xi64>"),
+    ("mul", "vector<32xi64>"),
+    ("mul", "vector<32xi64>"),
+    ("mul", "vector<32xi64>"),
+]
+for op in operations:
+    assert all(v.type is op.results[0].type for v in op.operands)
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<vector<4xi32>>", "ref<vector<4xi32>>"]

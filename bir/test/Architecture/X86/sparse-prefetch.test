@@ -1,0 +1,69 @@
+//# file: sparse-prefetch.hex
+# Sparse prefetches use the active VSIB lanes without clearing k1.
+62 f2 7d 49 c6 0c 08
+62 f2 fd 49 c6 0c 08
+62 f2 7d 49 c7 0c 08
+62 f2 fd 49 c7 0c 08
+
+62 f2 7d 49 c6 14 08
+62 f2 fd 49 c6 14 08
+62 f2 7d 49 c7 14 08
+62 f2 fd 49 c7 14 08
+
+62 f2 7d 49 c6 2c 08
+62 f2 fd 49 c6 2c 08
+62 f2 7d 49 c7 2c 08
+62 f2 fd 49 c7 2c 08
+
+62 f2 7d 49 c6 34 08
+62 f2 fd 49 c6 34 08
+62 f2 7d 49 c7 34 08
+62 f2 fd 49 c7 34 08
+
+---
+fn = lift("sparse-prefetch.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 16
+assert all(statement.name == "prefetch" for statement in fn.instructions)
+operations = fn.walk("prefetch")
+assert len(operations) == 16
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("prefetch", "isDataCache", "unit"),
+    ("prefetch", "localityHint", "3 : i32"),
+    ("prefetch", "localityHint", "2 : i32"),
+    ("prefetch", "isWrite", "unit"),
+}
+places = {str(n.results[0].type) for n in fn.walk("deref")}
+assert places == {"ref<i32>", "ref<i64>"}
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"k1", "rax", "zmm1"},
+    {"k1", "rax", "ymm1"},
+    {"k1", "rax", "zmm1"},
+    {"k1", "rax", "zmm1"},
+    {"k1", "rax", "zmm1"},
+    {"k1", "rax", "ymm1"},
+    {"k1", "rax", "zmm1"},
+    {"k1", "rax", "zmm1"},
+    {"k1", "rax", "zmm1"},
+    {"k1", "rax", "ymm1"},
+    {"k1", "rax", "zmm1"},
+    {"k1", "rax", "zmm1"},
+    {"k1", "rax", "zmm1"},
+    {"k1", "rax", "ymm1"},
+    {"k1", "rax", "zmm1"},
+    {"k1", "rax", "zmm1"},
+]

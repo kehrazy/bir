@@ -1,0 +1,81 @@
+//# file: extract-insert.hex
+# Encodings from Binary Ninja's X86 instruction class manifest.
+
+# Extract element 1 at the selected width.
+66 0f 3a 17 00 01  # EXTRACTPS
+66 0f 3a 14 00 01  # PEXTRB
+66 0f 3a 16 00 01  # PEXTRD
+66 48 0f 3a 16 00 01  # PEXTRQ
+0f c5 c0 01  # PEXTRW
+c4 e3 79 17 00 01  # VEXTRACTPS
+c4 e3 79 14 00 01  # VPEXTRB
+c4 e3 79 16 00 01  # VPEXTRD
+c4 e3 f9 16 00 01  # VPEXTRQ
+c4 e3 79 15 00 01  # VPEXTRW
+
+# Replace element 1 and preserve the other lanes.
+66 0f 3a 20 00 01  # PINSRB
+66 0f 3a 22 00 01  # PINSRD
+66 48 0f 3a 22 00 01  # PINSRQ
+0f c4 00 01  # PINSRW
+c4 e3 79 20 00 01  # VPINSRB
+c4 e3 79 22 00 01  # VPINSRD
+c4 e3 f9 22 00 01  # VPINSRQ
+c5 f9 c4 00 01  # VPINSRW
+
+# Extract the second 128-bit or 256-bit subvector.
+c4 e3 7d 19 00 01  # VEXTRACTF128
+62 f3 7d 49 19 c0 01  # VEXTRACTF32X4
+62 f3 7d 49 1b c0 01  # VEXTRACTF32X8
+62 f3 fd 29 19 c0 01  # VEXTRACTF64X2
+62 f3 fd 49 1b c0 01  # VEXTRACTF64X4
+c4 e3 7d 39 00 01  # VEXTRACTI128
+62 f3 7d 49 39 c0 01  # VEXTRACTI32X4
+62 f3 7d 49 3b c0 01  # VEXTRACTI32X8
+62 f3 fd 29 39 c0 01  # VEXTRACTI64X2
+62 f3 fd 49 3b c0 01  # VEXTRACTI64X4
+
+# Insert at subvector index 1. Indices above the original width select the second input.
+c4 e3 7d 18 00 01  # VINSERTF128
+62 f3 7d 49 18 c0 01  # VINSERTF32X4
+62 f3 7d 49 1a c0 01  # VINSERTF32X8
+62 f3 fd 29 18 c0 01  # VINSERTF64X2
+62 f3 fd 49 1a c0 01  # VINSERTF64X4
+c4 e3 7d 38 00 01  # VINSERTI128
+62 f3 7d 49 38 c0 01  # VINSERTI32X4
+62 f3 7d 49 3a c0 01  # VINSERTI32X8
+62 f3 fd 29 38 c0 01  # VINSERTI64X2
+62 f3 fd 49 3a c0 01  # VINSERTI64X4
+
+---
+fn = lift("extract-insert.hex", arch="x86")
+fn.roundtrip()
+operations = fn.walk("vector.shuffle")
+assert len(operations) == 38
+assert {str(op.results[0].type) for op in operations} == {
+    "vector<16xi32>",
+    "vector<16xi8>",
+    "vector<1xi16>",
+    "vector<1xi32>",
+    "vector<1xi64>",
+    "vector<1xi8>",
+    "vector<2xi64>",
+    "vector<4xi16>",
+    "vector<4xi32>",
+    "vector<4xi64>",
+    "vector<8xi16>",
+    "vector<8xi32>",
+    "vector<8xi64>",
+}
+places = {str(n.results[0].type) for n in fn.walk("deref")}
+assert places == {
+    "ref<i16>",
+    "ref<i32>",
+    "ref<i64>",
+    "ref<i8>",
+    "ref<vector<1xi16>>",
+    "ref<vector<1xi32>>",
+    "ref<vector<1xi64>>",
+    "ref<vector<1xi8>>",
+    "ref<vector<4xi32>>",
+}

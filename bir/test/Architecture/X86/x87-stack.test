@@ -1,0 +1,52 @@
+//# file: x87-stack.hex
+# Exchange both the values and the tags. ST(0) may alias its partner.
+d9 cd
+d9 c8
+
+# FFREE leaves TOP unchanged. FFREEP also vacates the old top.
+dd c4
+df c3
+df c0
+
+---
+fn = lift("x87-stack.hex", arch="x86")
+snapshot(fn.roundtrip())
+assert [statement.name for statement in fn.instructions] == [
+    "parallel_store",
+    "parallel_store",
+    "store",
+    "parallel_store",
+    "parallel_store",
+]
+assert [len(statement.walk("parallel_store")) for statement in fn.instructions] == [
+    1,
+    1,
+    0,
+    1,
+    1,
+]
+operations = fn.walk("parallel_store")
+assert len(operations) == 4
+assert [(len(op.operands), len(op.results)) for op in operations] == [
+    (10, 0),
+    (6, 0),
+    (6, 0),
+    (4, 0),
+]
+constants = {op.literal for op in fn.walk("constant")}
+assert constants == {-1, 0, 1}
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"ftag0", "ftag5", "st0", "st5"},
+    {"ftag0", "st0"},
+    set(),
+    {"ftop"},
+    {"ftop"},
+]

@@ -1,0 +1,25 @@
+//# file: protection-keys.hex
+# RDPKRU requires ECX = 0 and clears the high half.
+0f 01 ee
+
+# WRPKRU also checks EDX before modifying PKRU.
+0f 01 ef
+
+---
+fn = lift("protection-keys.hex", arch="x86")
+snapshot(fn.roundtrip())
+assert len(fn.instructions) == 2
+assert all(statement.name == "scf.if" for statement in fn.instructions)
+operations = fn.walk("trap")
+assert len(operations) == 2
+for op in operations:
+    assert [str(v.type) for v in op.operands] == ["i8"]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [{"ecx", "pkru"}, {"eax", "ecx", "edx"}]

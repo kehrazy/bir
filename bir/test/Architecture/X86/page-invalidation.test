@@ -1,0 +1,81 @@
+//# file: page-invalidation.hex
+# INVLPG computes a linear address without loading from it.
+0f 01 78 08
+
+# INVLPGA takes the address directly and names a guest address space.
+0f 01 df
+
+# The broadcast is asynchronous until TLBSYNC.
+0f 01 fe
+0f 01 ff
+
+67 0f 01 df
+
+---
+fn = lift("page-invalidation.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 5
+assert all(statement.name == "scf.if" for statement in fn.instructions)
+kinds = ("x86.invalidate_page", "x86.broadcast_invalidation", "x86.tlbsync")
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "x86.invalidate_page": 3,
+    "x86.broadcast_invalidation": 1,
+    "x86.tlbsync": 1,
+}
+assert [(len(op.operands), len(op.results)) for op in operations] == [
+    (1, 0),
+    (2, 0),
+    (3, 0),
+    (1, 0),
+    (2, 0),
+]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"cs", "rax"},
+    {"cs", "ecx", "rax"},
+    {"cs", "ecx", "edx", "rax"},
+    {"cs", "rax"},
+    {"cs", "eax", "ecx"},
+]
+
+fn = lift("page-invalidation.hex", arch="x86", mode="legacy32")
+fn.roundtrip()
+assert len(fn.instructions) == 5
+assert all(statement.name == "scf.if" for statement in fn.instructions)
+kinds = ("x86.invalidate_page", "x86.broadcast_invalidation", "x86.tlbsync")
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "x86.invalidate_page": 3,
+    "x86.broadcast_invalidation": 1,
+    "x86.tlbsync": 1,
+}
+assert [(len(op.operands), len(op.results)) for op in operations] == [
+    (1, 0),
+    (2, 0),
+    (3, 0),
+    (1, 0),
+    (2, 0),
+]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"cs", "dsbase", "eax"},
+    {"cs", "eax", "ecx"},
+    {"cs", "eax", "ecx", "edx"},
+    {"cs", "eax"},
+    {"ax", "cs", "ecx"},
+]

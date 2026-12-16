@@ -1,0 +1,40 @@
+//# file: tile-config.hex
+# Palette zero requests the initial state. Palette one checks the row
+# and column bounds, paired zero counts and reserved fields before writing.
+c4 e2 78 49 00
+
+# Configuration stores preserve the restart row.
+c4 e2 79 49 00
+
+# TILEZERO clears all 1024 bytes and only byte one of the configuration.
+c4 e2 7b 49 f8
+
+# TILERELEASE clears configuration and data together.
+c4 e2 78 49 c0
+
+---
+fn = lift("tile-config.hex", arch="x86")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "scf.if",
+    "store",
+    "parallel_store",
+    "parallel_store",
+]
+kinds = ("trap", "vector.reduction")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [2, 0, 0, 0]
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "vector.reduction": 1,
+    "trap": 1,
+}
+assert [(len(op.operands), len(op.results)) for op in operations] == [(1, 1), (1, 0)]
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {("vector.reduction", "kind", "#vector.kind<and>")}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<i512>", "ref<i512>"]

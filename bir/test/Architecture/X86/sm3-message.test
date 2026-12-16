@@ -1,0 +1,47 @@
+//# file: sm3-message.hex
+# P1 sees only the three available words from the middle operand.
+c4 e2 70 da c2
+
+# W16 (lane zero) supplies the remaining term for W19 (lane three).
+c4 e2 71 da c2
+
+---
+fn = lift("sm3-message.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 2
+assert all(statement.operands[0].name == "xmm0" for statement in fn.instructions)
+kinds = ("fshl", "xor")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [7, 9]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("xor", "vector<4xi32>"),
+    ("xor", "vector<4xi32>"),
+    ("xor", "vector<4xi32>"),
+    ("xor", "vector<4xi32>"),
+    ("fshl", "vector<4xi32>"),
+    ("fshl", "vector<4xi32>"),
+    ("fshl", "vector<4xi32>"),
+    ("xor", "vector<4xi32>"),
+    ("xor", "vector<4xi32>"),
+    ("xor", "vector<4xi32>"),
+    ("fshl", "vector<4xi32>"),
+    ("xor", "vector<4xi32>"),
+    ("xor", "vector<4xi32>"),
+    ("fshl", "vector<4xi32>"),
+    ("fshl", "vector<4xi32>"),
+    ("fshl", "vector<4xi32>"),
+]
+for op in operations:
+    assert all(v.type is op.results[0].type for v in op.operands)
+constants = {op.literal for op in fn.walk("constant")}
+assert constants == {0, 15, 23, 30, 6, 7}
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("vector.shuffle", "mask", "array<i64: 0, 1, 2, 4>"),
+    ("vector.shuffle", "mask", "array<i64: 4, 4, 4, 0>"),
+}

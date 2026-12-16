@@ -1,0 +1,42 @@
+//# file: tile-outer-int.hex
+# A group of four bytes from each ZMM contributes to every output dword.
+62 f2 67 48 5e ca
+
+# Signedness is independent on each side.
+62 f2 66 48 5e ca
+62 f2 65 48 5e ca
+62 92 04 40 5e fe
+
+---
+fn = lift("tile-outer-int.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "tmm1",
+    "tmm1",
+    "tmm1",
+    "tmm7",
+]
+kinds = ("mul", "vector.multi_reduction")
+assert len(fn.instructions) == 4
+assert all(len(statement.walk(*kinds)) == 2 for statement in fn.instructions)
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("vector.multi_reduction", "vector<16x16xi32>"),
+    ("mul", "vector<16x16x4xi32>"),
+    ("vector.multi_reduction", "vector<16x16xi32>"),
+    ("mul", "vector<16x16x4xi32>"),
+    ("vector.multi_reduction", "vector<16x16xi32>"),
+    ("mul", "vector<16x16x4xi32>"),
+    ("vector.multi_reduction", "vector<16x16xi32>"),
+    ("mul", "vector<16x16x4xi32>"),
+]
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("vector.multi_reduction", "kind", "#vector.kind<add>"),
+    ("vector.multi_reduction", "reduction_dims", "array<i64: 2>"),
+}

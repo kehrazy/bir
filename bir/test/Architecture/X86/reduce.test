@@ -1,0 +1,58 @@
+//# file: reduce.hex
+# VREDUCEPS rounds to quarters, suppresses precision and merges under k1.
+# Infinities select (+0) - (-0), even when rounding down.
+62 f3 7d 09 56 c1 29
+
+# VREDUCEPD consults MXCSR for both rounding and subtraction.
+62 f3 fd 08 56 c1 04
+
+62 f3 7c 08 56 c1 01
+
+# Scalar forms preserve the upper lanes from the first source.
+62 f3 7d 08 57 c1 01
+62 f3 fd 08 57 c1 01
+62 f3 7c 08 57 c1 01
+
+# VREDUCEBF16 uses fixed rounding and flushes subnormal results.
+62 a3 7f 08 56 f7 0b
+
+---
+fn = lift("reduce.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "xmm0",
+    "xmm0",
+    "xmm0",
+    "xmm0",
+    "xmm0",
+    "xmm0",
+    "xmm22",
+]
+kinds = ("nearbyint", "rint", "mul", "sub")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    3,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("sub", "vector<4xf32>"),
+    ("nearbyint", "vector<4xf32>"),
+    ("mul", "vector<4xf32>"),
+    ("sub", "vector<2xf64>"),
+    ("rint", "vector<2xf64>"),
+    ("sub", "vector<8xf16>"),
+    ("rint", "vector<8xf16>"),
+    ("sub", "vector<1xf32>"),
+    ("rint", "vector<1xf32>"),
+    ("sub", "vector<1xf64>"),
+    ("rint", "vector<1xf64>"),
+    ("sub", "vector<1xf16>"),
+    ("rint", "vector<1xf16>"),
+    ("sub", "vector<8xbf16>"),
+    ("rint", "vector<8xbf16>"),
+]

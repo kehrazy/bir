@@ -1,0 +1,31 @@
+//# file: padlock-ecb.hex
+# Only an empty key cache requires the key and control addresses.
+f3 0f a7 c8
+
+---
+fn = lift("padlock-ecb.hex", arch="x86")
+fn.roundtrip()
+assert fn.instructions[0].name == "scf.if"
+kinds = ("x86.load_padlock_key", "x86.padlock_aes")
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "x86.load_padlock_key": 1,
+    "x86.padlock_aes": 1,
+}
+assert [(len(op.operands), len(op.results)) for op in operations] == [(2, 0), (3, 1)]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<i8>",
+    "ref<i128>",
+    "ref<i128>",
+    "ref<i128>",
+]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [{"cr4", "padlock_cw", "rbx", "rcx", "rdi", "rdx", "rflags", "rsi"}]

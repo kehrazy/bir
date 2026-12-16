@@ -1,0 +1,36 @@
+//# file: bit-matrix.hex
+# A[i,k] & B[k,j] reduces over k into the old destination.
+62 f6 54 28 80 f4
+
+# The two 256-bit blocks in each ZMM stay independent.
+62 f6 d4 48 80 f4
+
+62 f6 d4 28 80 31
+
+---
+fn = lift("bit-matrix.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "ymm6",
+    "zmm6",
+    "ymm6",
+]
+operations = fn.walk("vector.multi_reduction")
+assert [str(op.results[0].type) for op in operations] == [
+    "vector<1x16x16xi1>",
+    "vector<2x16x16xi1>",
+    "vector<1x16x16xi1>",
+]
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("vector.multi_reduction", "kind", "#vector.kind<or>"),
+    ("vector.multi_reduction", "reduction_dims", "array<i64: 2>"),
+    ("vector.multi_reduction", "kind", "#vector.kind<xor>"),
+}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<vector<1x1x16x16xi1>>"]

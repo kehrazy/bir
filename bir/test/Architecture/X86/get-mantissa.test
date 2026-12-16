@@ -1,0 +1,58 @@
+//# file: get-mantissa.hex
+# Interval 0 produces magnitudes in [1, 2).
+62 f3 7d 48 26 c1 00
+
+# Interval 1 uses the parity of the unbiased exponent.
+62 f3 fd 48 26 c1 01
+
+# Interval 2 already matches frexp. Bit two clears the sign.
+62 f3 7c 08 26 c1 06
+
+# Interval 3 tests the top fraction bit. Reject negative nonzero inputs
+# with the indefinite NaN but retain -1 for a negative signed zero.
+62 a3 7f 48 26 f7 7b
+
+62 f3 7d 09 27 c1 0c
+62 f3 fd 09 27 c1 01
+62 f3 7c 09 27 c1 02
+
+---
+fn = lift("get-mantissa.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "zmm0",
+    "zmm0",
+    "xmm0",
+    "zmm22",
+    "xmm0",
+    "xmm0",
+    "xmm0",
+]
+operations = fn.walk("frexp")
+assert len(operations) == 7
+assert [(len(op.operands), len(op.results)) for op in operations] == [
+    (1, 2),
+    (1, 2),
+    (1, 2),
+    (1, 2),
+    (1, 2),
+    (1, 2),
+    (1, 2),
+]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"mxcsr", "zmm1"},
+    {"mxcsr", "zmm1"},
+    {"xmm1"},
+    {"zmm23"},
+    {"k1", "mxcsr", "xmm0", "xmm1"},
+    {"k1", "mxcsr", "xmm0", "xmm1"},
+    {"k1", "xmm0", "xmm1"},
+]

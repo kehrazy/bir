@@ -1,0 +1,62 @@
+//# file: tile-transfer.hex
+# TILELOADD uses base + displacement for row zero. The scaled index
+# advances subsequent rows. TMM3 reads rows[3] and colsb[3].
+c4 c2 7b 4b 9c 80 23 01 00 00
+
+# With no index every row uses the same address.
+c4 e2 79 4b 64 23 40
+
+# Read-shared and T1 hints are independent.
+c4 e2 7b 4a 1c 6d e0 ff ff ff
+c4 c2 79 4a 9c 80 23 01 00 00
+
+# Clear the restart row only after storing all active bytes.
+c4 e2 7a 4b 04 08
+
+# A 32-bit address override wraps the sum before extending it.
+67 c4 e2 7a 4b 04 08
+
+---
+fn = lift("tile-transfer.hex", arch="x86")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "parallel_store",
+    "parallel_store",
+    "parallel_store",
+    "parallel_store",
+    "scf.execute_region",
+    "scf.execute_region",
+]
+kinds = ("vector.gather", "vector.scatter")
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "vector.gather": 4,
+    "vector.scatter": 2,
+}
+assert [(len(op.operands), len(op.results)) for op in operations] == [
+    (4, 1),
+    (4, 1),
+    (4, 1),
+    (4, 1),
+    (4, 0),
+    (4, 0),
+]
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("vector.gather", "x86.locality", "2 : i32"),
+    ("vector.gather", "x86.cache", "#x86.read_shared"),
+}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<i8>",
+    "ref<i8>",
+    "ref<i8>",
+    "ref<i8>",
+    "ref<i8>",
+    "ref<i8>",
+]

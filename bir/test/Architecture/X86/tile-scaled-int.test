@@ -1,0 +1,57 @@
+//# file: tile-scaled-int.hex
+# Select row scale group 1 and column scale group 2. A byte of 0xff
+# gives the indefinite NaN. INT8 has a six-bit bias per input.
+62 f3 67 48 8f ca 11
+
+62 f3 66 48 8f ca 11
+
+62 f3 65 48 8f ca 11
+
+62 f3 64 48 8f ca 11
+
+# INT4 has no exponent bias. Bit 6 selects E5M3 instead of E8M0.
+62 f3 67 48 8e ca 11
+
+62 f3 66 48 8e ca 51
+
+62 f3 65 48 8e ca 11
+
+62 f3 64 48 8e ca 51
+
+---
+fn = lift("tile-scaled-int.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 8
+assert all(statement.operands[0].name == "tmm1" for statement in fn.instructions)
+kinds = ("ldexp", "mul")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    2,
+    2,
+    2,
+    2,
+    2,
+    3,
+    2,
+    3,
+]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("ldexp", "vector<16x16xf32>"),
+    ("mul", "vector<16x16x4xi32>"),
+    ("ldexp", "vector<16x16xf32>"),
+    ("mul", "vector<16x16x4xi32>"),
+    ("ldexp", "vector<16x16xf32>"),
+    ("mul", "vector<16x16x4xi32>"),
+    ("ldexp", "vector<16x16xf32>"),
+    ("mul", "vector<16x16x4xi32>"),
+    ("ldexp", "vector<16x16xf32>"),
+    ("mul", "vector<16x16x8xi32>"),
+    ("mul", "vector<16x16xf32>"),
+    ("mul", "vector<16x16x8xi32>"),
+    ("mul", "vector<16x16xf32>"),
+    ("ldexp", "vector<16x16xf32>"),
+    ("mul", "vector<16x16x8xi32>"),
+    ("mul", "vector<16x16xf32>"),
+    ("mul", "vector<16x16x8xi32>"),
+    ("mul", "vector<16x16xf32>"),
+]

@@ -1,0 +1,60 @@
+//# file: scatter.hex
+62 f2 7d 49 a0 04 08
+
+62 f2 fd 49 a0 04 08
+62 f2 fd 49 a1 04 08
+
+# The address override wraps the sum before adding FS.base.
+64 67 62 f2 7d 49 a1 04 88
+
+62 f2 7d 49 a2 04 08
+62 f2 fd 49 a2 04 08
+62 f2 7d 49 a3 04 08
+62 f2 fd 49 a3 04 08
+
+---
+fn = lift("scatter.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 8
+assert all(statement.name == "scf.execute_region" for statement in fn.instructions)
+operations = fn.walk("vector.scatter")
+assert len(operations) == 8
+assert [(len(op.operands), len(op.results)) for op in operations] == [
+    (4, 0),
+    (4, 0),
+    (4, 0),
+    (4, 0),
+    (4, 0),
+    (4, 0),
+    (4, 0),
+    (4, 0),
+]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<i32>",
+    "ref<i64>",
+    "ref<i64>",
+    "ref<i32>",
+    "ref<f32>",
+    "ref<f64>",
+    "ref<f32>",
+    "ref<f64>",
+]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"k1", "rax", "zmm0", "zmm1"},
+    {"k1", "rax", "ymm1", "zmm0"},
+    {"k1", "rax", "zmm0", "zmm1"},
+    {"eax", "fsbase", "k1", "ymm0", "zmm1"},
+    {"k1", "rax", "zmm0", "zmm1"},
+    {"k1", "rax", "ymm1", "zmm0"},
+    {"k1", "rax", "ymm0", "zmm1"},
+    {"k1", "rax", "zmm0", "zmm1"},
+]

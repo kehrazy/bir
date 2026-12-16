@@ -1,0 +1,64 @@
+//# file: vector-test.hex
+# PTEST checks all 128 bits. SETB reads the subset predicate.
+66 0f 38 17 c1
+0f 92 c2
+
+# VPTEST with a 256-bit memory mask.
+c4 e2 7d 17 10
+
+# VTESTPS examines only the four sign bits. SETZ tests their intersection.
+c4 e2 79 0e cb
+0f 94 c1
+
+# VTESTPD reads doubleword pairs as 64-bit lanes.
+c4 e2 7d 0f 10
+
+---
+fn = lift("vector-test.hex", arch="x86")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "and",
+    "store",
+    "and",
+    "and",
+    "store",
+    "and",
+]
+kinds = ("slt", "eq")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    0,
+    1,
+    0,
+    2,
+    3,
+    2,
+]
+operations = [op for stmt in fn.instructions for op in stmt.walk(*kinds)]
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("eq", "i1"),
+    ("slt", "vector<4xi1>"),
+    ("slt", "vector<4xi1>"),
+    ("eq", "i1"),
+    ("slt", "vector<4xi1>"),
+    ("slt", "vector<4xi1>"),
+    ("slt", "vector<4xi1>"),
+    ("slt", "vector<4xi1>"),
+]
+places = [n.results[0] for stmt in fn.instructions for n in stmt.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<i256>", "ref<vector<4xi64>>"]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"xmm0", "xmm1"},
+    {"xmm0", "xmm1"},
+    {"rax", "ymm2"},
+    {"xmm1", "xmm3"},
+    {"xmm1", "xmm3"},
+    {"rax", "ymm2"},
+]

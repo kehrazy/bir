@@ -1,0 +1,92 @@
+//# file: enclave-user.hex
+# CR0.TS faults before reading the SGX feature-control MSR.
+
+# Only entry and resume originate outside an enclave.
+
+# SGX2, report verification and frame management have distinct feature bits.
+0f 01 d7
+
+---
+fn = lift("enclave-user.hex", arch="x86")
+fn.roundtrip()
+assert fn.instructions[0].name == "scf.if"
+kinds = (
+    "x86.cpuid",
+    "x86.msr",
+    "x86.create_report",
+    "x86.get_enclave_key",
+    "x86.enter_enclave",
+    "x86.resume_enclave",
+    "x86.exit_enclave",
+    "x86.accept_page",
+    "x86.extend_page_permissions",
+    "x86.verify_report",
+    "x86.pop_enclave_frame",
+)
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "x86.cpuid": 6,
+    "x86.msr": 1,
+    "x86.create_report": 1,
+    "x86.get_enclave_key": 1,
+    "x86.enter_enclave": 1,
+    "x86.resume_enclave": 1,
+    "x86.exit_enclave": 1,
+    "x86.accept_page": 2,
+    "x86.extend_page_permissions": 1,
+    "x86.verify_report": 1,
+    "x86.pop_enclave_frame": 1,
+}
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("scf.index_switch", "cases", "array<i64: 0, 1, 2, 3, 4, 5, 6, 7, 8, 9>")
+}
+places = {str(n.results[0].type) for n in fn.walk("deref")}
+assert places == {"ref<i8>"}
+
+fn = lift("enclave-user.hex", arch="x86", mode="legacy32")
+fn.roundtrip()
+assert fn.instructions[0].name == "scf.if"
+kinds = (
+    "x86.cpuid",
+    "x86.msr",
+    "x86.create_report",
+    "x86.get_enclave_key",
+    "x86.enter_enclave",
+    "x86.resume_enclave",
+    "x86.exit_enclave",
+    "x86.accept_page",
+    "x86.extend_page_permissions",
+    "x86.verify_report",
+    "x86.pop_enclave_frame",
+)
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "x86.cpuid": 6,
+    "x86.msr": 1,
+    "x86.create_report": 1,
+    "x86.get_enclave_key": 1,
+    "x86.enter_enclave": 1,
+    "x86.resume_enclave": 1,
+    "x86.exit_enclave": 1,
+    "x86.accept_page": 2,
+    "x86.extend_page_permissions": 1,
+    "x86.verify_report": 1,
+    "x86.pop_enclave_frame": 1,
+}
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("scf.index_switch", "cases", "array<i64: 0, 1, 2, 3, 4, 5, 6, 7, 8, 9>")
+}
+places = {str(n.results[0].type) for n in fn.walk("deref")}
+assert places == {"ref<i8>"}

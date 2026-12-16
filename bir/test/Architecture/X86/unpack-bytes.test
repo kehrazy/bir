@@ -1,0 +1,44 @@
+//# file: unpack-bytes.hex
+# Width code 0 means two bits. Select the last of the four blocks.
+62 f3 7c 08 3d c1 03
+
+# Clamp start 3 to block 1 for three-bit fields and sign extend.
+62 f3 7c 29 3d c1 2f
+
+# Only the first block fits for seven-bit fields. Reserved high bits
+# do not affect the extension. Masking applies after the full read.
+62 f3 7c c9 3d 07 df
+
+---
+fn = lift("unpack-bytes.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "xmm0",
+    "ymm0",
+    "zmm0",
+]
+kinds = ("lshr", "trunc", "sext", "zext")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [3, 4, 2]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("zext", "vector<16xi8>"),
+    ("trunc", "i32"),
+    ("lshr", "i128"),
+    ("trunc", "i32"),
+    ("sext", "vector<32xi8>"),
+    ("trunc", "i96"),
+    ("lshr", "i256"),
+    ("zext", "vector<64xi8>"),
+    ("trunc", "i448"),
+]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<vector<64xi8>>"]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [{"xmm1"}, {"k1", "ymm0", "ymm1"}, {"k1", "rdi"}]

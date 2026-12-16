@@ -1,0 +1,74 @@
+//# file: funnel-shift.hex
+# Rotates concatenate two copies of the input. Mask counts per lane.
+62 91 65 40 72 cb 7b
+
+62 02 d5 00 14 d0
+
+62 53 ff 08 f0 f9 7b
+
+# A shift by the lane width returns the first input of fshl.
+62 a3 c5 00 70 ee 10
+
+# The old destination supplies the low half for a variable right shift.
+62 a2 c5 00 72 ee
+
+# For VPSHRD with an immediate, the last source is the high half.
+62 f3 fd 09 72 c1 11
+62 f3 7d 09 73 c1 21
+62 f3 fd 09 73 c1 41
+
+---
+fn = lift("funnel-shift.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "zmm19",
+    "xmm26",
+    "r15",
+    "xmm21",
+    "xmm21",
+    "xmm0",
+    "xmm0",
+    "xmm0",
+]
+assert [statement.operands[1].owner.name for statement in fn.instructions] == [
+    "bitcast",
+    "bitcast",
+    "fshr",
+    "bitcast",
+    "bitcast",
+    "bitcast",
+    "bitcast",
+    "bitcast",
+]
+kinds = ("fshl", "fshr")
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("fshl", "vector<16xi32>"),
+    ("fshr", "vector<2xi64>"),
+    ("fshr", "i64"),
+    ("fshl", "vector<8xi16>"),
+    ("fshr", "vector<8xi16>"),
+    ("fshr", "vector<8xi16>"),
+    ("fshr", "vector<4xi32>"),
+    ("fshr", "vector<2xi64>"),
+]
+for op in operations:
+    assert all(v.type is op.results[0].type for v in op.operands)
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"zmm27"},
+    {"xmm21", "xmm24"},
+    {"r9"},
+    {"xmm22", "xmm23"},
+    {"xmm21", "xmm22", "xmm23"},
+    {"k1", "xmm0", "xmm1"},
+    {"k1", "xmm0", "xmm1"},
+    {"k1", "xmm0", "xmm1"},
+]

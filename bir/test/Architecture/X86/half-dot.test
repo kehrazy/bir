@@ -1,0 +1,40 @@
+//# file: half-dot.hex
+# Widen the odd elements before the first FMA. The even elements feed
+# the outer FMA. Only the FP32 arithmetic flushes subnormals.
+62 f2 64 08 52 d4
+
+62 f2 64 9f 52 52 80
+
+---
+fn = lift("half-dot.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 2
+assert all(statement.operands[0].name == "xmm2" for statement in fn.instructions)
+assert len(fn.instructions) == 2
+assert all(len(statement.walk("fma")) == 2 for statement in fn.instructions)
+operations = fn.walk("fma")
+assert len(operations) == 4
+for op in operations:
+    assert [str(v.type) for v in op.operands] == [
+        "vector<4xf32>",
+        "vector<4xf32>",
+        "vector<4xf32>",
+    ]
+assert all([str(v.type) for v in op.results] == ["vector<4xf32>"] for op in operations)
+for op in operations:
+    assert all(v.type is op.results[0].type for v in op.operands)
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("fma", "x86.denormals", "#x86.preserve_sign"),
+    ("fma", "x86.sae", "unit"),
+    ("extf", "x86.sae", "unit"),
+    ("vector.shuffle", "mask", "array<i64: 0, 2, 4, 6>"),
+    ("vector.shuffle", "mask", "array<i64: 1, 3, 5, 7>"),
+}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<vector<1xi32>>"]

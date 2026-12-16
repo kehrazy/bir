@@ -1,0 +1,92 @@
+//# file: unpack-high.hex
+# Encodings from Binary Ninja's X86 instruction class manifest.
+
+# Interleave only the upper halves. MMX uses a single 64-bit group.
+0f 68 00  # PUNPCKHBW
+0f 69 00  # PUNPCKHWD
+0f 6a 00  # PUNPCKHDQ
+66 0f 6d 00  # PUNPCKHQDQ
+0f 15 00  # UNPCKHPS
+66 0f 15 00  # UNPCKHPD
+c5 f9 68 00  # VPUNPCKHBW
+
+# Select a 128-bit block from the first source for each low block.
+62 f3 7d 49 43 c0 01  # VSHUFI32X4
+62 f3 7d 49 23 c0 01  # VSHUFF32X4
+62 f3 fd 49 43 c0 01  # VSHUFI64X2
+
+# VPERM2I128 selects both halves from the first source here.
+c4 e3 7d 46 00 01  # VPERM2I128
+
+# Byte shifts select zero from the second shuffle operand.
+66 0f 73 f8 01  # PSLLDQ
+66 0f 73 d8 01  # PSRLDQ
+c5 f9 73 d8 01  # VPSRLDQ
+
+# A unary permutation reads the first table. SHUFPD also selects from the second.
+0f 70 00 01  # PSHUFW
+66 0f 70 00 01  # PSHUFD
+66 0f c6 00 01  # SHUFPD
+f3 0f 16 00  # MOVSHDUP
+
+---
+fn = lift("unpack-high.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "mm0",
+    "mm0",
+    "mm0",
+    "xmm0",
+    "xmm0",
+    "xmm0",
+    "xmm0",
+    "zmm0",
+    "zmm0",
+    "zmm0",
+    "ymm0",
+    "xmm0",
+    "xmm0",
+    "xmm0",
+    "mm0",
+    "xmm0",
+    "xmm0",
+    "xmm0",
+]
+operations = fn.walk("vector.shuffle")
+assert [str(op.results[0].type) for op in operations] == [
+    "vector<8xi8>",
+    "vector<4xi16>",
+    "vector<2xi32>",
+    "vector<2xi64>",
+    "vector<4xi32>",
+    "vector<2xi64>",
+    "vector<16xi8>",
+    "vector<16xi32>",
+    "vector<16xi32>",
+    "vector<8xi64>",
+    "vector<2xi128>",
+    "vector<16xi8>",
+    "vector<16xi8>",
+    "vector<16xi8>",
+    "vector<4xi16>",
+    "vector<4xi32>",
+    "vector<2xi64>",
+    "vector<4xi32>",
+]
+for op in operations:
+    assert all(v.type is op.results[0].type for v in op.operands)
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<vector<8xi8>>",
+    "ref<vector<4xi16>>",
+    "ref<vector<2xi32>>",
+    "ref<vector<2xi64>>",
+    "ref<vector<4xi32>>",
+    "ref<vector<2xi64>>",
+    "ref<vector<16xi8>>",
+    "ref<vector<2xi128>>",
+    "ref<vector<4xi16>>",
+    "ref<vector<4xi32>>",
+    "ref<vector<2xi64>>",
+    "ref<vector<4xi32>>",
+]

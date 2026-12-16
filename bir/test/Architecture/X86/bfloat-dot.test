@@ -1,0 +1,35 @@
+//# file: bfloat-dot.hex
+# Each lane accumulates the high product into the old destination, then
+# the low product into that rounded intermediate result.
+62 02 16 40 52 f4
+
+# Broadcast one packed pair when any destination lane is active.
+62 62 16 d7 52 72 80
+
+---
+fn = lift("bfloat-dot.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 2
+assert all(statement.operands[0].name == "zmm30" for statement in fn.instructions)
+kinds = ("fma", "vector.maskedload")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [2, 3]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("fma", "vector<16xf32>"),
+    ("fma", "vector<16xf32>"),
+    ("fma", "vector<16xf32>"),
+    ("vector.maskedload", "vector<1xi32>"),
+    ("fma", "vector<16xf32>"),
+]
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("fma", "x86.denormals", "#x86.preserve_sign"),
+    ("fma", "x86.sae", "unit"),
+}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<vector<1xi32>>"]

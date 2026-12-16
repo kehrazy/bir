@@ -1,0 +1,38 @@
+//# file: end-branch.hex
+# Only the matching width terminates an indirect branch. Select IA32_U_CET
+# or IA32_S_CET at run time, then clear the tracker and suppression bits.
+f3 0f 1e fa
+f3 0f 1e fb
+
+---
+fn = lift("end-branch.hex", arch="x86")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == ["scf.if", "nop"]
+(operation,) = fn.walk("x86.msr")
+assert [str(v.type) for v in operation.operands] == ["i32"]
+assert [str(v.type) for v in operation.results] == ["ref<i64>"]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [{"cr4", "cs"}, set()]
+
+fn = lift("end-branch.hex", arch="x86", mode="legacy32")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == ["nop", "scf.if"]
+(operation,) = fn.walk("x86.msr")
+assert [str(v.type) for v in operation.operands] == ["i32"]
+assert [str(v.type) for v in operation.results] == ["ref<i64>"]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [set(), {"cr4", "cs"}]

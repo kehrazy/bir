@@ -1,0 +1,60 @@
+//# file: tile-move.hex
+# A column gets one dword per row. Inactive columns keep their words.
+62 f3 fd 48 2f ca 05
+62 f2 f5 48 4b ca
+
+# A row gets the full vector, using one mask bit per row.
+62 f3 fd 48 07 ca 03
+62 f2 ed 48 4a d3
+
+# Extraction checks both bounds for AMX and uses fixed dimensions for ACE.
+62 e2 75 48 4a f3
+62 e3 7d 48 07 f3 7b
+
+---
+fn = lift("tile-move.hex", arch="x86")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "store",
+    "store",
+    "store",
+    "store",
+    "parallel_store",
+    "parallel_store",
+]
+kinds = ("vector.shuffle", "vector.step")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    1,
+    1,
+    1,
+    1,
+    2,
+    2,
+]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("vector.step", "vector<16xi8>"),
+    ("vector.step", "vector<16xi8>"),
+    ("vector.step", "vector<16xi8>"),
+    ("vector.step", "vector<16xi8>"),
+    ("vector.step", "vector<64xi8>"),
+    ("vector.shuffle", "vector<1x64xi8>"),
+    ("vector.step", "vector<64xi8>"),
+    ("vector.shuffle", "vector<1x64xi8>"),
+]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"tmm1", "zmm2"},
+    {"ecx", "tmm1", "zmm2"},
+    {"tmm1", "zmm2"},
+    {"edx", "tmm2", "zmm3"},
+    {"ecx", "tilecfg", "tmm3"},
+    {"tilecfg", "tmm3"},
+]

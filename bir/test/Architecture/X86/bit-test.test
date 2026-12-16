@@ -1,0 +1,86 @@
+//# file: bit-test.hex
+# BT wraps the immediate within ECX. SETB reads the original bit and
+# SETZ still uses the CMP that preceded BT.
+39 d0
+0f ba e1 23
+0f 92 c2
+0f 94 c3
+
+# BTS and BTR take CF from the old word.
+66 0f ab d8
+0f 92 c1
+48 0f b3 cb
+0f 92 c0
+
+# LOCK BTC uses a signed word offset. LOCK BTS with an immediate uses
+# only the displacement already encoded in the memory operand.
+f0 0f bb 08
+f0 48 0f ba 28 44
+
+# The address-size override on LOCK BTR wraps before adding FS.base.
+64 67 f0 48 0f b3 08
+
+0f bb d8
+
+---
+fn = lift("bit-test.hex", arch="x86")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "sub",
+    "and",
+    "store",
+    "store",
+    "store",
+    "store",
+    "store",
+    "store",
+    "store",
+    "store",
+    "store",
+    "store",
+]
+kinds = ("ashr", "shl", "xor")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    0,
+    1,
+    1,
+    0,
+    1,
+    1,
+    2,
+    1,
+    3,
+    1,
+    3,
+    2,
+]
+operations = [op for stmt in fn.instructions for op in stmt.walk(*kinds)]
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("shl", "i32"),
+    ("shl", "i32"),
+    ("shl", "i16"),
+    ("shl", "i16"),
+    ("xor", "i64"),
+    ("shl", "i64"),
+    ("shl", "i64"),
+    ("ashr", "i32"),
+    ("xor", "i32"),
+    ("shl", "i32"),
+    ("shl", "i64"),
+    ("ashr", "i64"),
+    ("xor", "i64"),
+    ("shl", "i64"),
+    ("xor", "i32"),
+    ("shl", "i32"),
+]
+for op in operations:
+    assert all(v.type is op.results[0].type for v in op.operands)
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {("store", "x86.ordering", "#x86.locked")}
+places = [n.results[0] for stmt in fn.instructions for n in stmt.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<i32>", "ref<i64>", "ref<i64>"]

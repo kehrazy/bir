@@ -1,0 +1,55 @@
+//# file: int4-narrow.hex
+# Round the second input first in lane order, with a fixed nearest-even mode.
+62 f5 f7 08 77 c2
+62 f5 f7 28 75 00
+62 f5 77 58 77 00
+62 f5 77 08 75 c2
+
+# A single input consumes only a quarter of its original width.
+62 f5 fe 28 77 c2
+62 f5 fe 48 75 00
+62 f5 7e 18 77 00
+62 f5 7e 28 75 c2
+
+---
+fn = lift("int4-narrow.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "xmm0",
+    "xmm0",
+    "ymm0",
+    "xmm0",
+    "xmm0",
+    "xmm0",
+    "xmm0",
+    "xmm0",
+]
+assert [statement.operands[1].owner.name for statement in fn.instructions] == [
+    "zext",
+    "bitcast",
+    "bitcast",
+    "zext",
+    "zext",
+    "bitcast",
+    "zext",
+    "zext",
+]
+kinds = ("fptosi_sat", "fptoui_sat")
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("fptosi_sat", "vector<16xi4>"),
+    ("fptoui_sat", "vector<32xi4>"),
+    ("fptosi_sat", "vector<64xi4>"),
+    ("fptoui_sat", "vector<16xi4>"),
+    ("fptosi_sat", "vector<16xi4>"),
+    ("fptoui_sat", "vector<32xi4>"),
+    ("fptosi_sat", "vector<8xi4>"),
+    ("fptoui_sat", "vector<16xi4>"),
+]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<vector<16xbf16>>",
+    "ref<f16>",
+    "ref<vector<32xbf16>>",
+    "ref<f16>",
+]

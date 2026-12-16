@@ -1,0 +1,89 @@
+//# file: fp8-bias.hex
+# BF16 uses a signed byte bias. Saturation changes the maximum encoding.
+62 f2 f4 08 74 c2
+62 f5 f4 ca 74 00
+62 f5 f4 38 18 00
+62 f5 f4 49 1b c2
+
+# FP16 normalizes subnormal BF8 inputs and aligns the bias to the HF8 fraction.
+62 f2 74 08 74 c2
+62 f5 74 ca 74 00
+62 f5 74 38 18 00
+62 f5 74 49 1b c2
+
+# FP32 consumes 21 bits of bias for BF8 and 20 for HF8.
+62 f5 74 08 39 c2
+62 f5 74 ca 3b 00
+62 f5 74 38 38 00
+62 f5 74 49 3a c2
+
+---
+fn = lift("fp8-bias.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "xmm0",
+    "ymm0",
+    "xmm0",
+    "ymm0",
+    "xmm0",
+    "ymm0",
+    "xmm0",
+    "ymm0",
+    "xmm0",
+    "xmm0",
+    "xmm0",
+    "xmm0",
+]
+assert [statement.operands[1].owner.name for statement in fn.instructions] == [
+    "zext",
+    "bitcast",
+    "bitcast",
+    "bitcast",
+    "zext",
+    "bitcast",
+    "bitcast",
+    "bitcast",
+    "zext",
+    "bitcast",
+    "zext",
+    "bitcast",
+]
+kinds = ("ctlz", "is_fpclass")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    1,
+    1,
+    1,
+    1,
+    2,
+    2,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+]
+operations = fn.walk(*kinds)
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("is_fpclass", "vector<8xi1>"),
+    ("is_fpclass", "vector<32xi1>"),
+    ("is_fpclass", "vector<16xi1>"),
+    ("is_fpclass", "vector<32xi1>"),
+    ("is_fpclass", "vector<8xi1>"),
+    ("ctlz", "vector<8xi16>"),
+    ("is_fpclass", "vector<32xi1>"),
+    ("ctlz", "vector<32xi16>"),
+    ("is_fpclass", "vector<16xi1>"),
+    ("is_fpclass", "vector<32xi1>"),
+    ("is_fpclass", "vector<4xi1>"),
+    ("is_fpclass", "vector<16xi1>"),
+    ("is_fpclass", "vector<8xi1>"),
+    ("is_fpclass", "vector<16xi1>"),
+]
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {("is_fpclass", "bit", "3 : i32")}

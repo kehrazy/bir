@@ -1,0 +1,24 @@
+//# file: flag-bits.hex
+# CLD and STD update only DF, leaving the carry producer intact.
+83 c0 01
+fc
+fd
+72 02
+
+# CLAC and STAC update AC at bit 18.
+0f 01 ca
+0f 01 cb
+
+---
+fn = lift("flag-bits.hex", arch="x86")
+snapshot(fn.roundtrip())
+
+add, clear, set_direction, branch, disable, enable = fn.instructions
+assert add.operands[1].owner.written_flags == {
+    "#x86." + x for x in ["cf", "pf", "af", "zf", "sf", "of"]
+}
+for op in (clear, set_direction):
+    assert op.operands[1].owner.written_flags == {"#x86.df"}
+for op in (disable, enable):
+    assert op.operands[1].owner.written_flags == {"#x86.ac"}
+assert branch.name == "scf.if"

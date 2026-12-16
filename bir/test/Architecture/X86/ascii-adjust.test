@@ -1,0 +1,81 @@
+//# file: ascii-adjust.hex
+# Incoming AF and the low nibble jointly decide whether to correct AX.
+# The same decision supplies CF to a following conditional jump.
+37 72 01
+
+# Recover the carry into bit four from an earlier add or subtract.
+04 07 37
+2c 05 3f
+
+# Logical AND leaves AF undefined. A shift by zero preserves the
+# adjustment decision, while a nonzero shift makes AF undefined again.
+24 0f 37
+d2 e0 3f
+
+---
+fn = lift("ascii-adjust.hex", arch="x86", mode="legacy32")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "store",
+    "scf.if",
+    "store",
+    "store",
+    "store",
+    "store",
+    "store",
+    "store",
+    "store",
+    "store",
+]
+kinds = ("select", "add", "sub", "shl")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    2,
+    0,
+    1,
+    3,
+    1,
+    3,
+    0,
+    2,
+    1,
+    3,
+]
+operations = [op for stmt in fn.instructions for op in stmt.walk(*kinds)]
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("select", "i16"),
+    ("add", "i16"),
+    ("add", "i8"),
+    ("select", "i16"),
+    ("add", "i8"),
+    ("add", "i16"),
+    ("sub", "i8"),
+    ("select", "i16"),
+    ("sub", "i8"),
+    ("sub", "i16"),
+    ("select", "i16"),
+    ("add", "i16"),
+    ("shl", "i8"),
+    ("select", "i16"),
+    ("select", "i1"),
+    ("sub", "i16"),
+]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"ax", "rflags"},
+    {"ax", "rflags"},
+    {"al"},
+    {"al", "ax"},
+    {"al"},
+    {"al", "ax"},
+    {"al"},
+    {"ax"},
+    {"al", "cl"},
+    {"ax", "cl"},
+]

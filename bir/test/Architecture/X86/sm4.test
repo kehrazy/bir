@@ -1,0 +1,51 @@
+//# file: sm4.hex
+# State comes from the first source. The second supplies one key word
+# per round. Both transforms use the same byte substitution.
+c4 e2 72 da c2
+c4 e2 73 da c2
+
+# Wider forms advance independent 128-bit states.
+c4 e2 77 da 00
+62 82 46 40 da f0
+
+---
+fn = lift("sm4.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "xmm0",
+    "xmm0",
+    "ymm0",
+    "zmm22",
+]
+kinds = ("ctpop", "xor")
+assert len(fn.instructions) == 4
+assert all(len(statement.walk(*kinds)) == 20 for statement in fn.instructions)
+operations = fn.walk(*kinds)
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "xor": 64,
+    "ctpop": 16,
+}
+assert {str(op.results[0].type) for op in operations} == {
+    "vector<1x32xi32>",
+    "vector<1xi32>",
+    "vector<2x32xi32>",
+    "vector<2xi32>",
+    "vector<4x32xi32>",
+    "vector<4xi32>",
+}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<vector<8xi32>>"]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"xmm1", "xmm2"},
+    {"xmm1", "xmm2"},
+    {"rax", "ymm1"},
+    {"zmm23", "zmm24"},
+]

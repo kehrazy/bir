@@ -1,0 +1,80 @@
+//# file: double-shift.hex
+# SHLD shifts the high half out of the concatenation. CF is the last
+# bit shifted out of the old destination.
+0f a4 d8 01
+72 00
+
+# SHRD shifts in the opposite direction. A masked CL of zero keeps OF
+# from SHLD, one compares signs, and other counts leave OF undefined.
+0f ad d8
+70 00
+
+# At exactly 16, ZF tests the source that was copied to AX.
+66 0f a4 d8 10
+74 00
+
+# Larger counts invalidate every arithmetic flag.
+66 0f ac c1 11
+
+# A subsequent SHRD by CL has no live-in carry after the undefined write.
+66 0f ad da
+72 00
+
+---
+fn = lift("double-shift.hex", arch="x86")
+fn.roundtrip()
+assert [statement.name for statement in fn.instructions] == [
+    "store",
+    "scf.if",
+    "store",
+    "scf.if",
+    "store",
+    "scf.if",
+    "store",
+    "store",
+    "scf.if",
+]
+kinds = ("fshr", "fshl")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [
+    1,
+    0,
+    1,
+    2,
+    1,
+    1,
+    1,
+    1,
+    0,
+]
+operations = [op for stmt in fn.instructions for op in stmt.walk(*kinds)]
+assert [(op.name, str(op.results[0].type)) for op in operations] == [
+    ("fshl", "i32"),
+    ("fshr", "i32"),
+    ("fshl", "i32"),
+    ("fshr", "i32"),
+    ("fshl", "i16"),
+    ("fshl", "i16"),
+    ("fshr", "i16"),
+    ("fshr", "i16"),
+]
+for op in operations:
+    assert all(v.type is op.results[0].type for v in op.operands)
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"eax", "ebx"},
+    {"eax"},
+    {"cl", "eax", "ebx"},
+    {"cl", "eax", "ebx"},
+    {"ax", "bx"},
+    {"ax", "bx"},
+    {"ax", "cx"},
+    {"bx", "cl", "dx"},
+    {"cl", "dx"},
+]

@@ -1,0 +1,37 @@
+//# file: gf-multiply.hex
+# GF2P8MULB computes eight partial products per byte. The high seven
+# coefficients select the reduction modulo 0x11b, XORed into the low byte.
+66 0f 38 cf c1
+
+c4 e2 6d cf dd
+
+62 f2 65 ca cf 09
+
+---
+fn = lift("gf-multiply.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "xmm0",
+    "ymm3",
+    "zmm1",
+]
+operations = fn.walk("vector.reduction")
+assert [str(op.results[0].type) for op in operations] == ["i256", "i512", "i1024"]
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {("vector.reduction", "kind", "#vector.kind<xor>")}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<vector<64xi8>>"]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [{"xmm0", "xmm1"}, {"ymm2", "ymm5"}, {"k2", "rcx", "zmm3"}]

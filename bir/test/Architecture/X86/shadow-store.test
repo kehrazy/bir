@@ -1,0 +1,37 @@
+//# file: shadow-store.hex
+# WRSS requires shadow stacks and direct writes to be enabled. An
+# unaligned store faults independently of the enable check.
+0f 38 f6 08
+
+48 0f 38 f6 08
+
+# WRUSS executes in ring zero but uses user access rights.
+66 0f 38 f5 08
+
+66 48 0f 38 f5 08
+
+---
+fn = lift("shadow-store.hex", arch="x86")
+fn.roundtrip()
+assert len(fn.instructions) == 4
+assert all(statement.name == "scf.if" for statement in fn.instructions)
+assert [len(statement.walk("x86.msr")) for statement in fn.instructions] == [1, 1, 0, 0]
+operations = fn.walk("x86.msr")
+assert len(operations) == 2
+for op in operations:
+    assert [str(v.type) for v in op.operands] == ["i32"]
+assert all([str(v.type) for v in op.results] == ["ref<i64>"] for op in operations)
+constants = {op.literal for op in fn.walk("constant")}
+assert constants == {-1, 0, 13, 1696, 1698, 23, 3, 6}
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    ("deref", "x86.access", "#x86.shadow_stack"),
+    ("deref", "x86.access", "#x86.user_shadow_stack"),
+}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<i32>", "ref<i64>", "ref<i32>", "ref<i64>"]

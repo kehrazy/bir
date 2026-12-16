@@ -1,0 +1,42 @@
+//# file: transaction-status.hex
+# XTEST clears all arithmetic flags except ZF, which is set outside
+# transactional execution. Both branches consume the new flags.
+0f 01 d6
+74 0a
+72 05
+
+---
+fn = lift("transaction-status.hex", arch="x86")
+snapshot(fn.roundtrip())
+assert [statement.name for statement in fn.instructions] == [
+    "store",
+    "scf.if",
+    "scf.if",
+]
+kinds = ("select", "jump")
+assert [len(statement.walk(*kinds)) for statement in fn.instructions] == [1, 2, 2]
+operations = [op for stmt in fn.instructions for op in stmt.walk(*kinds)]
+assert {name: sum(op.name == name for op in operations) for name in kinds} == {
+    "select": 3,
+    "jump": 2,
+}
+assert [(len(op.operands), len(op.results)) for op in operations] == [
+    (3, 1),
+    (3, 1),
+    (1, 0),
+    (3, 1),
+    (1, 0),
+]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"rflags", "transactional"},
+    {"rflags", "transactional"},
+    {"rflags", "transactional"},
+]

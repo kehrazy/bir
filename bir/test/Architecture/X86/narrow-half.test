@@ -1,0 +1,46 @@
+//# file: narrow-half.hex
+# VCVT2PS2PHX puts the converted second source in the low half.
+62 82 45 20 67 f0
+
+# Embedded rounding overrides MXCSR, even with zero masking.
+62 82 45 f7 67 f0
+
+# The broadcast fills only the low source, before narrowing.
+62 e2 45 97 67 72 80
+
+---
+fn = lift("narrow-half.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "ymm22",
+    "zmm22",
+    "xmm22",
+]
+operations = fn.walk("truncf")
+assert [str(op.results[0].type) for op in operations] == [
+    "vector<16xf16>",
+    "vector<32xf16>",
+    "vector<8xf16>",
+]
+attributes = {
+    (n.name, key, value)
+    for n in fn.walk()
+    for key, value in n.attributes.items()
+    if key != "flags"
+}
+assert attributes == {
+    (
+        "vector.shuffle",
+        "mask",
+        "array<i64: 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15>",
+    ),
+    ("truncf", "x86.sae", "unit"),
+    (
+        "vector.shuffle",
+        "mask",
+        "array<i64: 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31>",
+    ),
+    ("vector.shuffle", "mask", "array<i64: 0, 1, 2, 3, 4, 5, 6, 7>"),
+}
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == ["ref<f32>"]

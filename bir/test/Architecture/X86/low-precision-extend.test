@@ -1,0 +1,65 @@
+//# file: low-precision-extend.hex
+# The output length determines how many packed bytes are consumed.
+62 f5 7f 08 1e c2
+
+# BF8 and HF8 differ in both the exponent and significand widths.
+62 f5 ff 2a 1f 00
+62 f5 7f cb 1f c2
+
+62 f5 fc 09 36 c2
+62 f5 7c cc 36 00
+
+# The packed FP4 source occupies half a register. FP6 occupies the low
+# three quarters, with no padding between adjacent elements.
+62 f5 7c 08 37 00
+62 f5 fd 29 37 c2
+62 f5 7d ca 37 c2
+
+---
+fn = lift("low-precision-extend.hex", arch="x86")
+fn.roundtrip()
+assert [statement.operands[0].name for statement in fn.instructions] == [
+    "xmm0",
+    "ymm0",
+    "zmm0",
+    "xmm0",
+    "zmm0",
+    "xmm0",
+    "ymm0",
+    "zmm0",
+]
+operations = fn.walk("extf")
+assert [str(op.results[0].type) for op in operations] == [
+    "vector<8xf16>",
+    "vector<16xbf16>",
+    "vector<32xbf16>",
+    "vector<4xf32>",
+    "vector<16xf32>",
+    "vector<16xf8E4M3FN>",
+    "vector<32xf8E4M3FN>",
+    "vector<64xf8E4M3FN>",
+]
+places = [n.results[0] for n in fn.walk("deref")]
+assert [str(v.type) for v in places] == [
+    "ref<vector<16xf8E5M2>>",
+    "ref<vector<16xf8E4M3FN>>",
+    "ref<vector<16xf4E2M1FN>>",
+]
+sources = [
+    {
+        node.operands[0].name
+        for node in stmt.walk("load")
+        if node.operands[0].owner is None
+    }
+    for stmt in fn.instructions
+]
+assert sources == [
+    {"xmm2"},
+    {"k2", "rax", "ymm0"},
+    {"k3", "ymm2"},
+    {"k1", "xmm0", "xmm2"},
+    {"k4", "rax"},
+    {"rax"},
+    {"k1", "ymm0", "ymm2"},
+    {"k2", "zmm2"},
+]
