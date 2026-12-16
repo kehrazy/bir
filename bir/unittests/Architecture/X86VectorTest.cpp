@@ -189,7 +189,9 @@ TEST_F(X86VectorTest, HorizontalArithmetic) {
   auto saturate = lift({0x0f, 0x38, 0x03, 0x00});
   ASSERT_TRUE(succeeded(saturate));
   bits = cast<Store>(*saturate).getSource().getOwner<Bitcast>();
-  EXPECT_TRUE(bits.getInput().getOwner<Select>());
+  add = bits.getInput().getOwner<Add>();
+  ASSERT_TRUE(add);
+  EXPECT_TRUE(add.getSsat());
   EXPECT_EQ(bits.getInput().getType(), b.getVectorType({4}, b.getI16Type()));
   auto alternate = lift({0x66, 0x0f, 0xd0, 0x00});
   ASSERT_TRUE(succeeded(alternate));
@@ -225,8 +227,9 @@ TEST_F(X86VectorTest, MultiplyAdjacent) {
   auto root = lift({0x62, 0x02, 0x2d, 0x20, 0x04, 0xf2});
   ASSERT_TRUE(succeeded(root));
   auto bits = cast<Store>(*root).getSource().getOwner<Bitcast>();
-  auto clamp = bits.getInput().getOwner<Select>();
-  auto sum = clamp.getFalseValue().getOwner<Add>();
+  auto sum = bits.getInput().getOwner<Add>();
+  ASSERT_TRUE(sum);
+  EXPECT_TRUE(sum.getSsat());
   EXPECT_EQ(sum.getType(), b.getVectorType({16}, b.getI16Type()));
   auto product =
       sum.getLhs().getOwner<vector::Shuffle>().getV1().getOwner<Mul>();
@@ -235,7 +238,10 @@ TEST_F(X86VectorTest, MultiplyAdjacent) {
   auto words = lift({0x0f, 0xf5, 0x00});
   ASSERT_TRUE(succeeded(words));
   bits = cast<Store>(*words).getSource().getOwner<Bitcast>();
-  EXPECT_TRUE(bits.getInput().getOwner<Add>());
+  sum = bits.getInput().getOwner<Add>();
+  ASSERT_TRUE(sum);
+  EXPECT_FALSE(sum.getSsat());
+  EXPECT_FALSE(sum.getUsat());
   EXPECT_EQ(bits.getInput().getType(), b.getVectorType({2}, b.getI32Type()));
 }
 
@@ -578,8 +584,10 @@ TEST_F(X86VectorTest, FusedSigns) {
   ASSERT_TRUE(succeeded(result));
   auto bits = cast<Store>(*result).getSource().getOwner<Bitcast>();
   auto fused = bits.getInput().getOwner<FMA>();
-  EXPECT_TRUE(fused.getLhs().getOwner<Bitcast>().getInput().getOwner<Xor>());
-  EXPECT_TRUE(fused.getAddend().getOwner<Bitcast>().getInput().getOwner<Xor>());
+  ASSERT_TRUE(fused);
+  EXPECT_TRUE(fused.getLhs().getOwner<Neg>());
+  EXPECT_FALSE(fused.getRhs().getOwner<Neg>());
+  EXPECT_TRUE(fused.getAddend().getOwner<Neg>());
   auto alternating = lift({0x62, 0x32, 0x35, 0x18, 0x96, 0xd4});
   ASSERT_TRUE(succeeded(alternating));
   bits = cast<Store>(*alternating).getSource().getOwner<Bitcast>();
@@ -803,28 +811,20 @@ TEST_F(X86VectorTest, SaturatingArithmetic) {
   auto add = lift({0x62, 0x01, 0x65, 0x40, 0xec, 0xe1});
   ASSERT_TRUE(succeeded(add));
   auto bits = cast<Store>(*add).getSource().getOwner<Bitcast>();
-  auto select = bits.getInput().getOwner<Select>();
-  auto limit = select.getTrueValue().getOwner<Select>();
-  EXPECT_EQ(
-      cast<IntegerAttr>(limit.getTrueValue().getOwner<Constant>().getValue())
-          .getInt(),
-      -128);
-  EXPECT_EQ(
-      cast<IntegerAttr>(limit.getFalseValue().getOwner<Constant>().getValue())
-          .getInt(),
-      127);
-  EXPECT_TRUE(select.getFalseValue().getOwner<Add>());
+  auto sum = bits.getInput().getOwner<Add>();
+  ASSERT_TRUE(sum);
+  EXPECT_TRUE(sum.getSsat());
+  EXPECT_FALSE(sum.getUsat());
+  EXPECT_EQ(sum.getType(), b.getVectorType({64}, b.getI8Type()));
 
   auto sub = lift({0x62, 0x21, 0x75, 0x40, 0xd9, 0xcf});
   ASSERT_TRUE(succeeded(sub));
   bits = cast<Store>(*sub).getSource().getOwner<Bitcast>();
-  select = bits.getInput().getOwner<Select>();
-  auto difference = select.getFalseValue().getOwner<Sub>();
-  auto borrow = select.getCondition().getOwner<ULt>();
-  EXPECT_EQ(borrow.getLhs(), difference.getLhs());
-  EXPECT_EQ(borrow.getRhs(), difference.getRhs());
-  EXPECT_EQ(select.getTrueValue().getOwner<Constant>().getValue(),
-            b.getI16IntegerAttr(0));
+  auto difference = bits.getInput().getOwner<Sub>();
+  ASSERT_TRUE(difference);
+  EXPECT_TRUE(difference.getUsat());
+  EXPECT_FALSE(difference.getSsat());
+  EXPECT_EQ(difference.getType(), b.getVectorType({32}, b.getI16Type()));
 }
 
 TEST_F(X86VectorTest, MultiplyAdd52) {
