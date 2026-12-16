@@ -8,6 +8,7 @@ llvm_add_library(BIROptLib
   Support
 
   LINK_LIBS PUBLIC
+  BIRArchitectureRegistry
   BIRIR
   BIRParser
   MLIRSupport

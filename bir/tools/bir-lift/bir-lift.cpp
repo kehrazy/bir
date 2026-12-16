@@ -233,9 +233,9 @@ static LogicalResult lift(Architecture *arch, ArrayRef<uint8_t> bytes) {
 
 int main(int argc, char **argv) {
   llvm::InitLLVM init(argc, argv);
-  registerX86Architecture();
-  registerRISCVArchitecture();
-  ArchitectureCLParser architecture("arch", "Architecture to decode");
+  ArchitectureRegistry architectures("Architecture to decode");
+  registerRISCVArchitecture(architectures);
+  registerX86Architecture(architectures);
   cl::ParseCommandLineOptions(argc, argv, "BIR instruction lifter\n");
   BIRContext context;
   X86::registerLifter(context);
@@ -247,7 +247,7 @@ int main(int argc, char **argv) {
   }
 #endif
   DialectRegistry registry;
-  if (failed(architecture.addToRegistry(registry, loc, /*defaultArch=*/"x86")))
+  if (failed(architectures.addToRegistry(registry, loc, /*defaultArch=*/"x86")))
     return 1;
   Architecture *arch = registry.loadArchitecture(&context);
   auto input = llvm::MemoryBuffer::getFileOrSTDIN(inputFilename);

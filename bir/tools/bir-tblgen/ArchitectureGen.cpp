@@ -131,9 +131,9 @@ static void emitArchitecture(const Record &def, raw_ostream &os,
        << "    registry.addArchitecture<" << name << ">();\n"
        << "    return ::bir::success();\n  }\n";
   os << "};\n\n"
-     << "inline void register" << name << "Architecture() {\n"
-     << "  static ::bir::ArchitectureRegistration<" << name
-     << "Options> registration(\"" << arg << "\", R\"ARCH("
+     << "inline void register" << name
+     << "Architecture(::bir::ArchitectureRegistry &registry) {\n"
+     << "  registry.add<" << name << "Options>(\"" << arg << "\", R\"ARCH("
      << def.getValueAsString("summary") << ")ARCH\");\n"
      << "}\n#endif\n\n";
 }

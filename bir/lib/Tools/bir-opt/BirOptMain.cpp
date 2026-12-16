@@ -9,6 +9,7 @@
 #include "bir/Tools/bir-opt/BirOptMain.h"
 #include "bir/IR/Instruction.h"
 #include "bir/Parser/Parser.h"
+#include "bir/Tools/ArchitectureRegistry.h"
 #include "mlir/Support/FileUtilities.h"
 #include "mlir/Support/ToolUtilities.h"
 #include "llvm/Support/CommandLine.h"
@@ -88,10 +89,19 @@ static void printBlock(Block &block, raw_ostream &os, bool generic,
   AsmState(&block, flags, &resources).print(os);
 }
 
-LogicalResult bir::BirOptMain(
-    int argc, char **argv, StringRef toolName,
-    llvm::function_ref<LogicalResult(DialectRegistry &, Location)> configure,
-    llvm::function_ref<LogicalResult(Block &, const ParserConfig &)> process) {
+static cl::list<BirOptPass> &getPassPipeline() {
+  static cl::list<BirOptPass> passes(cl::desc("Passes to run"));
+  return passes;
+}
+
+void bir::registerBirOptPass(StringRef argument, StringRef description,
+                             BirOptPass pass) {
+  getPassPipeline().getParser().addLiteralOption(argument, pass, description);
+}
+
+LogicalResult bir::BirOptMain(int argc, char **argv, StringRef toolName,
+                              DialectRegistry &registry,
+                              const ArchitectureRegistry &architectures) {
   llvm::InitLLVM init(argc, argv);
   cl::ParseCommandLineOptions(argc, argv, toolName);
   BIRContext driverContext;
@@ -101,8 +111,7 @@ LogicalResult bir::BirOptMain(
   if (!splitInputFile.empty() && splitInputFile.size() < 3)
     return emitError(loc, "split marker must have at least three characters");
 
-  DialectRegistry registry;
-  if (failed(configure(registry, loc)))
+  if (failed(architectures.addToRegistry(registry, loc)))
     return failure();
 
   std::string message;
@@ -153,8 +162,10 @@ LogicalResult bir::BirOptMain(
     });
     Block block;
     LogicalResult parsed = parseSourceFile(mgr, &block, config);
-    if (succeeded(parsed) && process)
-      parsed = process(block, config);
+    if (succeeded(parsed))
+      for (BirOptPass pass : getPassPipeline())
+        if (failed(parsed = pass(block, config)))
+          break;
     if (verifier)
       return success(verifier->verify(llvm::errs(), mgr));
     if (failed(parsed))

@@ -8,22 +8,12 @@
 
 #include "bir/IR/Block.h"
 #include "bir/IR/InstructionGraphTraits.h"
+#include "bir/Tools/bir-opt/BirOptMain.h"
 #include "llvm/ADT/DepthFirstIterator.h"
 #include "llvm/ADT/SetVector.h"
-#include "llvm/Support/CommandLine.h"
 #include <algorithm>
 
 using namespace bir;
-namespace cl = llvm::cl;
-
-namespace {
-cl::opt<bool> verifyUseListOrder(
-    "test-verify-uselistorder", cl::Hidden,
-    cl::desc("Permute use lists and verify operand identity"));
-cl::opt<bool> printDefUse(
-    "test-print-defuse", cl::Hidden,
-    cl::desc("Print expression owners and individual operand slots"));
-} // namespace
 
 /// Model the permutation independently of the intrusive list. Multiple uses
 /// by one instruction must stay distinguishable by their operand slots.
@@ -67,11 +57,7 @@ static void printUses(Value value) {
        << use.getOperandNumber() << '\n';
 }
 
-namespace test {
-LogicalResult checkUseLists(Block &block) {
-  if (!verifyUseListOrder && !printDefUse)
-    return success();
-
+static llvm::SetVector<Value> collectValues(Block &block) {
   llvm::SetVector<Value> values;
   llvm::df_iterator_default_set<Instruction *> visited;
   for (Instruction &root : block)
@@ -80,12 +66,25 @@ LogicalResult checkUseLists(Block &block) {
       values.insert(op->getResults().begin(), op->getResults().end());
     }
 
-  for (Value value : values) {
-    if (verifyUseListOrder && failed(shuffleUses(value)))
-      return failure();
-    if (printDefUse)
-      printUses(value);
-  }
-  return success();
+  return values;
+}
+
+namespace test {
+void registerUseListTestPasses() {
+  registerBirOptPass("test-verify-uselistorder",
+                     "Permute use lists and verify operand identity",
+                     [](Block &block, const ParserConfig &) {
+                       for (Value value : collectValues(block))
+                         if (failed(shuffleUses(value)))
+                           return failure();
+                       return success();
+                     });
+  registerBirOptPass("test-print-defuse",
+                     "Print expression owners and individual operand slots",
+                     [](Block &block, const ParserConfig &) {
+                       for (Value value : collectValues(block))
+                         printUses(value);
+                       return success();
+                     });
 }
 } // namespace test

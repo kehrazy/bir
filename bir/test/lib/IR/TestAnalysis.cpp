@@ -10,19 +10,13 @@
 #include "bir/IR/Architecture.h"
 #include "bir/IR/AsmState.h"
 #include "bir/Interfaces/ArchitectureInterfaces.h"
+#include "bir/Tools/bir-opt/BirOptMain.h"
 #include "llvm/ADT/DepthFirstIterator.h"
 #include "llvm/ADT/SmallPtrSet.h"
-#include "llvm/Support/CommandLine.h"
 
 using namespace bir;
-namespace cl = llvm::cl;
 
 namespace {
-cl::opt<bool> testSSA("test-ssa", cl::Hidden,
-                      cl::desc("Check SSA ownership and use lists"));
-
-cl::opt<bool> testMIL("test-mil", cl::Hidden, cl::desc("Check MIL bindings"));
-
 class Stackless : public Architecture {
 public:
   MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(Stackless)
@@ -31,10 +25,8 @@ public:
 };
 } // namespace
 
-namespace test {
-LogicalResult checkAnalysis(Block &block, const ParserConfig &config) {
-  if (!testSSA && !testMIL)
-    return success();
+static LogicalResult checkAnalysis(Block &block, const ParserConfig &config,
+                                   bool printMIL) {
   auto &context = *config.getContext();
   auto architectures = config.getArchitectures();
   Architecture *arch = architectures.size() == 1
@@ -64,10 +56,10 @@ LogicalResult checkAnalysis(Block &block, const ParserConfig &config) {
   auto &os = llvm::errs();
   {
     SSAInfo info(graph, tree, arch->getAsObject());
-    if (testSSA)
+    if (!printMIL)
       info.print(os);
     MILInfo mil(info);
-    if (testMIL)
+    if (printMIL)
       mil.print(os);
     if (&mil.getSSA() != &info ||
         bool(mil.getStack()) != isa<HasStackInterface>(arch->getAsObject()))
@@ -205,5 +197,17 @@ LogicalResult checkAnalysis(Block &block, const ParserConfig &config) {
     if (statement->getSSA() || statement->getMIL())
       return statement->emitOpError("stale SSA view");
   return success();
+}
+
+namespace test {
+void registerAnalysisTestPasses() {
+  registerBirOptPass("test-ssa", "Check SSA ownership and use lists",
+                     [](Block &block, const ParserConfig &config) {
+                       return checkAnalysis(block, config, false);
+                     });
+  registerBirOptPass("test-mil", "Check MIL bindings",
+                     [](Block &block, const ParserConfig &config) {
+                       return checkAnalysis(block, config, true);
+                     });
 }
 } // namespace test

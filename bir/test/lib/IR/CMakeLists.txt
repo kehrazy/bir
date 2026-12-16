@@ -9,5 +9,6 @@ llvm_add_library(BIRTestIR
   LINK_LIBS PUBLIC
   BIRAnalysis
   BIRIR
+  BIROptLib
   BIRRewrite
   )

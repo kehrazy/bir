@@ -11,51 +11,46 @@
 
 #include "bir/IR/Diagnostics.h"
 #include "mlir/Pass/PassOptions.h"
-#include <functional>
+#include "llvm/ADT/FunctionExtras.h"
+#include "llvm/ADT/StringMap.h"
 
 namespace bir {
 class DialectRegistry;
 
-using ArchitectureRegistryFunction =
-    std::function<LogicalResult(DialectRegistry &, Location)>;
+/// Architectures and command-line options available to one driver.
+/// Register each option group before parsing the command line.
+class ArchitectureRegistry {
+public:
+  explicit ArchitectureRegistry(StringRef description)
+      : selected("arch", llvm::cl::desc(description)) {}
 
-/// The option group and its flags outlive command-line parsing. Each
-/// invocation of the builder captures a configuration for a new registry.
-void registerArchitecture(
-    StringRef arg, StringRef description, ArchitectureRegistryFunction builder,
-    const llvm::DenseMap<StringRef, llvm::cl::Option *> &flags);
-
-template <typename Options>
-struct ArchitectureRegistration {
-  ArchitectureRegistration(StringRef arg, StringRef description) {
-    registerArchitecture(
-        arg, description,
-        [this](DialectRegistry &registry, Location loc) {
-          return options.addToRegistry(registry, loc);
-        },
-        options.getOptions());
+  template <typename Options>
+  void add(StringRef name, StringRef description) {
+    auto [it, inserted] = entries.try_emplace(name);
+    if (!inserted)
+      return;
+    auto options = std::make_unique<Options>();
+    auto &entry = it->second;
+    entry.flags = &options->getOptions();
+    entry.configure = [options = std::move(options)](DialectRegistry &registry,
+                                                     Location loc) {
+      return options->addToRegistry(registry, loc);
+    };
+    selected.getParser().addLiteralOption(it->getKey(), &entry, description);
   }
 
-private:
-  Options options;
-};
-
-namespace detail {
-struct ArchitectureCLParserImpl;
-} // namespace detail
-
-/// Populate the architecture selector from the registrations visible to
-/// this tool. Construct the parser after registering the architectures.
-class ArchitectureCLParser {
-public:
-  ArchitectureCLParser(StringRef arg, StringRef description);
-  ~ArchitectureCLParser();
-
+  /// Install the selected factory for all contexts created by this driver.
   LogicalResult addToRegistry(DialectRegistry &registry, Location loc,
                               StringRef defaultArch = {}) const;
 
 private:
-  std::unique_ptr<detail::ArchitectureCLParserImpl> impl;
+  struct Entry {
+    const llvm::DenseMap<StringRef, llvm::cl::Option *> *flags;
+    llvm::unique_function<LogicalResult(DialectRegistry &, Location) const>
+        configure;
+  };
+  llvm::StringMap<Entry> entries;
+  llvm::cl::opt<const Entry *> selected;
 };
 } // namespace bir
 

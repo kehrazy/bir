@@ -1,0 +1,11 @@
+// RUN: bir-opt --test-print-defuse --test-patterns --test-print-defuse %s -o %t 2>&1 | FileCheck %s
+// RUN: bir-opt --test-ssa --test-patterns --test-ssa %s -o %t 2>&1 | FileCheck %s --check-prefix=SSA
+
+// A fold removes the only operation using y twice.
+// CHECK-LABEL: input y has 2 uses
+// CHECK: or result #0 has 1 use
+// CHECK: input y has 1 use
+// CHECK-NEXT: store operand #1
+// SSA: out.1 = y | y
+// SSA: out.1 = y{{$}}
+out : i64 = y : i64 | y : i64

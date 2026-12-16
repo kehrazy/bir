@@ -26,11 +26,13 @@ def VM : Architecture<"vm"> {
 // CHECK-SAME: ::llvm::cl::init(64)
 // CHECK: ::bir::native::Features getFeatures() const
 // CHECK-NEXT: return {width.getValue(), packed.getValue()};
-// CHECK: registerNativeArchitecture()
+// CHECK: registerNativeArchitecture(::bir::ArchitectureRegistry &registry)
+// CHECK-NEXT: registry.add<NativeOptions>("native",
 // CHECK-LABEL: #ifdef GEN_ARCH_VM_INTERFACES
 // CHECK: using Interfaces = InterfaceList<>;
 // CHECK-LABEL: struct VMOptions
 // CHECK: Option<unsigned> width{{.*}}"vm-width"
 // CHECK-SAME: ::llvm::cl::init(32)
 // CHECK: ListOption<std::string> features{{.*}}"vm-features"
-// CHECK: registerVMArchitecture()
+// CHECK: registerVMArchitecture(::bir::ArchitectureRegistry &registry)
+// CHECK-NEXT: registry.add<VMOptions>("vm",

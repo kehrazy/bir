@@ -726,6 +726,7 @@ cc_library(
     hdrs = ["include/bir/Tools/bir-opt/BirOptMain.h"],
     includes = ["include"],
     deps = [
+        ":ArchitectureRegistry",
         ":IR",
         ":Parser",
         ":Support",
@@ -796,23 +797,45 @@ cc_binary(
     ],
 )
 
+cc_library(
+    name = "InitAllArchitectures",
+    hdrs = [
+        "include/bir/Architecture/Python/PythonOptions.h",
+        "include/bir/InitAllArchitectures.h",
+    ],
+    includes = ["include"],
+    deps = [
+        ":ArchitectureIncGen",
+        ":ArchitectureRegistry",
+        ":IR",
+        ":Python",
+        ":RISCVOptions",
+        ":X86Options",
+    ],
+)
+
+cc_library(
+    name = "InitAllDialects",
+    hdrs = ["include/bir/InitAllDialects.h"],
+    includes = ["include"],
+    deps = [
+        ":IR",
+        ":Python",
+        ":RISCV",
+        ":SCF",
+        ":Vector",
+        ":X86IL",
+    ],
+)
+
 cc_binary(
     name = "bir-opt",
     srcs = ["tools/bir-opt/bir-opt.cpp"],
     local_defines = ["BIR_INCLUDE_TESTS"],
     deps = [
-        ":ArchitectureIncGen",
-        ":ArchitectureRegistry",
         ":BirOptLib",
-        ":IR",
-        ":Python",
-        ":RISCV",
-        ":RISCVOptions",
-        ":SCF",
-        ":Vector",
-        ":X86Architecture",
-        ":X86IL",
-        ":X86Options",
+        ":InitAllArchitectures",
+        ":InitAllDialects",
         "//bir/test:TestDialect",
         "//bir/test:TestIR",
         "//llvm:Support",

@@ -89,6 +89,7 @@ cc_library(
     ],
     deps = [
         "//bir:Analysis",
+        "//bir:BirOptLib",
         "//bir:IR",
         "//bir:Rewrite",
         "//llvm:Support",

@@ -6,10 +6,12 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "bir/IR/AsmState.h"
 #include "bir/IR/BuiltinOps.h"
 #include "bir/IR/InstructionGraphTraits.h"
 #include "bir/IR/Verifier.h"
 #include "bir/Rewrite/PatternApplicator.h"
+#include "bir/Tools/bir-opt/BirOptMain.h"
 #include "llvm/ADT/PostOrderIterator.h"
 #include "llvm/Support/CommandLine.h"
 
@@ -17,9 +19,6 @@ using namespace bir;
 namespace cl = llvm::cl;
 
 namespace {
-cl::opt<bool>
-    testPatterns("test-patterns", cl::Hidden,
-                 cl::desc("Apply test rewrite patterns once in postorder"));
 cl::list<std::string>
     enablePatterns("test-enable-patterns", cl::Hidden, cl::CommaSeparated,
                    cl::desc("Enable test patterns by name or label"));
@@ -95,10 +94,8 @@ struct TestListener : RewriterBase::Listener {
 };
 } // namespace
 
-namespace test {
-LogicalResult applyPatterns(Block &block, BIRContext &context) {
-  if (!testPatterns)
-    return success();
+static LogicalResult applyPatterns(Block &block, const ParserConfig &config) {
+  auto &context = *config.getContext();
   RewritePatternSet patterns(&context);
   patterns.addWithLabel<DoubleInput>({"test::Arithmetic"}, &context);
   patterns.addWithLabel<FoldIdempotentOr>({"test::Bitwise"}, &context);
@@ -126,5 +123,11 @@ LogicalResult applyPatterns(Block &block, BIRContext &context) {
     if (op.use_empty() && failed(verify(&op)))
       return failure();
   return success();
+}
+
+namespace test {
+void registerTestPatterns() {
+  registerBirOptPass("test-patterns", "Apply test patterns once in postorder",
+                     applyPatterns);
 }
 } // namespace test
