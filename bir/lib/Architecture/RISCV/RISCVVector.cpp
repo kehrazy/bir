@@ -90,11 +90,17 @@ void RISCV::getStateEffects(
     write(getCSR(VStart));
     return;
   }
-  // An untyped register can also hold the result of a specialized operation
-  // which has already reported its own state effects.
-  if (!dest.getOwner() && dest.getStorage() == dest)
+  // With a runtime SEW, the register and its view can have identical
+  // types. Assembly can therefore name the register directly. Check for
+  // an explicit VSTART update on the source before adding implicit effects.
+  if (!dest.getOwner() &&
+      !llvm::is_contained(vectorRegisters, dest.getStorage()))
     return;
   if (dest.getOwner() && !dest.getOwner<MemoryReferenceOpInterface>())
+    return;
+  auto sourceEffects = store.getSource().getOwner<MemoryEffectOpInterface>();
+  if (sourceEffects &&
+      sourceEffects.getEffectOnValue<MemoryEffects::Write>(getCSR(VStart)))
     return;
   read(getCSR(VL));
   if (!op->hasAttr("riscv.packed_mask"))
