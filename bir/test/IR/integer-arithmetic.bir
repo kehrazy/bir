@@ -45,3 +45,11 @@ power : i32 = ipowi(base : i32, exponent : i32)
 
 // CHECK: places : vector<18xi64> = ipowi(10 : vector<18xi64>, vector.step() : vector<18xi64>)
 places : vector<18xi64> = ipowi(10 : vector<18xi64>, vector.step() : vector<18xi64>)
+
+// CHECK: sat : i8 = (lo8 : i8 + hi8 : i8 {ssat})
+// GENERIC: "add"(lo8, hi8) {ssat} : (i8, i8) -> i8
+sat : i8 = (lo8 : i8 + hi8 : i8 {ssat})
+
+// CHECK: delta : vector<?xi16> = (u : vector<?xi16> - v : vector<?xi16> {usat})
+// GENERIC: "sub"(u, v) {usat} : (vector<?xi16>, vector<?xi16>) -> vector<?xi16>
+delta : vector<?xi16> = (u : vector<?xi16> - v : vector<?xi16> {usat})

@@ -217,7 +217,8 @@ class BIR_BinaryOp<string mnemonic, string symbol, int precedence,
 }
 
 class BIR_ArithmeticOp<string mnemonic, string symbol, int precedence,
-                       list<Trait> traits = [], Type dataType = BIR_Numeric>
+                       list<Trait> traits = [], Type dataType = BIR_Numeric,
+                       code extra = [{}]>
     : BIR_InfixOp<mnemonic, symbol, precedence,
                   !listconcat([FlagsInterface, SupportedFlagWrite,
                     PredOpTrait<"rounding requires floating-point operands",
@@ -227,17 +228,19 @@ class BIR_ArithmeticOp<string mnemonic, string symbol, int precedence,
       return ::bir::OpTrait::impl::verifySameOperandsAndResultType(
           getInstruction(), 2);
     }
-  }]> {
-  let description = [{
+  }] # extra> {
+  string arithmeticDescription = [{
     The element type determines the arithmetic. Integer results wrap at the
     element width. Floating-point results round to nearest with ties to even
     unless a rounding direction is supplied. The two-bit direction encodes
     nearest (0), toward negative infinity (1), toward positive infinity (2)
     or toward zero (3).
   }];
-  let arguments = (ins dataType:$lhs, dataType:$rhs,
-                       OptionalAttr<FlagWriteAttrInterface>:$flags,
-                       Optional<Bits<2>>:$roundingMode);
+  let description = arithmeticDescription;
+  dag commonArgs = (ins dataType:$lhs, dataType:$rhs,
+                        OptionalAttr<FlagWriteAttrInterface>:$flags,
+                        Optional<Bits<2>>:$roundingMode);
+  let arguments = commonArgs;
   let results = (outs dataType:$result);
   let hasVerifier = 1;
   let builders = [
@@ -249,13 +252,36 @@ class BIR_ArithmeticOp<string mnemonic, string symbol, int precedence,
   ];
 }
 
-def BIR_Add : BIR_ArithmeticOp<"add", "+", 5,
-    [Commutative, DeclareOpInterfaceMethods<OffsetOpInterface>]> {
+class BIR_AddSubOp<string mnemonic, string symbol, list<Trait> traits = []>
+    : BIR_ArithmeticOp<mnemonic, symbol, 5, !listconcat(traits, [
+        DeclareOpInterfaceMethods<OffsetOpInterface>,
+        DeclareOpInterfaceMethods<SignedOperandsOpInterface, ["getSignedOperands"]>,
+        DeclareOpInterfaceMethods<UnsignedOperandsOpInterface, ["getUnsignedOperands"]>,
+        PredOpTrait<"expected at most one saturation mode",
+                    CPred<"!$ssat || !$usat">>,
+        PredOpTrait<"saturation requires integer operands",
+                    CPred<"(!$ssat && !$usat) || ::bir::isBitsLike($lhs.getType())">>
+    ]), BIR_Numeric, [{
+    ::bir::OperandRange $_cppClass::getSignedOperands() {
+      return getOperands().take_front(getSsat() ? 2 : 0);
+    }
+    ::bir::OperandRange $_cppClass::getUnsignedOperands() {
+      return getOperands().take_front(getUsat() ? 2 : 0);
+    }
+  }]> {
+  let arguments = !con(commonArgs, (ins BIR_UnitAttr:$ssat, BIR_UnitAttr:$usat));
+  let description = arithmeticDescription # [{
+    With `ssat` or `usat`, interpret both operands as signed or unsigned
+    integers respectively. Clamp the exact result to the corresponding
+    element range before storing it. Saturation is independent per lane.
+  }];
+}
+
+def BIR_Add : BIR_AddSubOp<"add", "+", [Commutative]> {
   let summary = "Add two values elementwise";
 }
 
-def BIR_Sub : BIR_ArithmeticOp<"sub", "-", 5,
-    [DeclareOpInterfaceMethods<OffsetOpInterface>]> {
+def BIR_Sub : BIR_AddSubOp<"sub", "-"> {
   let summary = "Subtract two values elementwise";
 }
 

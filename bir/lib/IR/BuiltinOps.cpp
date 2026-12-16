@@ -36,6 +36,8 @@ static BaseAndOffset getDisplacement(Value base, Value value, bool subtract) {
 }
 
 BaseAndOffset Add::getBaseAndOffset() {
+  if (getSsat() || getUsat())
+    return {};
   auto result = getDisplacement(getLhs(), getRhs(), /*subtract=*/false);
   if (result.base)
     return result;
@@ -43,6 +45,8 @@ BaseAndOffset Add::getBaseAndOffset() {
 }
 
 BaseAndOffset Sub::getBaseAndOffset() {
+  if (getSsat() || getUsat())
+    return {};
   return getDisplacement(getLhs(), getRhs(), /*subtract=*/true);
 }
 
@@ -332,6 +336,20 @@ Add OpBuilder::add(Value lhs, Value rhs, FlagWriteAttrInterface flags) {
 
 Sub OpBuilder::sub(Value lhs, Value rhs, FlagWriteAttrInterface flags) {
   return Sub::create(*this, lhs, rhs, flags);
+}
+
+Add OpBuilder::add(Value lhs, Value rhs, Saturation saturation) {
+  return Add::create(
+      *this, lhs.getType(), lhs, rhs, {}, {},
+      saturation == Saturation::Signed ? getUnitAttr() : UnitAttr(),
+      saturation == Saturation::Unsigned ? getUnitAttr() : UnitAttr());
+}
+
+Sub OpBuilder::sub(Value lhs, Value rhs, Saturation saturation) {
+  return Sub::create(
+      *this, lhs.getType(), lhs, rhs, {}, {},
+      saturation == Saturation::Signed ? getUnitAttr() : UnitAttr(),
+      saturation == Saturation::Unsigned ? getUnitAttr() : UnitAttr());
 }
 
 Mul OpBuilder::mul(Value lhs, Value rhs, FlagWriteAttrInterface flags) {

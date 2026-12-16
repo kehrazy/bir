@@ -228,8 +228,20 @@ LogicalResult Execution::evaluate(Instruction *op) {
   const auto &lhs = values.at(op->getOperand(0));
   const auto &rhs = values.at(op->getOperand(1));
   auto result = llvm::TypeSwitch<Instruction *, std::optional<APInt>>(op)
-                    .Case<Add>([&](auto) { return lhs + rhs; })
-                    .Case<Sub>([&](auto) { return lhs - rhs; })
+                    .Case<Add>([&](Add add) {
+                      if (add.getSsat())
+                        return lhs.sadd_sat(rhs);
+                      if (add.getUsat())
+                        return lhs.uadd_sat(rhs);
+                      return lhs + rhs;
+                    })
+                    .Case<Sub>([&](Sub sub) {
+                      if (sub.getSsat())
+                        return lhs.ssub_sat(rhs);
+                      if (sub.getUsat())
+                        return lhs.usub_sat(rhs);
+                      return lhs - rhs;
+                    })
                     .Case<Mul>([&](auto) { return lhs * rhs; })
                     .Case<And>([&](auto) { return lhs & rhs; })
                     .Case<Xor>([&](auto) { return lhs ^ rhs; })

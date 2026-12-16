@@ -18,6 +18,9 @@
 #include "llvm/ADT/FloatingPointMode.h"
 
 namespace bir {
+/// Clamp integer sums and differences to the range of each element.
+enum class Saturation { Signed, Unsigned };
+
 class AShr;
 class Add;
 class AddCarry;
@@ -289,6 +292,7 @@ public:
 
   Add add(Value lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
   Add add(Value lhs, Value rhs, Value roundingMode);
+  Add add(Value lhs, Value rhs, Saturation saturation);
   template <typename T>
   std::enable_if_t<std::is_arithmetic_v<T>, Add>
   add(Value lhs, T rhs, FlagWriteAttrInterface flags = nullptr);
@@ -297,6 +301,7 @@ public:
   add(T lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
   Sub sub(Value lhs, Value rhs, FlagWriteAttrInterface flags = nullptr);
   Sub sub(Value lhs, Value rhs, Value roundingMode);
+  Sub sub(Value lhs, Value rhs, Saturation saturation);
   template <typename T>
   std::enable_if_t<std::is_arithmetic_v<T>, Sub>
   sub(Value lhs, T rhs, FlagWriteAttrInterface flags = nullptr);
